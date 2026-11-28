@@ -1097,8 +1097,7 @@ public sealed class AiProvidersActivity : AppCompatActivity
         };
         root.AddView(countText);
 
-        var filtered = new List<string>(models);
-        var adapter = new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleListItemSingleChoice, filtered);
+        var adapter = new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleListItemSingleChoice, new List<string>(models));
         var listView = new Android.Widget.ListView(this)
         {
             Adapter = adapter,
@@ -1113,9 +1112,15 @@ public sealed class AiProvidersActivity : AppCompatActivity
 
         void SyncSelection()
         {
-            var idx = filtered.FindIndex(m => string.Equals(m, currentModel, StringComparison.Ordinal));
             listView.ClearChoices();
-            if (idx >= 0) listView.SetItemChecked(idx, true);
+            for (var i = 0; i < adapter.Count; i++)
+            {
+                if (string.Equals(adapter.GetItem(i), currentModel, StringComparison.Ordinal))
+                {
+                    listView.SetItemChecked(i, true);
+                    break;
+                }
+            }
         }
 
         SyncSelection();
@@ -1123,18 +1128,20 @@ public sealed class AiProvidersActivity : AppCompatActivity
         searchInput.TextChanged += (_, _) =>
         {
             var q = searchInput.Text?.Trim() ?? "";
-            filtered.Clear();
+            adapter.SetNotifyOnChange(false);
+            adapter.Clear();
             foreach (var m in models)
             {
                 if (q.Length == 0 || m.Contains(q, StringComparison.OrdinalIgnoreCase))
-                    filtered.Add(m);
+                    adapter.Add(m);
             }
+            listView.ClearChoices();
             adapter.NotifyDataSetChanged();
             SyncSelection();
 
-            countText.Text = filtered.Count == 0
+            countText.Text = adapter.Count == 0
                 ? L.T("没有匹配的模型")
-                : L.F("共 {0} 个模型，点击选择", filtered.Count);
+                : L.F("共 {0} 个模型，点击选择", adapter.Count);
         };
 
         subDialog?.Dismiss();
@@ -1148,8 +1155,8 @@ public sealed class AiProvidersActivity : AppCompatActivity
 
         listView.ItemClick += (_, args) =>
         {
-            if (args.Position >= 0 && args.Position < filtered.Count)
-                onPicked(filtered[args.Position]);
+            if (args.Position >= 0 && args.Position < adapter.Count && adapter.GetItem(args.Position) is { } picked)
+                onPicked(picked);
             picker.Dismiss();
             if (ReferenceEquals(subDialog, picker)) subDialog = null;
         };
