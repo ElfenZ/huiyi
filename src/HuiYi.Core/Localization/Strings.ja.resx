@@ -2347,4 +2347,64 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="记录" xml:space="preserve">
     <value>記録</value>
   </data>
+  <data name="返回" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="纯文本 (.txt)" xml:space="preserve">
+    <value>プレーンテキスト (.txt)</value>
+  </data>
+  <data name="会话包 (.zip)" xml:space="preserve">
+    <value>セッションパッケージ (.zip)</value>
+  </data>
+  <data name="复制原文" xml:space="preserve">
+    <value>原文をコピー</value>
+  </data>
+  <data name="复制译文" xml:space="preserve">
+    <value>訳文をコピー</value>
+  </data>
+  <data name="已复制" xml:space="preserve">
+    <value>コピーしました</value>
+  </data>
+  <data name="修改会议标题" xml:space="preserve">
+    <value>会議名を変更</value>
+  </data>
+  <data name="会议标题" xml:space="preserve">
+    <value>会議タイトル</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成纪要。" xml:space="preserve">
+    <value>「設定 › AI サービス」で AI モデルを設定すると議事録を作成できます。</value>
+  </data>
+  <data name="这场会议还没有逐字稿内容。" xml:space="preserve">
+    <value>この会議にはまだ文字起こしがありません。</value>
+  </data>
+  <data name="误识别词" xml:space="preserve">
+    <value>誤認識された語句</value>
+  </data>
+  <data name="输入这句里认错的词" xml:space="preserve">
+    <value>この文で誤認識された語句を入力</value>
+  </data>
+  <data name="原文：{0}" xml:space="preserve">
+    <value>原文：{0}</value>
+  </data>
+  <data name="会议不存在或已被删除" xml:space="preserve">
+    <value>会議が見つからないか削除されました</value>
+  </data>
+  <data name="搜索：{0}" xml:space="preserve">
+    <value>検索：{0}</value>
+  </data>
+  <data name="会议结束后才能重新整理纪要" xml:space="preserve">
+    <value>議事録の再作成は会議終了後に実行できます</value>
+  </data>
+  <data name="这场会议还没有对话内容" xml:space="preserve">
+    <value>この会議にはまだ発言がありません</value>
+  </data>
+  <data name="清除搜索" xml:space="preserve">
+    <value>検索をクリア</value>
+  </data>
+  <data name="这场会议还没有纪要，点击「生成纪要」即可生成。" xml:space="preserve">
+    <value>議事録はまだありません。「議事録を作成」をタップして生成できます。</value>
+  </data>
+  <data name="打开分享面板失败" xml:space="preserve">
+    <value>共有シートを開けませんでした</value>
+  </data>
 </root>

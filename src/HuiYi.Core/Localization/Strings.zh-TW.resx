@@ -2347,4 +2347,64 @@
   <data name="记录" xml:space="preserve">
     <value>記錄</value>
   </data>
+  <data name="返回" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="纯文本 (.txt)" xml:space="preserve">
+    <value>純文字 (.txt)</value>
+  </data>
+  <data name="会话包 (.zip)" xml:space="preserve">
+    <value>工作階段封包 (.zip)</value>
+  </data>
+  <data name="复制原文" xml:space="preserve">
+    <value>複製原文</value>
+  </data>
+  <data name="复制译文" xml:space="preserve">
+    <value>複製譯文</value>
+  </data>
+  <data name="已复制" xml:space="preserve">
+    <value>已複製</value>
+  </data>
+  <data name="修改会议标题" xml:space="preserve">
+    <value>修改會議標題</value>
+  </data>
+  <data name="会议标题" xml:space="preserve">
+    <value>會議標題</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成纪要。" xml:space="preserve">
+    <value>在「設定 › AI 服務」裡接入一個大模型後可以產生紀要。</value>
+  </data>
+  <data name="这场会议还没有逐字稿内容。" xml:space="preserve">
+    <value>這場會議還沒有逐字稿內容。</value>
+  </data>
+  <data name="误识别词" xml:space="preserve">
+    <value>誤辨識詞</value>
+  </data>
+  <data name="输入这句里认错的词" xml:space="preserve">
+    <value>輸入這句裡認錯的詞</value>
+  </data>
+  <data name="原文：{0}" xml:space="preserve">
+    <value>原文：{0}</value>
+  </data>
+  <data name="会议不存在或已被删除" xml:space="preserve">
+    <value>會議不存在或已被刪除</value>
+  </data>
+  <data name="搜索：{0}" xml:space="preserve">
+    <value>搜尋：{0}</value>
+  </data>
+  <data name="会议结束后才能重新整理纪要" xml:space="preserve">
+    <value>會議結束後才能重新整理紀要</value>
+  </data>
+  <data name="这场会议还没有对话内容" xml:space="preserve">
+    <value>這場會議還沒有對話內容</value>
+  </data>
+  <data name="清除搜索" xml:space="preserve">
+    <value>清除搜尋</value>
+  </data>
+  <data name="这场会议还没有纪要，点击「生成纪要」即可生成。" xml:space="preserve">
+    <value>這場會議還沒有紀要，點擊「產生紀要」即可產生。</value>
+  </data>
+  <data name="打开分享面板失败" xml:space="preserve">
+    <value>開啟分享面板失敗</value>
+  </data>
 </root>

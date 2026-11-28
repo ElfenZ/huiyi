@@ -2347,4 +2347,64 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="记录" xml:space="preserve">
     <value>Records</value>
   </data>
+  <data name="返回" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="纯文本 (.txt)" xml:space="preserve">
+    <value>Plain text (.txt)</value>
+  </data>
+  <data name="会话包 (.zip)" xml:space="preserve">
+    <value>Session package (.zip)</value>
+  </data>
+  <data name="复制原文" xml:space="preserve">
+    <value>Copy original</value>
+  </data>
+  <data name="复制译文" xml:space="preserve">
+    <value>Copy translation</value>
+  </data>
+  <data name="已复制" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="修改会议标题" xml:space="preserve">
+    <value>Rename meeting</value>
+  </data>
+  <data name="会议标题" xml:space="preserve">
+    <value>Meeting title</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成纪要。" xml:space="preserve">
+    <value>Connect an AI model in Settings › AI Service to generate notes.</value>
+  </data>
+  <data name="这场会议还没有逐字稿内容。" xml:space="preserve">
+    <value>No transcript lines in this meeting yet.</value>
+  </data>
+  <data name="误识别词" xml:space="preserve">
+    <value>Misheard word</value>
+  </data>
+  <data name="输入这句里认错的词" xml:space="preserve">
+    <value>Enter the misheard word from this line</value>
+  </data>
+  <data name="原文：{0}" xml:space="preserve">
+    <value>Original: {0}</value>
+  </data>
+  <data name="会议不存在或已被删除" xml:space="preserve">
+    <value>Meeting not found or was deleted</value>
+  </data>
+  <data name="搜索：{0}" xml:space="preserve">
+    <value>Search: {0}</value>
+  </data>
+  <data name="会议结束后才能重新整理纪要" xml:space="preserve">
+    <value>Notes can be regenerated after the meeting ends</value>
+  </data>
+  <data name="这场会议还没有对话内容" xml:space="preserve">
+    <value>No speech recorded in this meeting yet</value>
+  </data>
+  <data name="清除搜索" xml:space="preserve">
+    <value>Clear search</value>
+  </data>
+  <data name="这场会议还没有纪要，点击「生成纪要」即可生成。" xml:space="preserve">
+    <value>No notes yet. Tap "Generate notes" to create them.</value>
+  </data>
+  <data name="打开分享面板失败" xml:space="preserve">
+    <value>Could not open the share sheet</value>
+  </data>
 </root>
