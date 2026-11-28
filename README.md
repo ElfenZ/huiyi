@@ -163,6 +163,24 @@
 
 > 也有免安装版 `HuiYi.App-win-Portable.zip`，解压到任意文件夹就能用，同样会自动更新。
 
+## Android 端
+
+Android 端面向**线下会议、面对面访谈与现场课程记录**（支持 Android 8.0 及以上）：通过手机麦克风和前台服务持续收听，语音识别与说话人区分都在本机完成，录音不上传。
+
+- **本机识别与说话人区分**：复用 SenseVoice、Silero VAD 与 CAM++ 模型，首次使用按引导下载并校验 SHA-256；支持实时区分发言人、点名改名与合并，以及会后用整场录音重新分人。
+- **实时双语字幕与免费翻译**：支持中、英、日、韩、粤语识别；正在说的话支持腾讯交互翻译、火山翻译、Google 翻译、Yandex 翻译、必应翻译（支持自动轮询）或你自己的大模型，也可以在仅需本地转写时关闭实时翻译。
+- **AI 会议纪要与模板**：内置 15 个常用模板并支持新建、复制和编辑自定义模板；支持开会时实时更新纪要和会后整场生成（含长会议分块），兼容主流大模型及局域网本地 Ollama 服务，API key 通过系统 `AndroidKeyStore`（AES-GCM）加密保存在应用私有目录。
+- **词库**：支持分组管理、按纪要模板作用域生效、拼音近似纠错、长按逐字稿「改正并加入词库」，以及内置「试一试」与 TSV 导入导出（格式与桌面端一致）。
+- **本地音视频导入**：调用系统 `MediaExtractor` / `MediaCodec` 解码手机里的本地音视频文件并离线转写，无需播放，支持随时取消。
+- **记录管理、导出与双端互通**：支持自定义分组、归档与全文搜索跳转；可分享导出 Word（`.docx`）、Markdown（`.md`）、纯文本（`.txt`）和会话包（`.zip`），并支持导入桌面端的 `session.json` 或 `.zip` 会话包，把会议记录带到另一端继续查看或生成纪要。
+
+### Android 系统级限制
+
+受 Android 系统权限与音频隔离限制，Android 端**不包含**以下两项仅桌面端提供的能力：
+
+- **不支持线上会议软件内录**：Android 不允许普通应用直接录制腾讯会议、Zoom、微信语音等 VoIP 通话的对端下行音频（线下会议或设备外放可通过麦克风收音）。
+- **不支持同声传译**：Android 无法注册系统级虚拟麦克风向通话应用注入合成语音。
+
 ## 隐私：什么会离开你的电脑
 
 | 内容 | 去哪里 |
@@ -183,15 +201,20 @@
 
 ## 开发
 
-需要 .NET 8 SDK。README 里的截图用演示数据生成：`HuiYi.exe --snapshot <目录> --demo`。
+Windows 桌面端需要 .NET 8 SDK；Android 端需要 .NET 10 SDK 及 `android` 工作负载（`dotnet workload install android`）。README 里的截图用演示数据生成：`HuiYi.exe --snapshot <目录> --demo`。
 
 ```powershell
+# Windows 桌面端
 dotnet build HuiYi.sln
-dotnet test tests/HuiYi.Tests                      # 单测（含从 Cicada 移植的用例）
+dotnet test tests/HuiYi.Tests                      # 单测（含从 Cicada 移植的用例与跨平台测试）
 dotnet run --project src/HuiYi -- --show main      # 运行；--listen 启动即收听，--show main|settings|setup
                                                         # --feed <音频> 用文件代替系统声音；--snapshot <目录> 把各窗口渲染成 PNG
 powershell -File scripts/package.ps1                    # 本地打包：artifacts\HuiYi-Setup.exe 安装向导 + 免安装 zip
 powershell -File scripts/release.ps1 0.2.0              # 发版：改版本号、测试、打 tag 推送；GitHub Actions 打包并发布 Release
+
+# Android 端
+dotnet build src/HuiYi.Android/HuiYi.Android.csproj -f net10.0-android
+powershell -File scripts/package-android.ps1            # 本地打包：artifacts\HuiYi-Android-arm64.apk + HuiYi-Android-x64.apk
 ```
 
 不带界面检查引擎：`tools/HuiYi.Cli`
@@ -211,11 +234,14 @@ huiyi-cli voices | say <文本> <语言> | micusers
 目录：
 
 ```
-src/HuiYi.Core   引擎，不含界面：采集、识别、发言人区分、翻译、AI 服务（OpenAI 兼容）、纪要、会议记录、同声传译
-src/HuiYi        WPF 界面：托盘、实时面板、悬浮字幕、会议记录、设置、首次引导向导
-tests/                单测
-tools/                命令行检查工具
-scripts/package.ps1   打包
+src/HuiYi.Core              跨平台引擎，不含界面：识别、发言人区分、翻译、AI 服务（OpenAI 兼容）、纪要、会议记录
+src/HuiYi.Platform.Windows  Windows 平台实现：WASAPI 采集、音视频解码、DPAPI 密钥库、虚拟麦克风同声传译
+src/HuiYi                     Windows WPF 界面：托盘、实时面板、悬浮字幕、会议记录、设置、首次引导向导
+src/HuiYi.Android           Android 端应用：麦克风前台服务、MediaCodec 离线导入、AndroidKeyStore 与原生界面
+tests/                      单测
+tools/                      命令行检查工具
+scripts/package.ps1         Windows 本地打包
+scripts/package-android.ps1 Android 本地打包
 ```
 
 ## 致谢与许可
