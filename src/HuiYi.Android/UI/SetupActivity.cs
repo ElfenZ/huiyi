@@ -135,9 +135,8 @@ public sealed class SetupActivity : AppCompatActivity
         Model.Ai.Changed -= OnAiChanged;
         activeDialog?.Dismiss();
         activeDialog = null;
+        // Cancel only; StartModelDownloadAsync's finally block disposes the CTS after Task.Run unwinds.
         downloadCts?.Cancel();
-        downloadCts?.Dispose();
-        downloadCts = null;
         base.OnDestroy();
     }
 
@@ -446,9 +445,9 @@ public sealed class SetupActivity : AppCompatActivity
     {
         if (isDownloading || Model.Models.Ready) return;
 
-        downloadCts?.Dispose();
-        downloadCts = new CancellationTokenSource();
-        var ct = downloadCts.Token;
+        var cts = new CancellationTokenSource();
+        downloadCts = cts;
+        var ct = cts.Token;
 
         isDownloading = true;
         wasCanceled = false;
@@ -477,7 +476,7 @@ public sealed class SetupActivity : AppCompatActivity
 
         try
         {
-            await Model.Models.Download(progress, ct);
+            await Task.Run(() => Model.Models.Download(progress, ct));
             Log.Debug("setup: model download completed");
         }
         catch (System.OperationCanceledException)
@@ -493,8 +492,8 @@ public sealed class SetupActivity : AppCompatActivity
         finally
         {
             isDownloading = false;
-            downloadCts?.Dispose();
-            downloadCts = null;
+            if (ReferenceEquals(downloadCts, cts)) downloadCts = null;
+            cts.Dispose();
         }
 
         if (IsDestroyed || IsFinishing) return;
