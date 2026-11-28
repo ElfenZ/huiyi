@@ -2692,4 +2692,22 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="译法：{0}" xml:space="preserve">
     <value>Translations: {0}</value>
   </data>
+  <data name="请先结束当前会议再导入音视频" xml:space="preserve">
+    <value>Please end the current meeting before importing audio or video</value>
+  </data>
+  <data name="当前有后台任务正在处理，请稍后再试" xml:space="preserve">
+    <value>A background task is currently running. Please try again later</value>
+  </data>
+  <data name="识别模型加载失败" xml:space="preserve">
+    <value>Failed to load speech recognition models</value>
+  </data>
+  <data name="无法解码该音视频文件" xml:space="preserve">
+    <value>Unable to decode this audio or video file</value>
+  </data>
+  <data name="无法读取所选文件，请重新选择" xml:space="preserve">
+    <value>Unable to read the selected file. Please choose another file</value>
+  </data>
+  <data name="正在取消…" xml:space="preserve">
+    <value>Canceling…</value>
+  </data>
 </root>

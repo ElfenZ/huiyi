@@ -2692,4 +2692,22 @@
   <data name="译法：{0}" xml:space="preserve">
     <value>譯法：{0}</value>
   </data>
+  <data name="请先结束当前会议再导入音视频" xml:space="preserve">
+    <value>請先結束目前會議再匯入音視訊</value>
+  </data>
+  <data name="当前有后台任务正在处理，请稍后再试" xml:space="preserve">
+    <value>目前有背景任務正在處理，請稍後再試</value>
+  </data>
+  <data name="识别模型加载失败" xml:space="preserve">
+    <value>辨識模型載入失敗</value>
+  </data>
+  <data name="无法解码该音视频文件" xml:space="preserve">
+    <value>無法解碼該音視訊檔案</value>
+  </data>
+  <data name="无法读取所选文件，请重新选择" xml:space="preserve">
+    <value>無法讀取所選檔案，請重新選擇</value>
+  </data>
+  <data name="正在取消…" xml:space="preserve">
+    <value>正在取消…</value>
+  </data>
 </root>

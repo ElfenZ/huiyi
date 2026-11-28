@@ -15,9 +15,12 @@ using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.Button;
 using Google.Android.Material.Card;
 using Google.Android.Material.Dialog;
+using Google.Android.Material.ProgressIndicator;
 using Google.Android.Material.TextField;
 using HuiYi.App.Core;
+using HuiYi.App.Platform;
 using HuiYi.Localization;
+using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
 using Orientation = Android.Widget.Orientation;
 using Path = System.IO.Path;
@@ -70,7 +73,14 @@ public sealed class RecordsFragment : Fragment
     private long lastListRefreshMs;
 
     private ActivityResultLauncher? importPackageLauncher;
+    private ActivityResultLauncher? importMediaLauncher;
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
+    private AndroidX.AppCompat.App.AlertDialog? mediaImportDialog;
+    private TextView? mediaImportFileText;
+    private TextView? mediaImportStatusText;
+    private TextView? mediaImportPercentText;
+    private LinearProgressIndicator? mediaImportProgressBar;
+    private Button? mediaImportCancelBtn;
     private PopupMenu? activePopup;
 
     // Views
@@ -116,6 +126,9 @@ public sealed class RecordsFragment : Fragment
         importPackageLauncher = RegisterForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             new OpenDocumentResultCallback(this));
+        importMediaLauncher = RegisterForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            new OpenMediaResultCallback(this));
     }
 
     public override View? OnCreateView(LayoutInflater inflater, ViewGroup? container, Bundle? savedInstanceState) =>
@@ -144,12 +157,17 @@ public sealed class RecordsFragment : Fragment
         isStarted = true;
         SubscribeEvents(true);
         RefreshAll();
+        SyncMediaImportDialog();
     }
 
     public override void OnResume()
     {
         base.OnResume();
-        if (isStarted) RefreshAll();
+        if (isStarted)
+        {
+            RefreshAll();
+            SyncMediaImportDialog();
+        }
     }
 
     public override void OnStop()
@@ -177,6 +195,7 @@ public sealed class RecordsFragment : Fragment
         activePopup = null;
         activeDialog?.Dismiss();
         activeDialog = null;
+        DismissMediaImportDialog();
 
         headerTitleText = null;
         headerCountText = null;
@@ -291,12 +310,16 @@ public sealed class RecordsFragment : Fragment
             L.Changed += OnLanguageChanged;
             Model.Store.Changed += OnStoreChanged;
             Model.StateChanged += OnModelStateChanged;
+            MediaImportUpdated += OnMediaImportUpdated;
+            MediaImportCompleted += OnMediaImportCompleted;
         }
         else
         {
             L.Changed -= OnLanguageChanged;
             Model.Store.Changed -= OnStoreChanged;
             Model.StateChanged -= OnModelStateChanged;
+            MediaImportUpdated -= OnMediaImportUpdated;
+            MediaImportCompleted -= OnMediaImportCompleted;
         }
     }
 
@@ -1000,7 +1023,17 @@ public sealed class RecordsFragment : Fragment
         }
     }
 
-    // MARK: Import Session Package (.zip / session.json) & Reserved Media Import Slot
+    // MARK: Import Session Package (.zip / session.json) & Offline Media Import
+
+    private static readonly object mediaImportGate = new();
+    private static MediaImportState? activeMediaImport;
+    private static event Action? MediaImportUpdated;
+    private static event Action<string>? MediaImportCompleted;
+
+    private static bool HasActiveMediaImport()
+    {
+        lock (mediaImportGate) return activeMediaImport != null;
+    }
 
     private void OnImportMediaButtonClicked()
     {
@@ -1009,7 +1042,433 @@ public sealed class RecordsFragment : Fragment
             OnImportMediaClicked.Invoke();
             return;
         }
-        ShowToast(L.T("即将支持导入音视频"));
+        LaunchImportMediaFlow();
+    }
+
+    private void LaunchImportMediaFlow()
+    {
+        if (!CheckCanImportMedia() || importMediaLauncher == null) return;
+
+        var intent = new Intent(Intent.ActionOpenDocument);
+        intent.AddCategory(Intent.CategoryOpenable);
+        intent.SetType("*/*");
+        intent.PutExtra(Intent.ExtraMimeTypes, new[] { "audio/*", "video/*" });
+
+        try
+        {
+            importMediaLauncher.Launch(intent);
+        }
+        catch (ActivityNotFoundException)
+        {
+            ShowToast(L.T("无法打开文件选择器"));
+        }
+    }
+
+    private void HandleOpenMediaResult(ActivityResult result)
+    {
+        if (result.ResultCode != (int)Android.App.Result.Ok) return;
+        var uri = result.Data?.Data;
+        if (uri == null || !CheckCanImportMedia()) return;
+        BeginMediaImport(uri);
+    }
+
+    private bool CheckCanImportMedia()
+    {
+        if (!IsAlive()) return false;
+        if (Model.IsListening)
+        {
+            ShowToast(L.T("请先结束当前会议再导入音视频"));
+            return false;
+        }
+        if (MeetingForegroundService.IsBusy || HasActiveMediaImport())
+        {
+            ShowToast(L.T("当前有后台任务正在处理，请稍后再试"));
+            return false;
+        }
+        if (!Model.Models.Ready)
+        {
+            ShowToast(L.T("请先完成识别模型下载"));
+            if (Activity is MainActivity main) main.OpenSetup();
+            else StartActivity(new Intent(RequireContext(), typeof(SetupActivity)));
+            return false;
+        }
+        return true;
+    }
+
+    private void BeginMediaImport(Uri uri)
+    {
+        var appCtx = RequireContext().ApplicationContext!;
+        var previewTitle = AndroidMediaDecoder.ResolveTitle(appCtx, uri);
+        var state = new MediaImportState(previewTitle);
+
+        lock (mediaImportGate)
+        {
+            if (activeMediaImport != null)
+            {
+                state.DisposeCts();
+                ShowToast(L.T("当前有后台任务正在处理，请稍后再试"));
+                return;
+            }
+            activeMediaImport = state;
+        }
+
+        SyncMediaImportDialog();
+
+        var model = Model;
+        MeetingForegroundService.RunBackgroundTask(
+            appCtx,
+            L.T("导入音视频"),
+            async (fgsProgress, fgsToken) =>
+            {
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(fgsToken, state.Token);
+                var ct = linkedCts.Token;
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var (title, duration, source) = AndroidMediaDecoder.Open(appCtx, uri);
+                    state.SetTitle(title, model);
+
+                    Session recognized;
+                    using (source)
+                    {
+                        state.Update(L.T("正在准备识别模型…"), indeterminate: true, progress: 0, model);
+                        fgsProgress.Report(-1);
+
+                        if (!await model.EnsureEnginesAsync() || model.Recognizer == null)
+                            throw new InvalidOperationException(L.T("识别模型加载失败"));
+                        ct.ThrowIfCancellationRequested();
+
+                        state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: 0, model);
+                        fgsProgress.Report(0);
+
+                        var combinedProgress = new InlineProgress<double>(value =>
+                        {
+                            var clamped = Math.Clamp(value, 0.0, 1.0);
+                            state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: clamped, model);
+                            fgsProgress.Report(clamped);
+                        });
+
+                        recognized = await MediaImport.Recognize(
+                            title,
+                            duration,
+                            source,
+                            model.Recognizer,
+                            model.Models,
+                            model.Settings.SpeakerVoices,
+                            combinedProgress,
+                            ct);
+                    }
+
+                    recognized.TemplateId = model.Settings.DefaultTemplateId;
+                    ct.ThrowIfCancellationRequested();
+
+                    var importedId = model.Store.Import(recognized);
+                    Log.Debug($"import: media completed ({duration:F1}s, {recognized.Lines.Count} lines)");
+                    CompleteMediaImportSuccess(model, state, importedId, LocalizedDisplayTitle(recognized));
+                }
+                catch (System.OperationCanceledException)
+                {
+                    Log.Debug("import: media canceled");
+                    CompleteMediaImportOutcome(model, state, L.T("已取消导入"));
+                }
+                catch (Exception ex) when (state.IsCanceled || fgsToken.IsCancellationRequested)
+                {
+                    Log.Debug($"import: media canceled ({ex.GetType().Name})");
+                    CompleteMediaImportOutcome(model, state, L.T("已取消导入"));
+                }
+                catch (Exception ex)
+                {
+                    Log.Debug($"import: media failed ({ex.GetType().Name})");
+                    CompleteMediaImportOutcome(model, state, ResolveSafeImportErrorMessage(ex));
+                }
+                finally
+                {
+                    state.DisposeCts();
+                }
+            },
+            onCancel: () =>
+            {
+                state.RequestCancel();
+                CompleteMediaImportOutcome(model, state, L.T("已取消导入"));
+            });
+    }
+
+    private static string ResolveSafeImportErrorMessage(Exception ex)
+    {
+        if (ex is InvalidOperationException)
+        {
+            var msg = ex.Message;
+            if (msg == L.T("文件没有可识别的音轨")
+                || msg == L.T("文件中未识别到语音")
+                || msg == L.T("无法解码该音视频文件")
+                || msg == L.T("识别模型加载失败")
+                || msg.StartsWith(L.T("识别出错："), StringComparison.Ordinal))
+            {
+                return msg;
+            }
+        }
+
+        if (ex is Java.IO.FileNotFoundException
+            or FileNotFoundException
+            or Java.Lang.SecurityException
+            or UnauthorizedAccessException)
+        {
+            return L.T("无法读取所选文件，请重新选择");
+        }
+
+        return L.T("导入失败");
+    }
+
+    private static void CompleteMediaImportSuccess(
+        AndroidAppModel model,
+        MediaImportState state,
+        string importedId,
+        string displayTitle)
+    {
+        if (!state.TryMarkCompleted()) return;
+        ClearActiveMediaImport(state);
+        model.Ui(() =>
+        {
+            model.Say(L.F("已导入「{0}」", displayTitle));
+            MediaImportUpdated?.Invoke();
+            MediaImportCompleted?.Invoke(importedId);
+        });
+    }
+
+    private static void CompleteMediaImportOutcome(
+        AndroidAppModel model,
+        MediaImportState state,
+        string toastMessage)
+    {
+        if (!state.TryMarkCompleted()) return;
+        ClearActiveMediaImport(state);
+        model.Ui(() =>
+        {
+            model.Say(toastMessage);
+            MediaImportUpdated?.Invoke();
+        });
+    }
+
+    private static void ClearActiveMediaImport(MediaImportState state)
+    {
+        lock (mediaImportGate)
+        {
+            if (ReferenceEquals(activeMediaImport, state))
+                activeMediaImport = null;
+        }
+    }
+
+    private void OnMediaImportUpdated() => Model.Ui(() =>
+    {
+        if (IsAlive()) SyncMediaImportDialog();
+    });
+
+    private void OnMediaImportCompleted(string importedId) => Model.Ui(() =>
+    {
+        if (!IsAlive()) return;
+        DismissMediaImportDialog();
+        RevealImportedSession(importedId);
+        StartActivity(SessionDetailActivity.CreateIntent(RequireContext(), importedId));
+    });
+
+    private void SyncMediaImportDialog()
+    {
+        if (!IsAlive()) return;
+
+        MediaImportSnapshot? snapshot;
+        lock (mediaImportGate)
+        {
+            snapshot = activeMediaImport?.Snapshot();
+        }
+
+        if (snapshot == null)
+        {
+            DismissMediaImportDialog();
+            return;
+        }
+
+        EnsureMediaImportDialogCreated();
+        if (mediaImportFileText != null) mediaImportFileText.Text = snapshot.FileTitle;
+        if (mediaImportStatusText != null)
+        {
+            mediaImportStatusText.Text = snapshot.IsCanceling ? L.T("正在取消…") : snapshot.StatusText;
+        }
+
+        var permille = (int)Math.Round(Math.Clamp(snapshot.Progress, 0.0, 1.0) * 1000.0);
+        if (mediaImportPercentText != null)
+        {
+            if (snapshot.IsIndeterminate)
+            {
+                mediaImportPercentText.Text = "";
+                mediaImportPercentText.Visibility = ViewStates.Gone;
+            }
+            else
+            {
+                mediaImportPercentText.Text = $"{(int)Math.Round(Math.Clamp(snapshot.Progress, 0.0, 1.0) * 100.0)}%";
+                mediaImportPercentText.Visibility = ViewStates.Visible;
+            }
+        }
+
+        if (mediaImportProgressBar != null)
+        {
+            if (mediaImportProgressBar.Indeterminate != snapshot.IsIndeterminate)
+            {
+                // Material BaseProgressIndicator throws if Indeterminate changes while visible.
+                mediaImportProgressBar.Visibility = ViewStates.Invisible;
+                mediaImportProgressBar.Indeterminate = snapshot.IsIndeterminate;
+                mediaImportProgressBar.Visibility = ViewStates.Visible;
+            }
+            if (!snapshot.IsIndeterminate)
+            {
+                mediaImportProgressBar.SetProgressCompat(permille, animated: permille > 0);
+            }
+        }
+
+        if (mediaImportCancelBtn != null)
+        {
+            mediaImportCancelBtn.Enabled = !snapshot.IsCanceling;
+            mediaImportCancelBtn.Text = L.T("取消");
+        }
+    }
+
+    private void EnsureMediaImportDialogCreated()
+    {
+        if (mediaImportDialog is { IsShowing: true }) return;
+
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+
+        var body = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        body.SetPadding((int)(22 * dp), (int)(12 * dp), (int)(22 * dp), (int)(6 * dp));
+
+        var fileText = new TextView(ctx)
+        {
+            TextSize = 14.5f,
+        };
+        fileText.SetSingleLine(true);
+        fileText.Ellipsize = TextUtils.TruncateAt.Middle;
+        fileText.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        fileText.SetTextColor(new Color(ColorInk));
+        body.AddView(fileText);
+
+        var statusRow = new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
+        statusRow.SetGravity(GravityFlags.CenterVertical);
+        statusRow.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(12 * dp),
+        };
+
+        var statusText = new TextView(ctx)
+        {
+            TextSize = 13f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        statusText.SetTextColor(new Color(ColorMuted));
+        statusRow.AddView(statusText);
+
+        var percentText = new TextView(ctx)
+        {
+            TextSize = 13f,
+            LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent,
+                ViewGroup.LayoutParams.WrapContent)
+            {
+                LeftMargin = (int)(12 * dp),
+            },
+        };
+        percentText.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        percentText.SetTextColor(new Color(ColorPrimary));
+        statusRow.AddView(percentText);
+        body.AddView(statusRow);
+
+        var progressBar = new LinearProgressIndicator(ctx)
+        {
+            Max = 1000,
+            Indeterminate = true,
+            TrackThickness = (int)(8 * dp),
+            TrackCornerRadius = (int)(4 * dp),
+            TrackColor = ColorPrimarySoft,
+        };
+        progressBar.SetIndicatorColor(ColorPrimary);
+        progressBar.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(10 * dp),
+        };
+        body.AddView(progressBar);
+
+        var dialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("导入音视频"))!
+            .SetView(body)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetCancelable(false)!
+            .Show()!;
+        dialog.SetCanceledOnTouchOutside(false);
+
+        var cancelBtn = dialog.GetButton((int)DialogButtonType.Negative);
+        if (cancelBtn != null)
+        {
+            cancelBtn.Click += (_, _) =>
+            {
+                MediaImportState? current;
+                lock (mediaImportGate) current = activeMediaImport;
+                if (current == null)
+                {
+                    DismissMediaImportDialog();
+                    return;
+                }
+                current.RequestCancel();
+                SyncMediaImportDialog();
+            };
+        }
+
+        mediaImportDialog = dialog;
+        mediaImportFileText = fileText;
+        mediaImportStatusText = statusText;
+        mediaImportPercentText = percentText;
+        mediaImportProgressBar = progressBar;
+        mediaImportCancelBtn = cancelBtn;
+    }
+
+    private void DismissMediaImportDialog()
+    {
+        try { mediaImportDialog?.Dismiss(); } catch { }
+        mediaImportDialog = null;
+        mediaImportFileText = null;
+        mediaImportStatusText = null;
+        mediaImportPercentText = null;
+        mediaImportProgressBar = null;
+        mediaImportCancelBtn = null;
+    }
+
+    private void RevealImportedSession(string importedId)
+    {
+        if (archiveScope == ScopeArchived)
+            archiveScope = ScopeActive;
+        if (selectedGroupId != GroupFilterAll && selectedGroupId != GroupFilterUngrouped)
+            selectedGroupId = GroupFilterAll;
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            searchQuery = "";
+            if (searchInput != null)
+            {
+                suppressSearchChange = true;
+                searchInput.Text = "";
+                suppressSearchChange = false;
+            }
+            UpdateSearchClearVisibility();
+        }
+
+        groupsRenderKey = null;
+        RefreshAll();
+
+        var index = currentItems.FindIndex(item => item.Id == importedId);
+        if (index >= 0)
+            layoutManager?.ScrollToPositionWithOffset(index, 0);
     }
 
     private void LaunchImportPackagePicker()
@@ -1069,28 +1528,7 @@ public sealed class RecordsFragment : Fragment
             if (!IsAlive()) return;
 
             var imported = Model.Store.Snapshot(importedId);
-            if (archiveScope == ScopeArchived)
-                archiveScope = ScopeActive;
-            if (selectedGroupId != GroupFilterAll && selectedGroupId != GroupFilterUngrouped)
-                selectedGroupId = GroupFilterAll;
-            if (!string.IsNullOrEmpty(searchQuery))
-            {
-                searchQuery = "";
-                if (searchInput != null)
-                {
-                    suppressSearchChange = true;
-                    searchInput.Text = "";
-                    suppressSearchChange = false;
-                }
-                UpdateSearchClearVisibility();
-            }
-
-            groupsRenderKey = null;
-            RefreshAll();
-
-            var index = currentItems.FindIndex(item => item.Id == importedId);
-            if (index >= 0)
-                layoutManager?.ScrollToPositionWithOffset(index, 0);
+            RevealImportedSession(importedId);
 
             ShowToast(L.F("已导入「{0}」", imported != null ? LocalizedDisplayTitle(imported) : fileName));
         }
@@ -1432,6 +1870,120 @@ public sealed class RecordsFragment : Fragment
         {
             if (result is ActivityResult activityResult)
                 owner.HandleOpenDocumentResult(activityResult);
+        }
+    }
+
+    private sealed class OpenMediaResultCallback(RecordsFragment owner)
+        : Java.Lang.Object, IActivityResultCallback
+    {
+        public void OnActivityResult(Java.Lang.Object? result)
+        {
+            if (result is ActivityResult activityResult)
+                owner.HandleOpenMediaResult(activityResult);
+        }
+    }
+
+    private sealed class InlineProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
+    }
+
+    private sealed record MediaImportSnapshot(
+        string FileTitle,
+        string StatusText,
+        bool IsIndeterminate,
+        double Progress,
+        bool IsCanceling);
+
+    private sealed class MediaImportState(string fileTitle)
+    {
+        private readonly object gate = new();
+        private readonly object ctsGate = new();
+        private readonly CancellationTokenSource cts = new();
+        private string fileTitle = fileTitle;
+        private string statusText = L.T("正在准备识别模型…");
+        private bool isIndeterminate = true;
+        private double progress;
+        private bool isCanceling;
+        private bool ctsDisposed;
+        private int completedFlag;
+        private long lastUiNotifyMs;
+        private int lastNotifiedPercent = -1;
+
+        public CancellationToken Token => cts.Token;
+        public bool IsCanceled { get { lock (gate) return isCanceling; } }
+
+        public void SetTitle(string nextTitle, AndroidAppModel model)
+        {
+            if (string.IsNullOrWhiteSpace(nextTitle)) return;
+            lock (gate)
+            {
+                if (fileTitle == nextTitle) return;
+                fileTitle = nextTitle;
+            }
+            model.Ui(() => MediaImportUpdated?.Invoke());
+        }
+
+        public void Update(string nextStatus, bool indeterminate, double progress, AndroidAppModel model)
+        {
+            bool shouldNotify;
+            lock (gate)
+            {
+                var modeChanged = isIndeterminate != indeterminate || statusText != nextStatus;
+                statusText = nextStatus;
+                isIndeterminate = indeterminate;
+                this.progress = progress;
+
+                var pct = indeterminate ? -1 : (int)Math.Round(Math.Clamp(progress, 0.0, 1.0) * 100.0);
+                var now = SystemClock.ElapsedRealtime();
+                shouldNotify = modeChanged
+                    || pct != lastNotifiedPercent
+                    || now - lastUiNotifyMs >= 150;
+                if (shouldNotify)
+                {
+                    lastUiNotifyMs = now;
+                    lastNotifiedPercent = pct;
+                }
+            }
+            if (shouldNotify)
+            {
+                model.Ui(() => MediaImportUpdated?.Invoke());
+            }
+        }
+
+        public void RequestCancel()
+        {
+            lock (gate)
+            {
+                isCanceling = true;
+            }
+            lock (ctsGate)
+            {
+                if (!ctsDisposed)
+                {
+                    try { cts.Cancel(); } catch { }
+                }
+            }
+        }
+
+        public bool TryMarkCompleted() => Interlocked.Exchange(ref completedFlag, 1) == 0;
+
+        public void DisposeCts()
+        {
+            lock (ctsGate)
+            {
+                if (ctsDisposed) return;
+                ctsDisposed = true;
+                cts.Dispose();
+            }
+        }
+
+        public MediaImportSnapshot Snapshot()
+        {
+            lock (gate)
+            {
+                return new MediaImportSnapshot(fileTitle, statusText, isIndeterminate, progress, isCanceling);
+            }
         }
     }
 }

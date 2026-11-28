@@ -2692,4 +2692,22 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="译法：{0}" xml:space="preserve">
     <value>訳語：{0}</value>
   </data>
+  <data name="请先结束当前会议再导入音视频" xml:space="preserve">
+    <value>現在の会議を終了してから音声・動画をインポートしてください</value>
+  </data>
+  <data name="当前有后台任务正在处理，请稍后再试" xml:space="preserve">
+    <value>現在バックグラウンド処理が実行中です。しばらくしてからやり直してください</value>
+  </data>
+  <data name="识别模型加载失败" xml:space="preserve">
+    <value>音声認識モデルの読み込みに失敗しました</value>
+  </data>
+  <data name="无法解码该音视频文件" xml:space="preserve">
+    <value>この音声・動画ファイルをデコードできません</value>
+  </data>
+  <data name="无法读取所选文件，请重新选择" xml:space="preserve">
+    <value>選択したファイルを読み込めません。もう一度選択してください</value>
+  </data>
+  <data name="正在取消…" xml:space="preserve">
+    <value>キャンセル中…</value>
+  </data>
 </root>
