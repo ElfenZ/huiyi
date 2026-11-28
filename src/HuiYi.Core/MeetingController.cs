@@ -1,6 +1,5 @@
 using HuiYi.Audio;
 using HuiYi.Speech;
-using NAudio.Wave;
 
 namespace HuiYi;
 
@@ -31,7 +30,7 @@ public sealed class MeetingController
     /// or null. Runs in the background; the line is updated when it answers.
     public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
     /// One recording per channel (the PC, the microphone), checked separately after the meeting.
-    private readonly NAudio.Wave.WaveFileWriter?[] recording = new NAudio.Wave.WaveFileWriter?[2];
+    private readonly Pcm16WavWriter?[] recording = new Pcm16WavWriter?[2];
     private readonly string?[] recordingPath = new string?[2];
     private readonly object recordingGate = new();
     /// Lines heard on the microphone in this meeting (by id): the after-meeting check runs them
@@ -173,7 +172,7 @@ public sealed class MeetingController
                 for (var ch = 0; ch < 2; ch++)
                 {
                     recordingPath[ch] = Path.Combine(Paths.Recordings, id + (ch == 0 ? ".wav" : "-mic.wav"));
-                    recording[ch] = new NAudio.Wave.WaveFileWriter(recordingPath[ch], new NAudio.Wave.WaveFormat(Recognizer.SampleRate, 16, 1));
+                    recording[ch] = new Pcm16WavWriter(recordingPath[ch]!, Recognizer.SampleRate);
                 }
         }
         catch (Exception e)
@@ -188,14 +187,7 @@ public sealed class MeetingController
         lock (recordingGate)
         {
             if (channel is < 0 or > 1 || recording[channel] is not { } writer) return;
-            var bytes = new byte[chunk.Length * 2];
-            for (var i = 0; i < chunk.Length; i++)
-            {
-                var v = (short)Math.Clamp(chunk[i] * 32767f, short.MinValue, short.MaxValue);
-                bytes[2 * i] = (byte)v;
-                bytes[2 * i + 1] = (byte)(v >> 8);
-            }
-            writer.Write(bytes, 0, bytes.Length);
+            writer.Write(chunk);
         }
     }
 
@@ -209,7 +201,7 @@ public sealed class MeetingController
             for (var ch = 0; ch < 2; ch++)
             {
                 if (recording[ch] is not { } writer) continue;
-                var empty = writer.Length == 0;
+                var empty = writer.DataBytes == 0;
                 writer.Dispose();
                 recording[ch] = null;
                 if (empty) { try { File.Delete(recordingPath[ch]!); } catch { } }

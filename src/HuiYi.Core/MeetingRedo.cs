@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using HuiYi.Speech;
 
 namespace HuiYi;
@@ -14,41 +15,109 @@ namespace HuiYi;
 /// 1.6 GB as floats: loading it whole made the after-meeting check page the machine for hours.
 public sealed class RecordingReader : IDisposable
 {
-    private readonly NAudio.Wave.WaveFileReader reader;
+    private readonly FileStream stream;
+    private readonly long dataOffset;
+    private readonly long sampleCount;
     private readonly object gate = new();
 
     public RecordingReader(string path)
     {
-        reader = new NAudio.Wave.WaveFileReader(path);
-        if (reader.WaveFormat.Encoding != NAudio.Wave.WaveFormatEncoding.Pcm || reader.WaveFormat.BitsPerSample != 16
-            || reader.WaveFormat.Channels != 1 || reader.WaveFormat.SampleRate != Recognizer.SampleRate)
+        stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
         {
-            reader.Dispose();
-            throw new InvalidDataException($"recording is {reader.WaveFormat}, not 16 kHz mono 16-bit");
+            Span<byte> riff = stackalloc byte[12];
+            if (stream.ReadAtLeast(riff, riff.Length, throwOnEndOfStream: false) != riff.Length
+                || !riff[0..4].SequenceEqual("RIFF"u8)
+                || !riff[8..12].SequenceEqual("WAVE"u8))
+            {
+                throw new InvalidDataException("recording is not a RIFF/WAVE file");
+            }
+
+            var hasFmt = false;
+            var hasData = false;
+            long dataBytes = 0;
+            Span<byte> chunkHeader = stackalloc byte[8];
+            Span<byte> fmt = stackalloc byte[16];
+
+            while (true)
+            {
+                var headerRead = stream.ReadAtLeast(chunkHeader, chunkHeader.Length, throwOnEndOfStream: false);
+                if (headerRead == 0) break;
+                if (headerRead < chunkHeader.Length)
+                    throw new InvalidDataException("recording has a truncated chunk header");
+
+                var size = BinaryPrimitives.ReadUInt32LittleEndian(chunkHeader[4..8]);
+                if (size > stream.Length - stream.Position)
+                    throw new InvalidDataException("recording has a truncated chunk");
+
+                var id = chunkHeader[0..4];
+                if (id.SequenceEqual("fmt "u8))
+                {
+                    if (size < fmt.Length || stream.ReadAtLeast(fmt, fmt.Length, throwOnEndOfStream: false) != fmt.Length)
+                        throw new InvalidDataException("recording has an invalid fmt chunk");
+
+                    var audioFormat = BinaryPrimitives.ReadUInt16LittleEndian(fmt[0..2]);
+                    var channels = BinaryPrimitives.ReadUInt16LittleEndian(fmt[2..4]);
+                    var sampleRate = BinaryPrimitives.ReadInt32LittleEndian(fmt[4..8]);
+                    var bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(fmt[14..16]);
+                    if (audioFormat != 1 || channels != 1 || sampleRate != Recognizer.SampleRate || bitsPerSample != 16)
+                        throw new InvalidDataException($"recording is {sampleRate} Hz {channels} ch {bitsPerSample}-bit fmt={audioFormat}, not 16 kHz mono 16-bit");
+
+                    hasFmt = true;
+                    if (size > fmt.Length) stream.Seek(size - fmt.Length, SeekOrigin.Current);
+                }
+                else if (id.SequenceEqual("data"u8))
+                {
+                    dataOffset = stream.Position;
+                    dataBytes = size;
+                    hasData = true;
+                    if (hasFmt) break;
+                    stream.Seek(size, SeekOrigin.Current);
+                }
+                else
+                {
+                    stream.Seek(size, SeekOrigin.Current);
+                }
+
+                // RIFF chunks are word-aligned on disk.
+                if ((size & 1) != 0 && stream.Position < stream.Length)
+                    stream.Seek(1, SeekOrigin.Current);
+            }
+
+            if (!hasFmt || !hasData)
+                throw new InvalidDataException("recording is missing required fmt or data chunk");
+
+            sampleCount = dataBytes / 2;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
     }
 
-    public double Seconds => reader.SampleCount / (double)Recognizer.SampleRate;
+    public double Seconds => sampleCount / (double)Recognizer.SampleRate;
 
     /// The samples from `from` to `to` seconds (clipped to the recording).
     public float[] Slice(double from, double to)
     {
         lock (gate)
         {
-            var count = reader.SampleCount;
-            var a = Math.Clamp((long)(from * Recognizer.SampleRate), 0, count);
-            var b = Math.Clamp((long)(to * Recognizer.SampleRate), a, count);
+            var a = Math.Clamp((long)(from * Recognizer.SampleRate), 0, sampleCount);
+            var b = Math.Clamp((long)(to * Recognizer.SampleRate), a, sampleCount);
             var bytes = new byte[(b - a) * 2];
-            reader.Position = a * 2;
+            if (bytes.Length == 0) return [];
+            stream.Seek(dataOffset + a * 2, SeekOrigin.Begin);
             var read = 0;
-            while (read < bytes.Length && reader.Read(bytes, read, bytes.Length - read) is var n and > 0) read += n;
+            while (read < bytes.Length && stream.Read(bytes, read, bytes.Length - read) is var n and > 0) read += n;
             var samples = new float[read / 2];
-            for (var i = 0; i < samples.Length; i++) samples[i] = (short)(bytes[2 * i] | bytes[2 * i + 1] << 8) / 32768f;
+            for (var i = 0; i < samples.Length; i++)
+                samples[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(i * 2, 2)) / 32768f;
             return samples;
         }
     }
 
-    public void Dispose() => reader.Dispose();
+    public void Dispose() => stream.Dispose();
 }
 
 /// A whole meeting's voices, grouped at once after it ends. Live, lines are grouped as they come:
