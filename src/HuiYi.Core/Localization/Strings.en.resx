@@ -2509,4 +2509,133 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
     <value>No sections yet. Tap below to add one.</value>
   </data>
+  <data name="添加 AI 服务" xml:space="preserve">
+    <value>Add AI service</value>
+  </data>
+  <data name="编辑 AI 服务" xml:space="preserve">
+    <value>Edit AI service</value>
+  </data>
+  <data name="点右上角「＋ 添加服务」接入大模型，或使用本地 Ollama。" xml:space="preserve">
+    <value>Tap &quot;+ Add service&quot; above to connect an AI provider, or use local Ollama.</value>
+  </data>
+  <data name="设为当前使用" xml:space="preserve">
+    <value>Set as active</value>
+  </data>
+  <data name="已保存服务" xml:space="preserve">
+    <value>Service saved</value>
+  </data>
+  <data name="已删除服务" xml:space="preserve">
+    <value>Service deleted</value>
+  </data>
+  <data name="清除 Key" xml:space="preserve">
+    <value>Clear key</value>
+  </data>
+  <data name="保存后将清除已存的 API Key" xml:space="preserve">
+    <value>Saved API key will be cleared on save</value>
+  </data>
+  <data name="局域网示例：http://192.168.1.100:11434（保存时自动补全 /v1）" xml:space="preserve">
+    <value>LAN example: http://192.168.1.100:11434 (/v1 appended on save)</value>
+  </data>
+  <data name="搜索模型" xml:space="preserve">
+    <value>Search models</value>
+  </data>
+  <data name="没有匹配的模型" xml:space="preserve">
+    <value>No matching models</value>
+  </data>
+  <data name="已保存：{0}" xml:space="preserve">
+    <value>Saved: {0}</value>
+  </data>
+  <data name="未设置" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="可用" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="可用 · {0:0.0}s" xml:space="preserve">
+    <value>Ready · {0:0.0}s</value>
+  </data>
+  <data name="Key 无效" xml:space="preserve">
+    <value>Invalid key</value>
+  </data>
+  <data name="无法连接" xml:space="preserve">
+    <value>Unreachable</value>
+  </data>
+  <data name="缺少 Key" xml:space="preserve">
+    <value>Missing key</value>
+  </data>
+  <data name="尚未验证" xml:space="preserve">
+    <value>Unverified</value>
+  </data>
+  <data name="已切换到 {0}" xml:space="preserve">
+    <value>Switched to {0}</value>
+  </data>
+  <data name="快捷入口" xml:space="preserve">
+    <value>Shortcuts</value>
+  </data>
+  <data name="纪要模板中心" xml:space="preserve">
+    <value>Notes templates</value>
+  </data>
+  <data name="词库管理" xml:space="preserve">
+    <value>Glossary</value>
+  </data>
+  <data name="词库管理即将上线" xml:space="preserve">
+    <value>Glossary management coming soon</value>
+  </data>
+  <data name="语言与字幕" xml:space="preserve">
+    <value>Language &amp; subtitles</value>
+  </data>
+  <data name="字幕目标语言" xml:space="preserve">
+    <value>Subtitle target language</value>
+  </data>
+  <data name="纪要输出语言" xml:space="preserve">
+    <value>Notes output language</value>
+  </data>
+  <data name="会议与纪要" xml:space="preserve">
+    <value>Meetings &amp; notes</value>
+  </data>
+  <data name="静音自动结束" xml:space="preserve">
+    <value>Auto-end on silence</value>
+  </data>
+  <data name="模型与系统" xml:space="preserve">
+    <value>Models &amp; system</value>
+  </data>
+  <data name="离线识别模型" xml:space="preserve">
+    <value>Offline speech models</value>
+  </data>
+  <data name="打开模型向导" xml:space="preserve">
+    <value>Open model setup</value>
+  </data>
+  <data name="重新校验" xml:space="preserve">
+    <value>Re-verify</value>
+  </data>
+  <data name="正在录音时无法重新校验模型" xml:space="preserve">
+    <value>Cannot re-verify models while recording</value>
+  </data>
+  <data name="后台运行与电池优化" xml:space="preserve">
+    <value>Background &amp; battery</value>
+  </data>
+  <data name="已忽略电池优化" xml:space="preserve">
+    <value>Exempted</value>
+  </data>
+  <data name="去设置" xml:space="preserve">
+    <value>Configure</value>
+  </data>
+  <data name="允许后台运行并忽略电池优化，避免锁屏或国产系统中断录音" xml:space="preserve">
+    <value>Ignore battery optimization so background recording is not killed</value>
+  </data>
+  <data name="后台录音与息屏识别不易被系统中断" xml:space="preserve">
+    <value>Protected from system battery throttling during background recording</value>
+  </data>
+  <data name="请在系统设置 › 应用 › 电池中允许后台运行" xml:space="preserve">
+    <value>Allow background activity in System Settings › Apps › Battery</value>
+  </data>
+  <data name="导出调试日志" xml:space="preserve">
+    <value>Export debug log</value>
+  </data>
+  <data name="分享脱敏运行日志（不含转写文本与密钥）" xml:space="preserve">
+    <value>Share sanitized log (no transcripts or API keys)</value>
+  </data>
+  <data name="暂无调试日志" xml:space="preserve">
+    <value>No debug log yet</value>
+  </data>
 </root>

@@ -11,7 +11,6 @@ using AndroidX.Activity.Result.Contract;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
 using Google.Android.Material.BottomNavigation;
-using Google.Android.Material.Card;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.App.UI;
@@ -175,8 +174,8 @@ public sealed class MainActivity : AppCompatActivity
                 live.RefreshLocalization();
             else if (active is RecordsFragment records)
                 records.RefreshLocalization();
-            else if (active is TabShellFragment shell)
-                shell.RefreshText();
+            else if (active is SettingsFragment settings)
+                settings.RefreshLocalization();
         }
     }
 
@@ -198,8 +197,10 @@ public sealed class MainActivity : AppCompatActivity
                 SupportFragmentManager.FindFragmentByTag(tag) as LiveFragment ?? new LiveFragment(),
             var id when id == Resource.Id.nav_records =>
                 SupportFragmentManager.FindFragmentByTag(tag) as RecordsFragment ?? new RecordsFragment(),
+            var id when id == Resource.Id.nav_settings =>
+                SupportFragmentManager.FindFragmentByTag(tag) as SettingsFragment ?? new SettingsFragment(),
             _ =>
-                SupportFragmentManager.FindFragmentByTag(tag) as TabShellFragment ?? TabShellFragment.Create(itemId),
+                SupportFragmentManager.FindFragmentByTag(tag) as LiveFragment ?? new LiveFragment(),
         };
 
         SupportFragmentManager
@@ -304,107 +305,6 @@ public sealed class MainActivity : AppCompatActivity
                 navBasePadTop,
                 navBasePadRight + barRight,
                 navBasePadBottom + barBottom);
-        }
-    }
-
-    public sealed class TabShellFragment : Fragment
-    {
-        private const string ArgTabId = "tab_id";
-        private TextView? titleView;
-        private TextView? subtitleView;
-        private TextView? statusView;
-
-        public static TabShellFragment Create(int tabId)
-        {
-            var args = new Bundle();
-            args.PutInt(ArgTabId, tabId);
-            return new TabShellFragment { Arguments = args };
-        }
-
-        public override View OnCreateView(LayoutInflater inflater, ViewGroup? container, Bundle? savedInstanceState)
-        {
-            var ctx = RequireContext();
-            var dp = (int)TypedValue.ApplyDimension(ComplexUnitType.Dip, 1, ctx.Resources!.DisplayMetrics!);
-
-            var scroll = new ScrollView(ctx);
-            var wrapper = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
-            wrapper.SetPadding(16 * dp, 20 * dp, 16 * dp, 20 * dp);
-
-            var card = new MaterialCardView(ctx)
-            {
-                Radius = 14f * dp,
-                CardElevation = 0f,
-                StrokeWidth = dp,
-                StrokeColor = Color.ParseColor("#E3E6EE"),
-            };
-            card.SetCardBackgroundColor(Color.White);
-
-            var body = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
-            body.SetPadding(20 * dp, 20 * dp, 20 * dp, 20 * dp);
-
-            titleView = new TextView(ctx)
-            {
-                TextSize = 20f,
-            };
-            titleView.SetTextColor(Color.ParseColor("#1E2235"));
-            titleView.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-
-            subtitleView = new TextView(ctx)
-            {
-                TextSize = 14f,
-            };
-            subtitleView.SetTextColor(Color.ParseColor("#646B80"));
-            subtitleView.SetPadding(0, 8 * dp, 0, 0);
-
-            statusView = new TextView(ctx)
-            {
-                TextSize = 13f,
-            };
-            statusView.SetTextColor(Color.ParseColor("#4F5BD5"));
-            statusView.SetPadding(0, 14 * dp, 0, 0);
-
-            body.AddView(titleView);
-            body.AddView(subtitleView);
-            body.AddView(statusView);
-            card.AddView(body);
-            wrapper.AddView(card);
-            scroll.AddView(wrapper);
-
-            RefreshText();
-            return scroll;
-        }
-
-        public void RefreshText()
-        {
-            if (titleView == null || subtitleView == null || statusView == null) return;
-            var model = HuiYiApplication.CurrentModel;
-            var tabId = Arguments?.GetInt(ArgTabId, Resource.Id.nav_meeting) ?? Resource.Id.nav_meeting;
-
-            if (tabId == Resource.Id.nav_records)
-            {
-                titleView.Text = L.T("会议记录");
-                subtitleView.Text = model.Store.All.Count == 0
-                    ? L.T("还没有会议记录")
-                    : L.F("会议 {0}", model.Store.All.Count);
-                statusView.Text = L.T("全部");
-            }
-            else if (tabId == Resource.Id.nav_settings)
-            {
-                titleView.Text = L.T("设置");
-                subtitleView.Text = model.Ai.Describe;
-                statusView.Text = model.Ai.HasKey
-                    ? L.T("已保存")
-                    : L.T("尚未下载");
-            }
-            else
-            {
-                titleView.Text = L.T("会议");
-                subtitleView.Text = Brand.Tagline;
-                statusView.Text = model.Models.Ready
-                    ? L.T("✓ 模型已就绪")
-                    : L.T("尚未下载");
-                statusView.SetTextColor(Color.ParseColor(model.Models.Ready ? "#22B07D" : "#4F5BD5"));
-            }
         }
     }
 }

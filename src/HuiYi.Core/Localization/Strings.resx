@@ -2509,4 +2509,133 @@
   <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
     <value>还没有添加任何部分，点击下方按钮添加。</value>
   </data>
+  <data name="添加 AI 服务" xml:space="preserve">
+    <value>添加 AI 服务</value>
+  </data>
+  <data name="编辑 AI 服务" xml:space="preserve">
+    <value>编辑 AI 服务</value>
+  </data>
+  <data name="点右上角「＋ 添加服务」接入大模型，或使用本地 Ollama。" xml:space="preserve">
+    <value>点右上角「＋ 添加服务」接入大模型，或使用本地 Ollama。</value>
+  </data>
+  <data name="设为当前使用" xml:space="preserve">
+    <value>设为当前使用</value>
+  </data>
+  <data name="已保存服务" xml:space="preserve">
+    <value>已保存服务</value>
+  </data>
+  <data name="已删除服务" xml:space="preserve">
+    <value>已删除服务</value>
+  </data>
+  <data name="清除 Key" xml:space="preserve">
+    <value>清除 Key</value>
+  </data>
+  <data name="保存后将清除已存的 API Key" xml:space="preserve">
+    <value>保存后将清除已存的 API Key</value>
+  </data>
+  <data name="局域网示例：http://192.168.1.100:11434（保存时自动补全 /v1）" xml:space="preserve">
+    <value>局域网示例：http://192.168.1.100:11434（保存时自动补全 /v1）</value>
+  </data>
+  <data name="搜索模型" xml:space="preserve">
+    <value>搜索模型</value>
+  </data>
+  <data name="没有匹配的模型" xml:space="preserve">
+    <value>没有匹配的模型</value>
+  </data>
+  <data name="已保存：{0}" xml:space="preserve">
+    <value>已保存：{0}</value>
+  </data>
+  <data name="未设置" xml:space="preserve">
+    <value>未设置</value>
+  </data>
+  <data name="可用" xml:space="preserve">
+    <value>可用</value>
+  </data>
+  <data name="可用 · {0:0.0}s" xml:space="preserve">
+    <value>可用 · {0:0.0}s</value>
+  </data>
+  <data name="Key 无效" xml:space="preserve">
+    <value>Key 无效</value>
+  </data>
+  <data name="无法连接" xml:space="preserve">
+    <value>无法连接</value>
+  </data>
+  <data name="缺少 Key" xml:space="preserve">
+    <value>缺少 Key</value>
+  </data>
+  <data name="尚未验证" xml:space="preserve">
+    <value>尚未验证</value>
+  </data>
+  <data name="已切换到 {0}" xml:space="preserve">
+    <value>已切换到 {0}</value>
+  </data>
+  <data name="快捷入口" xml:space="preserve">
+    <value>快捷入口</value>
+  </data>
+  <data name="纪要模板中心" xml:space="preserve">
+    <value>纪要模板中心</value>
+  </data>
+  <data name="词库管理" xml:space="preserve">
+    <value>词库管理</value>
+  </data>
+  <data name="词库管理即将上线" xml:space="preserve">
+    <value>词库管理即将上线</value>
+  </data>
+  <data name="语言与字幕" xml:space="preserve">
+    <value>语言与字幕</value>
+  </data>
+  <data name="字幕目标语言" xml:space="preserve">
+    <value>字幕目标语言</value>
+  </data>
+  <data name="纪要输出语言" xml:space="preserve">
+    <value>纪要输出语言</value>
+  </data>
+  <data name="会议与纪要" xml:space="preserve">
+    <value>会议与纪要</value>
+  </data>
+  <data name="静音自动结束" xml:space="preserve">
+    <value>静音自动结束</value>
+  </data>
+  <data name="模型与系统" xml:space="preserve">
+    <value>模型与系统</value>
+  </data>
+  <data name="离线识别模型" xml:space="preserve">
+    <value>离线识别模型</value>
+  </data>
+  <data name="打开模型向导" xml:space="preserve">
+    <value>打开模型向导</value>
+  </data>
+  <data name="重新校验" xml:space="preserve">
+    <value>重新校验</value>
+  </data>
+  <data name="正在录音时无法重新校验模型" xml:space="preserve">
+    <value>正在录音时无法重新校验模型</value>
+  </data>
+  <data name="后台运行与电池优化" xml:space="preserve">
+    <value>后台运行与电池优化</value>
+  </data>
+  <data name="已忽略电池优化" xml:space="preserve">
+    <value>已忽略电池优化</value>
+  </data>
+  <data name="去设置" xml:space="preserve">
+    <value>去设置</value>
+  </data>
+  <data name="允许后台运行并忽略电池优化，避免锁屏或国产系统中断录音" xml:space="preserve">
+    <value>允许后台运行并忽略电池优化，避免锁屏或国产系统中断录音</value>
+  </data>
+  <data name="后台录音与息屏识别不易被系统中断" xml:space="preserve">
+    <value>后台录音与息屏识别不易被系统中断</value>
+  </data>
+  <data name="请在系统设置 › 应用 › 电池中允许后台运行" xml:space="preserve">
+    <value>请在系统设置 › 应用 › 电池中允许后台运行</value>
+  </data>
+  <data name="导出调试日志" xml:space="preserve">
+    <value>导出调试日志</value>
+  </data>
+  <data name="分享脱敏运行日志（不含转写文本与密钥）" xml:space="preserve">
+    <value>分享脱敏运行日志（不含转写文本与密钥）</value>
+  </data>
+  <data name="暂无调试日志" xml:space="preserve">
+    <value>暂无调试日志</value>
+  </data>
 </root>

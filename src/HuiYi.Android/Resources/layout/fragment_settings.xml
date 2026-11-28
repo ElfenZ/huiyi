@@ -1,0 +1,940 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+            xmlns:app="http://schemas.android.com/apk/res-auto"
+            android:id="@+id/settingsScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/huiyi_ground"
+            android:clipToPadding="false"
+            android:fillViewport="true">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:paddingHorizontal="16dp"
+      android:paddingTop="14dp"
+      android:paddingBottom="28dp">
+
+    <!-- Card 1: Navigation Shortcuts -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/huiyi_surface"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/huiyi_line"
+        app:strokeWidth="1dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingTop="14dp"
+          android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settingsShortcutsHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="6dp"
+            android:text="快捷入口"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <!-- AI 服务 -->
+        <LinearLayout
+            android:id="@+id/settingsRowAi"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsAiTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="AI 服务"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsAiSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsAiBadge"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="6dp"
+              android:paddingHorizontal="8dp"
+              android:paddingVertical="3dp"
+              android:textSize="11.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 纪要模板中心 -->
+        <LinearLayout
+            android:id="@+id/settingsRowTemplates"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsTemplatesTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="纪要模板中心"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsTemplatesSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 词库管理 -->
+        <LinearLayout
+            android:id="@+id/settingsRowGlossary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsGlossaryTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="词库管理"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsGlossarySub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12.5sp" />
+          </LinearLayout>
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Card 2: 语言与字幕 -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/huiyi_surface"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/huiyi_line"
+        app:strokeWidth="1dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingTop="14dp"
+          android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settingsLangHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="6dp"
+            android:text="语言与字幕"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <!-- 界面语言 -->
+        <LinearLayout
+            android:id="@+id/settingsRowUiLang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsUiLangTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="界面语言"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsUiLangSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsUiLangValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:ellipsize="end"
+              android:maxWidth="130dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 字幕目标语言 -->
+        <LinearLayout
+            android:id="@+id/settingsRowTargetLang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsTargetLangTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="字幕目标语言"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsTargetLangSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsTargetLangValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:ellipsize="end"
+              android:maxWidth="130dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 纪要输出语言 -->
+        <LinearLayout
+            android:id="@+id/settingsRowNotesLang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <TextView
+              android:id="@+id/settingsNotesLangTitle"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:text="纪要输出语言"
+              android:textColor="@color/huiyi_ink"
+              android:textSize="15sp"
+              android:textStyle="bold" />
+
+          <TextView
+              android:id="@+id/settingsNotesLangValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:ellipsize="end"
+              android:maxWidth="130dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 翻译源 -->
+        <LinearLayout
+            android:id="@+id/settingsRowTranslator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsTranslatorTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="翻译源"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsTranslatorSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsTranslatorValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:ellipsize="end"
+              android:maxWidth="130dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Card 3: 会议与纪要 -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/huiyi_surface"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/huiyi_line"
+        app:strokeWidth="1dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingTop="14dp"
+          android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settingsMeetingHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="6dp"
+            android:text="会议与纪要"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <!-- 开会时实时整理纪要 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="12dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsLiveNotesTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="开会时实时整理纪要"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsLiveNotesSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/settingsLiveNotesSwitch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 区分发言人 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="12dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsSpeakerVoicesTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="按声音区分不同发言人（发言人 1、发言人 2…）"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsSpeakerVoicesSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/settingsSpeakerVoicesSwitch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 会后校对发言人 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="12dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsRedoSpeakersTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="会议结束后，用整场录音重新校对发言人"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsRedoSpeakersSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/settingsRedoSpeakersSwitch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 静音自动结束 -->
+        <LinearLayout
+            android:id="@+id/settingsRowSilenceEnd"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <TextView
+              android:id="@+id/settingsSilenceEndTitle"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:text="静音自动结束"
+              android:textColor="@color/huiyi_ink"
+              android:textSize="15sp"
+              android:textStyle="bold" />
+
+          <TextView
+              android:id="@+id/settingsSilenceEndValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 静音时长 -->
+        <LinearLayout
+            android:id="@+id/settingsRowSilenceMinutes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <TextView
+              android:id="@+id/settingsSilenceMinutesTitle"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:text="没人说话超过"
+              android:textColor="@color/huiyi_ink"
+              android:textSize="15sp"
+              android:textStyle="bold" />
+
+          <TextView
+              android:id="@+id/settingsSilenceMinutesValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="4dp"
+              android:maxLines="1"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Card 4: 模型与系统 -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="@color/huiyi_surface"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/huiyi_line"
+        app:strokeWidth="1dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingTop="14dp"
+          android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settingsSystemHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="6dp"
+            android:text="模型与系统"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <!-- 离线识别模型 -->
+        <LinearLayout
+            android:id="@+id/settingsRowModels"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsModelsTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="离线识别模型"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsModelsSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsModelsBadge"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="6dp"
+              android:paddingHorizontal="8dp"
+              android:paddingVertical="3dp"
+              android:textSize="11.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 后台运行与电池优化 -->
+        <LinearLayout
+            android:id="@+id/settingsRowBattery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsBatteryTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="后台运行与电池优化"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsBatterySub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsBatteryBadge"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="6dp"
+              android:paddingHorizontal="8dp"
+              android:paddingVertical="3dp"
+              android:textSize="11.5sp"
+              android:textStyle="bold" />
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 导出调试日志 -->
+        <LinearLayout
+            android:id="@+id/settingsRowExportLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsExportLogTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="导出调试日志"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsExportLogSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+  </LinearLayout>
+</ScrollView>

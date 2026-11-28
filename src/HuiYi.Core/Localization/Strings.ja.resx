@@ -2509,4 +2509,133 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
     <value>項目がまだありません。下のボタンから追加してください。</value>
   </data>
+  <data name="添加 AI 服务" xml:space="preserve">
+    <value>AI サービスを追加</value>
+  </data>
+  <data name="编辑 AI 服务" xml:space="preserve">
+    <value>AI サービスを編集</value>
+  </data>
+  <data name="点右上角「＋ 添加服务」接入大模型，或使用本地 Ollama。" xml:space="preserve">
+    <value>右上の「＋ サービスを追加」からモデルを接続するか、ローカル Ollama を設定できます。</value>
+  </data>
+  <data name="设为当前使用" xml:space="preserve">
+    <value>現在のサービスに設定</value>
+  </data>
+  <data name="已保存服务" xml:space="preserve">
+    <value>サービスを保存しました</value>
+  </data>
+  <data name="已删除服务" xml:space="preserve">
+    <value>サービスを削除しました</value>
+  </data>
+  <data name="清除 Key" xml:space="preserve">
+    <value>キーを削除</value>
+  </data>
+  <data name="保存后将清除已存的 API Key" xml:space="preserve">
+    <value>保存時に保存済みの API キーを削除します</value>
+  </data>
+  <data name="局域网示例：http://192.168.1.100:11434（保存时自动补全 /v1）" xml:space="preserve">
+    <value>LAN の例：http://192.168.1.100:11434（保存時に /v1 を自動補完）</value>
+  </data>
+  <data name="搜索模型" xml:space="preserve">
+    <value>モデルを検索</value>
+  </data>
+  <data name="没有匹配的模型" xml:space="preserve">
+    <value>一致するモデルがありません</value>
+  </data>
+  <data name="已保存：{0}" xml:space="preserve">
+    <value>保存済み：{0}</value>
+  </data>
+  <data name="未设置" xml:space="preserve">
+    <value>未設定</value>
+  </data>
+  <data name="可用" xml:space="preserve">
+    <value>利用可能</value>
+  </data>
+  <data name="可用 · {0:0.0}s" xml:space="preserve">
+    <value>利用可能 · {0:0.0}s</value>
+  </data>
+  <data name="Key 无效" xml:space="preserve">
+    <value>キー無効</value>
+  </data>
+  <data name="无法连接" xml:space="preserve">
+    <value>接続不可</value>
+  </data>
+  <data name="缺少 Key" xml:space="preserve">
+    <value>キー未設定</value>
+  </data>
+  <data name="尚未验证" xml:space="preserve">
+    <value>未検証</value>
+  </data>
+  <data name="已切换到 {0}" xml:space="preserve">
+    <value>{0} に切り替えました</value>
+  </data>
+  <data name="快捷入口" xml:space="preserve">
+    <value>クイックアクセス</value>
+  </data>
+  <data name="纪要模板中心" xml:space="preserve">
+    <value>議事録テンプレート</value>
+  </data>
+  <data name="词库管理" xml:space="preserve">
+    <value>用語集管理</value>
+  </data>
+  <data name="词库管理即将上线" xml:space="preserve">
+    <value>用語集管理は近日公開予定です</value>
+  </data>
+  <data name="语言与字幕" xml:space="preserve">
+    <value>言語と字幕</value>
+  </data>
+  <data name="字幕目标语言" xml:space="preserve">
+    <value>字幕の翻訳先言語</value>
+  </data>
+  <data name="纪要输出语言" xml:space="preserve">
+    <value>議事録の出力言語</value>
+  </data>
+  <data name="会议与纪要" xml:space="preserve">
+    <value>会議と議事録</value>
+  </data>
+  <data name="静音自动结束" xml:space="preserve">
+    <value>無音時の自動終了</value>
+  </data>
+  <data name="模型与系统" xml:space="preserve">
+    <value>モデルとシステム</value>
+  </data>
+  <data name="离线识别模型" xml:space="preserve">
+    <value>オフライン音声モデル</value>
+  </data>
+  <data name="打开模型向导" xml:space="preserve">
+    <value>モデル設定を開く</value>
+  </data>
+  <data name="重新校验" xml:space="preserve">
+    <value>再検証</value>
+  </data>
+  <data name="正在录音时无法重新校验模型" xml:space="preserve">
+    <value>録音中はモデルを再検証できません</value>
+  </data>
+  <data name="后台运行与电池优化" xml:space="preserve">
+    <value>バックグラウンド実行とバッテリー最適化</value>
+  </data>
+  <data name="已忽略电池优化" xml:space="preserve">
+    <value>除外済み</value>
+  </data>
+  <data name="去设置" xml:space="preserve">
+    <value>設定する</value>
+  </data>
+  <data name="允许后台运行并忽略电池优化，避免锁屏或国产系统中断录音" xml:space="preserve">
+    <value>バックグラウンド動作を許可し、画面消灯時の録音中断を防ぎます</value>
+  </data>
+  <data name="后台录音与息屏识别不易被系统中断" xml:space="preserve">
+    <value>バッテリー最適化の対象外に設定されており、安定して録音できます</value>
+  </data>
+  <data name="请在系统设置 › 应用 › 电池中允许后台运行" xml:space="preserve">
+    <value>システム設定 › アプリ › バッテリー でバックグラウンド動作を許可してください</value>
+  </data>
+  <data name="导出调试日志" xml:space="preserve">
+    <value>デバッグログをエクスポート</value>
+  </data>
+  <data name="分享脱敏运行日志（不含转写文本与密钥）" xml:space="preserve">
+    <value>マスキング済みログを共有（文字起こしやキーは含まれません）</value>
+  </data>
+  <data name="暂无调试日志" xml:space="preserve">
+    <value>デバッグログはまだありません</value>
+  </data>
 </root>

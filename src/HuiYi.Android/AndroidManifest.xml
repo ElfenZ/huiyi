@@ -41,6 +41,13 @@
         android:theme="@style/Theme.HuiYi"
         android:windowSoftInputMode="adjustResize" />
 
+    <activity
+        android:name="io.github.lingyichen.huiyi.UI.AiProvidersActivity"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+        android:exported="false"
+        android:theme="@style/Theme.HuiYi"
+        android:windowSoftInputMode="adjustResize" />
+
     <service
         android:name="io.github.lingyichen.huiyi.Platform.MeetingForegroundService"
         android:exported="false"
