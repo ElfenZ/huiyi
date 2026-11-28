@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HuiYi.Core\HuiYi.Core.csproj" />
+    <ProjectReference Include="..\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
   </ItemGroup>
 
   <ItemGroup>

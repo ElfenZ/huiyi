@@ -30,7 +30,7 @@ public sealed class MeetingController
     /// or null. Runs in the background; the line is updated when it answers.
     public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
     /// Meeting apps currently using a microphone (id → display name); overridden per platform.
-    public static Func<Dictionary<string, string>> DefaultMeetingApps { get; set; } = MicUsers.InCall;
+    public static Func<Dictionary<string, string>> DefaultMeetingApps { get; set; } = () => new();
     /// Per-instance override for active meeting app detection; falls back to DefaultMeetingApps.
     public Func<Dictionary<string, string>>? ActiveMeetingApps { get; set; }
     /// One recording per channel (the PC, the microphone), checked separately after the meeting.

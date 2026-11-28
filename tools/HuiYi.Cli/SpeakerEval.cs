@@ -378,7 +378,7 @@ static class SpeakerEval
         var buf = new byte[reader.WaveFormat.AverageBytesPerSecond];
         int n;
         while (all.Count < minutes * 60 * 16000 && (n = reader.Read(buf, 0, buf.Length)) > 0)
-            all.AddRange(resampler.Process(Resampler.ToMonoFloat(buf, n, reader.WaveFormat)));
+            all.AddRange(resampler.Process(reader.WaveFormat.ToMonoFloat(buf, n)));
         return all.ToArray();
     }
 }

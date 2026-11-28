@@ -8,6 +8,7 @@ namespace HuiYi.Tests;
 
 /// The AI client against a local stand-in for an OpenAI-compatible service: what it sends to each
 /// kind of platform, and how it reads what comes back.
+[Collection("AI key store")]
 public sealed class AiTests : IDisposable
 {
     private readonly HttpListener listener = new();

@@ -265,6 +265,17 @@ public sealed class KeyStoreTests : IDisposable
         AIKey.Backend = store;
         Assert.Null(AIKey.Read("bailian"));
     }
+
+    [Fact]
+    public void AIKeyWithNullBackendReturnsNullAndRefusesSave()
+    {
+        AIKey.Backend = null;
+
+        Assert.False(AIKey.Save("deepseek", "sk-no-backend"));
+        Assert.Null(AIKey.Read("deepseek"));
+        AIKey.Remove("deepseek");
+        Assert.Null(AIKey.Read("deepseek"));
+    }
 }
 
 public sealed class SessionPackageTests : IDisposable

@@ -223,10 +223,7 @@ public class NotesBatchTests
 
 }
 
-[CollectionDefinition("Notes batch integration", DisableParallelization = true)]
-public class NotesBatchCollection { }
-
-[Collection("Notes batch integration")]
+[Collection("AI key store")]
 public sealed class NotesBatchIntegrationTests : IDisposable
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "huiyi-notes-" + Guid.NewGuid().ToString("N"));

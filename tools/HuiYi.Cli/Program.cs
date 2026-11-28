@@ -20,6 +20,7 @@ Log.Echo = l => Console.Error.WriteLine("  · " + l);
 // HUIYI_DATA=<dir>: settings and keys from there instead of the app's own (models stay shared), e.g.
 // to point the AI service at a test server.
 if (Environment.GetEnvironmentVariable("HUIYI_DATA") is { Length: > 0 } dataDir) Paths.Roaming = dataDir;
+WindowsPlatform.EnsureRegistered();
 var cmd = args.FirstOrDefault() ?? "help";
 var models = new ModelStore();
 string[] sys = Windows.System.UserProfile.GlobalizationPreferences.Languages.ToArray();
@@ -452,7 +453,7 @@ switch (cmd)
             using var wav = new WaveFileReader(new MemoryStream(bytes));
             var raw = new byte[wav.Length];
             var n = wav.Read(raw, 0, raw.Length);
-            var mono = new Resampler(wav.WaveFormat.SampleRate).Process(Resampler.ToMonoFloat(raw, n, wav.WaveFormat));
+            var mono = new Resampler(wav.WaveFormat.SampleRate).Process(wav.WaveFormat.ToMonoFloat(raw, n));
             writer.WriteSamples(mono, 0, mono.Length);
             var gap = new float[(int)(0.8 * 16000)];
             writer.WriteSamples(gap, 0, gap.Length);
@@ -568,6 +569,6 @@ static float[] ReadAll(string path)
     var buf = new byte[reader.WaveFormat.AverageBytesPerSecond];
     int n;
     while ((n = reader.Read(buf, 0, buf.Length)) > 0)
-        all.AddRange(resampler.Process(Resampler.ToMonoFloat(buf, n, reader.WaveFormat)));
+        all.AddRange(resampler.Process(reader.WaveFormat.ToMonoFloat(buf, n)));
     return all.ToArray();
 }

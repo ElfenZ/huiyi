@@ -1,22 +1,10 @@
 using HuiYi.Audio;
 using HuiYi.Localization;
-using NAudio.Wave;
 
 namespace HuiYi.Speech;
 
 public static class MediaImport
 {
-    public static async Task<Session> Recognize(string path, Recognizer recognizer, ModelStore models,
-        bool distinguishVoices, IProgress<double>? progress, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        double duration;
-        using (var reader = new MediaFoundationReader(path)) duration = reader.TotalTime.TotalSeconds;
-        if (duration <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
-        using var source = new FileSource(path, realTime: false);
-        return await Recognize(Path.GetFileNameWithoutExtension(path), duration, source, recognizer, models, distinguishVoices, progress, token).ConfigureAwait(false);
-    }
-
     /// Recognizes speech from a platform-provided finite 16 kHz mono audio source.
     public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
         Recognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token)
