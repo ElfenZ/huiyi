@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="108dp"
+        android:height="108dp"
+        android:viewportWidth="100"
+        android:viewportHeight="100">
+  <group>
+    <clip-path android:pathData="M 23,0 H 77 A 23,23 0 0 1 100,23 V 77 A 23,23 0 0 1 77,100 H 23 A 23,23 0 0 1 0,77 V 23 A 23,23 0 0 1 23,0 Z" />
+
+    <!-- Mint background matching Icons.cs / assets/icon.svg -->
+    <path
+        android:fillColor="#22B07D"
+        android:pathData="M 0,0 H 100 V 100 H 0 Z" />
+    <path
+        android:fillColor="#34D6A8"
+        android:fillAlpha="0.35"
+        android:pathData="M 0,0 H 100 V 50 H 0 Z" />
+
+    <!-- Antenna and AI spark -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M 50,30 Q 46,22 50,14" />
+    <path
+        android:fillColor="#FFE066"
+        android:pathData="M 51,3 C 52.44,9.56 52.44,9.56 59,11 C 52.44,12.44 52.44,12.44 51,19 C 49.56,12.44 49.56,12.44 43,11 C 49.56,9.56 49.56,9.56 51,3 Z" />
+
+    <!-- Buddy speech bubble -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 12,64 A 38,34 0 1 0 88,64 A 38,34 0 1 0 12,64 Z" />
+    <path
+        android:fillColor="#15171C"
+        android:pathData="M 33.4,54 A 4.6,6 0 1 0 42.6,54 A 4.6,6 0 1 0 33.4,54 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 37.8,51.8 A 1.6,1.6 0 1 0 41.0,51.8 A 1.6,1.6 0 1 0 37.8,51.8 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#15171C"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M 57,54 Q 62,49 67,54" />
+    <path
+        android:fillColor="#FF9EB8"
+        android:fillAlpha="0.75"
+        android:pathData="M 25.8,62 A 4.2,4.2 0 1 0 34.2,62 A 4.2,4.2 0 1 0 25.8,62 Z" />
+    <path
+        android:fillColor="#FF9EB8"
+        android:fillAlpha="0.75"
+        android:pathData="M 67.8,62 A 4.2,4.2 0 1 0 76.2,62 A 4.2,4.2 0 1 0 67.8,62 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#15171C"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M 46,60 Q 50,64 54,60" />
+
+    <!-- Bilingual note card -->
+    <group
+        android:pivotX="50"
+        android:pivotY="74"
+        android:rotation="-3">
+      <path
+          android:fillColor="#0B5E49"
+          android:fillAlpha="0.25"
+          android:pathData="M 6,62.5 H 86 A 12,12 0 0 1 98,74.5 V 102.5 A 12,12 0 0 1 86,114.5 H 6 A 12,12 0 0 1 -6,102.5 V 74.5 A 12,12 0 0 1 6,62.5 Z" />
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M 6,64 H 86 A 12,12 0 0 1 98,76 V 104 A 12,12 0 0 1 86,116 H 6 A 12,12 0 0 1 -6,104 V 76 A 12,12 0 0 1 6,64 Z" />
+      <path
+          android:fillColor="#00000000"
+          android:strokeColor="#1E2235"
+          android:strokeWidth="5.4"
+          android:strokeLineCap="round"
+          android:pathData="M 28,77 H 76" />
+      <path
+          android:fillColor="#00000000"
+          android:strokeColor="#119C7A"
+          android:strokeWidth="5.4"
+          android:strokeLineCap="round"
+          android:pathData="M 28,88 H 58" />
+    </group>
+  </group>
+</vector>

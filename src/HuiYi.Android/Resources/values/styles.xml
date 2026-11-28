@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Theme.HuiYi" parent="Theme.Material3.Light.NoActionBar">
+    <item name="colorPrimary">@color/huiyi_primary</item>
+    <item name="colorOnPrimary">@color/huiyi_surface</item>
+    <item name="colorPrimaryContainer">@color/huiyi_primary_soft</item>
+    <item name="colorOnPrimaryContainer">@color/huiyi_primary</item>
+    <item name="colorSecondary">@color/huiyi_on_air</item>
+    <item name="colorOnSecondary">@color/huiyi_surface</item>
+    <item name="colorSurface">@color/huiyi_surface</item>
+    <item name="colorOnSurface">@color/huiyi_ink</item>
+    <item name="colorOnSurfaceVariant">@color/huiyi_muted</item>
+    <item name="colorOutline">@color/huiyi_line</item>
+    <item name="android:colorBackground">@color/huiyi_ground</item>
+    <item name="android:windowBackground">@color/huiyi_ground</item>
+    <item name="android:statusBarColor">@color/huiyi_surface</item>
+    <item name="android:windowLightStatusBar">true</item>
+  </style>
+
+  <style name="Widget.HuiYi.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+    <item name="android:color">@color/huiyi_primary_soft</item>
+  </style>
+</resources>
