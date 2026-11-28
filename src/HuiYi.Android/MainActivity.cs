@@ -1,16 +1,20 @@
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.OS;
 using Android.Util;
 using Android.Views;
 using Android.Widget;
+using AndroidX.Activity.Result;
+using AndroidX.Activity.Result.Contract;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
 using Google.Android.Material.BottomNavigation;
 using Google.Android.Material.Card;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
+using HuiYi.App.UI;
 using HuiYi.Localization;
 using Fragment = AndroidX.Fragment.App.Fragment;
 
@@ -28,10 +32,13 @@ namespace HuiYi.App;
 public sealed class MainActivity : AppCompatActivity
 {
     private const string StateSelectedTab = "selected_tab";
+    private const string StateSetupLaunched = "setup_launched";
 
     private TextView? toolbarTitle;
     private BottomNavigationView? bottomNav;
+    private ActivityResultLauncher? setupLauncher;
     private int currentTabId = Resource.Id.nav_meeting;
+    private bool setupLaunched;
     private static bool keyStoreSelfTested;
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
@@ -40,6 +47,10 @@ public sealed class MainActivity : AppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         SetContentView(Resource.Layout.activity_main);
+
+        setupLauncher = RegisterForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            new SetupResultCallback(this));
 
         var topBar = FindViewById<View>(Resource.Id.topBar);
         toolbarTitle = FindViewById<TextView>(Resource.Id.toolbarTitle);
@@ -55,6 +66,7 @@ public sealed class MainActivity : AppCompatActivity
         if (savedInstanceState != null)
         {
             currentTabId = savedInstanceState.GetInt(StateSelectedTab, Resource.Id.nav_meeting);
+            setupLaunched = savedInstanceState.GetBoolean(StateSetupLaunched, false);
         }
 
         if (bottomNav != null)
@@ -64,6 +76,7 @@ public sealed class MainActivity : AppCompatActivity
         }
 
         L.Changed += OnLanguageChanged;
+        Model.StateChanged += OnModelStateChanged;
         ApplyLanguage();
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) == null)
         {
@@ -71,17 +84,38 @@ public sealed class MainActivity : AppCompatActivity
         }
         RunKeyStoreSelfTestOnce();
         Log.Debug($"main: ready models={(Model.Models.Ready ? "ready" : "missing")} ai={Model.Ai.State}");
+
+        if (!setupLaunched && (!Model.Settings.OnboardingDone || !Model.Models.Ready))
+        {
+            setupLaunched = true;
+            OpenSetup();
+        }
+    }
+
+    public void OpenSetup()
+    {
+        var intent = new Intent(this, typeof(SetupActivity));
+        if (setupLauncher != null) setupLauncher.Launch(intent);
+        else StartActivity(intent);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        ApplyLanguage();
     }
 
     protected override void OnSaveInstanceState(Bundle outState)
     {
         base.OnSaveInstanceState(outState);
         outState.PutInt(StateSelectedTab, currentTabId);
+        outState.PutBoolean(StateSetupLaunched, setupLaunched);
     }
 
     protected override void OnDestroy()
     {
         L.Changed -= OnLanguageChanged;
+        Model.StateChanged -= OnModelStateChanged;
         if (bottomNav != null) bottomNav.ItemSelected -= OnNavItemSelected;
         base.OnDestroy();
     }
@@ -98,8 +132,12 @@ public sealed class MainActivity : AppCompatActivity
 
     private void OnLanguageChanged() => Model.Ui(ApplyLanguage);
 
+    private void OnModelStateChanged() => Model.Ui(ApplyLanguage);
+
     private void ApplyLanguage()
     {
+        if (IsDestroyed || IsFinishing) return;
+
         if (toolbarTitle != null) toolbarTitle.Text = Brand.Name;
         if (bottomNav?.Menu is { } menu)
         {
@@ -108,8 +146,20 @@ public sealed class MainActivity : AppCompatActivity
             menu.FindItem(Resource.Id.nav_settings)?.SetTitle(L.T("设置"));
         }
 
-        if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is TabShellFragment shell)
+        if (!SupportFragmentManager.IsDestroyed &&
+            SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is TabShellFragment shell)
+        {
             shell.RefreshText();
+        }
+    }
+
+    private sealed class SetupResultCallback(MainActivity owner)
+        : Java.Lang.Object, IActivityResultCallback
+    {
+        public void OnActivityResult(Java.Lang.Object? result)
+        {
+            owner.ApplyLanguage();
+        }
     }
 
     private void ShowTab(int itemId)

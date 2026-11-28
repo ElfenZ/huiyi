@@ -2257,4 +2257,52 @@
   <data name="麦克风已关闭：点一下开启，同时收听你和会议室里的声音" xml:space="preserve">
     <value>麥克風已關閉：點一下開啟，同時收聽你和會議室裡的聲音</value>
   </data>
+  <data name="第 {0} / {1} 步" xml:space="preserve">
+    <value>第 {0} / {1} 步</value>
+  </data>
+  <data name="本机识别，隐私优先" xml:space="preserve">
+    <value>本機辨識，隱私優先</value>
+  </data>
+  <data name="语音识别与声纹区分全部在本机完成，会议录音只保存在你的手机里，绝不上传。" xml:space="preserve">
+    <value>語音辨識與聲紋區分全部在本機完成，會議錄音只儲存在你的手機裡，絕不上傳。</value>
+  </data>
+  <data name="支持中文、英语、日语、韩语、粤语，配合免费翻译源即可实时看双语字幕与记录。" xml:space="preserve">
+    <value>支援中文、英語、日語、韓語、粵語，搭配免費翻譯源即可即時查看雙語字幕與記錄。</value>
+  </data>
+  <data name="约 {0:0} MB · 只需下载一次" xml:space="preserve">
+    <value>約 {0:0} MB · 只需下載一次</value>
+  </data>
+  <data name="包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。" xml:space="preserve">
+    <value>包含 SenseVoice 語音辨識、Silero VAD 語音偵測與 3D-Speaker 聲紋模型，全部校驗 SHA-256。</value>
+  </data>
+  <data name="开始下载" xml:space="preserve">
+    <value>開始下載</value>
+  </data>
+  <data name="已下载 {0:0.0} / {1:0.0} MB" xml:space="preserve">
+    <value>已下載 {0:0.0} / {1:0.0} MB</value>
+  </data>
+  <data name="已取消下载，可随时继续" xml:space="preserve">
+    <value>已取消下載，可隨時繼續</value>
+  </data>
+  <data name="不接大模型也能正常用字幕、免费翻译和会议记录。接入后可自动生成纪要，人名和术语也更准。" xml:space="preserve">
+    <value>不接大模型也能正常使用字幕、免費翻譯與會議記錄。接入後可自動生成紀要，人名與術語也更準確。</value>
+  </data>
+  <data name="API Key 仅用 Android Keystore 加密保存于本机，绝不写入配置或日志。" xml:space="preserve">
+    <value>API Key 僅透過 Android Keystore 加密儲存於本機，絕不寫入設定或日誌。</value>
+  </data>
+  <data name="稍后设置，立即开始" xml:space="preserve">
+    <value>稍後設定，立即開始</value>
+  </data>
+  <data name="共 {0} 个模型，点击选择" xml:space="preserve">
+    <value>共 {0} 個模型，點擊選擇</value>
+  </data>
+  <data name="选择模型" xml:space="preserve">
+    <value>選擇模型</value>
+  </data>
+  <data name="选择平台" xml:space="preserve">
+    <value>選擇平台</value>
+  </data>
+  <data name="密钥保存失败，请重试" xml:space="preserve">
+    <value>金鑰儲存失敗，請重試</value>
+  </data>
 </root>

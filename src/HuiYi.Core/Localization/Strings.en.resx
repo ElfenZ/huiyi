@@ -2257,4 +2257,52 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="麦克风已关闭：点一下开启，同时收听你和会议室里的声音" xml:space="preserve">
     <value>Microphone off: click to turn it on and hear you and the room too</value>
   </data>
+  <data name="第 {0} / {1} 步" xml:space="preserve">
+    <value>Step {0} of {1}</value>
+  </data>
+  <data name="本机识别，隐私优先" xml:space="preserve">
+    <value>On-device recognition, privacy first</value>
+  </data>
+  <data name="语音识别与声纹区分全部在本机完成，会议录音只保存在你的手机里，绝不上传。" xml:space="preserve">
+    <value>Speech recognition and speaker separation run entirely on your device. Recordings stay on your phone and are never uploaded.</value>
+  </data>
+  <data name="支持中文、英语、日语、韩语、粤语，配合免费翻译源即可实时看双语字幕与记录。" xml:space="preserve">
+    <value>Supports Chinese, English, Japanese, Korean, and Cantonese with live bilingual subtitles and transcripts using free translators.</value>
+  </data>
+  <data name="约 {0:0} MB · 只需下载一次" xml:space="preserve">
+    <value>About {0:0} MB · one-time download</value>
+  </data>
+  <data name="包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。" xml:space="preserve">
+    <value>Includes SenseVoice speech recognition, Silero VAD, and 3D-Speaker voiceprint models, each verified with SHA-256.</value>
+  </data>
+  <data name="开始下载" xml:space="preserve">
+    <value>Start download</value>
+  </data>
+  <data name="已下载 {0:0.0} / {1:0.0} MB" xml:space="preserve">
+    <value>Downloaded {0:0.0} / {1:0.0} MB</value>
+  </data>
+  <data name="已取消下载，可随时继续" xml:space="preserve">
+    <value>Download canceled. You can resume anytime.</value>
+  </data>
+  <data name="不接大模型也能正常用字幕、免费翻译和会议记录。接入后可自动生成纪要，人名和术语也更准。" xml:space="preserve">
+    <value>Live subtitles, free translation, and meeting records work without an AI model. Connect one for automatic notes and more accurate names and terms.</value>
+  </data>
+  <data name="API Key 仅用 Android Keystore 加密保存于本机，绝不写入配置或日志。" xml:space="preserve">
+    <value>Your API key is encrypted on-device with Android Keystore and never written to settings or logs.</value>
+  </data>
+  <data name="稍后设置，立即开始" xml:space="preserve">
+    <value>Set up later, start now</value>
+  </data>
+  <data name="共 {0} 个模型，点击选择" xml:space="preserve">
+    <value>{0} models found. Tap to choose</value>
+  </data>
+  <data name="选择模型" xml:space="preserve">
+    <value>Choose model</value>
+  </data>
+  <data name="选择平台" xml:space="preserve">
+    <value>Choose platform</value>
+  </data>
+  <data name="密钥保存失败，请重试" xml:space="preserve">
+    <value>Could not save the API key. Please try again.</value>
+  </data>
 </root>

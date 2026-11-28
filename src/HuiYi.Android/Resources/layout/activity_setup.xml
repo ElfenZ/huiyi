@@ -1,0 +1,563 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:id="@+id/setupRoot"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/huiyi_ground"
+              android:orientation="vertical">
+
+  <!-- Top brand & step indicator -->
+  <LinearLayout
+      android:id="@+id/setupTopBar"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="@color/huiyi_surface"
+      android:gravity="center_vertical"
+      android:minHeight="56dp"
+      android:orientation="horizontal"
+      android:paddingHorizontal="16dp"
+      android:paddingVertical="10dp">
+
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_huiyi_mark" />
+
+    <TextView
+        android:id="@+id/setupHeaderTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="会译 · 开始使用"
+        android:textColor="@color/huiyi_ink"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/setupStepBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:text="第 1 / 3 步"
+        android:textColor="@color/huiyi_primary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+  </LinearLayout>
+
+  <com.google.android.material.progressindicator.LinearProgressIndicator
+      android:id="@+id/setupStepProgress"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:max="3"
+      android:progress="1"
+      app:indicatorColor="@color/huiyi_primary"
+      app:trackColor="@color/huiyi_primary_soft"
+      app:trackCornerRadius="0dp"
+      app:trackThickness="3dp" />
+
+  <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/huiyi_line" />
+
+  <ScrollView
+      android:id="@+id/setupScroll"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:fillViewport="true">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="24dp">
+
+      <!-- Step 1: Welcome & Privacy -->
+      <LinearLayout
+          android:id="@+id/setupPageWelcome"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingBottom="24dp">
+
+          <ImageView
+              android:layout_width="76dp"
+              android:layout_height="76dp"
+              android:contentDescription="@null"
+              android:src="@drawable/ic_huiyi_mark" />
+
+          <TextView
+              android:id="@+id/welcomeBrandTitle"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="16dp"
+              android:text="会译"
+              android:textColor="@color/huiyi_ink"
+              android:textSize="26sp"
+              android:textStyle="bold" />
+
+          <TextView
+              android:id="@+id/welcomeTagline"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="6dp"
+              android:gravity="center"
+              android:text="会议实时字幕与纪要"
+              android:textColor="@color/huiyi_muted"
+              android:textSize="15sp" />
+        </LinearLayout>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/huiyi_surface"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/huiyi_line"
+            app:strokeWidth="1dp">
+
+          <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="vertical"
+              android:padding="20dp">
+
+            <TextView
+                android:id="@+id/privacyTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="本机识别，隐私优先"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/privacyBody1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingMultiplier="1.35"
+                android:text="语音识别与声纹区分全部在本机完成，会议录音只保存在你的手机里，绝不上传。"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/privacyBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingMultiplier="1.35"
+                android:text="支持中文、英语、日语、韩语、粤语，配合免费翻译源即可实时看双语字幕与记录。"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="14sp" />
+          </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+      </LinearLayout>
+
+      <!-- Step 2: On-device Model Download & SHA-256 Verification -->
+      <LinearLayout
+          android:id="@+id/setupPageModels"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:visibility="gone">
+
+        <TextView
+            android:id="@+id/modelsTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="下载本机语音模型"
+            android:textColor="@color/huiyi_ink"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/modelsSizeDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="约 270 MB · 只需下载一次"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/modelsDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingMultiplier="1.35"
+            android:text="包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。"
+            android:textColor="@color/huiyi_muted"
+            android:textSize="14sp" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            app:cardBackgroundColor="@color/huiyi_surface"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/huiyi_line"
+            app:strokeWidth="1dp">
+
+          <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="vertical"
+              android:padding="20dp">
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/modelsProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="1000"
+                android:progress="0"
+                app:indicatorColor="@color/huiyi_primary"
+                app:trackColor="@color/huiyi_primary_soft"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="8dp" />
+
+            <TextView
+                android:id="@+id/modelsStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="尚未下载"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/modelsDetailText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingMultiplier="1.3"
+                android:text="下载完成后才能继续"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+              <com.google.android.material.button.MaterialButton
+                  android:id="@+id/modelsStartBtn"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="开始下载"
+                  android:textColor="@color/huiyi_surface"
+                  app:backgroundTint="@color/huiyi_primary"
+                  app:cornerRadius="10dp" />
+
+              <com.google.android.material.button.MaterialButton
+                  android:id="@+id/modelsCancelBtn"
+                  style="@style/Widget.Material3.Button.OutlinedButton"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text="取消"
+                  android:textColor="@color/huiyi_ink"
+                  android:visibility="gone"
+                  app:cornerRadius="10dp"
+                  app:strokeColor="@color/huiyi_line" />
+            </LinearLayout>
+          </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+      </LinearLayout>
+
+      <!-- Step 3: Optional AI Service Setup -->
+      <LinearLayout
+          android:id="@+id/setupPageAi"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:visibility="gone">
+
+        <TextView
+            android:id="@+id/aiTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="接入一个大模型"
+            android:textColor="@color/huiyi_ink"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/aiSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingMultiplier="1.35"
+            android:text="不接大模型也能正常用字幕、免费翻译和会议记录。接入后可自动生成纪要，人名和术语也更准。"
+            android:textColor="@color/huiyi_muted"
+            android:textSize="14sp" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardBackgroundColor="@color/huiyi_surface"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/huiyi_line"
+            app:strokeWidth="1dp">
+
+          <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="vertical"
+              android:padding="18dp">
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/aiPresetLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="平台"
+                app:boxCornerRadiusBottomEnd="10dp"
+                app:boxCornerRadiusBottomStart="10dp"
+                app:boxCornerRadiusTopEnd="10dp"
+                app:boxCornerRadiusTopStart="10dp">
+
+              <com.google.android.material.textfield.TextInputEditText
+                  android:id="@+id/aiPresetInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:clickable="true"
+                  android:cursorVisible="false"
+                  android:focusable="false"
+                  android:inputType="none"
+                  android:textColor="@color/huiyi_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                android:id="@+id/aiPresetHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/aiUrlLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="Base URL"
+                app:boxCornerRadiusBottomEnd="10dp"
+                app:boxCornerRadiusBottomStart="10dp"
+                app:boxCornerRadiusTopEnd="10dp"
+                app:boxCornerRadiusTopStart="10dp">
+
+              <com.google.android.material.textfield.TextInputEditText
+                  android:id="@+id/aiUrlInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:inputType="textUri"
+                  android:singleLine="true"
+                  android:textColor="@color/huiyi_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/aiModelLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="模型"
+                app:boxCornerRadiusBottomEnd="10dp"
+                app:boxCornerRadiusBottomStart="10dp"
+                app:boxCornerRadiusTopEnd="10dp"
+                app:boxCornerRadiusTopStart="10dp">
+
+              <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                  android:id="@+id/aiModelInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:inputType="textNoSuggestions"
+                  android:singleLine="true"
+                  android:textColor="@color/huiyi_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+              <TextView
+                  android:id="@+id/aiModelHint"
+                  android:layout_width="0dp"
+                  android:layout_height="wrap_content"
+                  android:layout_weight="1"
+                  android:textColor="@color/huiyi_muted"
+                  android:textSize="12sp" />
+
+              <com.google.android.material.button.MaterialButton
+                  android:id="@+id/aiFetchModelsBtn"
+                  style="@style/Widget.Material3.Button.TextButton"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:minHeight="36dp"
+                  android:text="获取模型列表"
+                  android:textColor="@color/huiyi_primary"
+                  android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/aiKeyLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:hint="API Key"
+                app:boxCornerRadiusBottomEnd="10dp"
+                app:boxCornerRadiusBottomStart="10dp"
+                app:boxCornerRadiusTopEnd="10dp"
+                app:boxCornerRadiusTopStart="10dp"
+                app:endIconMode="password_toggle">
+
+              <com.google.android.material.textfield.TextInputEditText
+                  android:id="@+id/aiKeyInput"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:importantForAutofill="no"
+                  android:inputType="textPassword"
+                  android:singleLine="true"
+                  android:textColor="@color/huiyi_ink" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+              <TextView
+                  android:id="@+id/aiKeyHint"
+                  android:layout_width="0dp"
+                  android:layout_height="wrap_content"
+                  android:layout_weight="1"
+                  android:textColor="@color/huiyi_muted"
+                  android:textSize="12sp" />
+
+              <com.google.android.material.button.MaterialButton
+                  android:id="@+id/aiGetKeyBtn"
+                  style="@style/Widget.Material3.Button.TextButton"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:minHeight="36dp"
+                  android:text="去申请 key ↗"
+                  android:textColor="@color/huiyi_primary"
+                  android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/aiPrivacyNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingMultiplier="1.25"
+                android:text="API Key 仅用 Android Keystore 加密保存于本机，绝不写入配置或日志。"
+                android:textColor="@color/huiyi_faint"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/aiTestSaveBtn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="保存并验证"
+                android:textColor="@color/huiyi_surface"
+                app:backgroundTint="@color/huiyi_primary"
+                app:cornerRadius="10dp" />
+
+            <TextView
+                android:id="@+id/aiStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="13sp"
+                android:visibility="gone" />
+          </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+      </LinearLayout>
+    </FrameLayout>
+  </ScrollView>
+
+  <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/huiyi_line" />
+
+  <!-- Bottom wizard bar -->
+  <LinearLayout
+      android:id="@+id/setupBottomBar"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="@color/huiyi_surface"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingHorizontal="16dp"
+      android:paddingVertical="12dp">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/setupBackBtn"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="上一步"
+        android:textColor="@color/huiyi_muted"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/setupSkipBtn"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="稍后设置，立即开始"
+        android:textColor="@color/huiyi_primary"
+        android:visibility="gone"
+        app:cornerRadius="10dp"
+        app:strokeColor="@color/huiyi_primary" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/setupPrimaryBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="下一步"
+        android:textColor="@color/huiyi_surface"
+        app:backgroundTint="@color/huiyi_primary"
+        app:cornerRadius="10dp" />
+  </LinearLayout>
+
+</LinearLayout>

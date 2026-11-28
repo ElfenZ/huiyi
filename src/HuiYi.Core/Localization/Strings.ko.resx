@@ -2257,4 +2257,52 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="麦克风已关闭：点一下开启，同时收听你和会议室里的声音" xml:space="preserve">
     <value>마이크 꺼짐: 클릭하면 켜고 나와 회의실 소리도 함께 듣습니다</value>
   </data>
+  <data name="第 {0} / {1} 步" xml:space="preserve">
+    <value>{0} / {1}단계</value>
+  </data>
+  <data name="本机识别，隐私优先" xml:space="preserve">
+    <value>기기 내 인식으로 개인정보 보호</value>
+  </data>
+  <data name="语音识别与声纹区分全部在本机完成，会议录音只保存在你的手机里，绝不上传。" xml:space="preserve">
+    <value>음성 인식과 화자 분리는 모두 기기에서 처리됩니다. 회의 녹음은 휴대전화에만 저장되며 절대 업로드되지 않습니다.</value>
+  </data>
+  <data name="支持中文、英语、日语、韩语、粤语，配合免费翻译源即可实时看双语字幕与记录。" xml:space="preserve">
+    <value>중국어, 영어, 일본어, 한국어, 광동어를 지원하며 무료 번역기로 실시간 이중 자막과 기록을 볼 수 있습니다.</value>
+  </data>
+  <data name="约 {0:0} MB · 只需下载一次" xml:space="preserve">
+    <value>약 {0:0} MB · 최초 1회 다운로드</value>
+  </data>
+  <data name="包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。" xml:space="preserve">
+    <value>SenseVoice 음성 인식, Silero VAD, 3D-Speaker 성문 모델이 포함되며 모두 SHA-256으로 검증됩니다.</value>
+  </data>
+  <data name="开始下载" xml:space="preserve">
+    <value>다운로드 시작</value>
+  </data>
+  <data name="已下载 {0:0.0} / {1:0.0} MB" xml:space="preserve">
+    <value>다운로드됨 {0:0.0} / {1:0.0} MB</value>
+  </data>
+  <data name="已取消下载，可随时继续" xml:space="preserve">
+    <value>다운로드가 취소되었습니다. 언제든 다시 시작할 수 있습니다</value>
+  </data>
+  <data name="不接大模型也能正常用字幕、免费翻译和会议记录。接入后可自动生成纪要，人名和术语也更准。" xml:space="preserve">
+    <value>AI 모델 없이도 자막, 무료 번역, 회의 기록을 사용할 수 있습니다. 연결하면 회의록 자동 생성과 이름·용어 정확도가 높아집니다.</value>
+  </data>
+  <data name="API Key 仅用 Android Keystore 加密保存于本机，绝不写入配置或日志。" xml:space="preserve">
+    <value>API 키는 Android Keystore로 기기에만 암호화 저장되며 설정이나 로그에 기록되지 않습니다.</value>
+  </data>
+  <data name="稍后设置，立即开始" xml:space="preserve">
+    <value>나중에 설정하고 시작</value>
+  </data>
+  <data name="共 {0} 个模型，点击选择" xml:space="preserve">
+    <value>모델 {0}개를 찾았습니다. 탭하여 선택</value>
+  </data>
+  <data name="选择模型" xml:space="preserve">
+    <value>모델 선택</value>
+  </data>
+  <data name="选择平台" xml:space="preserve">
+    <value>플랫폼 선택</value>
+  </data>
+  <data name="密钥保存失败，请重试" xml:space="preserve">
+    <value>API 키를 저장하지 못했습니다. 다시 시도하세요</value>
+  </data>
 </root>
