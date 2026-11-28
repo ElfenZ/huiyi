@@ -52,9 +52,11 @@ public sealed class AndroidAppModel
 
     private readonly Handler mainHandler = new(Looper.MainLooper!);
     private readonly object engineGate = new();
+    private readonly SemaphoreSlim listenGate = new(1, 1);
     private Task<bool>? loading;
     private bool isLoading;
     private int startingCount;
+    private long stopEpoch;
     private ListenEngine? listenEngine;
     private Voiceprints? voiceprints;
     private bool printsFailed;
@@ -254,28 +256,78 @@ public sealed class AndroidAppModel
     public async Task<bool> StartListeningInternalAsync(IAudioSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        long myEpoch;
         lock (engineGate)
         {
-            if (IsListening) return true;
+            myEpoch = stopEpoch;
             startingCount++;
         }
+        var gateAcquired = false;
         try
         {
-            if (!await EnsureEnginesAsync()) return false;
-            MeetingController? meeting;
+            await listenGate.WaitAsync();
+            gateAcquired = true;
+
+            var aborted = false;
             lock (engineGate)
             {
-                meeting = Meeting;
-                if (meeting == null) return false;
-                if (meeting.IsListening) return true;
+                if (stopEpoch != myEpoch) aborted = true;
+                else if (IsListening) return true;
             }
+            if (aborted)
+            {
+                try { source.Dispose(); } catch { }
+                return false;
+            }
+
+            if (!await EnsureEnginesAsync())
+            {
+                try { source.Dispose(); } catch { }
+                return false;
+            }
+
+            MeetingController? meeting = null;
+            lock (engineGate)
+            {
+                if (stopEpoch != myEpoch)
+                {
+                    aborted = true;
+                }
+                else
+                {
+                    meeting = Meeting;
+                    if (meeting == null) aborted = true;
+                    else if (meeting.IsListening) return true;
+                }
+            }
+            if (aborted || meeting == null)
+            {
+                try { source.Dispose(); } catch { }
+                return false;
+            }
+
             ReportMicSilenced(false);
             meeting.Start(source);
+
+            var stoppedDuringStart = false;
+            lock (engineGate)
+            {
+                if (stopEpoch != myEpoch) stoppedDuringStart = true;
+            }
+            if (stoppedDuringStart)
+            {
+                meeting.Stop();
+                ReportMicSilenced(false);
+                Ui(() => StateChanged?.Invoke());
+                return false;
+            }
+
             Ui(() => StateChanged?.Invoke());
             return true;
         }
         finally
         {
+            if (gateAcquired) listenGate.Release();
             lock (engineGate) startingCount--;
         }
     }
@@ -284,7 +336,11 @@ public sealed class AndroidAppModel
     public void StopListeningInternal()
     {
         MeetingController? meeting;
-        lock (engineGate) meeting = Meeting;
+        lock (engineGate)
+        {
+            stopEpoch++;
+            meeting = Meeting;
+        }
         meeting?.Stop();
         ReportMicSilenced(false);
         Ui(() => StateChanged?.Invoke());
@@ -479,7 +535,7 @@ public sealed class AndroidAppModel
 
     public void Shutdown()
     {
-        if (IsListening) Meeting?.Stop();
+        StopListeningInternal();
         Store.Flush();
         ReleaseIdleModels();
     }

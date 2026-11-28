@@ -676,22 +676,29 @@ public sealed class PostProcessWaitTests : IDisposable
         controller.Record(0, new float[Recognizer.SampleRate * 2]);
 
         controller.Stop();
-        var waitTask = controller.WaitPostProcessAsync();
+        try
+        {
+            var waitTask = controller.WaitPostProcessAsync();
 
-        Assert.True(redoEntered.Wait(TimeSpan.FromSeconds(5)));
-        Assert.True(controller.IsRedoing);
-        Assert.False(waitTask.IsCompleted);
-        Assert.False(redoneFired.IsSet);
+            Assert.True(redoEntered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(controller.IsRedoing);
+            Assert.False(waitTask.IsCompleted);
+            Assert.False(redoneFired.IsSet);
 
-        redoRelease.Set();
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        await waitTask.WaitAsync(timeoutCts.Token);
+            redoRelease.Set();
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await waitTask.WaitAsync(timeoutCts.Token);
 
-        Assert.True(redoneFired.IsSet);
-        Assert.Equal(sessionId, redoneSession);
-        Assert.Equal(1, redoneRelabelled);
-        Assert.False(controller.IsRedoing);
-        Assert.True(controller.WaitPostProcessAsync().IsCompletedSuccessfully);
+            Assert.True(redoneFired.IsSet);
+            Assert.Equal(sessionId, redoneSession);
+            Assert.Equal(1, redoneRelabelled);
+            Assert.False(controller.IsRedoing);
+            Assert.True(controller.WaitPostProcessAsync().IsCompletedSuccessfully);
+        }
+        finally
+        {
+            redoRelease.Set();
+        }
     }
 
     [Fact]
@@ -753,5 +760,113 @@ public sealed class PostProcessWaitTests : IDisposable
         Assert.True(notes.Notes.Final);
         Assert.Equal("最终标题", store.Get(session.Id)!.Notes!.Title);
         Assert.True(notes.WaitIdleAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task MeetingWaitPostProcessNeverMissesRedoWhenStopRunsConcurrently()
+    {
+        var store = new SessionStore(Path.Combine(root, "sessions"));
+        var settings = new AppSettings { RedoSpeakers = true, SpeakerVoices = true, TranslationOn = false };
+        var ai = new AiClient();
+        var translator = new TranslationService(ai);
+        var notes = new NotesEngine(ai, store);
+        var rec = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+        using var listen = new ListenEngine(rec, new ModelStore(Path.Combine(root, "models")));
+        var controller = new MeetingController(settings, store, translator, notes, listen, () => ["zh-CN"]);
+
+        var redoCalls = 0;
+        var redoEntered = new ManualResetEventSlim(false);
+        var redoRelease = new ManualResetEventSlim(false);
+        var redoneFired = new ManualResetEventSlim(false);
+
+        controller.Redo = (_, lines, _) =>
+        {
+            Interlocked.Increment(ref redoCalls);
+            redoEntered.Set();
+            Assert.True(redoRelease.Wait(TimeSpan.FromSeconds(10)));
+            var first = lines[0];
+            return new MeetingRedo.Plan(
+                new Dictionary<string, List<MeetingRedo.Piece>>
+                {
+                    [first.Id] = [new MeetingRedo.Piece(first.T, first.End ?? first.T + 1.0, first.Src, first.SrcLang, 2)]
+                },
+                Relabelled: 1,
+                Split: 0);
+        };
+        controller.Redone += (_, _, _) => redoneFired.Set();
+
+        using var source = new DummyAudioSource();
+        controller.Start(source);
+        var sessionId = controller.SessionId!;
+        store.Mutate(sessionId, s =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                s.Lines.Add(new TranscriptLine
+                {
+                    Id = $"line-{i}",
+                    T = i * 0.4,
+                    End = i * 0.4 + 0.3,
+                    Speaker = "them",
+                    Src = $"第 {i + 1} 句测试话语",
+                    SrcLang = "zh-CN",
+                    DstLang = "en",
+                    Voice = 1,
+                });
+            }
+        });
+        controller.Record(0, new float[Recognizer.SampleRate * 2]);
+
+        var hookActive = true;
+        var sawIsRedoingInGap = false;
+        var sawWaitPendingInGap = false;
+        var stop2FinishedWhileInGap = false;
+        Task? waitFromGap = null;
+        Task? concurrentStop = null;
+
+        store.Changed += () =>
+        {
+            if (!Volatile.Read(ref hookActive)) return;
+            Volatile.Write(ref hookActive, false);
+            // Inside store.End(at): SessionId is already cleared, while RedoSpeakers has not been queued yet.
+            sawIsRedoingInGap = controller.IsRedoing;
+            waitFromGap = controller.WaitPostProcessAsync();
+            sawWaitPendingInGap = !waitFromGap.IsCompleted;
+
+            var stop2Started = new ManualResetEventSlim(false);
+            concurrentStop = Task.Run(() =>
+            {
+                stop2Started.Set();
+                controller.Stop();
+            });
+            stop2Started.Wait(TimeSpan.FromSeconds(5));
+            Thread.Sleep(20);
+            stop2FinishedWhileInGap = concurrentStop.IsCompleted;
+        };
+
+        controller.Stop();
+        try
+        {
+            Assert.True(sawIsRedoingInGap);
+            Assert.True(sawWaitPendingInGap);
+            Assert.False(stop2FinishedWhileInGap);
+            Assert.NotNull(waitFromGap);
+            Assert.NotNull(concurrentStop);
+
+            Assert.True(redoEntered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(waitFromGap!.IsCompleted);
+
+            redoRelease.Set();
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Task.WhenAll(concurrentStop!, waitFromGap).WaitAsync(timeoutCts.Token);
+
+            Assert.Equal(1, Volatile.Read(ref redoCalls));
+            Assert.True(redoneFired.IsSet);
+            Assert.False(controller.IsRedoing);
+        }
+        finally
+        {
+            redoRelease.Set();
+        }
     }
 }

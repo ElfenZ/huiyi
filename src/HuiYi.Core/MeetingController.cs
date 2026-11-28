@@ -57,6 +57,7 @@ public sealed class MeetingController
     private readonly SpeakerTagger? speakers;
     private readonly SpeakerNamer? namer;
     private readonly object gate = new();
+    private readonly object lifecycleGate = new();
     private readonly object postProcessGate = new();
     private readonly List<Task> postProcessTasks = [];
 
@@ -140,66 +141,92 @@ public sealed class MeetingController
 
     public void Start(IAudioSource source)
     {
-        if (IsListening) return;
-        var s = store.Begin();
-        lock (gate)
+        lock (lifecycleGate)
         {
-            SessionId = s.Id;
-            startedAt = s.StartedAt;
-            Array.Clear(lastThemId);
-            lastShownId = null;
-            micLines.Clear();
-            standIns.Clear();
-            settled.Clear();
-            partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+            if (IsListening) return;
+            var s = store.Begin();
+            lock (gate)
+            {
+                SessionId = s.Id;
+                startedAt = s.StartedAt;
+                Array.Clear(lastThemId);
+                lastShownId = null;
+                micLines.Clear();
+                standIns.Clear();
+                settled.Clear();
+                partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+            }
+            speakers?.Reset();
+            StartRecording(s.Id);
+            notes.Language = NotesLanguage;
+            notes.Begin(s.Id);
+            listen.Start(source);
+            endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
+            endTimer = new Timer(_ => TickEnd(), null, 5000, 5000);
+            Log.Debug($"meeting: started {s.Id}");
         }
-        speakers?.Reset();
-        StartRecording(s.Id);
-        notes.Language = NotesLanguage;
-        notes.Begin(s.Id);
-        listen.Start(source);
-        endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
-        endTimer = new Timer(_ => TickEnd(), null, 5000, 5000);
-        Log.Debug($"meeting: started {s.Id}");
         StateChanged?.Invoke();
     }
 
     public void Stop(DateTime? at = null)
     {
-        if (!IsListening) return;
-        endTimer?.Dispose();
-        endTimer = null;
-        endWatch = null;
-        listen.Stop();
-        var id = SessionId;
-        lock (gate) SessionId = null;
-        store.End(at);
-        var audio = StopRecording();
-        if (id != null && store.Get(id) != null)
+        var emitted = false;
+        lock (lifecycleGate)
         {
-            notes.Finish();
-            namer?.Guess(id, force: true);
-        }
-        Log.Debug($"meeting: ended {id}");
-        if (id != null && audio.Any(a => a != null))
-        {
-            lock (postProcessGate)
+            if (!IsListening) return;
+
+            // Keep WaitPostProcessAsync() / IsRedoing active before clearing SessionId so callers
+            // never observe a false idle gap while Stop() drains audio and queues RedoSpeakers.
+            var stopSentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sentinelTask = stopSentinel.Task;
+            lock (postProcessGate) postProcessTasks.Add(sentinelTask);
+
+            try
             {
-                Task? redoTask = null;
-                redoTask = Task.Run(() =>
+                endTimer?.Dispose();
+                endTimer = null;
+                endWatch = null;
+                listen.Stop();
+                var id = SessionId;
+                lock (gate) SessionId = null;
+                store.End(at);
+                var audio = StopRecording();
+                if (id != null && store.Get(id) != null)
                 {
-                    try { RedoSpeakers(id, audio); }
-                    finally
+                    notes.Finish();
+                    namer?.Guess(id, force: true);
+                }
+                Log.Debug($"meeting: ended {id}");
+                if (id != null && audio.Any(a => a != null))
+                {
+                    lock (postProcessGate)
                     {
-                        lock (postProcessGate) postProcessTasks.Remove(redoTask!);
+                        Task? redoTask = null;
+                        redoTask = Task.Run(() =>
+                        {
+                            try { RedoSpeakers(id, audio); }
+                            finally
+                            {
+                                lock (postProcessGate) postProcessTasks.Remove(redoTask!);
+                            }
+                        });
+                        postProcessTasks.Add(redoTask);
                     }
-                });
-                postProcessTasks.Add(redoTask);
+                }
+                emitted = true;
+            }
+            finally
+            {
+                lock (postProcessGate) postProcessTasks.Remove(sentinelTask);
+                stopSentinel.TrySetResult();
             }
         }
-        SubtitleChanged?.Invoke(new Subtitle("", "", false));
-        StateChanged?.Invoke();
-        EndPending?.Invoke(null);
+        if (emitted)
+        {
+            SubtitleChanged?.Invoke(new Subtitle("", "", false));
+            StateChanged?.Invoke();
+            EndPending?.Invoke(null);
+        }
     }
 
     // MARK: The recording for the after-meeting check
