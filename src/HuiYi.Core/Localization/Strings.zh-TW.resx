@@ -2305,4 +2305,13 @@
   <data name="密钥保存失败，请重试" xml:space="preserve">
     <value>金鑰儲存失敗，請重試</value>
   </data>
+  <data name="正在校对发言人与生成纪要…" xml:space="preserve">
+    <value>正在校對發言人與生成紀要…</value>
+  </data>
+  <data name="麦克风被系统静音" xml:space="preserve">
+    <value>麥克風已被系統靜音</value>
+  </data>
+  <data name="正在处理…" xml:space="preserve">
+    <value>正在處理…</value>
+  </data>
 </root>

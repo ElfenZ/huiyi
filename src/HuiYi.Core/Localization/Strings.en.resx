@@ -2305,4 +2305,13 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="密钥保存失败，请重试" xml:space="preserve">
     <value>Could not save the API key. Please try again.</value>
   </data>
+  <data name="正在校对发言人与生成纪要…" xml:space="preserve">
+    <value>Refining speakers and generating notes…</value>
+  </data>
+  <data name="麦克风被系统静音" xml:space="preserve">
+    <value>Microphone silenced by system</value>
+  </data>
+  <data name="正在处理…" xml:space="preserve">
+    <value>Processing…</value>
+  </data>
 </root>

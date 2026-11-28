@@ -27,6 +27,11 @@
         android:theme="@style/Theme.HuiYi"
         android:windowSoftInputMode="adjustResize" />
 
+    <service
+        android:name="io.github.lingyichen.huiyi.Platform.MeetingForegroundService"
+        android:exported="false"
+        android:foregroundServiceType="microphone|dataSync|mediaProcessing" />
+
     <provider
         android:name="androidx.core.content.FileProvider"
         android:authorities="${applicationId}.fileprovider"

@@ -39,6 +39,13 @@ public sealed class HuiYiApplication : Application
         AndroidPaths.Init(this);
         AIKey.Backend = new AndroidKeyStore();
         CurrentModel = new AndroidAppModel();
+        CurrentModel.IsBackgroundServiceBusy = () => MeetingForegroundService.IsBusy;
+        CurrentModel.OnStartMeetingRequested = ctx =>
+        {
+            MeetingForegroundService.StartRecording(ctx);
+            return Task.CompletedTask;
+        };
+        CurrentModel.OnStopMeetingRequested = MeetingForegroundService.RequestStopRecording;
         Log.Debug("app: android started");
     }
 

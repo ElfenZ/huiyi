@@ -2305,4 +2305,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="密钥保存失败，请重试" xml:space="preserve">
     <value>API キーを保存できませんでした。もう一度お試しください</value>
   </data>
+  <data name="正在校对发言人与生成纪要…" xml:space="preserve">
+    <value>話者の照合と議事録を作成中…</value>
+  </data>
+  <data name="麦克风被系统静音" xml:space="preserve">
+    <value>システムによりマイクがミュートされました</value>
+  </data>
+  <data name="正在处理…" xml:space="preserve">
+    <value>処理中…</value>
+  </data>
 </root>
