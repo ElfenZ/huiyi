@@ -2437,4 +2437,76 @@
   <data name="导入中…" xml:space="preserve">
     <value>匯入中…</value>
   </data>
+  <data name="＋ 新建模板" xml:space="preserve">
+    <value>＋ 新增範本</value>
+  </data>
+  <data name="复制并自定义" xml:space="preserve">
+    <value>複製並自訂</value>
+  </data>
+  <data name="新建模板" xml:space="preserve">
+    <value>新增範本</value>
+  </data>
+  <data name="编辑模板" xml:space="preserve">
+    <value>編輯範本</value>
+  </data>
+  <data name="编辑" xml:space="preserve">
+    <value>編輯</value>
+  </data>
+  <data name="下移" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="确定" xml:space="preserve">
+    <value>確定</value>
+  </data>
+  <data name="模板名称" xml:space="preserve">
+    <value>範本名稱</value>
+  </data>
+  <data name="请输入模板名称" xml:space="preserve">
+    <value>請輸入範本名稱</value>
+  </data>
+  <data name="请输入部分标题" xml:space="preserve">
+    <value>請輸入部分標題</value>
+  </data>
+  <data name="添加部分" xml:space="preserve">
+    <value>新增部分</value>
+  </data>
+  <data name="编辑部分" xml:space="preserve">
+    <value>編輯部分</value>
+  </data>
+  <data name="列表样式" xml:space="preserve">
+    <value>清單樣式</value>
+  </data>
+  <data name="已设为默认模板" xml:space="preserve">
+    <value>已設為預設範本</value>
+  </data>
+  <data name="已删除模板" xml:space="preserve">
+    <value>已刪除範本</value>
+  </data>
+  <data name="还没有自定义模板，可点右上角「＋ 新建模板」，或点内置模板「复制并自定义」。" xml:space="preserve">
+    <value>還沒有自訂範本，可點右上角「＋ 新增範本」，或點內建範本「複製並自訂」。</value>
+  </data>
+  <data name="当前默认：{0}" xml:space="preserve">
+    <value>目前預設：{0}</value>
+  </data>
+  <data name="已开启" xml:space="preserve">
+    <value>已開啟</value>
+  </data>
+  <data name="未开启" xml:space="preserve">
+    <value>未開啟</value>
+  </data>
+  <data name="放弃修改？" xml:space="preserve">
+    <value>放棄變更？</value>
+  </data>
+  <data name="有未保存的修改，确定要放弃吗？" xml:space="preserve">
+    <value>有未儲存的變更，確定要放棄嗎？</value>
+  </data>
+  <data name="放弃" xml:space="preserve">
+    <value>放棄</value>
+  </data>
+  <data name="继续编辑" xml:space="preserve">
+    <value>繼續編輯</value>
+  </data>
+  <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
+    <value>還沒有新增任何部分，點擊下方按鈕新增。</value>
+  </data>
 </root>

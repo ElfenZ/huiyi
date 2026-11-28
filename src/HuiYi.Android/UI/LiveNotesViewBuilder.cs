@@ -1007,7 +1007,7 @@ internal static class LiveNotesViewBuilder
         return tv;
     }
 
-    private static LinearLayout CreateFlowRows(Context ctx, IReadOnlyList<View> children, int maxWidthPx, int hGapPx, int vGapPx)
+    internal static LinearLayout CreateFlowRows(Context ctx, IReadOnlyList<View> children, int maxWidthPx, int hGapPx, int vGapPx)
     {
         var root = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
         LinearLayout? currentRow = null;

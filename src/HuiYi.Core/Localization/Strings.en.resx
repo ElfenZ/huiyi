@@ -2437,4 +2437,76 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="导入中…" xml:space="preserve">
     <value>Importing…</value>
   </data>
+  <data name="＋ 新建模板" xml:space="preserve">
+    <value>+ New template</value>
+  </data>
+  <data name="复制并自定义" xml:space="preserve">
+    <value>Copy and customize</value>
+  </data>
+  <data name="新建模板" xml:space="preserve">
+    <value>New template</value>
+  </data>
+  <data name="编辑模板" xml:space="preserve">
+    <value>Edit template</value>
+  </data>
+  <data name="编辑" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="下移" xml:space="preserve">
+    <value>Move down</value>
+  </data>
+  <data name="确定" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="模板名称" xml:space="preserve">
+    <value>Template name</value>
+  </data>
+  <data name="请输入模板名称" xml:space="preserve">
+    <value>Please enter a template name</value>
+  </data>
+  <data name="请输入部分标题" xml:space="preserve">
+    <value>Please enter a section title</value>
+  </data>
+  <data name="添加部分" xml:space="preserve">
+    <value>Add section</value>
+  </data>
+  <data name="编辑部分" xml:space="preserve">
+    <value>Edit section</value>
+  </data>
+  <data name="列表样式" xml:space="preserve">
+    <value>List style</value>
+  </data>
+  <data name="已设为默认模板" xml:space="preserve">
+    <value>Set as default template</value>
+  </data>
+  <data name="已删除模板" xml:space="preserve">
+    <value>Template deleted</value>
+  </data>
+  <data name="还没有自定义模板，可点右上角「＋ 新建模板」，或点内置模板「复制并自定义」。" xml:space="preserve">
+    <value>No custom templates yet. Tap &quot;+ New template&quot; above, or open a built-in template to copy and customize.</value>
+  </data>
+  <data name="当前默认：{0}" xml:space="preserve">
+    <value>Default: {0}</value>
+  </data>
+  <data name="已开启" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="未开启" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="放弃修改？" xml:space="preserve">
+    <value>Discard changes?</value>
+  </data>
+  <data name="有未保存的修改，确定要放弃吗？" xml:space="preserve">
+    <value>You have unsaved changes. Discard them?</value>
+  </data>
+  <data name="放弃" xml:space="preserve">
+    <value>Discard</value>
+  </data>
+  <data name="继续编辑" xml:space="preserve">
+    <value>Keep editing</value>
+  </data>
+  <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
+    <value>No sections yet. Tap below to add one.</value>
+  </data>
 </root>

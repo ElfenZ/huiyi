@@ -2437,4 +2437,76 @@
   <data name="导入中…" xml:space="preserve">
     <value>导入中…</value>
   </data>
+  <data name="＋ 新建模板" xml:space="preserve">
+    <value>＋ 新建模板</value>
+  </data>
+  <data name="复制并自定义" xml:space="preserve">
+    <value>复制并自定义</value>
+  </data>
+  <data name="新建模板" xml:space="preserve">
+    <value>新建模板</value>
+  </data>
+  <data name="编辑模板" xml:space="preserve">
+    <value>编辑模板</value>
+  </data>
+  <data name="编辑" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="下移" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="确定" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="模板名称" xml:space="preserve">
+    <value>模板名称</value>
+  </data>
+  <data name="请输入模板名称" xml:space="preserve">
+    <value>请输入模板名称</value>
+  </data>
+  <data name="请输入部分标题" xml:space="preserve">
+    <value>请输入部分标题</value>
+  </data>
+  <data name="添加部分" xml:space="preserve">
+    <value>添加部分</value>
+  </data>
+  <data name="编辑部分" xml:space="preserve">
+    <value>编辑部分</value>
+  </data>
+  <data name="列表样式" xml:space="preserve">
+    <value>列表样式</value>
+  </data>
+  <data name="已设为默认模板" xml:space="preserve">
+    <value>已设为默认模板</value>
+  </data>
+  <data name="已删除模板" xml:space="preserve">
+    <value>已删除模板</value>
+  </data>
+  <data name="还没有自定义模板，可点右上角「＋ 新建模板」，或点内置模板「复制并自定义」。" xml:space="preserve">
+    <value>还没有自定义模板，可点右上角「＋ 新建模板」，或点内置模板「复制并自定义」。</value>
+  </data>
+  <data name="当前默认：{0}" xml:space="preserve">
+    <value>当前默认：{0}</value>
+  </data>
+  <data name="已开启" xml:space="preserve">
+    <value>已开启</value>
+  </data>
+  <data name="未开启" xml:space="preserve">
+    <value>未开启</value>
+  </data>
+  <data name="放弃修改？" xml:space="preserve">
+    <value>放弃修改？</value>
+  </data>
+  <data name="有未保存的修改，确定要放弃吗？" xml:space="preserve">
+    <value>有未保存的修改，确定要放弃吗？</value>
+  </data>
+  <data name="放弃" xml:space="preserve">
+    <value>放弃</value>
+  </data>
+  <data name="继续编辑" xml:space="preserve">
+    <value>继续编辑</value>
+  </data>
+  <data name="还没有添加任何部分，点击下方按钮添加。" xml:space="preserve">
+    <value>还没有添加任何部分，点击下方按钮添加。</value>
+  </data>
 </root>
