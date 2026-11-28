@@ -36,6 +36,8 @@ public sealed class AndroidAppModel
     public bool IsListening => Meeting?.IsListening == true;
     public string? LiveSessionId => Meeting?.SessionId;
     public bool IsMicSilenced { get; private set; }
+    public MeetingController.Subtitle? CurrentSubtitle { get; private set; }
+    public MeetingEndWatch.Pending? CurrentEndPending { get; private set; }
 
     /// Bound by MeetingForegroundService so idle memory cleanup and cold-start checks know when background work is active.
     public Func<bool> IsBackgroundServiceBusy { get; set; } = () => false;
@@ -205,11 +207,27 @@ public sealed class AndroidAppModel
             };
             var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
                 tagger, new SpeakerNamer(Ai, Store));
-            meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+            meeting.SubtitleChanged += s => Ui(() =>
+            {
+                CurrentSubtitle = s.Live ? s : null;
+                Subtitle?.Invoke(s);
+            });
             meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-            meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+            meeting.StateChanged += () => Ui(() =>
+            {
+                if (!IsListening)
+                {
+                    CurrentSubtitle = null;
+                    CurrentEndPending = null;
+                }
+                StateChanged?.Invoke();
+            });
             meeting.Error += m => Ui(() => Toast?.Invoke(m));
-            meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
+            meeting.EndPending += p => Ui(() =>
+            {
+                CurrentEndPending = p;
+                EndPending?.Invoke(p);
+            });
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
@@ -343,7 +361,12 @@ public sealed class AndroidAppModel
         }
         meeting?.Stop();
         ReportMicSilenced(false);
-        Ui(() => StateChanged?.Invoke());
+        Ui(() =>
+        {
+            CurrentSubtitle = null;
+            CurrentEndPending = null;
+            StateChanged?.Invoke();
+        });
     }
 
     /// Waits until both MeetingRedo and final Notes generation (including any pass triggered by Redo) finish.

@@ -2314,4 +2314,37 @@
   <data name="正在处理…" xml:space="preserve">
     <value>正在處理…</value>
   </data>
+  <data name="继续记录" xml:space="preserve">
+    <value>繼續記錄</value>
+  </data>
+  <data name="立即结束" xml:space="preserve">
+    <value>立即結束</value>
+  </data>
+  <data name="会议开始后，听到的对话会一句句出现在这里。" xml:space="preserve">
+    <value>會議開始後，聽到的對話會一句句出現在這裡。</value>
+  </data>
+  <data name="需要麦克风权限" xml:space="preserve">
+    <value>需要麥克風權限</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限，请在系统设置中允许后重试。" xml:space="preserve">
+    <value>錄製會議語音需要開啟麥克風權限，請在系統設定中允許後重試。</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限。" xml:space="preserve">
+    <value>錄製會議語音需要開啟麥克風權限。</value>
+  </data>
+  <data name="前往设置" xml:space="preserve">
+    <value>前往設定</value>
+  </data>
+  <data name="选择纪要模板" xml:space="preserve">
+    <value>選擇紀要範本</value>
+  </data>
+  <data name="输入与已有发言人相同的名字会自动合并。" xml:space="preserve">
+    <value>輸入與已有發言人相同的名字會自動合併。</value>
+  </data>
+  <data name="已经定下的" xml:space="preserve">
+    <value>已決定的事項</value>
+  </data>
+  <data name="记录" xml:space="preserve">
+    <value>記錄</value>
+  </data>
 </root>

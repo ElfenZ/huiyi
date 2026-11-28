@@ -2314,4 +2314,37 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="正在处理…" xml:space="preserve">
     <value>Processing…</value>
   </data>
+  <data name="继续记录" xml:space="preserve">
+    <value>Keep recording</value>
+  </data>
+  <data name="立即结束" xml:space="preserve">
+    <value>End now</value>
+  </data>
+  <data name="会议开始后，听到的对话会一句句出现在这里。" xml:space="preserve">
+    <value>Once the meeting starts, spoken lines will appear here one by one.</value>
+  </data>
+  <data name="需要麦克风权限" xml:space="preserve">
+    <value>Microphone permission required</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限，请在系统设置中允许后重试。" xml:space="preserve">
+    <value>Microphone access is needed to record meetings. Please enable it in system settings and try again.</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限。" xml:space="preserve">
+    <value>Microphone access is needed to record meeting audio.</value>
+  </data>
+  <data name="前往设置" xml:space="preserve">
+    <value>Open Settings</value>
+  </data>
+  <data name="选择纪要模板" xml:space="preserve">
+    <value>Choose notes template</value>
+  </data>
+  <data name="输入与已有发言人相同的名字会自动合并。" xml:space="preserve">
+    <value>Entering the same name as another speaker merges them automatically.</value>
+  </data>
+  <data name="已经定下的" xml:space="preserve">
+    <value>Decisions</value>
+  </data>
+  <data name="记录" xml:space="preserve">
+    <value>Records</value>
+  </data>
 </root>

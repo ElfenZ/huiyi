@@ -34,9 +34,15 @@ public sealed class MainActivity : AppCompatActivity
     private const string StateSelectedTab = "selected_tab";
     private const string StateSetupLaunched = "setup_launched";
 
+    private View? rootLayout;
+    private View? topBar;
+    private View? topBarDivider;
+    private View? tabContainer;
+    private View? bottomNavDivider;
     private TextView? toolbarTitle;
     private BottomNavigationView? bottomNav;
     private ActivityResultLauncher? setupLauncher;
+    private EdgeToEdgeInsetsListener? insetsListener;
     private int currentTabId = Resource.Id.nav_meeting;
     private bool setupLaunched;
     private static bool keyStoreSelfTested;
@@ -52,15 +58,19 @@ public sealed class MainActivity : AppCompatActivity
             new ActivityResultContracts.StartActivityForResult(),
             new SetupResultCallback(this));
 
-        var topBar = FindViewById<View>(Resource.Id.topBar);
+        rootLayout = FindViewById<View>(Resource.Id.rootLayout);
+        topBar = FindViewById<View>(Resource.Id.topBar);
+        topBarDivider = FindViewById<View>(Resource.Id.topBarDivider);
         toolbarTitle = FindViewById<TextView>(Resource.Id.toolbarTitle);
+        tabContainer = FindViewById<View>(Resource.Id.tabContainer);
+        bottomNavDivider = FindViewById<View>(Resource.Id.bottomNavDivider);
         bottomNav = FindViewById<BottomNavigationView>(Resource.Id.bottomNav);
-        var root = FindViewById<View>(Resource.Id.rootLayout);
 
-        if (root != null)
+        if (rootLayout != null)
         {
-            ViewCompat.SetOnApplyWindowInsetsListener(root, new EdgeToEdgeInsetsListener(topBar, bottomNav));
-            ViewCompat.RequestApplyInsets(root);
+            insetsListener = new EdgeToEdgeInsetsListener(this, topBar, tabContainer, bottomNav);
+            ViewCompat.SetOnApplyWindowInsetsListener(rootLayout, insetsListener);
+            ViewCompat.RequestApplyInsets(rootLayout);
         }
 
         if (savedInstanceState != null)
@@ -77,11 +87,13 @@ public sealed class MainActivity : AppCompatActivity
 
         L.Changed += OnLanguageChanged;
         Model.StateChanged += OnModelStateChanged;
+        Model.Toast += OnModelToast;
         ApplyLanguage();
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) == null)
         {
             ShowTab(currentTabId);
         }
+        CoordinateChrome();
         RunKeyStoreSelfTestOnce();
         Log.Debug($"main: ready models={(Model.Models.Ready ? "ready" : "missing")} ai={Model.Ai.State}");
 
@@ -116,6 +128,7 @@ public sealed class MainActivity : AppCompatActivity
     {
         L.Changed -= OnLanguageChanged;
         Model.StateChanged -= OnModelStateChanged;
+        Model.Toast -= OnModelToast;
         if (bottomNav != null) bottomNav.ItemSelected -= OnNavItemSelected;
         base.OnDestroy();
     }
@@ -128,11 +141,18 @@ public sealed class MainActivity : AppCompatActivity
 
         currentTabId = e.Item.ItemId;
         ShowTab(currentTabId);
+        CoordinateChrome();
     }
 
     private void OnLanguageChanged() => Model.Ui(ApplyLanguage);
 
     private void OnModelStateChanged() => Model.Ui(ApplyLanguage);
+
+    private void OnModelToast(string message) => Model.Ui(() =>
+    {
+        if (IsDestroyed || IsFinishing || string.IsNullOrWhiteSpace(message)) return;
+        Android.Widget.Toast.MakeText(this, message, ToastLength.Long)?.Show();
+    });
 
     private void ApplyLanguage()
     {
@@ -146,10 +166,15 @@ public sealed class MainActivity : AppCompatActivity
             menu.FindItem(Resource.Id.nav_settings)?.SetTitle(L.T("设置"));
         }
 
-        if (!SupportFragmentManager.IsDestroyed &&
-            SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is TabShellFragment shell)
+        CoordinateChrome();
+
+        if (!SupportFragmentManager.IsDestroyed)
         {
-            shell.RefreshText();
+            var active = SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer);
+            if (active is LiveFragment live)
+                live.RefreshLocalization();
+            else if (active is TabShellFragment shell)
+                shell.RefreshText();
         }
     }
 
@@ -165,13 +190,45 @@ public sealed class MainActivity : AppCompatActivity
     private void ShowTab(int itemId)
     {
         var tag = itemId.ToString();
-        var fragment = SupportFragmentManager.FindFragmentByTag(tag) as TabShellFragment
-            ?? TabShellFragment.Create(itemId);
+        Fragment fragment = itemId == Resource.Id.nav_meeting
+            ? SupportFragmentManager.FindFragmentByTag(tag) as LiveFragment ?? new LiveFragment()
+            : SupportFragmentManager.FindFragmentByTag(tag) as TabShellFragment ?? TabShellFragment.Create(itemId);
 
         SupportFragmentManager
             .BeginTransaction()
             .Replace(Resource.Id.tabContainer, fragment, tag)
             .Commit();
+    }
+
+    private void CoordinateChrome()
+    {
+        if (IsDestroyed || IsFinishing) return;
+
+        var darkLiveChrome = currentTabId == Resource.Id.nav_meeting && Model.IsListening;
+        if (topBar != null) topBar.Visibility = darkLiveChrome ? ViewStates.Gone : ViewStates.Visible;
+        if (topBarDivider != null) topBarDivider.Visibility = darkLiveChrome ? ViewStates.Gone : ViewStates.Visible;
+
+        var topBg = Color.ParseColor(darkLiveChrome ? "#1B1E2B" : "#F5F6FA");
+        rootLayout?.SetBackgroundColor(topBg);
+        tabContainer?.SetBackgroundColor(topBg);
+        bottomNavDivider?.SetBackgroundColor(Color.ParseColor(darkLiveChrome ? "#2E3346" : "#E3E6EE"));
+
+        insetsListener?.ApplyCurrentPadding(darkLiveChrome);
+
+        if (Window != null)
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+            {
+#pragma warning disable CA1422
+                Window.SetStatusBarColor(Color.ParseColor(darkLiveChrome ? "#1B1E2B" : "#FFFFFF"));
+#pragma warning restore CA1422
+            }
+            var controller = WindowCompat.GetInsetsController(Window, Window.DecorView);
+            if (controller != null)
+            {
+                controller.AppearanceLightStatusBars = !darkLiveChrome;
+            }
+        }
     }
 
     private void RunKeyStoreSelfTestOnce()
@@ -184,7 +241,11 @@ public sealed class MainActivity : AppCompatActivity
         }
     }
 
-    private sealed class EdgeToEdgeInsetsListener(View? topBar, View? bottomNav)
+    private sealed class EdgeToEdgeInsetsListener(
+        MainActivity owner,
+        View? topBar,
+        View? tabContainer,
+        View? bottomNav)
         : Java.Lang.Object, IOnApplyWindowInsetsListener
     {
         private readonly int topBasePadTop = topBar?.PaddingTop ?? 0;
@@ -196,25 +257,45 @@ public sealed class MainActivity : AppCompatActivity
         private readonly int navBasePadRight = bottomNav?.PaddingRight ?? 0;
         private readonly int navBasePadTop = bottomNav?.PaddingTop ?? 0;
 
+        private int barLeft;
+        private int barTop;
+        private int barRight;
+        private int barBottom;
+
         public WindowInsetsCompat? OnApplyWindowInsets(View? v, WindowInsetsCompat? insets)
         {
             if (insets == null) return insets;
             var bars = insets.GetInsets(WindowInsetsCompat.Type.SystemBars());
             if (bars == null) return insets;
 
+            barLeft = bars.Left;
+            barTop = bars.Top;
+            barRight = bars.Right;
+            barBottom = bars.Bottom;
+
+            ApplyCurrentPadding(owner.currentTabId == Resource.Id.nav_meeting && owner.Model.IsListening);
+            return insets;
+        }
+
+        public void ApplyCurrentPadding(bool darkLiveChrome)
+        {
             topBar?.SetPadding(
-                topBasePadLeft + bars.Left,
-                topBasePadTop + bars.Top,
-                topBasePadRight + bars.Right,
+                topBasePadLeft + barLeft,
+                topBasePadTop + barTop,
+                topBasePadRight + barRight,
                 topBasePadBottom);
 
-            bottomNav?.SetPadding(
-                navBasePadLeft + bars.Left,
-                navBasePadTop,
-                navBasePadRight + bars.Right,
-                navBasePadBottom + bars.Bottom);
+            tabContainer?.SetPadding(
+                darkLiveChrome ? barLeft : 0,
+                darkLiveChrome ? barTop : 0,
+                darkLiveChrome ? barRight : 0,
+                0);
 
-            return insets;
+            bottomNav?.SetPadding(
+                navBasePadLeft + barLeft,
+                navBasePadTop,
+                navBasePadRight + barRight,
+                navBasePadBottom + barBottom);
         }
     }
 

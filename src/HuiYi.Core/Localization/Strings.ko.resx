@@ -2314,4 +2314,37 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="正在处理…" xml:space="preserve">
     <value>처리 중…</value>
   </data>
+  <data name="继续记录" xml:space="preserve">
+    <value>계속 기록</value>
+  </data>
+  <data name="立即结束" xml:space="preserve">
+    <value>지금 종료</value>
+  </data>
+  <data name="会议开始后，听到的对话会一句句出现在这里。" xml:space="preserve">
+    <value>회의가 시작되면 들리는 대화가 여기에 한 줄씩 표시됩니다.</value>
+  </data>
+  <data name="需要麦克风权限" xml:space="preserve">
+    <value>마이크 권한이 필요합니다</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限，请在系统设置中允许后重试。" xml:space="preserve">
+    <value>회의 음성을 녹음하려면 마이크 권한이 필요합니다. 시스템 설정에서 허용한 후 다시 시도하세요.</value>
+  </data>
+  <data name="录制会议语音需要开启麦克风权限。" xml:space="preserve">
+    <value>회의 음성을 녹음하려면 마이크 권한이 필요합니다.</value>
+  </data>
+  <data name="前往设置" xml:space="preserve">
+    <value>설정으로 이동</value>
+  </data>
+  <data name="选择纪要模板" xml:space="preserve">
+    <value>회의록 템플릿 선택</value>
+  </data>
+  <data name="输入与已有发言人相同的名字会自动合并。" xml:space="preserve">
+    <value>기존 발언자와 같은 이름을 입력하면 자동으로 병합됩니다.</value>
+  </data>
+  <data name="已经定下的" xml:space="preserve">
+    <value>결정 사항</value>
+  </data>
+  <data name="记录" xml:space="preserve">
+    <value>기록</value>
+  </data>
 </root>
