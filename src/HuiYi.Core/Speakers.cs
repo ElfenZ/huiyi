@@ -22,9 +22,9 @@ public sealed class Voiceprints : IDisposable
     private readonly SpeakerEmbeddingExtractor extractor;
     private readonly object gate = new();
 
-    public Voiceprints(ModelStore models)
+    public Voiceprints(ModelStore models, int threads = 4)
     {
-        var config = new SpeakerEmbeddingExtractorConfig { Model = models.Speaker, NumThreads = 4, Provider = "cpu", Debug = 0 };
+        var config = new SpeakerEmbeddingExtractorConfig { Model = models.Speaker, NumThreads = threads, Provider = "cpu", Debug = 0 };
         extractor = new SpeakerEmbeddingExtractor(config);
     }
 

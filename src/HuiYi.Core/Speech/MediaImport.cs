@@ -13,18 +13,29 @@ public static class MediaImport
         double duration;
         using (var reader = new MediaFoundationReader(path)) duration = reader.TotalTime.TotalSeconds;
         if (duration <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+        using var source = new FileSource(path, realTime: false);
+        return await Recognize(Path.GetFileNameWithoutExtension(path), duration, source, recognizer, models, distinguishVoices, progress, token).ConfigureAwait(false);
+    }
+
+    /// Recognizes speech from a platform-provided finite 16 kHz mono audio source.
+    public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
+        Recognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        token.ThrowIfCancellationRequested();
+        if (duration <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
         using var prints = distinguishVoices ? new Voiceprints(models) : null;
         var tagger = new SpeakerTagger(() => prints);
         var result = new Session
         {
-            Title = Path.GetFileNameWithoutExtension(path), Renamed = true,
+            Title = title, Renamed = true,
             StartedAt = DateTime.UtcNow, HasAudio = false
         };
         result.EndedAt = result.StartedAt.AddSeconds(duration);
-        using var source = new FileSource(path, realTime: false);
         using var engine = new ListenEngine(recognizer, models);
         string? failure = null;
-        engine.Failed += message => { failure = message; source.Stop(); engine.CancelInput(); };
+        void OnFailed(string message) { failure = message; source.Stop(); engine.CancelInput(); }
+        engine.Failed += OnFailed;
         source.Finished += engine.CompleteInput;
         engine.Audio += (_, _) => progress?.Report(Math.Min(0.99, engine.FedSeconds / duration));
         tagger.Merged += (from, into) =>
@@ -44,9 +55,17 @@ public static class MediaImport
                 Voice = segment.Samples != null && SpeakerLabels.Substantive(segment.Text) ? tagger.Voice(segment.Samples) : null
             });
         };
-        engine.Start(source);
-        using var registration = token.Register(() => { source.Stop(); engine.CancelInput(); });
-        await engine.Completion.ConfigureAwait(false);
+        try
+        {
+            engine.Start(source);
+            using var registration = token.Register(() => { source.Stop(); engine.CancelInput(); });
+            await engine.Completion.ConfigureAwait(false);
+        }
+        finally
+        {
+            source.Finished -= engine.CompleteInput;
+            engine.Failed -= OnFailed;
+        }
         token.ThrowIfCancellationRequested();
         if (failure != null) throw new InvalidOperationException(failure);
         if (result.Lines.Count == 0) throw new InvalidOperationException(L.T("文件中未识别到语音"));

@@ -29,6 +29,10 @@ public sealed class MeetingController
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
     /// or null. Runs in the background; the line is updated when it answers.
     public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
+    /// Meeting apps currently using a microphone (id → display name); overridden per platform.
+    public static Func<Dictionary<string, string>> DefaultMeetingApps { get; set; } = MicUsers.InCall;
+    /// Per-instance override for active meeting app detection; falls back to DefaultMeetingApps.
+    public Func<Dictionary<string, string>>? ActiveMeetingApps { get; set; }
     /// One recording per channel (the PC, the microphone), checked separately after the meeting.
     private readonly Pcm16WavWriter?[] recording = new Pcm16WavWriter?[2];
     private readonly string?[] recordingPath = new string?[2];
@@ -348,7 +352,7 @@ public sealed class MeetingController
         w.Settings = EndConfig();
         var said = store.Get(id)?.Lines.Count > 0;
         var before = w.Waiting;
-        var reason = w.Tick(DateTime.Now, MicUsers.InCall(), said);
+        var reason = w.Tick(DateTime.Now, (ActiveMeetingApps ?? DefaultMeetingApps)(), said);
         if (reason != null)
         {
             Log.Debug($"meeting: ended by itself ({reason.GetType().Name})");

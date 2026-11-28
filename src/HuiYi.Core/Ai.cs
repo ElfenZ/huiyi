@@ -7,6 +7,14 @@ using System.Text.Json.Nodes;
 
 namespace HuiYi;
 
+/// Platform-provided secret store for AI API keys.
+public interface IKeyStore
+{
+    string? Read(string providerId);
+    bool Save(string providerId, string key);
+    void Remove(string providerId);
+}
+
 /// API keys, one file per AI service under %APPDATA%\HuiYi\keys, DPAPI-encrypted for this Windows
 /// user. Never in settings, logs or exports.
 public static class AIKey
@@ -15,6 +23,21 @@ public static class AIKey
     private static readonly byte[] Entropy = "HuiYi.ai-key"u8.ToArray();
     private static string Folder => Path.Combine(Paths.Roaming, "keys");
     private static string FileOf(string providerId) => Path.Combine(Folder, providerId + ".key");
+    private static IKeyStore? backend;
+
+    /// Active key storage backend; assigning it clears the in-memory cache so keys never leak across backends.
+    public static IKeyStore? Backend
+    {
+        get { lock (Cache) return backend; }
+        set
+        {
+            lock (Cache)
+            {
+                backend = value;
+                Cache.Clear();
+            }
+        }
+    }
 
     public static string? Read(string providerId)
     {
@@ -22,18 +45,33 @@ public static class AIKey
         {
             if (Cache.TryGetValue(providerId, out var hit)) return hit;
             string? key = null;
-            try
+            if (backend is { } store)
             {
-                if (File.Exists(FileOf(providerId)))
+                try
                 {
-                    var plain = ProtectedData.Unprotect(File.ReadAllBytes(FileOf(providerId)), Entropy, DataProtectionScope.CurrentUser);
-                    key = Encoding.UTF8.GetString(plain).Trim();
-                    if (key.Length == 0) key = null;
+                    key = store.Read(providerId)?.Trim();
+                    if (string.IsNullOrEmpty(key)) key = null;
+                }
+                catch
+                {
+                    Log.Debug("ai key: could not read a key");
                 }
             }
-            catch
+            else
             {
-                Log.Debug("ai key: could not read a key file");
+                try
+                {
+                    if (File.Exists(FileOf(providerId)))
+                    {
+                        var plain = ProtectedData.Unprotect(File.ReadAllBytes(FileOf(providerId)), Entropy, DataProtectionScope.CurrentUser);
+                        key = Encoding.UTF8.GetString(plain).Trim();
+                        if (key.Length == 0) key = null;
+                    }
+                }
+                catch
+                {
+                    Log.Debug("ai key: could not read a key file");
+                }
             }
             Cache[providerId] = key;
             return key;
@@ -42,24 +80,51 @@ public static class AIKey
 
     public static bool Save(string providerId, string key)
     {
-        try
+        lock (Cache)
         {
-            Directory.CreateDirectory(Folder);
-            File.WriteAllBytes(FileOf(providerId), ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
-            lock (Cache) Cache[providerId] = key;
-            return true;
-        }
-        catch
-        {
-            Log.Debug("ai key: save failed");
-            return false;
+            if (backend is { } store)
+            {
+                try
+                {
+                    if (!store.Save(providerId, key)) return false;
+                    Cache[providerId] = key;
+                    return true;
+                }
+                catch
+                {
+                    Log.Debug("ai key: save failed");
+                    return false;
+                }
+            }
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                File.WriteAllBytes(FileOf(providerId), ProtectedData.Protect(Encoding.UTF8.GetBytes(key), Entropy, DataProtectionScope.CurrentUser));
+                Cache[providerId] = key;
+                return true;
+            }
+            catch
+            {
+                Log.Debug("ai key: save failed");
+                return false;
+            }
         }
     }
 
     public static void Remove(string providerId)
     {
-        try { File.Delete(FileOf(providerId)); } catch { }
-        lock (Cache) Cache[providerId] = null;
+        lock (Cache)
+        {
+            if (backend is { } store)
+            {
+                try { store.Remove(providerId); } catch { }
+            }
+            else
+            {
+                try { File.Delete(FileOf(providerId)); } catch { }
+            }
+            Cache[providerId] = null;
+        }
     }
 
     /// "sk-…3f9a" for display.

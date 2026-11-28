@@ -95,6 +95,12 @@ public interface IAudioSource : IDisposable
     bool CanWait => false;
 }
 
+/// A finite audio source (such as a media file) that signals when decoding reaches the end.
+public interface IFiniteAudioSource : IAudioSource
+{
+    event Action? Finished;
+}
+
 /// What the PC plays: WASAPI loopback on the default output device. Follows the default device
 /// when it changes (headphones plugged in) by restarting.
 public sealed class LoopbackSource : IAudioSource
@@ -445,7 +451,7 @@ public static class EchoCheck
 
 /// An audio file played through the pipeline at real speed (tests and the self-check), or as fast
 /// as possible.
-public sealed class FileSource(string path, bool realTime = true) : IAudioSource
+public sealed class FileSource(string path, bool realTime = true) : IFiniteAudioSource
 {
     public bool CanWait => !realTime;
     public event Action<float[]>? Samples;

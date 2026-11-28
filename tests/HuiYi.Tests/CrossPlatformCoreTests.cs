@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using HuiYi.Audio;
 using HuiYi.Speech;
 
@@ -175,5 +177,318 @@ public sealed class Pcm16WavTests : IDisposable
             rw.Write(bodyBytes);
         }
         return riff.ToArray();
+    }
+}
+
+[CollectionDefinition("AI key store", DisableParallelization = true)]
+public class AiKeyStoreCollection { }
+
+[Collection("AI key store")]
+public sealed class KeyStoreTests : IDisposable
+{
+    private readonly IKeyStore? originalBackend = AIKey.Backend;
+
+    private sealed class InMemoryKeyStore : IKeyStore
+    {
+        public Dictionary<string, string> Store { get; } = new(StringComparer.Ordinal);
+        public int ReadCalls { get; private set; }
+        public bool FailSave { get; set; }
+        public bool ThrowOnRead { get; set; }
+
+        public string? Read(string providerId)
+        {
+            ReadCalls++;
+            if (ThrowOnRead) throw new InvalidOperationException("simulated read error");
+            return Store.GetValueOrDefault(providerId);
+        }
+
+        public bool Save(string providerId, string key)
+        {
+            if (FailSave) return false;
+            Store[providerId] = key;
+            return true;
+        }
+
+        public void Remove(string providerId) => Store.Remove(providerId);
+    }
+
+    public void Dispose()
+    {
+        AIKey.Backend = originalBackend;
+    }
+
+    [Fact]
+    public void AIKeyDelegatesToBackendAndClearsCacheOnSwap()
+    {
+        var first = new InMemoryKeyStore();
+        AIKey.Backend = first;
+
+        Assert.True(AIKey.Save("deepseek", "sk-first-1234"));
+        Assert.Equal("sk-first-1234", first.Store["deepseek"]);
+        Assert.Equal("sk-first-1234", AIKey.Read("deepseek"));
+        Assert.Equal(0, first.ReadCalls); // Populated cache on Save
+
+        // Mutate underlying dictionary directly to verify AIKey.Read is using its cache.
+        first.Store["deepseek"] = "sk-behind-back";
+        Assert.Equal("sk-first-1234", AIKey.Read("deepseek"));
+        Assert.Equal(0, first.ReadCalls);
+
+        // Swapping Backend must clear Cache so stale keys from the previous backend are invisible.
+        var second = new InMemoryKeyStore();
+        AIKey.Backend = second;
+        Assert.Null(AIKey.Read("deepseek"));
+        Assert.Equal(1, second.ReadCalls);
+
+        Assert.True(AIKey.Save("deepseek", "sk-second-5678"));
+        Assert.Equal("sk-second-5678", second.Store["deepseek"]);
+        Assert.Equal("sk-second-5678", AIKey.Read("deepseek"));
+
+        AIKey.Remove("deepseek");
+        Assert.False(second.Store.ContainsKey("deepseek"));
+        Assert.Null(AIKey.Read("deepseek"));
+    }
+
+    [Fact]
+    public void AIKeyHandlesBackendFailureAndWhitespaceGracefully()
+    {
+        var store = new InMemoryKeyStore { FailSave = true };
+        AIKey.Backend = store;
+
+        Assert.False(AIKey.Save("bailian", "sk-should-not-cache"));
+        Assert.Null(AIKey.Read("bailian"));
+
+        store.Store["bailian"] = "   ";
+        AIKey.Backend = store; // Force cache clear before reading whitespace
+        Assert.Null(AIKey.Read("bailian"));
+
+        store.ThrowOnRead = true;
+        AIKey.Backend = store;
+        Assert.Null(AIKey.Read("bailian"));
+    }
+}
+
+public sealed class SessionPackageTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "huiyi-pkg-test-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    private static Session BuildSampleSession()
+    {
+        var startedAt = new DateTime(2026, 11, 1, 6, 30, 0, DateTimeKind.Utc);
+        var endedAt = new DateTime(2026, 11, 1, 7, 15, 30, DateTimeKind.Utc);
+        var updatedAt = new DateTime(2026, 11, 1, 7, 16, 0, DateTimeKind.Utc);
+
+        return new Session
+        {
+            Id = "original-id-kept-separate",
+            Title = "架构评审",
+            Renamed = true,
+            TemplateId = "general",
+            HasAudio = false,
+            StartedAt = startedAt,
+            EndedAt = endedAt,
+            VoiceNames = new Dictionary<string, string> { ["1"] = "张工" },
+            VoiceGuesses = new Dictionary<string, VoiceGuess> { ["2"] = new("李工", "00:05 “下周上线”") },
+            Lines =
+            [
+                new TranscriptLine
+                {
+                    Id = "line-1",
+                    T = 5.5,
+                    End = 9.0,
+                    Speaker = "them",
+                    Src = "Atlas 发布时间确定在下周。",
+                    Dst = "The Atlas release date is set for next week.",
+                    SrcLang = "zh-CN",
+                    DstLang = "en",
+                    Voice = 1,
+                    Fixes = [new LineFix { From = "Atlus", To = "Atlas" }]
+                }
+            ],
+            Notes = new MeetingNotes
+            {
+                Title = "架构评审",
+                Summary = "敲定了 Atlas 发布节奏。",
+                Topics =
+                [
+                    new NoteTopic
+                    {
+                        Start = 5.5,
+                        Title = "发布计划",
+                        Summary = "下周上线",
+                        Points = ["Atlas 下周发布"],
+                        PointTimes = [5.5]
+                    }
+                ],
+                Conclusions = [new NoteItem { Text = "下周发布 Atlas", Support = 1, T = 5.5 }],
+                Todos = [new NoteItem { Text = "准备发布包", Owner = "张工", Due = "11月6日（周三）", Support = 1, T = 5.5 }],
+                Terms = [new NoteTerm { Name = "Atlas", Note = "核心产品", Heard = ["Atlus"] }],
+                Covered = 1,
+                UpdatedAt = updatedAt,
+                Final = true
+            }
+        };
+    }
+
+    [Fact]
+    public void SessionPackageZipRoundTripsAndPreservesOriginalOnReimport()
+    {
+        var store = new SessionStore(root);
+        var seed = BuildSampleSession();
+        var originalId = store.Import(seed);
+        var original = store.Get(originalId)!;
+
+        var zipBytes = SessionPackage.ExportZip(original);
+        Assert.NotEmpty(zipBytes);
+
+        // Archive must contain strictly one entry named session.json with Cicada-compatible JSON.
+        using (var verifyMs = new MemoryStream(zipBytes))
+        using (var archive = new ZipArchive(verifyMs, ZipArchiveMode.Read))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal("session.json", entry.FullName);
+            using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+            var rawJson = reader.ReadToEnd();
+            Assert.Contains("\"startedAt\":\"2026-11-01T06:30:00Z\"", rawJson);
+            Assert.Contains("\"endedAt\":\"2026-11-01T07:15:30Z\"", rawJson);
+            Assert.Contains("\"updatedAt\":\"2026-11-01T07:16:00Z\"", rawJson);
+            Assert.Contains("\"voiceNames\":{\"1\":\"张工\"}", rawJson);
+            Assert.Contains("\"fixes\":[{\"from\":\"Atlus\",\"to\":\"Atlas\"}]", rawJson);
+        }
+
+        // Re-import into the same store must allocate a new ID and leave the original untouched.
+        string newId;
+        using (var importMs = new MemoryStream(zipBytes))
+        {
+            newId = SessionPackage.ImportFromStream(store, importMs, "架构评审.zip");
+        }
+
+        Assert.NotEqual(originalId, newId);
+        Assert.Equal(2, store.All.Count);
+
+        var originalAfter = store.Get(originalId)!;
+        Assert.Equal("架构评审", originalAfter.Title);
+        Assert.Single(originalAfter.Lines);
+
+        var reloaded = new SessionStore(root).Get(newId)!;
+        Assert.Equal(newId, reloaded.Id);
+        Assert.Equal(original.Title, reloaded.Title);
+        Assert.Equal(original.Renamed, reloaded.Renamed);
+        Assert.Equal(original.TemplateId, reloaded.TemplateId);
+        Assert.Equal(original.HasAudio, reloaded.HasAudio);
+        Assert.Equal(original.StartedAt.ToUniversalTime(), reloaded.StartedAt.ToUniversalTime());
+        Assert.Equal(original.EndedAt!.Value.ToUniversalTime(), reloaded.EndedAt!.Value.ToUniversalTime());
+        Assert.Equal("张工", reloaded.VoiceNames?["1"]);
+        Assert.Equal("李工", reloaded.VoiceGuesses?["2"].Name);
+
+        var line = Assert.Single(reloaded.Lines);
+        Assert.Equal(1, line.Voice);
+        Assert.Equal("Atlas 发布时间确定在下周。", line.Src);
+        Assert.Equal("The Atlas release date is set for next week.", line.Dst);
+        var fix = Assert.Single(line.Fixes!);
+        Assert.Equal("Atlus", fix.From);
+        Assert.Equal("Atlas", fix.To);
+
+        Assert.NotNull(reloaded.Notes);
+        Assert.True(reloaded.Notes!.Final);
+        Assert.Equal(original.Notes!.UpdatedAt!.Value.ToUniversalTime(), reloaded.Notes.UpdatedAt!.Value.ToUniversalTime());
+        Assert.Equal("敲定了 Atlas 发布节奏。", reloaded.Notes.Summary);
+        Assert.Single(reloaded.Notes.Topics);
+        Assert.Single(reloaded.Notes.Conclusions);
+        Assert.Single(reloaded.Notes.Todos);
+        Assert.Single(reloaded.Notes.Terms);
+    }
+
+    [Fact]
+    public void SessionPackageAcceptsBareSessionJsonAndRejectsCorruptArchives()
+    {
+        var store = new SessionStore(root);
+        var sample = BuildSampleSession();
+        var bareJsonBytes = JsonSerializer.SerializeToUtf8Bytes(sample, Json.Options);
+
+        string importedId;
+        using (var ms = new MemoryStream(bareJsonBytes))
+        {
+            importedId = SessionPackage.ImportFromStream(store, ms, "session.json");
+        }
+
+        var imported = new SessionStore(root).Get(importedId);
+        Assert.NotNull(imported);
+        Assert.Equal("架构评审", imported!.Title);
+        Assert.Single(imported.Lines);
+
+        var dirsBefore = Directory.GetDirectories(root).OrderBy(x => x).ToArray();
+        var countBefore = store.All.Count;
+
+        // 1. Empty stream as .zip
+        using (var empty = new MemoryStream())
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, empty, "empty.zip"));
+
+        // 2. Corrupt non-zip bytes as .zip
+        using (var garbage = new MemoryStream(Encoding.UTF8.GetBytes("not a zip archive")))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, garbage, "corrupt.zip"));
+
+        // 3. Valid zip with 0 entries
+        byte[] emptyZip;
+        using (var ms = new MemoryStream())
+        {
+            using (new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) { }
+            emptyZip = ms.ToArray();
+        }
+        using (var ms = new MemoryStream(emptyZip))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, ms, "no-entries.zip"));
+
+        // 4. Valid zip missing session.json
+        byte[] wrongEntryZip;
+        using (var ms = new MemoryStream())
+        {
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var entry = archive.CreateEntry("other.txt");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("hello");
+            }
+            wrongEntryZip = ms.ToArray();
+        }
+        using (var ms = new MemoryStream(wrongEntryZip))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, ms, "wrong.zip"));
+
+        // 5. Valid zip containing invalid JSON in session.json
+        byte[] badJsonZip;
+        using (var ms = new MemoryStream())
+        {
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var entry = archive.CreateEntry("session.json");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("{broken json");
+            }
+            badJsonZip = ms.ToArray();
+        }
+        using (var ms = new MemoryStream(badJsonZip))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, ms, "bad-json.zip"));
+
+        // 6. Bare JSON with invalid syntax
+        using (var badJson = new MemoryStream(Encoding.UTF8.GetBytes("{not json")))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, badJson, "session.json"));
+
+        // 7. Bare JSON missing EndedAt / empty Lines
+        var incomplete = new Session { StartedAt = DateTime.UtcNow, EndedAt = null, Lines = [] };
+        using (var incompleteJson = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(incomplete, Json.Options)))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, incompleteJson, "session.json"));
+
+        // 8. Unsupported extension
+        using (var txt = new MemoryStream(bareJsonBytes))
+            Assert.Throws<InvalidDataException>(() => SessionPackage.ImportFromStream(store, txt, "session.txt"));
+
+        Assert.Equal(countBefore, store.All.Count);
+        Assert.Equal(dirsBefore, Directory.GetDirectories(root).OrderBy(x => x).ToArray());
     }
 }

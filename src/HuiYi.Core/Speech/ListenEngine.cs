@@ -39,7 +39,7 @@ public sealed class ListenEngine : IDisposable
     public double FedSeconds => channels.Count == 0 ? 0 : Interlocked.Read(ref channels[0].Fed) / (double)Recognizer.SampleRate;
 
     private const float MaxSpeech = 12f;
-    private static readonly TimeSpan PartialEvery = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan DefaultPartialEvery = TimeSpan.FromMilliseconds(600);
     private const int HistorySeconds = 30;
     /// The live line decodes only the last few seconds: a long stretch (a reverberant room has no
     /// pauses) would cost more on every refresh, and the finished line is decoded whole anyway.
@@ -47,6 +47,7 @@ public sealed class ListenEngine : IDisposable
 
     private readonly Recognizer recognizer;
     private readonly ModelStore models;
+    private readonly TimeSpan partialEvery;
     private List<Channel> channels = [];
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource cancellation = new();
@@ -70,10 +71,11 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models)
+    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null)
     {
         this.recognizer = recognizer;
         this.models = models;
+        this.partialEvery = partialEvery ?? DefaultPartialEvery;
     }
 
     public void Start(IAudioSource audio)
@@ -343,10 +345,10 @@ public sealed class ListenEngine : IDisposable
                     // Silero needs ~0.3 s of speech to say so: start the live line a little earlier.
                     if (speechStart < 0) speechStart = Math.Max(0, fed - (long)(0.6 * rate));
                     // Both ends talking at once share the recognizer: refresh half as often.
-                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? PartialEvery * 2 : PartialEvery;
+                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? partialEvery * 2 : partialEvery;
                     // The microphone hearing only the PC's words from the speakers: its live line is
                     // never shown, so it looks again seldom and leaves the recognizer to the PC's.
-                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = PartialEvery * 5;
+                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = partialEvery * 5;
                     if (lastPartial.Elapsed >= every && fed - speechStart >= rate / 2)
                     {
                         lastPartial.Restart();
