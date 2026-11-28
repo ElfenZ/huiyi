@@ -702,6 +702,80 @@ public sealed class PostProcessWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task MeetingControllerEmitsStateChangedWhenEarlyRedoSpeakersFinishes()
+    {
+        var settings = new AppSettings { RedoSpeakers = true, SpeakerVoices = true };
+        var store = new SessionStore(Path.Combine(root, "sessions"));
+        var ai = new AiClient { Provider = () => null };
+        var translator = new TranslationService(ai);
+        var notes = new NotesEngine(ai, store);
+        var rec = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+        using var listen = new ListenEngine(rec, new ModelStore(Path.Combine(root, "models")));
+        var controller = new MeetingController(settings, store, translator, notes, listen, () => ["zh-CN"]);
+
+        var gate = new ManualResetEventSlim(false);
+        var redoStarted = new ManualResetEventSlim(false);
+        var observedAfterIdle = new ManualResetEventSlim(false);
+        var observedStateValues = new List<bool>();
+
+        controller.Redo = (_, _, _) =>
+        {
+            redoStarted.Set();
+            Assert.True(gate.Wait(TimeSpan.FromSeconds(10)));
+            return null;
+        };
+        controller.StateChanged += () =>
+        {
+            if (!controller.IsListening)
+            {
+                var redoing = controller.IsRedoing;
+                observedStateValues.Add(redoing);
+                if (!redoing) observedAfterIdle.Set();
+            }
+        };
+
+        using var source = new DummyAudioSource();
+        controller.Start(source);
+        var sessionId = controller.SessionId!;
+        store.Mutate(sessionId, s =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                s.Lines.Add(new TranscriptLine
+                {
+                    Id = $"line-{i}",
+                    T = i * 0.4,
+                    End = i * 0.4 + 0.3,
+                    Speaker = "them",
+                    Src = $"第 {i + 1} 句测试话语",
+                    SrcLang = "zh-CN",
+                    DstLang = "en",
+                    Voice = 1,
+                });
+            }
+        });
+        controller.Record(0, new float[Recognizer.SampleRate * 2]);
+        observedStateValues.Clear();
+        observedAfterIdle.Reset();
+
+        controller.Stop();
+        try
+        {
+            Assert.True(redoStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(controller.IsRedoing);
+
+            gate.Set();
+            await controller.WaitPostProcessAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(observedAfterIdle.Wait(TimeSpan.FromSeconds(5)));
+            Assert.Contains(false, observedStateValues);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
     public async Task NotesWaitIdleReturnsImmediatelyWhenIdleAndWaitsThroughQueuedFinalUpdate()
     {
         var provider = new AiProvider { Preset = "custom", Name = "custom", BaseUrl = baseUrl, Model = "test-model" };

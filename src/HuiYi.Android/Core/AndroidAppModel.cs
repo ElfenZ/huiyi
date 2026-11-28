@@ -373,16 +373,25 @@ public sealed class AndroidAppModel
     public async Task WaitAllPostProcessingAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        while (true)
+        var waited = false;
+        try
         {
-            MeetingController? meeting;
-            lock (engineGate) meeting = Meeting;
-            var redoing = meeting?.IsRedoing == true;
-            var noting = Notes.IsBusy;
-            if (!redoing && !noting) return;
+            while (true)
+            {
+                MeetingController? meeting;
+                lock (engineGate) meeting = Meeting;
+                var redoing = meeting?.IsRedoing == true;
+                var noting = Notes.IsBusy;
+                if (!redoing && !noting) return;
 
-            if (meeting != null) await meeting.WaitPostProcessAsync(ct);
-            await Notes.WaitIdleAsync(ct);
+                waited = true;
+                if (meeting != null) await meeting.WaitPostProcessAsync(ct);
+                await Notes.WaitIdleAsync(ct);
+            }
+        }
+        finally
+        {
+            if (waited) Ui(() => StateChanged?.Invoke());
         }
     }
 

@@ -108,6 +108,7 @@ public sealed class LiveFragment : Fragment
     private bool updatingUi;
     private bool startingMeeting;
     private bool isStarted;
+    private bool autoFollow = true;
     private int linesScrollState = RecyclerView.ScrollStateIdle;
     private MeetingEndWatch.Pending? pendingEnd;
 
@@ -328,7 +329,19 @@ public sealed class LiveFragment : Fragment
         {
             animator.SupportsChangeAnimations = false;
         }
-        liveLinesRecycler.AddOnScrollListener(new ScrollStateTracker(state => linesScrollState = state));
+        liveLinesRecycler.AddOnScrollListener(new ScrollStateTracker(
+            state =>
+            {
+                linesScrollState = state;
+                if (state == RecyclerView.ScrollStateIdle) autoFollow = IsNearBottom();
+            },
+            (_, dy) =>
+            {
+                if (dy < 0 && linesScrollState == RecyclerView.ScrollStateDragging)
+                    autoFollow = IsNearBottom();
+                else if (dy > 0 && linesScrollState != RecyclerView.ScrollStateIdle && IsNearBottom())
+                    autoFollow = true;
+            }));
     }
 
     private void WireEvents()
@@ -383,6 +396,7 @@ public sealed class LiveFragment : Fragment
             Model.StateChanged += OnModelStateChanged;
             Model.Subtitle += OnSubtitle;
             Model.LineChanged += OnLineChanged;
+            Model.Store.Changed += OnStoreChanged;
             Model.NotesChanged += OnNotesChanged;
             Model.EndPending += OnEndPending;
             Model.MicSilencedChanged += OnMicSilencedChanged;
@@ -394,6 +408,7 @@ public sealed class LiveFragment : Fragment
             Model.StateChanged -= OnModelStateChanged;
             Model.Subtitle -= OnSubtitle;
             Model.LineChanged -= OnLineChanged;
+            Model.Store.Changed -= OnStoreChanged;
             Model.NotesChanged -= OnNotesChanged;
             Model.EndPending -= OnEndPending;
             Model.MicSilencedChanged -= OnMicSilencedChanged;
@@ -438,6 +453,13 @@ public sealed class LiveFragment : Fragment
         SyncLines(scrollIfNearBottom: true);
     });
 
+    private void OnStoreChanged() => Model.Ui(() =>
+    {
+        if (!isStarted || !IsAdded || View == null || !Model.IsListening) return;
+        SyncLines(scrollIfNearBottom: false);
+        RenderNotes();
+    });
+
     private void OnNotesChanged() => Model.Ui(() =>
     {
         if (!isStarted) return;
@@ -478,6 +500,7 @@ public sealed class LiveFragment : Fragment
         else
         {
             pendingEnd = null;
+            autoFollow = true;
             StopTickAndPulse();
             RenderReadyState();
         }
@@ -800,7 +823,7 @@ public sealed class LiveFragment : Fragment
     {
         if (liveDraftBar == null || liveDraftSrc == null || liveDraftDst == null) return;
 
-        var wasNearBottom = IsNearBottom();
+        var wasNearBottom = autoFollow || IsNearBottom();
         var src = sub.Partial?.Trim() ?? "";
         var dst = Model.Settings.TranslationOn ? (sub.PartialTranslation?.Trim() ?? "") : "";
         var visible = sub.Live && (src.Length > 0 || dst.Length > 0);
@@ -832,7 +855,7 @@ public sealed class LiveFragment : Fragment
     {
         if (linesAdapter == null || liveLinesRecycler == null || linesLayoutManager == null) return;
 
-        var wasNearBottom = scrollIfNearBottom && IsNearBottom();
+        var wasNearBottom = scrollIfNearBottom && (autoFollow || IsNearBottom());
         var prevCount = linesAdapter.ItemCount;
 
         var session = Model.LiveSessionId is { } id ? Model.Store.Snapshot(id) : null;
@@ -1240,12 +1263,18 @@ public sealed class LiveFragment : Fragment
         }
     }
 
-    private sealed class ScrollStateTracker(Action<int> onChanged) : RecyclerView.OnScrollListener
+    private sealed class ScrollStateTracker(Action<int> onChanged, Action<int, int> onScrolled) : RecyclerView.OnScrollListener
     {
         public override void OnScrollStateChanged(RecyclerView recyclerView, int newState)
         {
             base.OnScrollStateChanged(recyclerView, newState);
             onChanged(newState);
+        }
+
+        public override void OnScrolled(RecyclerView recyclerView, int dx, int dy)
+        {
+            base.OnScrolled(recyclerView, dx, dy);
+            onScrolled(dx, dy);
         }
     }
 

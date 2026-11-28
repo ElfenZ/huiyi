@@ -207,7 +207,13 @@ public sealed class MeetingController
                             try { RedoSpeakers(id, audio); }
                             finally
                             {
-                                lock (postProcessGate) postProcessTasks.Remove(redoTask!);
+                                bool idle;
+                                lock (postProcessGate)
+                                {
+                                    postProcessTasks.Remove(redoTask!);
+                                    idle = postProcessTasks.Count == 0;
+                                }
+                                if (idle) StateChanged?.Invoke();
                             }
                         });
                         postProcessTasks.Add(redoTask);
