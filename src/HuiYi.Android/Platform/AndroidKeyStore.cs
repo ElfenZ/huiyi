@@ -166,13 +166,13 @@ public sealed class AndroidKeyStore : IKeyStore
         }
     }
 
-    private static ISecretKey GetOrCreateSecretKey()
+    private static IKey GetOrCreateSecretKey()
     {
         var keyStore = KeyStore.GetInstance(KeyStoreProvider)
             ?? throw new InvalidOperationException("AndroidKeyStore provider unavailable.");
         keyStore.Load(null);
 
-        if (keyStore.ContainsAlias(KeyAlias) && keyStore.GetKey(KeyAlias, null) is ISecretKey existing)
+        if (keyStore.ContainsAlias(KeyAlias) && keyStore.GetKey(KeyAlias, null) is { } existing)
             return existing;
 
         var generator = KeyGenerator.GetInstance(KeyProperties.KeyAlgorithmAes!, KeyStoreProvider)
