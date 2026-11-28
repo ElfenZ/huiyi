@@ -403,14 +403,37 @@ public sealed class NotesEngine
 
     private readonly AiClient ai;
     private readonly SessionStore store;
+    private readonly object stateGate = new();
     private string? sessionId;
     private Timer? timer;
     private int inFlight;
     private string? pendingFinal;
+    private TaskCompletionSource? idleTcs;
     private DateTime lastAttempt = DateTime.MinValue;
     /// Live updates failed in a row (reset by one that works).
     private int failures;
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(45);
+
+    public bool IsBusy
+    {
+        get { lock (stateGate) return inFlight == 1 || pendingFinal != null; }
+    }
+
+    /// Waits until all active and queued notes updates complete.
+    public async Task WaitIdleAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        while (true)
+        {
+            Task? waitTask;
+            lock (stateGate)
+            {
+                waitTask = idleTcs?.Task;
+            }
+            if (waitTask == null) return;
+            await waitTask.WaitAsync(ct);
+        }
+    }
 
     public NotesEngine(AiClient ai, SessionStore store)
     {
@@ -463,7 +486,7 @@ public sealed class NotesEngine
         if (Status is State.NoKey or State.InvalidKey && ai.Usable) Status = State.Idle;
         if (Status == State.Idle && !ai.HasKey) { Status = State.NoKey; Changed?.Invoke(); }
         var id = sessionId;
-        if (id == null || Volatile.Read(ref inFlight) == 1 || !Live()) return;
+        if (id == null || IsBusy || !Live()) return;
         var s = store.Get(id);
         if (s == null || s.Lines.Count <= Notes.Covered) return;
         // First notes as soon as there is something to say, then every 45 s. After failures (a slow
@@ -476,14 +499,24 @@ public sealed class NotesEngine
         if (due) _ = Update(id, final: false);
     }
 
-    public async Task Update(string id, bool final)
+    public Task Update(string id, bool final)
     {
-        if (Interlocked.CompareExchange(ref inFlight, 1, 0) == 1)
+        lock (stateGate)
         {
-            // Never drop the end-of-meeting pass: queue it.
-            if (final) { pendingFinal = id; GeneratingId = id; }
-            return;
+            if (inFlight == 1)
+            {
+                // Never drop the end-of-meeting pass: queue it.
+                if (final) { pendingFinal = id; GeneratingId = id; }
+                return Task.CompletedTask;
+            }
+            inFlight = 1;
+            idleTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
+        return RunUpdateAsync(id, final);
+    }
+
+    private async Task RunUpdateAsync(string id, bool final)
+    {
         try
         {
             var session = store.Get(id);
@@ -573,13 +606,33 @@ public sealed class NotesEngine
         }
         finally
         {
-            if (final && GeneratingId == id) GeneratingId = null;
-            Volatile.Write(ref inFlight, 0);
-            Changed?.Invoke();
-            if (pendingFinal is { } nextId)
+            TaskCompletionSource? completedTcs = null;
+            string? nextId = null;
+            lock (stateGate)
             {
-                pendingFinal = null;
-                _ = Update(nextId, final: true);
+                if (final && GeneratingId == id) GeneratingId = null;
+                if (pendingFinal is { } queued)
+                {
+                    pendingFinal = null;
+                    nextId = queued;
+                    GeneratingId = queued;
+                    // Keep inFlight = 1 and idleTcs active across the handoff so WaitIdleAsync never sees an idle gap.
+                }
+                else
+                {
+                    inFlight = 0;
+                    completedTcs = idleTcs;
+                    idleTcs = null;
+                }
+            }
+            try
+            {
+                Changed?.Invoke();
+            }
+            finally
+            {
+                if (nextId != null) _ = RunUpdateAsync(nextId, final: true);
+                else completedTcs?.TrySetResult();
             }
         }
     }

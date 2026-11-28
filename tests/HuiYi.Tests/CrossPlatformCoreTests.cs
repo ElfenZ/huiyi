@@ -1,5 +1,8 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using HuiYi.Audio;
@@ -501,5 +504,254 @@ public sealed class SessionPackageTests : IDisposable
 
         Assert.Equal(countBefore, store.All.Count);
         Assert.Equal(dirsBefore, Directory.GetDirectories(root).OrderBy(x => x).ToArray());
+    }
+}
+
+[Collection("AI key store")]
+public sealed class PostProcessWaitTests : IDisposable
+{
+    private readonly string originalRoaming = Paths.Roaming;
+    private readonly string originalLocal = Paths.Local;
+    private readonly IKeyStore? originalBackend = AIKey.Backend;
+    private readonly string root = Path.Combine(Path.GetTempPath(), "huiyi-wait-test-" + Guid.NewGuid().ToString("N"));
+    private readonly HttpListener listener = new();
+    private readonly string baseUrl;
+    private Func<int, Task<string>>? handleChat;
+    private int chatIndex;
+
+    private sealed class MemoryKeyStore : IKeyStore
+    {
+        private readonly Dictionary<string, string> keys = new(StringComparer.Ordinal);
+        public string? Read(string providerId) => keys.GetValueOrDefault(providerId);
+        public bool Save(string providerId, string key) { keys[providerId] = key; return true; }
+        public void Remove(string providerId) => keys.Remove(providerId);
+    }
+
+    private sealed class DummyAudioSource : IAudioSource
+    {
+#pragma warning disable CS0067
+        public event Action<float[]>? Samples;
+        public event Action<string>? Failed;
+#pragma warning restore CS0067
+        public void Start() { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+
+    public PostProcessWaitTests()
+    {
+        Directory.CreateDirectory(root);
+        Paths.Roaming = Path.Combine(root, "roaming");
+        Paths.Local = Path.Combine(root, "local");
+        AIKey.Backend = new MemoryKeyStore();
+
+        var port = FreePort();
+        baseUrl = $"http://localhost:{port}/v1";
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        listener.Start();
+        _ = Task.Run(ServeAsync);
+    }
+
+    private static int FreePort()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    private async Task ServeAsync()
+    {
+        while (listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try { ctx = await listener.GetContextAsync(); }
+            catch { return; }
+            _ = Task.Run(() => RespondAsync(ctx));
+        }
+    }
+
+    private async Task RespondAsync(HttpListenerContext ctx)
+    {
+        try
+        {
+            using var reader = new StreamReader(ctx.Request.InputStream);
+            _ = await reader.ReadToEndAsync();
+            var idx = Interlocked.Increment(ref chatIndex);
+            var content = handleChat != null
+                ? await handleChat(idx)
+                : """{"title":"测试会议","summary":"讨论完成。","topics":[],"conclusions":[],"todos":[],"terms":[]}""";
+            var json = JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { message = new { content }, finish_reason = "stop" } }
+            });
+            var bytes = Encoding.UTF8.GetBytes(json);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        }
+        catch
+        {
+            // Listener stopping during teardown.
+        }
+    }
+
+    public void Dispose()
+    {
+        listener.Stop();
+        Paths.Roaming = originalRoaming;
+        Paths.Local = originalLocal;
+        AIKey.Backend = originalBackend;
+        if (Directory.Exists(root))
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task MeetingWaitPostProcessReturnsImmediatelyWhenIdleAndWaitsForActiveRedoAndRedoneEvent()
+    {
+        var store = new SessionStore(Path.Combine(root, "sessions"));
+        var settings = new AppSettings { RedoSpeakers = true, SpeakerVoices = true, TranslationOn = false };
+        var ai = new AiClient();
+        var translator = new TranslationService(ai);
+        var notes = new NotesEngine(ai, store);
+        var rec = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+        using var listen = new ListenEngine(rec, new ModelStore(Path.Combine(root, "models")));
+        var controller = new MeetingController(settings, store, translator, notes, listen, () => ["zh-CN"]);
+
+        // Idle: WaitPostProcessAsync completes immediately.
+        var idleTask = controller.WaitPostProcessAsync();
+        Assert.True(idleTask.IsCompletedSuccessfully);
+        Assert.False(controller.IsRedoing);
+
+        var redoEntered = new ManualResetEventSlim(false);
+        var redoRelease = new ManualResetEventSlim(false);
+        var redoneFired = new ManualResetEventSlim(false);
+        string? redoneSession = null;
+        int redoneRelabelled = -1;
+
+        controller.Redo = (_, lines, _) =>
+        {
+            redoEntered.Set();
+            Assert.True(redoRelease.Wait(TimeSpan.FromSeconds(10)));
+            var first = lines[0];
+            return new MeetingRedo.Plan(
+                new Dictionary<string, List<MeetingRedo.Piece>>
+                {
+                    [first.Id] = [new MeetingRedo.Piece(first.T, first.End ?? first.T + 1.0, first.Src, first.SrcLang, 2)]
+                },
+                Relabelled: 1,
+                Split: 0);
+        };
+        controller.Redone += (id, relabelled, _) =>
+        {
+            redoneSession = id;
+            redoneRelabelled = relabelled;
+            redoneFired.Set();
+        };
+
+        using var source = new DummyAudioSource();
+        controller.Start(source);
+        var sessionId = controller.SessionId!;
+        store.Mutate(sessionId, s =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                s.Lines.Add(new TranscriptLine
+                {
+                    Id = $"line-{i}",
+                    T = i * 0.4,
+                    End = i * 0.4 + 0.3,
+                    Speaker = "them",
+                    Src = $"第 {i + 1} 句测试话语",
+                    SrcLang = "zh-CN",
+                    DstLang = "en",
+                    Voice = 1,
+                });
+            }
+        });
+        controller.Record(0, new float[Recognizer.SampleRate * 2]);
+
+        controller.Stop();
+        var waitTask = controller.WaitPostProcessAsync();
+
+        Assert.True(redoEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(controller.IsRedoing);
+        Assert.False(waitTask.IsCompleted);
+        Assert.False(redoneFired.IsSet);
+
+        redoRelease.Set();
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await waitTask.WaitAsync(timeoutCts.Token);
+
+        Assert.True(redoneFired.IsSet);
+        Assert.Equal(sessionId, redoneSession);
+        Assert.Equal(1, redoneRelabelled);
+        Assert.False(controller.IsRedoing);
+        Assert.True(controller.WaitPostProcessAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task NotesWaitIdleReturnsImmediatelyWhenIdleAndWaitsThroughQueuedFinalUpdate()
+    {
+        var provider = new AiProvider { Preset = "custom", Name = "custom", BaseUrl = baseUrl, Model = "test-model" };
+        AIKey.Save(provider.Id, "sk-test");
+        var ai = new AiClient { Provider = () => provider };
+        ai.Refresh();
+
+        var store = new SessionStore(Path.Combine(root, "sessions"));
+        var session = store.Begin();
+        store.Mutate(session.Id, s =>
+        {
+            s.Lines.Add(new TranscriptLine { Id = "l1", T = 1.0, Speaker = "them", Src = "今天确定发布节奏。" });
+        });
+
+        var notes = new NotesEngine(ai, store) { Language = () => "Simplified Chinese" };
+
+        // Idle: WaitIdleAsync completes immediately.
+        Assert.False(notes.IsBusy);
+        Assert.True(notes.WaitIdleAsync().IsCompletedSuccessfully);
+
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        handleChat = async idx =>
+        {
+            if (idx == 1)
+            {
+                firstStarted.TrySetResult();
+                return await releaseFirst.Task;
+            }
+            secondStarted.TrySetResult();
+            return await releaseSecond.Task;
+        };
+
+        notes.Begin(session.Id);
+        notes.UpdateNow();
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(notes.IsBusy);
+
+        // Calling Finish while live update is in flight must queue the final pass and keep WaitIdleAsync pending.
+        notes.Finish();
+        var waitTask = notes.WaitIdleAsync();
+        Assert.False(waitTask.IsCompleted);
+
+        releaseFirst.SetResult("""{"title":"实时标题","summary":"阶段摘要。","topics":[],"conclusions":[],"todos":[],"terms":[]}""");
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(notes.IsBusy);
+        Assert.False(waitTask.IsCompleted);
+
+        releaseSecond.SetResult("""{"title":"最终标题","summary":"最终纪要摘要。","topics":[],"conclusions":[],"todos":[],"terms":[]}""");
+        await waitTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(notes.IsBusy);
+        Assert.True(notes.Notes.Final);
+        Assert.Equal("最终标题", store.Get(session.Id)!.Notes!.Title);
+        Assert.True(notes.WaitIdleAsync().IsCompletedSuccessfully);
     }
 }

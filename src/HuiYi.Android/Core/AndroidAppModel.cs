@@ -1,5 +1,7 @@
 using System.Globalization;
+using Android.Content;
 using Android.OS;
+using HuiYi.Audio;
 using HuiYi.Localization;
 using HuiYi.Speech;
 
@@ -23,25 +25,39 @@ public sealed class AndroidAppModel
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
     public List<NoteTemplate> MyTemplates { get; }
+    public MeetingController? Meeting { get; private set; }
+    public Recognizer? Recognizer { get; private set; }
 
     public IReadOnlyList<NoteTemplate> Templates => NoteTemplates.All(MyTemplates);
 
     public NoteTemplate TemplateFor(Session? s) =>
         NoteTemplates.Find(s?.TemplateId ?? Settings.DefaultTemplateId, MyTemplates);
 
-    public bool IsListening { get; private set; }
-    public string? LiveSessionId { get; private set; }
+    public bool IsListening => Meeting?.IsListening == true;
+    public string? LiveSessionId => Meeting?.SessionId;
+    public bool IsMicSilenced { get; private set; }
+
+    /// Bound by MeetingForegroundService so idle memory cleanup and cold-start checks know when background work is active.
+    public Func<bool> IsBackgroundServiceBusy { get; set; } = () => false;
+    public Func<Context, Task>? OnStartMeetingRequested { get; set; }
+    public Action<Context>? OnStopMeetingRequested { get; set; }
 
     public event Action? StateChanged;
-#pragma warning disable CS0067 // Raised once MeetingController is wired in Plan 02.
     public event Action<MeetingController.Subtitle>? Subtitle;
     public event Action<string>? LineChanged;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
-#pragma warning restore CS0067
     public event Action? NotesChanged;
     public event Action<string>? Toast;
+    public event Action<bool>? MicSilencedChanged;
 
     private readonly Handler mainHandler = new(Looper.MainLooper!);
+    private readonly object engineGate = new();
+    private Task<bool>? loading;
+    private bool isLoading;
+    private int startingCount;
+    private ListenEngine? listenEngine;
+    private Voiceprints? voiceprints;
+    private bool printsFailed;
 
     public AndroidAppModel()
     {
@@ -79,6 +95,7 @@ public sealed class AndroidAppModel
                 : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
         });
 
+        CleanupOrphanedRecordings();
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
     }
 
@@ -111,6 +128,286 @@ public sealed class AndroidAppModel
         return [CultureInfo.CurrentUICulture.Name];
     }
 
+    /// Ensures the speech recognizer and meeting controller are loaded; returns false when models are missing or fail to load.
+    public async Task<bool> EnsureEnginesAsync()
+    {
+        Task<bool> task;
+        lock (engineGate)
+        {
+            if (Meeting != null) return true;
+            if (!Models.Ready) return false;
+            if (loading == null)
+            {
+                isLoading = true;
+                loading = Task.Run(LoadCore);
+            }
+            task = loading;
+        }
+        try
+        {
+            var ok = await task;
+            if (!ok)
+            {
+                lock (engineGate)
+                {
+                    if (ReferenceEquals(loading, task)) loading = null;
+                }
+            }
+            return ok;
+        }
+        catch (Exception e)
+        {
+            lock (engineGate)
+            {
+                if (ReferenceEquals(loading, task)) loading = null;
+            }
+            Log.Debug($"app: recognizer failed {e.Message}");
+            Ui(() => Toast?.Invoke(L.T("识别模型加载失败：") + e.Message));
+            return false;
+        }
+    }
+
+    private bool LoadCore()
+    {
+        Recognizer? rec = null;
+        ListenEngine? listen = null;
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            rec = new Recognizer(Models, threads: 2)
+            {
+                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
+            };
+            listen = new ListenEngine(rec, Models, TimeSpan.FromMilliseconds(800));
+            // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
+            Voiceprints? Prints()
+            {
+                lock (engineGate)
+                {
+                    if (voiceprints != null || printsFailed) return voiceprints;
+                    try { voiceprints = new Voiceprints(Models, threads: 2); }
+                    catch (Exception e)
+                    {
+                        printsFailed = true;
+                        Log.Debug($"voiceprint model failed to load: {e.Message}");
+                    }
+                    return voiceprints;
+                }
+            }
+            var tagger = new SpeakerTagger(Prints);
+            listen.Turns = (samples, heard) =>
+            {
+                if (!Settings.SpeakerVoices || Prints() is not { } p) return [];
+                var finder = new TurnFinder(p.Embed, tagger.Nearest);
+                return finder.Points(samples, heard.SentenceEnds());
+            };
+            var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
+                tagger, new SpeakerNamer(Ai, Store));
+            meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+            meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
+            meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+            meeting.Error += m => Ui(() => Toast?.Invoke(m));
+            meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
+            meeting.Redo = (slice, lines, step) => Prints() is { } vp
+                ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
+                : null;
+            meeting.CheckLine = CheckLine;
+            meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
+                L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",
+                    relabelled + split,
+                    split > 0 ? $"（其中 {split} 句拆成了两个人）" : "")));
+
+            lock (engineGate)
+            {
+                Recognizer = rec;
+                listenEngine = listen;
+                Meeting = meeting;
+            }
+            Log.Debug($"app: recognizer loaded in {watch.ElapsedMilliseconds} ms");
+            return true;
+        }
+        catch
+        {
+            try { listen?.Dispose(); } catch { }
+            try { rec?.Dispose(); } catch { }
+            throw;
+        }
+        finally
+        {
+            lock (engineGate) isLoading = false;
+        }
+    }
+
+    public Task StartMeeting(Context context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return OnStartMeetingRequested != null ? OnStartMeetingRequested(context) : Task.CompletedTask;
+    }
+
+    public void StopMeeting(Context context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        OnStopMeetingRequested?.Invoke(context);
+    }
+
+    /// Loads engines if needed and begins listening on the supplied audio source.
+    public async Task<bool> StartListeningInternalAsync(IAudioSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        lock (engineGate)
+        {
+            if (IsListening) return true;
+            startingCount++;
+        }
+        try
+        {
+            if (!await EnsureEnginesAsync()) return false;
+            MeetingController? meeting;
+            lock (engineGate)
+            {
+                meeting = Meeting;
+                if (meeting == null) return false;
+                if (meeting.IsListening) return true;
+            }
+            ReportMicSilenced(false);
+            meeting.Start(source);
+            Ui(() => StateChanged?.Invoke());
+            return true;
+        }
+        finally
+        {
+            lock (engineGate) startingCount--;
+        }
+    }
+
+    /// Stops active capture immediately and notifies observers.
+    public void StopListeningInternal()
+    {
+        MeetingController? meeting;
+        lock (engineGate) meeting = Meeting;
+        meeting?.Stop();
+        ReportMicSilenced(false);
+        Ui(() => StateChanged?.Invoke());
+    }
+
+    /// Waits until both MeetingRedo and final Notes generation (including any pass triggered by Redo) finish.
+    public async Task WaitAllPostProcessingAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        while (true)
+        {
+            MeetingController? meeting;
+            lock (engineGate) meeting = Meeting;
+            var redoing = meeting?.IsRedoing == true;
+            var noting = Notes.IsBusy;
+            if (!redoing && !noting) return;
+
+            if (meeting != null) await meeting.WaitPostProcessAsync(ct);
+            await Notes.WaitIdleAsync(ct);
+        }
+    }
+
+    public void ReportMicSilenced(bool silenced)
+    {
+        if (IsMicSilenced == silenced) return;
+        IsMicSilenced = silenced;
+        Ui(() => MicSilencedChanged?.Invoke(silenced));
+    }
+
+    public void KeepGoing() => Meeting?.KeepGoing();
+
+    public void SetTranslation(bool on)
+    {
+        if (Settings.TranslationOn == on) return;
+        Settings.TranslationOn = on;
+        Settings.Save();
+        if (on) Meeting?.TranslationResumed();
+        Ui(() => StateChanged?.Invoke());
+    }
+
+    /// Returns the display speaker label and optional speaker number for a live transcript line.
+    public (string Who, int? Number) SpeakerOf(string? lineId)
+    {
+        if (lineId == null || LiveSessionId is not { } id || Store.Snapshot(id) is not { } s)
+            return (L.T("发言人"), null);
+        var line = s.Lines.FirstOrDefault(l => l.Id == lineId);
+        if (line == null) return (L.T("发言人"), null);
+        var numbers = SpeakerLabels.Numbers(s.Lines);
+        var names = SpeakerLabels.Names(s);
+        int? number = numbers.TryGetValue(lineId, out var n) ? n : null;
+        var label = line.Speaker == "me" ? L.T("我")
+            : number is { } speaker ? names.GetValueOrDefault(speaker) ?? L.F("发言人 {0}", speaker)
+            : L.T("发言人");
+        return (label, number);
+    }
+
+    private async Task<List<LineFix>?> CheckLine(string text)
+    {
+        if (!Settings.GlossaryAiCheck || !Settings.GlossaryOn || !Ai.Usable) return null;
+        var template = Glossary.CurrentTemplate();
+        var suspects = Glossary.Suspects(text, template);
+        if (suspects.Count == 0) return null;
+        var terms = Glossary.ActiveTerms(template);
+        var reply = await Ai.Chat(GlossaryAiCheck.Prompt(text, suspects, terms), "Judge each word.", AiClient.Priority.Notes,
+            json: true, maxTokens: 300, timeout: TimeSpan.FromSeconds(20), temperature: 0);
+        var fixes = GlossaryAiCheck.Corrections(reply, suspects);
+        Log.Debug($"glossary: AI check on {suspects.Count} suspect(s), {(fixes == null ? "no change taken" : $"{fixes.Count} correction(s)")}");
+        return fixes;
+    }
+
+    public void Say(string message) => Ui(() => Toast?.Invoke(message));
+
+    /// Replaces a misheard phrase across all lines in a meeting and re-translates affected lines.
+    public int CorrectMeeting(string sessionId, string heard, string right)
+    {
+        if (heard.Length == 0 || heard == right) return 0;
+        var changed = new List<TranscriptLine>();
+        var count = 0;
+        Store.Mutate(sessionId, s =>
+        {
+            foreach (var l in s.Lines)
+            {
+                if (!l.Src.Contains(heard)) continue;
+                count += Glossary.CountOf(l.Src, heard);
+                l.Src = l.Src.Replace(heard, right);
+                l.Fixes = LineFix.Merge(l.Fixes, [new LineFix { From = heard, To = right }]);
+                changed.Add(l);
+            }
+        });
+        if (changed.Count > 0) Ui(() => LineChanged?.Invoke(""));
+        foreach (var l in changed.Where(l => l.Dst != null && Settings.TranslationOn))
+        {
+            var line = l;
+            _ = Task.Run(async () =>
+            {
+                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence);
+                if (dst != null)
+                {
+                    Store.Mutate(sessionId, _ => line.Dst = dst);
+                    Ui(() => LineChanged?.Invoke(line.Id));
+                }
+            });
+        }
+        return count;
+    }
+
+    /// Names a voice in a session and merges voices automatically if another already shares that name.
+    public void RenameVoice(string sessionId, int voice, string name)
+    {
+        var twin = Store.Snapshot(sessionId) is { } s ? SpeakerLabels.NamedAlike(s, voice, name) : null;
+        Store.SetVoiceName(sessionId, voice, name);
+        if (twin is { } into)
+        {
+            if (Meeting != null) Meeting.MergeVoices(sessionId, voice, into);
+            else Store.Mutate(sessionId, x => SpeakerLabels.MergeVoice(x, voice, into));
+        }
+        Ui(() =>
+        {
+            LineChanged?.Invoke("");
+            NotesChanged?.Invoke();
+        });
+    }
+
     public void SaveTemplates()
     {
         NoteTemplates.SaveMine(MyTemplates);
@@ -119,24 +416,71 @@ public sealed class AndroidAppModel
             Settings.DefaultTemplateId = NoteTemplates.DefaultId;
             Settings.Save();
         }
-        StateChanged?.Invoke();
+        Ui(() => StateChanged?.Invoke());
     }
 
     public void SaveSettings()
     {
         Settings.Save();
-        StateChanged?.Invoke();
+        Ui(() => StateChanged?.Invoke());
     }
 
-    /// Hook reserved for releasing cached ONNX engines on OnTrimMemory when idle (Plan 02).
+    /// Deletes orphaned temporary recording files left by a prior crash when no recording or background task is active.
+    public void CleanupOrphanedRecordings()
+    {
+        if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true) return;
+        try
+        {
+            if (!Directory.Exists(Paths.Recordings)) return;
+            foreach (var wav in Directory.EnumerateFiles(Paths.Recordings, "*.wav"))
+            {
+                try { File.Delete(wav); }
+                catch { }
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"app: recordings cleanup failed {e.GetType().Name}");
+        }
+    }
+
+    /// Disposes cached ONNX engines when completely idle so memory pressure does not keep ~260 MB resident.
     public void ReleaseIdleModels()
     {
-        if (IsListening) return;
-        Log.Debug("app: memory trim requested while idle");
+        if (IsListening || IsBackgroundServiceBusy() || Notes.IsBusy) return;
+
+        Recognizer? rec;
+        Voiceprints? prints;
+        ListenEngine? listen;
+        lock (engineGate)
+        {
+            if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true || Notes.IsBusy || isLoading || startingCount > 0)
+                return;
+            if (Recognizer == null && voiceprints == null && listenEngine == null && Meeting == null && loading == null)
+                return;
+
+            rec = Recognizer;
+            prints = voiceprints;
+            listen = listenEngine;
+
+            Recognizer = null;
+            voiceprints = null;
+            printsFailed = false;
+            listenEngine = null;
+            Meeting = null;
+            loading = null;
+        }
+
+        try { listen?.Dispose(); } catch { }
+        try { prints?.Dispose(); } catch { }
+        try { rec?.Dispose(); } catch { }
+        Log.Debug("app: released idle models");
     }
 
     public void Shutdown()
     {
+        if (IsListening) Meeting?.Stop();
         Store.Flush();
+        ReleaseIdleModels();
     }
 }

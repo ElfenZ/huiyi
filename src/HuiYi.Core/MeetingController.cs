@@ -57,6 +57,29 @@ public sealed class MeetingController
     private readonly SpeakerTagger? speakers;
     private readonly SpeakerNamer? namer;
     private readonly object gate = new();
+    private readonly object postProcessGate = new();
+    private readonly List<Task> postProcessTasks = [];
+
+    public bool IsRedoing
+    {
+        get { lock (postProcessGate) return postProcessTasks.Count > 0; }
+    }
+
+    /// Waits until any active or queued after-meeting speaker check completes.
+    public async Task WaitPostProcessAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        while (true)
+        {
+            Task[] snapshot;
+            lock (postProcessGate)
+            {
+                if (postProcessTasks.Count == 0) return;
+                snapshot = [.. postProcessTasks];
+            }
+            await Task.WhenAll(snapshot).WaitAsync(ct);
+        }
+    }
 
     private DateTime startedAt;
     /// Per channel: the line a following piece may join, how it ended.
@@ -158,7 +181,22 @@ public sealed class MeetingController
             namer?.Guess(id, force: true);
         }
         Log.Debug($"meeting: ended {id}");
-        if (id != null && audio.Any(a => a != null)) _ = Task.Run(() => RedoSpeakers(id, audio));
+        if (id != null && audio.Any(a => a != null))
+        {
+            lock (postProcessGate)
+            {
+                Task? redoTask = null;
+                redoTask = Task.Run(() =>
+                {
+                    try { RedoSpeakers(id, audio); }
+                    finally
+                    {
+                        lock (postProcessGate) postProcessTasks.Remove(redoTask!);
+                    }
+                });
+                postProcessTasks.Add(redoTask);
+            }
+        }
         SubtitleChanged?.Invoke(new Subtitle("", "", false));
         StateChanged?.Invoke();
         EndPending?.Invoke(null);
@@ -186,7 +224,7 @@ public sealed class MeetingController
         }
     }
 
-    private void Record(int channel, float[] chunk)
+    internal void Record(int channel, float[] chunk)
     {
         lock (recordingGate)
         {

@@ -45,7 +45,9 @@ public sealed class HuiYiApplication : Application
     public override void OnTrimMemory([GeneratedEnum] TrimMemory level)
     {
         base.OnTrimMemory(level);
-        if ((int)level >= (int)TrimMemory.UiHidden)
+        if (level is TrimMemory.RunningLow or TrimMemory.RunningCritical
+            or TrimMemory.UiHidden or TrimMemory.Background
+            || (int)level >= (int)TrimMemory.UiHidden)
         {
             CurrentModel?.ReleaseIdleModels();
         }
