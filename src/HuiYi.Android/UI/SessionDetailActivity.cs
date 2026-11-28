@@ -159,6 +159,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         base.OnStart();
         isStarted = true;
+        notesRenderKey = null;
         SubscribeEvents(true);
         RefreshAll(allowSearchJump: !searchAutoSwitched && searchQuery.Length > 0);
     }

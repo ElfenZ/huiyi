@@ -2638,4 +2638,58 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="暂无调试日志" xml:space="preserve">
     <value>デバッグログはまだありません</value>
   </data>
+  <data name="编辑词条" xml:space="preserve">
+    <value>用語を編集</value>
+  </data>
+  <data name="请输入正确写法" xml:space="preserve">
+    <value>正しい表記を入力してください</value>
+  </data>
+  <data name="仅精确匹配" xml:space="preserve">
+    <value>完全一致のみ</value>
+  </data>
+  <data name="设置适用模板" xml:space="preserve">
+    <value>適用テンプレートを設定</value>
+  </data>
+  <data name="留空就是通用词条，所有会议都用。填写分组名后，可在筛选栏设置适用模板。" xml:space="preserve">
+    <value>空欄にするとすべての会議で使われます。グループ名を入力すると、フィルターバーから適用テンプレートを設定できます。</value>
+  </data>
+  <data name="没有匹配的词条" xml:space="preserve">
+    <value>一致する用語がありません</value>
+  </data>
+  <data name="试试其他关键词，或切换分组筛选。" xml:space="preserve">
+    <value>別のキーワードを試すか、グループフィルターを切り替えてください。</value>
+  </data>
+  <data name="还没有词条" xml:space="preserve">
+    <value>用語がまだありません</value>
+  </data>
+  <data name="展开" xml:space="preserve">
+    <value>展開</value>
+  </data>
+  <data name="修正结果" xml:space="preserve">
+    <value>修正結果</value>
+  </data>
+  <data name="命中 {0} 处" xml:space="preserve">
+    <value>{0} 件一致</value>
+  </data>
+  <data name="已删除词条" xml:space="preserve">
+    <value>用語を削除しました</value>
+  </data>
+  <data name="已更新「{0}」的适用模板" xml:space="preserve">
+    <value>「{0}」の適用テンプレートを更新しました</value>
+  </data>
+  <data name="适用范围：{0}" xml:space="preserve">
+    <value>適用範囲：{0}</value>
+  </data>
+  <data name="导入失败：请选择不超过 10 MB 的文本或 TSV 文件" xml:space="preserve">
+    <value>インポート失敗：10 MB 以下のテキストまたは TSV ファイルを選択してください</value>
+  </data>
+  <data name="文件内容为空，未导入任何词条" xml:space="preserve">
+    <value>ファイルが空のため、用語はインポートされませんでした</value>
+  </data>
+  <data name="当前词库纠错已关闭，此处仅预览词库替换效果" xml:space="preserve">
+    <value>用語集補正は現在オフです（ここではルールのみプレビューします）</value>
+  </data>
+  <data name="译法：{0}" xml:space="preserve">
+    <value>訳語：{0}</value>
+  </data>
 </root>

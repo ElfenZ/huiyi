@@ -32,9 +32,6 @@ public sealed class SettingsFragment : Fragment
 
     private static readonly int[] SilenceMinuteChoices = [5, 10, 15, 30];
 
-    /// Reserved hook for Plan 04 Task 1 (`GlossaryActivity`).
-    public static Action<Context>? OpenGlossary { get; set; }
-
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
     private View? rowAi;
@@ -496,10 +493,7 @@ public sealed class SettingsFragment : Fragment
     private void OnGlossaryClicked()
     {
         if (!IsAlive()) return;
-        if (OpenGlossary != null)
-            OpenGlossary(RequireContext());
-        else
-            ShowToast(L.T("词库管理即将上线"));
+        StartActivity(GlossaryActivity.CreateIntent(RequireContext()));
     }
 
     private void ShowUiLanguagePicker()

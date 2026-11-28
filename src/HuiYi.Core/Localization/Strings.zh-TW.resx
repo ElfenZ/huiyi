@@ -2638,4 +2638,58 @@
   <data name="暂无调试日志" xml:space="preserve">
     <value>尚無除錯日誌</value>
   </data>
+  <data name="编辑词条" xml:space="preserve">
+    <value>編輯詞條</value>
+  </data>
+  <data name="请输入正确写法" xml:space="preserve">
+    <value>請輸入正確寫法</value>
+  </data>
+  <data name="仅精确匹配" xml:space="preserve">
+    <value>僅精確比對</value>
+  </data>
+  <data name="设置适用模板" xml:space="preserve">
+    <value>設定適用範本</value>
+  </data>
+  <data name="留空就是通用词条，所有会议都用。填写分组名后，可在筛选栏设置适用模板。" xml:space="preserve">
+    <value>留空就是通用詞條，所有會議都用。填寫分組名稱後，可在篩選列設定適用範本。</value>
+  </data>
+  <data name="没有匹配的词条" xml:space="preserve">
+    <value>沒有符合的詞條</value>
+  </data>
+  <data name="试试其他关键词，或切换分组筛选。" xml:space="preserve">
+    <value>試試其他關鍵字，或切換分組篩選。</value>
+  </data>
+  <data name="还没有词条" xml:space="preserve">
+    <value>還沒有詞條</value>
+  </data>
+  <data name="展开" xml:space="preserve">
+    <value>展開</value>
+  </data>
+  <data name="修正结果" xml:space="preserve">
+    <value>修正結果</value>
+  </data>
+  <data name="命中 {0} 处" xml:space="preserve">
+    <value>命中 {0} 處</value>
+  </data>
+  <data name="已删除词条" xml:space="preserve">
+    <value>已刪除詞條</value>
+  </data>
+  <data name="已更新「{0}」的适用模板" xml:space="preserve">
+    <value>已更新「{0}」的適用範本</value>
+  </data>
+  <data name="适用范围：{0}" xml:space="preserve">
+    <value>適用範圍：{0}</value>
+  </data>
+  <data name="导入失败：请选择不超过 10 MB 的文本或 TSV 文件" xml:space="preserve">
+    <value>匯入失敗：請選擇不超過 10 MB 的文字或 TSV 檔案</value>
+  </data>
+  <data name="文件内容为空，未导入任何词条" xml:space="preserve">
+    <value>檔案內容為空，未匯入任何詞條</value>
+  </data>
+  <data name="当前词库纠错已关闭，此处仅预览词库替换效果" xml:space="preserve">
+    <value>目前詞庫糾錯已關閉，此處僅預覽詞庫替換效果</value>
+  </data>
+  <data name="译法：{0}" xml:space="preserve">
+    <value>譯法：{0}</value>
+  </data>
 </root>
