@@ -480,10 +480,14 @@ public sealed class GlossaryActivity : AppCompatActivity
         if (IsCustomGroupFilter(selectedGroupFilter) && !groups.Contains(selectedGroupFilter, StringComparer.Ordinal))
             selectedGroupFilter = FilterAll;
 
+        var validTemplateIds = Model.Templates.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        int ScopedCount(string group) =>
+            Model.Glossary.TemplatesOf(group).Count(validTemplateIds.Contains);
+
         var key = string.Join("|",
             L.Language,
             selectedGroupFilter,
-            string.Join("|", groups.Select(g => $"{g}:{Model.Glossary.TemplatesOf(g).Count}")));
+            string.Join("|", groups.Select(g => $"{g}:{ScopedCount(g)}")));
         if (key == groupsRenderKey) return;
         groupsRenderKey = key;
 
@@ -499,7 +503,7 @@ public sealed class GlossaryActivity : AppCompatActivity
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
-            var scopedCount = Model.Glossary.TemplatesOf(group).Count;
+            var scopedCount = ScopedCount(group);
             var label = scopedCount > 0 ? $"{group} · {scopedCount}" : group;
             var chip = AddGroupChip(dp, label, selectedGroupFilter == group, isLast: i == groups.Count - 1,
                 onClick: () => SelectGroupFilter(group));

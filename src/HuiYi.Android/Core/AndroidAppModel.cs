@@ -81,6 +81,9 @@ public sealed class AndroidAppModel
             Template = TemplateFor,
             Terms = Glossary,
             Live = () => Settings.LiveNotes,
+            Language = () => Languages.EnglishName(Settings.NotesLanguage != "auto"
+                ? Settings.NotesLanguage
+                : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
         };
 
         Translator.Terms = Glossary;
@@ -289,8 +292,7 @@ public sealed class AndroidAppModel
             var aborted = false;
             lock (engineGate)
             {
-                if (stopEpoch != myEpoch) aborted = true;
-                else if (IsListening) return true;
+                if (stopEpoch != myEpoch || IsListening) aborted = true;
             }
             if (aborted)
             {
@@ -314,8 +316,7 @@ public sealed class AndroidAppModel
                 else
                 {
                     meeting = Meeting;
-                    if (meeting == null) aborted = true;
-                    else if (meeting.IsListening) return true;
+                    if (meeting == null || meeting.IsListening) aborted = true;
                 }
             }
             if (aborted || meeting == null)
@@ -486,7 +487,9 @@ public sealed class AndroidAppModel
         Store.SetVoiceName(sessionId, voice, name);
         if (twin is { } into)
         {
-            if (Meeting != null) Meeting.MergeVoices(sessionId, voice, into);
+            MeetingController? meeting;
+            lock (engineGate) meeting = Meeting;
+            if (meeting != null) meeting.MergeVoices(sessionId, voice, into);
             else Store.Mutate(sessionId, x => SpeakerLabels.MergeVoice(x, voice, into));
         }
         Ui(() =>

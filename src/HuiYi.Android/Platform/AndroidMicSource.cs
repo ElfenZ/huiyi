@@ -169,7 +169,18 @@ public sealed class AndroidMicSource : IAudioSource
             if (OperatingSystem.IsAndroidVersionAtLeast(29) && am != null && cb != null)
             {
                 try { am.UnregisterAudioRecordingCallback(cb); } catch { }
-                try { cb.Dispose(); } catch { }
+                var callbackToDispose = cb;
+                if (Looper.MainLooper is { } mainLooper)
+                {
+                    new Handler(mainLooper).Post(() =>
+                    {
+                        try { callbackToDispose.Dispose(); } catch { }
+                    });
+                }
+                else
+                {
+                    try { callbackToDispose.Dispose(); } catch { }
+                }
             }
 
             if (rec != null)

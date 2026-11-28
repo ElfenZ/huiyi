@@ -295,9 +295,9 @@ public sealed class MainActivity : AppCompatActivity
                 topBasePadBottom);
 
             tabContainer?.SetPadding(
-                darkLiveChrome ? barLeft : 0,
+                barLeft,
                 darkLiveChrome ? barTop : 0,
-                darkLiveChrome ? barRight : 0,
+                barRight,
                 0);
 
             bottomNav?.SetPadding(

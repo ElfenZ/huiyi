@@ -1203,6 +1203,7 @@ public sealed class RecordsFragment : Fragment
                 || msg == L.T("文件中未识别到语音")
                 || msg == L.T("无法解码该音视频文件")
                 || msg == L.T("识别模型加载失败")
+                || msg == L.T("语音检测模型加载失败")
                 || msg.StartsWith(L.T("识别出错："), StringComparison.Ordinal))
             {
                 return msg;

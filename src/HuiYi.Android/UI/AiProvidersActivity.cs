@@ -603,8 +603,10 @@ public sealed class AiProvidersActivity : AppCompatActivity
         keyInput.Text = "";
 
         var isFirstProvider = Model.Settings.Providers.Count == 0;
-        activeSwitch.Checked = isNew || existing?.Id == currentActiveId || isFirstProvider;
-        activeSwitch.Enabled = !isFirstProvider;
+        var isAlreadyActive = existing?.Id == currentActiveId;
+        var isOnlyExisting = Model.Settings.Providers.Count == 1 && !isNew;
+        activeSwitch.Checked = isNew || isAlreadyActive || isFirstProvider;
+        activeSwitch.Enabled = !(isFirstProvider || isAlreadyActive || isOnlyExisting);
         suppressFieldEvents = false;
 
         void UpdateModelAdapter(IEnumerable<string> models)
@@ -898,6 +900,8 @@ public sealed class AiProvidersActivity : AppCompatActivity
             positiveBtn.Click += async (_, _) =>
             {
                 if (isBusy) return;
+                dialogStatus.Visibility = ViewStates.Gone;
+                dialogStatus.Text = "";
 
                 var preset = ProviderPreset.Find(draftPresetId);
                 var rawUrl = urlInput.Text?.Trim() ?? "";
@@ -972,6 +976,7 @@ public sealed class AiProvidersActivity : AppCompatActivity
                 Model.SaveSettings();
                 Model.Ai.Refresh();
                 SyncKeyUi(preset);
+                activeSwitch.Enabled = !(target.Id == Model.Settings.ActiveProvider()?.Id || Model.Settings.Providers.Count == 1);
                 HideKeyboard(view);
 
                 SetBusyState(true, dialog);

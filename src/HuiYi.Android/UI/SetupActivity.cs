@@ -517,6 +517,7 @@ public sealed class SetupActivity : AppCompatActivity
 
     private void ShowPresetPicker()
     {
+        if (isCheckingAi || isFetchingModels) return;
         var presets = ProviderPreset.All;
         var names = presets.Select(p => L.T(p.Name)).ToArray();
         var checkedIndex = Array.FindIndex(presets, p => p.Id == selectedPresetId);
@@ -621,6 +622,7 @@ public sealed class SetupActivity : AppCompatActivity
             }
         }
 
+        if (aiPresetInput != null) aiPresetInput.Enabled = !isCheckingAi && !isFetchingModels;
         if (aiTestSaveBtn != null) aiTestSaveBtn.Enabled = !isCheckingAi && !isFetchingModels;
         if (aiFetchModelsBtn != null) aiFetchModelsBtn.Enabled = !isCheckingAi && !isFetchingModels;
 
@@ -775,6 +777,7 @@ public sealed class SetupActivity : AppCompatActivity
         transientModelHint = null;
 
         var preset = SelectedPreset;
+        var expectedPresetId = selectedPresetId;
         if (!TryReadBaseUrl(preset, out var normalizedUrl)) return;
 
         var existing = Model.Settings.Providers.FirstOrDefault(p => p.Preset == preset.Id);
@@ -816,24 +819,29 @@ public sealed class SetupActivity : AppCompatActivity
             var models = await AiClient.ListModels(probeProvider);
             if (IsDestroyed || IsFinishing) return;
 
-            UpdateModelAdapter(models);
-            if (models.Count == 0)
+            if (selectedPresetId == expectedPresetId)
             {
-                transientModelHint = L.T("这个服务没有返回模型，请直接输入模型名");
-            }
-            else
-            {
-                transientModelHint = L.F("共 {0} 个模型，点击选择", models.Count);
-                ShowFetchedModelsDialog(models);
+                UpdateModelAdapter(models);
+                if (models.Count == 0)
+                {
+                    transientModelHint = L.T("这个服务没有返回模型，请直接输入模型名");
+                }
+                else
+                {
+                    transientModelHint = L.F("共 {0} 个模型，点击选择", models.Count);
+                    ShowFetchedModelsDialog(models);
+                }
             }
         }
         catch (AiException ex) when (ex.Failure == AiFailure.InvalidKey)
         {
-            transientModelHint = L.T("key 不对或没有权限，请检查");
+            if (selectedPresetId == expectedPresetId)
+                transientModelHint = L.T("key 不对或没有权限，请检查");
         }
         catch
         {
-            transientModelHint = L.T("这个服务不支持获取模型列表，请直接输入模型名");
+            if (selectedPresetId == expectedPresetId)
+                transientModelHint = L.T("这个服务不支持获取模型列表，请直接输入模型名");
         }
         finally
         {

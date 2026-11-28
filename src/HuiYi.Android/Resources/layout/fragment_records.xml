@@ -13,7 +13,7 @@
       android:background="@color/huiyi_surface"
       android:orientation="vertical">
 
-    <!-- Top Header Row -->
+    <!-- Top Header Title Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -21,42 +21,46 @@
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:paddingTop="12dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
-      <LinearLayout
+      <TextView
+          android:id="@+id/recordsHeaderTitle"
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_marginEnd="8dp"
           android:layout_weight="1"
-          android:orientation="vertical">
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:text="会议记录"
+          android:textColor="@color/huiyi_ink"
+          android:textSize="17sp"
+          android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/recordsHeaderTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="会议记录"
-            android:textColor="@color/huiyi_ink"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+      <TextView
+          android:id="@+id/recordsHeaderCount"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:textColor="@color/huiyi_muted"
+          android:textSize="12sp" />
+    </LinearLayout>
 
-        <TextView
-            android:id="@+id/recordsHeaderCount"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/huiyi_muted"
-            android:textSize="12sp" />
-      </LinearLayout>
+    <!-- Header Actions Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="10dp">
 
       <com.google.android.material.button.MaterialButton
           android:id="@+id/recordsImportMediaBtn"
           style="@style/Widget.Material3.Button.OutlinedButton"
-          android:layout_width="wrap_content"
+          android:layout_width="0dp"
           android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:ellipsize="end"
           android:insetTop="0dp"
           android:insetBottom="0dp"
           android:maxLines="1"
@@ -71,9 +75,11 @@
 
       <com.google.android.material.button.MaterialButton
           android:id="@+id/recordsImportSessionBtn"
-          android:layout_width="wrap_content"
+          android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
+          android:layout_weight="1"
+          android:ellipsize="end"
           android:insetTop="0dp"
           android:insetBottom="0dp"
           android:maxLines="1"

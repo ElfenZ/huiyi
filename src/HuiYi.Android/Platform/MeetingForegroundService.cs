@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -331,14 +332,32 @@ public sealed class MeetingForegroundService : Service
         StopDurationTick();
         EnsureModelStateSubscribed(false);
         DetachActiveMic();
+        CancelAndResetServiceState(clearActiveInstance: true);
+        ReleaseWakeLock();
+        base.OnDestroy();
+    }
 
+    [SupportedOSPlatform("android35.0")]
+    public override void OnTimeout(int startId, [GeneratedEnum] ForegroundService fgsType)
+    {
+        Log.Debug($"fgs: timeout (startId={startId}, type={fgsType})");
+        CancelAndResetServiceState(clearActiveInstance: false);
+        FinishAndStopSelf();
+        if (OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            base.OnTimeout(startId, fgsType);
+        }
+    }
+
+    private void CancelAndResetServiceState(bool clearActiveInstance)
+    {
         BackgroundJob? runningJob;
         List<BackgroundJob>? droppedJobs = null;
         var shouldStopModel = false;
 
         lock (stateGate)
         {
-            if (ReferenceEquals(activeInstance, this))
+            if (clearActiveInstance && ReferenceEquals(activeInstance, this))
             {
                 activeInstance = null;
             }
@@ -376,9 +395,6 @@ public sealed class MeetingForegroundService : Service
                 job.DisposeCts();
             }
         }
-
-        ReleaseWakeLock();
-        base.OnDestroy();
     }
 
     private void HandleStartRecordingCommand()
@@ -501,6 +517,35 @@ public sealed class MeetingForegroundService : Service
         {
             DetachMicIfMatches(mic);
             try { steady.Dispose(); } catch { }
+
+            var resumedExisting = false;
+            if (Model.IsListening)
+            {
+                lock (stateGate)
+                {
+                    if (myToken == sessionToken && phase == ServicePhase.StartingRecording && !stopRequestedBeforeStart)
+                    {
+                        phase = ServicePhase.Recording;
+                        if (recordingStartElapsedMs == 0)
+                            recordingStartElapsedMs = SystemClock.ElapsedRealtime();
+                        micSilenced = Model.IsMicSilenced;
+                        resumedExisting = true;
+                    }
+                }
+            }
+
+            if (resumedExisting)
+            {
+                if (!Model.IsListening)
+                {
+                    OnModelStateChanged();
+                    return;
+                }
+                UpdateRecordingNotification();
+                ScheduleDurationTick();
+                return;
+            }
+
             TransitionToPostProcessingOrFinish(myToken);
             return;
         }
