@@ -30,6 +30,7 @@ public sealed class MeetingForegroundService : Service
     private const string ActionStopRecording = "io.github.lingyichen.huiyi.action.STOP_RECORDING";
     private const string ActionRunBackgroundTask = "io.github.lingyichen.huiyi.action.RUN_BACKGROUND_TASK";
     private const string ActionCancelBackgroundTask = "io.github.lingyichen.huiyi.action.CANCEL_BACKGROUND_TASK";
+    private const string ExtraForegroundStart = "io.github.lingyichen.huiyi.extra.FOREGROUND_START";
     private const string WakeLockTag = "HuiYi::MeetingForegroundWakeLock";
 
     private enum ServicePhase
@@ -164,10 +165,8 @@ public sealed class MeetingForegroundService : Service
         var appContext = context.ApplicationContext ?? context;
 
         bool shouldStop;
-        bool hasInstance;
         lock (stateGate)
         {
-            hasInstance = activeInstance != null;
             if (phase is ServicePhase.StartingRecording or ServicePhase.Recording)
             {
                 stopRequestedBeforeStart = true;
@@ -181,15 +180,24 @@ public sealed class MeetingForegroundService : Service
 
         if (!shouldStop) return;
 
-        // Release mic immediately on stop request rather than waiting for service intent delivery.
+        // Release mic immediately on stop request; Model.StopListeningInternal() may already
+        // fire StateChanged synchronously on the main Looper and complete service shutdown.
         Model.StopListeningInternal();
+
+        bool dispatchStopIntent;
+        lock (stateGate)
+        {
+            dispatchStopIntent = activeInstance != null
+                && phase is ServicePhase.StartingRecording or ServicePhase.Recording;
+        }
+
+        if (!dispatchStopIntent) return;
 
         try
         {
             var intent = new Intent(appContext, typeof(MeetingForegroundService));
             intent.SetAction(ActionStopRecording);
-            if (hasInstance) appContext.StartService(intent);
-            else ContextCompat.StartForegroundService(appContext, intent);
+            appContext.StartService(intent);
         }
         catch (Exception e)
         {
@@ -290,6 +298,7 @@ public sealed class MeetingForegroundService : Service
         lastStartId = startId;
         EnsureNotificationChannel();
 
+        var startedViaForegroundService = intent?.GetBooleanExtra(ExtraForegroundStart, false) == true;
         var action = intent?.Action;
         switch (action)
         {
@@ -297,13 +306,13 @@ public sealed class MeetingForegroundService : Service
                 HandleStartRecordingCommand();
                 break;
             case ActionStopRecording:
-                HandleStopRecordingCommand();
+                HandleStopRecordingCommand(startedViaForegroundService);
                 break;
             case ActionRunBackgroundTask:
                 HandleRunBackgroundTaskCommand();
                 break;
             case ActionCancelBackgroundTask:
-                HandleCancelBackgroundTaskCommand();
+                HandleCancelBackgroundTaskCommand(startedViaForegroundService);
                 break;
             default:
                 if (!IsBusy)
@@ -374,12 +383,10 @@ public sealed class MeetingForegroundService : Service
 
     private void HandleStartRecordingCommand()
     {
-        // Enter foreground immediately with microphone type to satisfy Android's 5s start budget.
-        StartMicForeground(BuildRecordingNotification(TimeSpan.Zero, silenced: false));
-        AcquireWakeLock();
-
         long myToken;
         bool abortedBeforeStart;
+        ServicePhase currentPhase;
+        string? activeTaskTitle = null;
         lock (stateGate)
         {
             if (phase == ServicePhase.Idle)
@@ -388,14 +395,38 @@ public sealed class MeetingForegroundService : Service
                 phase = ServicePhase.StartingRecording;
             }
             myToken = sessionToken;
+            currentPhase = phase;
             abortedBeforeStart = stopRequestedBeforeStart || phase != ServicePhase.StartingRecording;
+            if (currentPhase == ServicePhase.BackgroundTask)
+            {
+                activeTaskTitle = activeJob?.Title
+                    ?? (pendingJobs.Count > 0 ? pendingJobs.Peek().Title : null);
+            }
         }
 
         if (abortedBeforeStart)
         {
-            BeginPostProcessingOrFinish(myToken);
+            if (currentPhase == ServicePhase.StartingRecording)
+            {
+                // Satisfy Android's 5s FGS start contract before transitioning through PostProcessing to Idle.
+                StartMicForeground(BuildRecordingNotification(TimeSpan.Zero, silenced: false));
+                AcquireWakeLock();
+                TransitionToPostProcessingOrFinish(myToken);
+            }
+            else if (currentPhase == ServicePhase.PostProcessing)
+            {
+                StartPostProcessForeground(BuildPostProcessNotification());
+            }
+            else if (currentPhase == ServicePhase.BackgroundTask)
+            {
+                StartPostProcessForeground(BuildBackgroundTaskNotification(activeTaskTitle ?? L.T("正在处理…"), -1));
+            }
             return;
         }
+
+        // Enter foreground immediately with microphone type to satisfy Android's 5s start budget.
+        StartMicForeground(BuildRecordingNotification(TimeSpan.Zero, silenced: false));
+        AcquireWakeLock();
 
         var mic = new AndroidMicSource(this);
         var steady = new SteadySource(mic);
@@ -478,7 +509,7 @@ public sealed class MeetingForegroundService : Service
         ScheduleDurationTick();
     }
 
-    private void HandleStopRecordingCommand()
+    private void HandleStopRecordingCommand(bool startedViaForegroundService)
     {
         long myToken;
         bool wasIdle;
@@ -500,7 +531,7 @@ public sealed class MeetingForegroundService : Service
             phase = ServicePhase.PostProcessing;
         }
 
-        if (wasIdle)
+        if (wasIdle && startedViaForegroundService)
         {
             StartPostProcessForeground(BuildPostProcessNotification());
         }
@@ -556,7 +587,7 @@ public sealed class MeetingForegroundService : Service
     {
         lock (stateGate)
         {
-            if (myToken != sessionToken) return;
+            if (myToken != sessionToken || phase != ServicePhase.StartingRecording) return;
             phase = ServicePhase.PostProcessing;
         }
         BeginPostProcessingOrFinish(myToken);
@@ -684,7 +715,7 @@ public sealed class MeetingForegroundService : Service
         }
     }
 
-    private void HandleCancelBackgroundTaskCommand()
+    private void HandleCancelBackgroundTaskCommand(bool startedViaForegroundService)
     {
         BackgroundJob? job;
         bool shouldStop;
@@ -702,7 +733,10 @@ public sealed class MeetingForegroundService : Service
 
         if (shouldStop)
         {
-            StartPostProcessForeground(BuildPostProcessNotification());
+            if (startedViaForegroundService)
+            {
+                StartPostProcessForeground(BuildPostProcessNotification());
+            }
             FinishAndStopSelf();
         }
     }
@@ -1048,6 +1082,7 @@ public sealed class MeetingForegroundService : Service
     {
         var intent = new Intent(this, typeof(MeetingForegroundService));
         intent.SetAction(action);
+        intent.PutExtra(ExtraForegroundStart, true);
         return PendingIntent.GetForegroundService(
             this,
             requestCode,
