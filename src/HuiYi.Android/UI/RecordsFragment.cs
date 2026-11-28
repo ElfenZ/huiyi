@@ -43,6 +43,7 @@ public sealed class RecordsFragment : Fragment
     private const string GroupFilterUngrouped = "__ungrouped__";
     private const int SearchDebounceMs = 120;
     private const int LiveStoreThrottleMs = 450;
+    private const int MaxImportPackageBytes = 32 * 1024 * 1024;
 
     private static readonly int ColorInk = Color.Rgb(0x1E, 0x22, 0x35);
     private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
@@ -567,7 +568,7 @@ public sealed class RecordsFragment : Fragment
             var isLive = session.Id == liveId;
             var groupName = groupId != null && groupNames.TryGetValue(groupId, out var name) ? name : null;
             var localStart = session.StartedAt.ToLocalTime();
-            var when = NotesPrompt.When(localStart);
+            var when = LocalizedWhen(localStart);
             var clock = TranscriptExport.Clock(session.Duration.TotalSeconds);
             var speakerCount = SpeakerLabels.ShownCount(session.Lines);
             var countPart = speakerCount > 0
@@ -1050,13 +1051,18 @@ public sealed class RecordsFragment : Fragment
 
         try
         {
+            var ext = Path.GetExtension(fileName);
+            if (!string.Equals(ext, ".zip", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Unsupported session package format: {ext}");
+            }
+
             var importedId = await Task.Run(() =>
             {
                 using var input = appCtx.ContentResolver?.OpenInputStream(uri)
                     ?? throw new IOException("Unable to open selected document stream.");
-                using var buffered = new MemoryStream();
-                input.CopyTo(buffered);
-                buffered.Position = 0;
+                using var buffered = ReadBoundedPackageStream(input, MaxImportPackageBytes);
                 return SessionPackage.ImportFromStream(Model.Store, buffered, fileName);
             });
 
@@ -1145,6 +1151,31 @@ public sealed class RecordsFragment : Fragment
         return name;
     }
 
+    private static MemoryStream ReadBoundedPackageStream(Stream input, int maxBytes)
+    {
+        var buffered = new MemoryStream();
+        try
+        {
+            var buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException("Session package exceeds maximum supported size.");
+                buffered.Write(buffer, 0, read);
+            }
+            buffered.Position = 0;
+            return buffered;
+        }
+        catch
+        {
+            buffered.Dispose();
+            throw;
+        }
+    }
+
     // MARK: Helpers
 
     private void TryStoreAction(Action action, string? invalidOpFallback = null)
@@ -1201,6 +1232,17 @@ public sealed class RecordsFragment : Fragment
     {
         if (!IsAlive() || string.IsNullOrWhiteSpace(message)) return;
         Toast.MakeText(RequireContext(), message, ToastLength.Long)?.Show();
+    }
+
+    private static string LocalizedWhen(DateTime localStart)
+    {
+        var culture = CultureInfo.GetCultureInfo(L.Language);
+        if (L.Language is "zh-CN" or "zh-TW")
+        {
+            var pattern = localStart.Year == DateTime.Now.Year ? "M月d日 HH:mm" : "yyyy年M月d日 HH:mm";
+            return localStart.ToString(pattern, culture);
+        }
+        return localStart.ToString("g", culture);
     }
 
     private static string LocalizedDisplayTitle(Session session)
