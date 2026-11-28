@@ -2407,4 +2407,34 @@
   <data name="打开分享面板失败" xml:space="preserve">
     <value>開啟分享面板失敗</value>
   </data>
+  <data name="导入会话" xml:space="preserve">
+    <value>匯入會話</value>
+  </data>
+  <data name="即将支持导入音视频" xml:space="preserve">
+    <value>即將支援匯入音訊影片</value>
+  </data>
+  <data name="{0} 句" xml:space="preserve">
+    <value>{0} 句</value>
+  </data>
+  <data name="在「会议」页签开始录音，或从上方导入会话。" xml:space="preserve">
+    <value>在「會議」分頁開始錄音，或從上方匯入會話。</value>
+  </data>
+  <data name="已导入「{0}」" xml:space="preserve">
+    <value>已匯入「{0}」</value>
+  </data>
+  <data name="导入失败：请选择有效的 .zip 会话包或 session.json 文件" xml:space="preserve">
+    <value>匯入失敗：請選擇有效的 .zip 會話包或 session.json 檔案</value>
+  </data>
+  <data name="无法打开文件选择器" xml:space="preserve">
+    <value>無法開啟檔案選擇器</value>
+  </data>
+  <data name="录制中的会议无法删除" xml:space="preserve">
+    <value>錄製中的會議無法刪除</value>
+  </data>
+  <data name="已创建分组「{0}」" xml:space="preserve">
+    <value>已建立群組「{0}」</value>
+  </data>
+  <data name="导入中…" xml:space="preserve">
+    <value>匯入中…</value>
+  </data>
 </root>

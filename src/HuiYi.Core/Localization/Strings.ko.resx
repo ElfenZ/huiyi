@@ -2407,4 +2407,34 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="打开分享面板失败" xml:space="preserve">
     <value>공유 시트를 열 수 없습니다</value>
   </data>
+  <data name="导入会话" xml:space="preserve">
+    <value>세션 가져오기</value>
+  </data>
+  <data name="即将支持导入音视频" xml:space="preserve">
+    <value>오디오/동영상 가져오기가 곧 지원됩니다</value>
+  </data>
+  <data name="{0} 句" xml:space="preserve">
+    <value>{0}줄</value>
+  </data>
+  <data name="在「会议」页签开始录音，或从上方导入会话。" xml:space="preserve">
+    <value>'회의' 탭에서 녹음을 시작하거나 위에서 세션을 가져오세요.</value>
+  </data>
+  <data name="已导入「{0}」" xml:space="preserve">
+    <value>'{0}' 가져옴</value>
+  </data>
+  <data name="导入失败：请选择有效的 .zip 会话包或 session.json 文件" xml:space="preserve">
+    <value>가져오기 실패: 유효한 .zip 세션 패키지 또는 session.json 파일을 선택하세요</value>
+  </data>
+  <data name="无法打开文件选择器" xml:space="preserve">
+    <value>파일 선택기를 열 수 없습니다</value>
+  </data>
+  <data name="录制中的会议无法删除" xml:space="preserve">
+    <value>녹음 중인 회의는 삭제할 수 없습니다</value>
+  </data>
+  <data name="已创建分组「{0}」" xml:space="preserve">
+    <value>'{0}' 그룹을 만들었습니다</value>
+  </data>
+  <data name="导入中…" xml:space="preserve">
+    <value>가져오는 중…</value>
+  </data>
 </root>

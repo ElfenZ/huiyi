@@ -173,6 +173,8 @@ public sealed class MainActivity : AppCompatActivity
             var active = SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer);
             if (active is LiveFragment live)
                 live.RefreshLocalization();
+            else if (active is RecordsFragment records)
+                records.RefreshLocalization();
             else if (active is TabShellFragment shell)
                 shell.RefreshText();
         }
@@ -190,9 +192,15 @@ public sealed class MainActivity : AppCompatActivity
     private void ShowTab(int itemId)
     {
         var tag = itemId.ToString();
-        Fragment fragment = itemId == Resource.Id.nav_meeting
-            ? SupportFragmentManager.FindFragmentByTag(tag) as LiveFragment ?? new LiveFragment()
-            : SupportFragmentManager.FindFragmentByTag(tag) as TabShellFragment ?? TabShellFragment.Create(itemId);
+        Fragment fragment = itemId switch
+        {
+            var id when id == Resource.Id.nav_meeting =>
+                SupportFragmentManager.FindFragmentByTag(tag) as LiveFragment ?? new LiveFragment(),
+            var id when id == Resource.Id.nav_records =>
+                SupportFragmentManager.FindFragmentByTag(tag) as RecordsFragment ?? new RecordsFragment(),
+            _ =>
+                SupportFragmentManager.FindFragmentByTag(tag) as TabShellFragment ?? TabShellFragment.Create(itemId),
+        };
 
         SupportFragmentManager
             .BeginTransaction()

@@ -2407,4 +2407,34 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="打开分享面板失败" xml:space="preserve">
     <value>共有シートを開けませんでした</value>
   </data>
+  <data name="导入会话" xml:space="preserve">
+    <value>セッションをインポート</value>
+  </data>
+  <data name="即将支持导入音视频" xml:space="preserve">
+    <value>音声・動画のインポートは近日対応予定です</value>
+  </data>
+  <data name="{0} 句" xml:space="preserve">
+    <value>{0} 行</value>
+  </data>
+  <data name="在「会议」页签开始录音，或从上方导入会话。" xml:space="preserve">
+    <value>「会議」タブで録音を開始するか、上からセッションをインポートしてください。</value>
+  </data>
+  <data name="已导入「{0}」" xml:space="preserve">
+    <value>「{0}」をインポートしました</value>
+  </data>
+  <data name="导入失败：请选择有效的 .zip 会话包或 session.json 文件" xml:space="preserve">
+    <value>インポート失敗：有効な .zip セッションパッケージまたは session.json ファイルを選択してください</value>
+  </data>
+  <data name="无法打开文件选择器" xml:space="preserve">
+    <value>ファイルピッカーを開けませんでした</value>
+  </data>
+  <data name="录制中的会议无法删除" xml:space="preserve">
+    <value>録音中の会議は削除できません</value>
+  </data>
+  <data name="已创建分组「{0}」" xml:space="preserve">
+    <value>グループ「{0}」を作成しました</value>
+  </data>
+  <data name="导入中…" xml:space="preserve">
+    <value>インポート中…</value>
+  </data>
 </root>

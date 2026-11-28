@@ -2407,4 +2407,34 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="打开分享面板失败" xml:space="preserve">
     <value>Could not open the share sheet</value>
   </data>
+  <data name="导入会话" xml:space="preserve">
+    <value>Import session</value>
+  </data>
+  <data name="即将支持导入音视频" xml:space="preserve">
+    <value>Audio/video import coming soon</value>
+  </data>
+  <data name="{0} 句" xml:space="preserve">
+    <value>{0} lines</value>
+  </data>
+  <data name="在「会议」页签开始录音，或从上方导入会话。" xml:space="preserve">
+    <value>Start recording in the Meeting tab, or import a session above.</value>
+  </data>
+  <data name="已导入「{0}」" xml:space="preserve">
+    <value>Imported "{0}"</value>
+  </data>
+  <data name="导入失败：请选择有效的 .zip 会话包或 session.json 文件" xml:space="preserve">
+    <value>Import failed: select a valid .zip session package or session.json file</value>
+  </data>
+  <data name="无法打开文件选择器" xml:space="preserve">
+    <value>Could not open the file picker</value>
+  </data>
+  <data name="录制中的会议无法删除" xml:space="preserve">
+    <value>Cannot delete a meeting while recording</value>
+  </data>
+  <data name="已创建分组「{0}」" xml:space="preserve">
+    <value>Created group "{0}"</value>
+  </data>
+  <data name="导入中…" xml:space="preserve">
+    <value>Importing…</value>
+  </data>
 </root>
