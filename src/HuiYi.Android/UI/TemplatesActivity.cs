@@ -418,9 +418,9 @@ public sealed class TemplatesActivity : AppCompatActivity
         if (focusLayout != null)
         {
             focusLayout.Hint = L.T("关注重点");
+            focusLayout.PlaceholderText = L.T("例如：每条风险都要写清影响和负责人");
             focusLayout.HelperText = L.T("告诉 AI 这类会议最该抓住什么");
         }
-        if (focusInput != null) focusInput.Hint = L.T("例如：每条风险都要写清影响和负责人");
 
         if (fixedHeader != null) fixedHeader.Text = L.T("固定部分");
         if (fixedDesc != null) fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");

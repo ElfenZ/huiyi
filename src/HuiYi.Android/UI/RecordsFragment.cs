@@ -920,6 +920,7 @@ public sealed class RecordsFragment : Fragment
         var inputLayout = new TextInputLayout(ctx)
         {
             Hint = L.T("分组名称"),
+            PlaceholderText = L.T("例如：项目周会、客户沟通"),
             BoxBackgroundMode = TextInputLayout.BoxBackgroundOutline,
         };
         inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
@@ -927,7 +928,6 @@ public sealed class RecordsFragment : Fragment
         var input = new TextInputEditText(inputLayout.Context!)
         {
             Text = editGroup?.Name ?? "",
-            Hint = L.T("例如：项目周会、客户沟通"),
             InputType = InputTypes.ClassText,
         };
         input.SetFilters([new InputFilterLengthFilter(80)]);
