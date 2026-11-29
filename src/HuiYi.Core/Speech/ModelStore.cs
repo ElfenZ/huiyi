@@ -47,7 +47,25 @@ public sealed class ModelStore
     private const string SpeakerFile = "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx";
 
     public string Root { get; }
+    /// When true, tries China mirror hosts (e.g. hf-mirror.com) before official Hugging Face / GitHub hosts.
+    public bool PreferChinaMirror { get; set; } = true;
     public ModelStore(string? root = null) => Root = root ?? Paths.Models;
+
+    public static bool IsChinaMirrorUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        var host = uri.Host;
+        return host.Equals("hf-mirror.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".hf-mirror.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("modelscope.cn", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".modelscope.cn", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// Orders candidate download URLs so the preferred channel is tried first while keeping all others as fallback.
+    public static string[] OrderUrls(string[] urls, bool preferChinaMirror) =>
+        preferChinaMirror
+            ? urls.OrderByDescending(IsChinaMirrorUrl).ToArray()
+            : urls.OrderBy(IsChinaMirrorUrl).ToArray();
 
     public string PathOf(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
     public string SenseVoiceModel => PathOf("sense-voice/model.int8.onnx");
@@ -62,7 +80,11 @@ public sealed class ModelStore
                                         && File.Exists(PathOf(f.RelativePath) + ".ok"));
 
     /// Downloads what is missing. `progress` gets (bytes done, bytes total).
-    public async Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct)
+    public Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct) =>
+        Download(progress, ct, PreferChinaMirror);
+
+    /// Downloads what is missing using the specified channel preference (China mirror first vs official first).
+    public async Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool preferChinaMirror)
     {
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HuiYi/0.1");
@@ -88,12 +110,14 @@ public sealed class ModelStore
             }
             Exception? last = null;
             var ok = false;
-            foreach (var url in f.Urls)
+            foreach (var url in OrderUrls(f.Urls, preferChinaMirror))
             {
                 try
                 {
                     var part = target + ".part";
-                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    headerCts.CancelAfter(TimeSpan.FromSeconds(15));
+                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token))
                     {
                         resp.EnsureSuccessStatusCode();
                         await using var src = await resp.Content.ReadAsStreamAsync(ct);
@@ -117,7 +141,7 @@ public sealed class ModelStore
                     Log.Debug($"models: {f.RelativePath} downloaded from {new Uri(url).Host}");
                     break;
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception e)
                 {
                     last = e;

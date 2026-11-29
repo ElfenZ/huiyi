@@ -89,6 +89,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? modelsTitle;
     private TextView? modelsSub;
     private TextView? modelsBadge;
+    private TextView? mirrorTitle;
+    private TextView? mirrorSub;
+    private MaterialSwitch? mirrorSwitch;
     private TextView? batteryTitle;
     private TextView? batterySub;
     private TextView? batteryBadge;
@@ -194,6 +197,9 @@ public sealed class SettingsFragment : Fragment
         modelsTitle = null;
         modelsSub = null;
         modelsBadge = null;
+        mirrorTitle = null;
+        mirrorSub = null;
+        mirrorSwitch = null;
         batteryTitle = null;
         batterySub = null;
         batteryBadge = null;
@@ -268,6 +274,9 @@ public sealed class SettingsFragment : Fragment
         modelsTitle = root.FindViewById<TextView>(Resource.Id.settingsModelsTitle);
         modelsSub = root.FindViewById<TextView>(Resource.Id.settingsModelsSub);
         modelsBadge = root.FindViewById<TextView>(Resource.Id.settingsModelsBadge);
+        mirrorTitle = root.FindViewById<TextView>(Resource.Id.settingsMirrorTitle);
+        mirrorSub = root.FindViewById<TextView>(Resource.Id.settingsMirrorSub);
+        mirrorSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsMirrorSwitch);
         batteryTitle = root.FindViewById<TextView>(Resource.Id.settingsBatteryTitle);
         batterySub = root.FindViewById<TextView>(Resource.Id.settingsBatterySub);
         batteryBadge = root.FindViewById<TextView>(Resource.Id.settingsBatteryBadge);
@@ -326,6 +335,15 @@ public sealed class SettingsFragment : Fragment
         if (rowSilenceMinutes != null) rowSilenceMinutes.Click += (_, _) => ShowSilenceMinutesPicker();
 
         if (rowModels != null) rowModels.Click += (_, _) => OnModelsClicked();
+        if (mirrorSwitch != null)
+        {
+            mirrorSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressEvents) return;
+                Model.Settings.ChinaMirror = args.IsChecked;
+                Model.SaveSettings();
+            };
+        }
         if (rowBattery != null) rowBattery.Click += (_, _) => OnBatteryClicked();
         if (rowExportLog != null) rowExportLog.Click += (_, _) => OnExportLogClicked();
         if (rowUpdate != null) rowUpdate.Click += (_, _) => OnUpdateClicked();
@@ -444,6 +462,7 @@ public sealed class SettingsFragment : Fragment
         if (liveNotesSwitch != null) liveNotesSwitch.Checked = s.LiveNotes;
         if (speakerVoicesSwitch != null) speakerVoicesSwitch.Checked = s.SpeakerVoices;
         if (redoSpeakersSwitch != null) redoSpeakersSwitch.Checked = s.RedoSpeakers;
+        if (mirrorSwitch != null) mirrorSwitch.Checked = s.ChinaMirror;
         suppressEvents = false;
 
         if (silenceEndTitle != null) silenceEndTitle.Text = L.T("静音自动结束");
@@ -485,6 +504,9 @@ public sealed class SettingsFragment : Fragment
                 modelsReady ? ColorOnAirSoft : ColorWarnSoft,
                 dp);
         }
+
+        if (mirrorTitle != null) mirrorTitle.Text = L.T("中国加速通道");
+        if (mirrorSub != null) mirrorSub.Text = L.T("优先通过国内镜像高速下载模型，失败时自动回退官方源");
 
         if (batteryTitle != null) batteryTitle.Text = L.T("后台运行与电池优化");
         var isIgnoringBattery = IsIgnoringBatteryOptimizations(ctx);

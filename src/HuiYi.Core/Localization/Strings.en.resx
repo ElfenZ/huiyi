@@ -2716,4 +2716,10 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="前往发布页下载" xml:space="preserve">
     <value>Open release page</value>
   </data>
+  <data name="中国加速通道" xml:space="preserve">
+    <value>China mirror acceleration</value>
+  </data>
+  <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
+    <value>Download models via China mirror first, falling back to official hosts on failure</value>
+  </data>
 </root>

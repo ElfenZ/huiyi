@@ -2716,4 +2716,10 @@
   <data name="前往发布页下载" xml:space="preserve">
     <value>前往發佈頁下載</value>
   </data>
+  <data name="中国加速通道" xml:space="preserve">
+    <value>中國加速通道</value>
+  </data>
+  <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
+    <value>優先透過國內鏡像高速下載模型，失敗時自動回退官方來源</value>
+  </data>
 </root>

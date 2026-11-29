@@ -72,7 +72,7 @@ public sealed class AndroidAppModel
         L.SetLanguage(L.Resolve(Settings.UiLanguage, SystemLanguages().FirstOrDefault()));
 
         Store = new SessionStore();
-        Models = new ModelStore();
+        Models = new ModelStore { PreferChinaMirror = Settings.ChinaMirror };
         Ai = new AiClient { Provider = Settings.ActiveProvider };
         Ai.Refresh();
 
@@ -517,6 +517,7 @@ public sealed class AndroidAppModel
 
     public void SaveSettings()
     {
+        Models.PreferChinaMirror = Settings.ChinaMirror;
         Settings.Save();
         Ui(() => StateChanged?.Invoke());
     }

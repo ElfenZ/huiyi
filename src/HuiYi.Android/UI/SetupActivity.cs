@@ -12,6 +12,7 @@ using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
 using Google.Android.Material.Button;
 using Google.Android.Material.Dialog;
+using Google.Android.Material.MaterialSwitch;
 using Google.Android.Material.ProgressIndicator;
 using Google.Android.Material.TextField;
 using HuiYi.App.Core;
@@ -49,6 +50,9 @@ public sealed class SetupActivity : AppCompatActivity
     private LinearProgressIndicator? modelsProgress;
     private TextView? modelsStatusText;
     private TextView? modelsDetailText;
+    private TextView? modelsMirrorTitle;
+    private TextView? modelsMirrorSub;
+    private MaterialSwitch? modelsMirrorSwitch;
     private MaterialButton? modelsStartBtn;
     private MaterialButton? modelsCancelBtn;
 
@@ -78,6 +82,7 @@ public sealed class SetupActivity : AppCompatActivity
     private int currentStep;
     private string selectedPresetId = "ucloud";
     private bool isDownloading;
+    private bool suppressMirrorEvent;
     private bool wasCanceled;
     private string? downloadError;
     private long lastDoneBytes;
@@ -161,6 +166,9 @@ public sealed class SetupActivity : AppCompatActivity
         modelsProgress = FindViewById<LinearProgressIndicator>(Resource.Id.modelsProgress);
         modelsStatusText = FindViewById<TextView>(Resource.Id.modelsStatusText);
         modelsDetailText = FindViewById<TextView>(Resource.Id.modelsDetailText);
+        modelsMirrorTitle = FindViewById<TextView>(Resource.Id.modelsMirrorTitle);
+        modelsMirrorSub = FindViewById<TextView>(Resource.Id.modelsMirrorSub);
+        modelsMirrorSwitch = FindViewById<MaterialSwitch>(Resource.Id.modelsMirrorSwitch);
         modelsStartBtn = FindViewById<MaterialButton>(Resource.Id.modelsStartBtn);
         modelsCancelBtn = FindViewById<MaterialButton>(Resource.Id.modelsCancelBtn);
 
@@ -215,6 +223,15 @@ public sealed class SetupActivity : AppCompatActivity
     {
         if (modelsStartBtn != null) modelsStartBtn.Click += (_, _) => _ = StartModelDownloadAsync();
         if (modelsCancelBtn != null) modelsCancelBtn.Click += (_, _) => CancelModelDownload();
+        if (modelsMirrorSwitch != null)
+        {
+            modelsMirrorSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressMirrorEvent) return;
+                Model.Settings.ChinaMirror = args.IsChecked;
+                Model.SaveSettings();
+            };
+        }
         if (aiPresetInput != null) aiPresetInput.Click += (_, _) => ShowPresetPicker();
         if (aiFetchModelsBtn != null) aiFetchModelsBtn.Click += (_, _) => _ = FetchModelsAsync();
         if (aiGetKeyBtn != null) aiGetKeyBtn.Click += (_, _) => OpenKeyUrl();
@@ -247,6 +264,8 @@ public sealed class SetupActivity : AppCompatActivity
         if (modelsTitle != null) modelsTitle.Text = L.T("下载本机语音模型");
         if (modelsSizeDesc != null) modelsSizeDesc.Text = L.F("约 {0:0} MB · 只需下载一次", Model.Models.TotalBytes / 1_000_000.0);
         if (modelsDesc != null) modelsDesc.Text = L.T("包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。");
+        if (modelsMirrorTitle != null) modelsMirrorTitle.Text = L.T("中国加速通道");
+        if (modelsMirrorSub != null) modelsMirrorSub.Text = L.T("优先通过国内镜像高速下载模型，失败时自动回退官方源");
         if (modelsCancelBtn != null) modelsCancelBtn.Text = L.T("取消");
 
         if (aiTitle != null) aiTitle.Text = L.T("接入一个大模型");
@@ -378,6 +397,14 @@ public sealed class SetupActivity : AppCompatActivity
         var ready = Model.Models.Ready;
         var verified = ready ? totalBytes : GetVerifiedBytes();
 
+        if (modelsMirrorSwitch != null)
+        {
+            suppressMirrorEvent = true;
+            modelsMirrorSwitch.Checked = Model.Settings.ChinaMirror;
+            modelsMirrorSwitch.Enabled = !isDownloading;
+            suppressMirrorEvent = false;
+        }
+
         if (ready)
         {
             modelsProgress.SetIndicatorColor(Color.ParseColor("#22B07D"));
@@ -476,7 +503,8 @@ public sealed class SetupActivity : AppCompatActivity
 
         try
         {
-            await Task.Run(() => Model.Models.Download(progress, ct));
+            var preferChina = Model.Settings.ChinaMirror;
+            await Task.Run(() => Model.Models.Download(progress, ct, preferChina));
             Log.Debug("setup: model download completed");
         }
         catch (System.OperationCanceledException)

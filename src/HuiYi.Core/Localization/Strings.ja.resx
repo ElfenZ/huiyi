@@ -2716,4 +2716,10 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="前往发布页下载" xml:space="preserve">
     <value>リリースページを開く</value>
   </data>
+  <data name="中国加速通道" xml:space="preserve">
+    <value>中国ミラー高速ダウンロード</value>
+  </data>
+  <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
+    <value>中国国内ミラーを優先してモデルをダウンロードし、失敗時は公式ホストに自動切替します</value>
+  </data>
 </root>

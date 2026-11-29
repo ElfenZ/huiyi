@@ -826,6 +826,54 @@
             android:layout_marginHorizontal="16dp"
             android:background="@color/huiyi_line" />
 
+        <!-- 中国加速通道 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="12dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsMirrorTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="中国加速通道"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsMirrorSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:text="优先通过国内镜像高速下载模型，失败时自动回退官方源"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <com.google.android.material.materialswitch.MaterialSwitch
+              android:id="@+id/settingsMirrorSwitch"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="16dp"
+            android:background="@color/huiyi_line" />
+
         <!-- 后台运行与电池优化 -->
         <LinearLayout
             android:id="@+id/settingsRowBattery"
