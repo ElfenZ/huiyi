@@ -148,4 +148,38 @@ public class SubtitleTests
         Assert.False(HuiYi.Speech.ListenEngine.LongLine("We talked about the plan for next week."));
         Assert.True(HuiYi.Speech.ListenEngine.LongLine("We talked about the plan for next week and then about the budget."));
     }
+
+    [Fact]
+    public void PartialDecodeSkipsWhenAudioQueueIsBacklogged()
+    {
+        const int rate = HuiYi.Speech.Recognizer.SampleRate;
+        var every = TimeSpan.FromMilliseconds(600);
+
+        // Near live edge (<= 250 ms queued): partial refresh proceeds.
+        Assert.True(HuiYi.Speech.ListenEngine.ShouldDecodePartial(every, every, rate, 0, rate));
+        Assert.True(HuiYi.Speech.ListenEngine.ShouldDecodePartial(every, every, rate, rate / 4, rate));
+
+        // Backlogged (> 250 ms queued): skip partial refresh so worker drains queue to catch up.
+        Assert.False(HuiYi.Speech.ListenEngine.ShouldDecodePartial(every, every, rate, rate / 4 + 1, rate));
+        Assert.False(HuiYi.Speech.ListenEngine.ShouldDecodePartial(TimeSpan.FromSeconds(5), every, rate * 3, rate, rate));
+
+        // Too little speech or interval not elapsed yet: do not refresh.
+        Assert.False(HuiYi.Speech.ListenEngine.ShouldDecodePartial(TimeSpan.FromMilliseconds(599), every, rate, 0, rate));
+        Assert.False(HuiYi.Speech.ListenEngine.ShouldDecodePartial(every, every, rate / 2 - 1, 0, rate));
+    }
+
+    [Fact]
+    public void ResamplerDownsamples48kHz40msChunksToExact16kHzChunks()
+    {
+        var resampler = new HuiYi.Audio.Resampler(48000, 16000);
+        var chunk = new float[1920]; // 40 ms at 48 kHz
+        for (var i = 0; i < chunk.Length; i++)
+            chunk[i] = MathF.Sin(2 * MathF.PI * 440f * i / 48000f) * 0.5f;
+
+        for (var n = 0; n < 25; n++)
+        {
+            var resampled = resampler.Process(chunk);
+            Assert.Equal(640, resampled.Length); // exact 40 ms at 16 kHz, no drift
+        }
+    }
 }

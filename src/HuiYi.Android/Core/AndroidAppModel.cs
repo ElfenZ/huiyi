@@ -185,18 +185,19 @@ public sealed class AndroidAppModel
         try
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            rec = new Recognizer(Models, threads: 2)
+            var threads = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
+            rec = new Recognizer(Models, threads: threads)
             {
                 Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
             };
-            listen = new ListenEngine(rec, Models, TimeSpan.FromMilliseconds(800));
+            listen = new ListenEngine(rec, Models, TimeSpan.FromMilliseconds(600));
             // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
             Voiceprints? Prints()
             {
                 lock (engineGate)
                 {
                     if (voiceprints != null || printsFailed) return voiceprints;
-                    try { voiceprints = new Voiceprints(Models, threads: 2); }
+                    try { voiceprints = new Voiceprints(Models, threads: threads); }
                     catch (Exception e)
                     {
                         printsFailed = true;
@@ -251,7 +252,7 @@ public sealed class AndroidAppModel
                 listenEngine = listen;
                 Meeting = meeting;
             }
-            Log.Debug($"app: recognizer loaded in {watch.ElapsedMilliseconds} ms");
+            Log.Debug($"app: recognizer loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
             return true;
         }
         catch

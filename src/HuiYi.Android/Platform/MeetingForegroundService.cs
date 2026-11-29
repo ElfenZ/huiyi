@@ -444,8 +444,9 @@ public sealed class MeetingForegroundService : Service
         StartMicForeground(BuildRecordingNotification(TimeSpan.Zero, silenced: false));
         AcquireWakeLock();
 
+        // Android AudioRecord streams continuous hardware-clocked PCM (including during silence), so
+        // wrapping it in SteadySource is unnecessary and can inject artificial silence holes on jitter.
         var mic = new AndroidMicSource(this);
-        var steady = new SteadySource(mic);
 
         Action<bool> onSilenced = silenced =>
         {
@@ -475,15 +476,15 @@ public sealed class MeetingForegroundService : Service
         }
 
         EnsureModelStateSubscribed(true);
-        _ = StartRecordingSessionAsync(myToken, mic, steady);
+        _ = StartRecordingSessionAsync(myToken, mic);
     }
 
-    private async Task StartRecordingSessionAsync(long myToken, AndroidMicSource mic, SteadySource steady)
+    private async Task StartRecordingSessionAsync(long myToken, AndroidMicSource mic)
     {
         bool started;
         try
         {
-            started = await Model.StartListeningInternalAsync(steady);
+            started = await Model.StartListeningInternalAsync(mic);
         }
         catch (Exception e)
         {
@@ -509,14 +510,14 @@ public sealed class MeetingForegroundService : Service
         if (superseded)
         {
             DetachMicIfMatches(mic);
-            try { steady.Dispose(); } catch { }
+            try { mic.Dispose(); } catch { }
             return;
         }
 
         if (!started)
         {
             DetachMicIfMatches(mic);
-            try { steady.Dispose(); } catch { }
+            try { mic.Dispose(); } catch { }
 
             var resumedExisting = false;
             if (Model.IsListening)

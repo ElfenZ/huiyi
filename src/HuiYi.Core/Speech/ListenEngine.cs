@@ -48,6 +48,7 @@ public sealed class ListenEngine : IDisposable
     private readonly Recognizer recognizer;
     private readonly ModelStore models;
     private readonly TimeSpan partialEvery;
+    private readonly float vadThreshold;
     private List<Channel> channels = [];
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource cancellation = new();
@@ -66,16 +67,19 @@ public sealed class ListenEngine : IDisposable
         /// The last 30 s heard, as a ring; the microphone channel reads the PC's to tell its echo.
         public readonly float[] History = new float[HistorySeconds * Recognizer.SampleRate];
         public long Fed;
+        public long QueuedSamples;
+        public long DroppedChunks;
         public Thread? Worker;
         public Action<float[]>? Feed;
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null)
+    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f)
     {
         this.recognizer = recognizer;
         this.models = models;
         this.partialEvery = partialEvery ?? DefaultPartialEvery;
+        this.vadThreshold = Math.Clamp(vadThreshold, 0.1f, 0.9f);
     }
 
     public void Start(IAudioSource audio)
@@ -142,14 +146,24 @@ public sealed class ListenEngine : IDisposable
         // faster than real time waits instead, so tests hear all of it.
         if (c.Source.CanWait)
         {
+            Interlocked.Add(ref c.QueuedSamples, samples.Length);
             try { q.Add(samples, cancellation.Token); }
-            catch (InvalidOperationException) { }
-            catch (OperationCanceledException) { }
+            catch (InvalidOperationException) { Interlocked.Add(ref c.QueuedSamples, -samples.Length); }
+            catch (OperationCanceledException) { Interlocked.Add(ref c.QueuedSamples, -samples.Length); }
         }
         else
         {
-            try { if (!q.TryAdd(samples)) Debug.WriteLine("listen: queue full, dropped audio"); }
+            Interlocked.Add(ref c.QueuedSamples, samples.Length);
+            var added = false;
+            try { added = q.TryAdd(samples); }
             catch (InvalidOperationException) { }
+            if (!added)
+            {
+                Interlocked.Add(ref c.QueuedSamples, -samples.Length);
+                var dropped = Interlocked.Increment(ref c.DroppedChunks);
+                if (dropped == 1 || dropped % 50 == 0)
+                    Log.Debug($"listen: [{c.Index}] queue full, dropped {dropped} chunk(s)");
+            }
         }
     }
 
@@ -247,11 +261,17 @@ public sealed class ListenEngine : IDisposable
         }
     }
 
+    /// Live partial refresh runs only when enough speech is buffered, the interval elapsed, and the
+    /// worker is near the live edge (<= 250 ms queued). Skipping partials while backlogged lets slower
+    /// mobile CPUs drain queued chunks into VAD instead of spiralling into higher latency.
+    internal static bool ShouldDecodePartial(TimeSpan elapsed, TimeSpan every, long speechSamples, long queuedSamples, int sampleRate) =>
+        elapsed >= every && speechSamples >= sampleRate / 2 && queuedSamples <= sampleRate / 4;
+
     private void Run(Channel c, CancellationToken token, bool offline)
     {
         var config = new VadModelConfig();
         config.SileroVad.Model = models.Vad;
-        config.SileroVad.Threshold = 0.5f;
+        config.SileroVad.Threshold = vadThreshold;
         // A reply often follows after only ~0.2–0.3 s: 0.3 s of quiet ends a line, so it starts its own.
         config.SileroVad.MinSilenceDuration = 0.3f;
         config.SileroVad.MinSpeechDuration = 0.25f;
@@ -293,6 +313,7 @@ public sealed class ListenEngine : IDisposable
         {
             foreach (var chunk in c.Queue.GetConsumingEnumerable(token))
             {
+                Interlocked.Add(ref c.QueuedSamples, -chunk.Length);
                 Audio?.Invoke(c.Index, chunk);
                 for (var i = 0; i < chunk.Length; i++) history[(fed + i) % history.Length] = chunk[i];
                 fed += chunk.Length;
@@ -349,60 +370,68 @@ public sealed class ListenEngine : IDisposable
                     // The microphone hearing only the PC's words from the speakers: its live line is
                     // never shown, so it looks again seldom and leaves the recognizer to the PC's.
                     if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = partialEvery * 5;
-                    if (lastPartial.Elapsed >= every && fed - speechStart >= rate / 2)
+                    if (ShouldDecodePartial(lastPartial.Elapsed, every, fed - speechStart, Interlocked.Read(ref c.QueuedSamples), rate))
                     {
-                        lastPartial.Restart();
-                        var from = Math.Max(speechStart, keptTo);
-                        // A clause that ended two seconds ago is done: kept as it reads now, so the words
-                        // already read stop changing (decoded again, earlier words came out differently).
-                        if (lastHeard != null
-                            && KeepUpTo(lastHeard, (fed - 2 * rate - lastFrom) / (double)rate) is { } keep
-                            && lastFrom + (long)(keep.Seconds * rate) > from)
+                        try
                         {
-                            kept = HeardText.Clean(Glue(kept, lastHeard.Text[..keep.Chars]));
-                            keptTo = from = lastFrom + (long)(keep.Seconds * rate);
+                            var from = Math.Max(speechStart, keptTo);
+                            // A clause that ended two seconds ago is done: kept as it reads now, so the words
+                            // already read stop changing (decoded again, earlier words came out differently).
+                            if (lastHeard != null
+                                && KeepUpTo(lastHeard, (fed - 2 * rate - lastFrom) / (double)rate) is { } keep
+                                && lastFrom + (long)(keep.Seconds * rate) > from)
+                            {
+                                kept = HeardText.Clean(Glue(kept, lastHeard.Text[..keep.Chars]));
+                                keptTo = from = lastFrom + (long)(keep.Seconds * rate);
+                            }
+                            // No clause end to move to: slide as before.
+                            if (fed - from > (PartialSeconds + 3) * rate)
+                            {
+                                Log.Debug($"listen: [{c.Index}] live line slid: {(fed - from) / (double)rate:0.0} s since {(keptTo > 0 ? "a clause end" : "it began")}, tokens {(lastHeard?.Tokens?.Length ?? -1)}");
+                                from = fed - PartialSeconds * rate;
+                            }
+                            var slice = Slice(history, from, fed);
+                            var r = recognizer.Recognize(slice);
+                            lastHeard = r;
+                            lastFrom = from;
+                            var text = HeardText.Clean(Glue(kept, r.Text));
+                            // Long enough: the line ends at its last sentence (else clause) end heard half a
+                            // second ago or more, and goes to the transcript; the live line keeps what follows.
+                            var heardFor = (fed - rate / 2 - from) / (double)rate;
+                            var sentence = true;
+                            var ending = LongLine(text) ? KeepUpTo(r, heardFor, sentences: true) : null;
+                            if (ending == null && LongLine(text))
+                            {
+                                ending = KeepUpTo(r, heardFor);
+                                sentence = false;
+                            }
+                            if (ending is { } end && from + (long)(end.Seconds * rate) - speechStart >= rate)
+                            {
+                                var cutAt = from + (long)(end.Seconds * rate);
+                                var rest = HeardText.Clean(r.Text[end.Chars..]);
+                                Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence);
+                                consumed = Math.Max(consumed, cutAt);
+                                runStart = speechStart = cutAt;
+                                keptTo = -1;
+                                kept = "";
+                                lastHeard = null;
+                                lastPartialText = rest;
+                                partialShown = rest.Length > 0;
+                                SetPartial(c, rest, rest.Length > 0 ? r.Lang : "");
+                                continue;
+                            }
+                            if (text.Length > 0 && text != lastPartialText)
+                            {
+                                lastPartialText = text;
+                                partialShown = true;
+                                SetPartial(c, text, r.Lang);
+                            }
                         }
-                        // No clause end to move to: slide as before.
-                        if (fed - from > (PartialSeconds + 3) * rate)
+                        finally
                         {
-                            Log.Debug($"listen: [{c.Index}] live line slid: {(fed - from) / (double)rate:0.0} s since {(keptTo > 0 ? "a clause end" : "it began")}, tokens {(lastHeard?.Tokens?.Length ?? -1)}");
-                            from = fed - PartialSeconds * rate;
-                        }
-                        var slice = Slice(history, from, fed);
-                        var r = recognizer.Recognize(slice);
-                        lastHeard = r;
-                        lastFrom = from;
-                        var text = HeardText.Clean(Glue(kept, r.Text));
-                        // Long enough: the line ends at its last sentence (else clause) end heard half a
-                        // second ago or more, and goes to the transcript; the live line keeps what follows.
-                        var heardFor = (fed - rate / 2 - from) / (double)rate;
-                        var sentence = true;
-                        var ending = LongLine(text) ? KeepUpTo(r, heardFor, sentences: true) : null;
-                        if (ending == null && LongLine(text))
-                        {
-                            ending = KeepUpTo(r, heardFor);
-                            sentence = false;
-                        }
-                        if (ending is { } end && from + (long)(end.Seconds * rate) - speechStart >= rate)
-                        {
-                            var cutAt = from + (long)(end.Seconds * rate);
-                            var rest = HeardText.Clean(r.Text[end.Chars..]);
-                            Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence);
-                            consumed = Math.Max(consumed, cutAt);
-                            runStart = speechStart = cutAt;
-                            keptTo = -1;
-                            kept = "";
-                            lastHeard = null;
-                            lastPartialText = rest;
-                            partialShown = rest.Length > 0;
-                            SetPartial(c, rest, rest.Length > 0 ? r.Lang : "");
-                            continue;
-                        }
-                        if (text.Length > 0 && text != lastPartialText)
-                        {
-                            lastPartialText = text;
-                            partialShown = true;
-                            SetPartial(c, text, r.Lang);
+                            // Measure the next refresh interval after decoding finishes so a slow mobile
+                            // decode/Finish never immediately triggers another partial on the next chunk.
+                            lastPartial.Restart();
                         }
                     }
                 }

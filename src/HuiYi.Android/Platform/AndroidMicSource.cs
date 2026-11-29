@@ -11,13 +11,25 @@ using HuiYi.Speech;
 
 namespace HuiYi.App.Platform;
 
-/// Captures 16 kHz mono PCM16 microphone audio on a dedicated thread and reports system silence
-/// transitions (API 29+ AudioRecordingCallback.IsClientSilenced).
+/// Captures microphone audio on a dedicated thread, preferring wideband 48 kHz AudioSource.Mic
+/// resampled to 16 kHz mono PCM (matching Windows capture and avoiding OEM close-talk far-field
+/// noise gating on VOICE_RECOGNITION), and reports system silence transitions (API 29+).
 public sealed class AndroidMicSource : IAudioSource
 {
-    private const int SampleRate = Recognizer.SampleRate;
-    private const int ChunkSamples = SampleRate / 10; // 1600 samples = 100 ms
+    private const int OutputSampleRate = Recognizer.SampleRate;
+    private const int PreferredCaptureRate = 48000;
+    private const int ChunkMs = 40;
     private const int BytesPerSample = sizeof(short);
+    private const int LevelLogSamples = OutputSampleRate * 10;
+
+    private static readonly (AudioSource Source, int SampleRate)[] CaptureCandidates =
+    [
+        (AudioSource.Mic, PreferredCaptureRate),
+        (AudioSource.Mic, OutputSampleRate),
+        (AudioSource.Camcorder, PreferredCaptureRate),
+        (AudioSource.Camcorder, OutputSampleRate),
+        (AudioSource.VoiceRecognition, OutputSampleRate),
+    ];
 
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;
@@ -56,14 +68,17 @@ public sealed class AndroidMicSource : IAudioSource
                 return;
             }
 
-            var minBuf = AudioRecord.GetMinBufferSize(
-                SampleRate,
-                ChannelIn.Mono,
-                global::Android.Media.Encoding.Pcm16bit);
-            var bufferBytes = Math.Max(minBuf * 2, ChunkSamples * BytesPerSample * 4);
-
-            var created = TryCreateAudioRecord(AudioSource.VoiceRecognition, bufferBytes)
-                ?? TryCreateAudioRecord(AudioSource.Mic, bufferBytes);
+            AudioRecord? created = null;
+            var captureRate = OutputSampleRate;
+            foreach (var (source, rate) in CaptureCandidates)
+            {
+                created = TryCreateAudioRecord(source, rate);
+                if (created != null)
+                {
+                    captureRate = rate;
+                    break;
+                }
+            }
 
             if (created == null)
             {
@@ -114,7 +129,7 @@ public sealed class AndroidMicSource : IAudioSource
                 UpdateSilencedFromConfigs(am.ActiveRecordingConfigurations, sessionId);
             }
 
-            var thread = new Thread(() => CaptureLoop(created))
+            var thread = new Thread(() => CaptureLoop(created, captureRate))
             {
                 IsBackground = true,
                 Name = "huiyi-mic",
@@ -205,29 +220,42 @@ public sealed class AndroidMicSource : IAudioSource
         }
     }
 
-    private static AudioRecord? TryCreateAudioRecord(AudioSource source, int bufferBytes)
+    private static AudioRecord? TryCreateAudioRecord(AudioSource source, int sampleRate)
     {
+        var minBuf = AudioRecord.GetMinBufferSize(
+            sampleRate,
+            ChannelIn.Mono,
+            global::Android.Media.Encoding.Pcm16bit);
+        if (minBuf <= 0)
+        {
+            Log.Debug($"mic: {source} at {sampleRate} Hz unsupported (minBuf={minBuf})");
+            return null;
+        }
+
+        // Hold at least 2 s of PCM in AudioRecord's ring buffer so GC pauses or ONNX spikes never drop audio.
+        var bufferBytes = Math.Max(minBuf * 4, sampleRate * BytesPerSample * 2);
+
         AudioRecord? candidate = null;
         try
         {
             candidate = new AudioRecord(
                 source,
-                SampleRate,
+                sampleRate,
                 ChannelIn.Mono,
                 global::Android.Media.Encoding.Pcm16bit,
                 bufferBytes);
 
             if (candidate.State == global::Android.Media.State.Initialized)
             {
-                Log.Debug($"mic: initialized {source} at {SampleRate} Hz (buffer {bufferBytes} B)");
+                Log.Debug($"mic: initialized {source} at {sampleRate} Hz (buffer {bufferBytes} B)");
                 return candidate;
             }
 
-            Log.Debug($"mic: {source} init state={candidate.State}");
+            Log.Debug($"mic: {source} at {sampleRate} Hz init state={candidate.State}");
         }
         catch (Exception e)
         {
-            Log.Debug($"mic: {source} init failed ({e.GetType().Name}: {e.Message})");
+            Log.Debug($"mic: {source} at {sampleRate} Hz init failed ({e.GetType().Name}: {e.Message})");
         }
 
         ReleaseAudioRecord(candidate);
@@ -241,7 +269,7 @@ public sealed class AndroidMicSource : IAudioSource
         try { rec.Dispose(); } catch { }
     }
 
-    private void CaptureLoop(AudioRecord rec)
+    private void CaptureLoop(AudioRecord rec, int captureRate)
     {
         try
         {
@@ -252,15 +280,22 @@ public sealed class AndroidMicSource : IAudioSource
             // Continue with managed AboveNormal priority if OS rejects native audio priority.
         }
 
-        var pcm = new short[ChunkSamples];
+        var captureChunkSamples = captureRate * ChunkMs / 1000;
+        var resampler = captureRate == OutputSampleRate ? null : new Resampler(captureRate, OutputSampleRate);
+        var pcm = new short[captureChunkSamples];
+        var mono = new float[captureChunkSamples];
         var offset = 0;
+
+        double levelSumSq = 0;
+        float levelPeak = 0;
+        var levelSamples = 0;
 
         while (running)
         {
             int read;
             try
             {
-                read = rec.Read(pcm, offset, ChunkSamples - offset);
+                read = rec.Read(pcm, offset, captureChunkSamples - offset);
             }
             catch (Exception e)
             {
@@ -275,14 +310,42 @@ public sealed class AndroidMicSource : IAudioSource
             if (read > 0)
             {
                 offset += read;
-                if (offset < ChunkSamples) continue;
+                if (offset < captureChunkSamples) continue;
 
-                var samples = new float[ChunkSamples];
-                for (var i = 0; i < ChunkSamples; i++)
+                for (var i = 0; i < captureChunkSamples; i++)
                 {
-                    samples[i] = pcm[i] / 32768f;
+                    mono[i] = pcm[i] / 32768f;
                 }
                 offset = 0;
+
+                float[] samples;
+                if (resampler != null)
+                {
+                    samples = resampler.Process(mono);
+                }
+                else
+                {
+                    samples = new float[captureChunkSamples];
+                    Array.Copy(mono, samples, captureChunkSamples);
+                }
+
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    var v = samples[i];
+                    levelSumSq += v * v;
+                    var a = Math.Abs(v);
+                    if (a > levelPeak) levelPeak = a;
+                }
+                levelSamples += samples.Length;
+                if (levelSamples >= LevelLogSamples)
+                {
+                    var rms = Math.Sqrt(levelSumSq / levelSamples);
+                    Log.Debug($"mic: level rms={rms:F4} peak={levelPeak:F4} rate={captureRate} Hz");
+                    levelSumSq = 0;
+                    levelPeak = 0;
+                    levelSamples = 0;
+                }
+
                 Samples?.Invoke(samples);
             }
             else if (read == 0)
