@@ -4,22 +4,33 @@
 #     -> artifacts\HuiYi-Android-arm64.apk
 #     -> artifacts\HuiYi-Android-x64.apk
 # Verifies native sherpa-onnx / onnxruntime libraries, ELF PT_LOAD alignment, and zipalign status.
-param([string]$Configuration = "Release")
+param(
+    [string]$Configuration = "Release",
+    [string]$Version = "",
+    [int]$VersionCode = 0,
+    [string]$Keystore = "",
+    [string]$KeystorePass = "",
+    [string]$KeyAlias = "",
+    [string]$KeyPass = ""
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$projDir = Join-Path $root "src\HuiYi.Android"
-$proj = Join-Path $projDir "HuiYi.Android.csproj"
-$artifacts = Join-Path $root "artifacts"
+$projDir = [System.IO.Path]::Combine($root, "src", "HuiYi.Android")
+$proj = [System.IO.Path]::Combine($projDir, "HuiYi.Android.csproj")
+$artifacts = [System.IO.Path]::Combine($root, "artifacts")
 
 function Resolve-DotNetPath {
     $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
     if ($cmd -and (Test-Path $cmd.Source)) { return $cmd.Source }
 
     $candidates = @()
-    if ($env:DOTNET_ROOT) { $candidates += (Join-Path $env:DOTNET_ROOT "dotnet.exe") }
+    if ($env:DOTNET_ROOT) {
+        $candidates += [System.IO.Path]::Combine($env:DOTNET_ROOT, "dotnet")
+        $candidates += [System.IO.Path]::Combine($env:DOTNET_ROOT, "dotnet.exe")
+    }
     $candidates += "D:\dev\dotnet\dotnet.exe"
-    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA "Microsoft\dotnet\dotnet.exe") }
+    if ($env:LOCALAPPDATA) { $candidates += [System.IO.Path]::Combine($env:LOCALAPPDATA, "Microsoft", "dotnet", "dotnet.exe") }
     $candidates += "C:\Program Files\dotnet\dotnet.exe"
 
     foreach ($c in $candidates) {
@@ -36,17 +47,18 @@ function Resolve-ZipAlignPath {
     if ($env:ANDROID_SDK_ROOT) { $sdkRoots += $env:ANDROID_SDK_ROOT }
     if ($env:ANDROID_HOME) { $sdkRoots += $env:ANDROID_HOME }
     $sdkRoots += "D:\dev\android-sdk"
-    if ($env:LOCALAPPDATA) { $sdkRoots += (Join-Path $env:LOCALAPPDATA "Android\Sdk") }
+    if ($env:LOCALAPPDATA) { $sdkRoots += [System.IO.Path]::Combine($env:LOCALAPPDATA, "Android", "Sdk") }
 
     foreach ($sdk in ($sdkRoots | Select-Object -Unique)) {
-        $buildTools = Join-Path $sdk "build-tools"
+        $buildTools = [System.IO.Path]::Combine($sdk, "build-tools")
         if (-not (Test-Path $buildTools)) { continue }
-        $found = Get-ChildItem -Path $buildTools -Directory -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending |
-            ForEach-Object { Join-Path $_.FullName "zipalign.exe" } |
-            Where-Object { Test-Path $_ } |
-            Select-Object -First 1
-        if ($found) { return $found }
+        $dirs = Get-ChildItem -Path $buildTools -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+        foreach ($d in $dirs) {
+            foreach ($name in @("zipalign.exe", "zipalign")) {
+                $candidate = [System.IO.Path]::Combine($d.FullName, $name)
+                if (Test-Path $candidate) { return $candidate }
+            }
+        }
     }
     return $null
 }
@@ -195,10 +207,10 @@ function Find-SignedApk {
         [string]$AppId
     )
 
-    $ridDir = Join-Path $projDir "bin\$Configuration\net10.0-android\$Rid"
+    $ridDir = [System.IO.Path]::Combine($projDir, "bin", $Configuration, "net10.0-android", $Rid)
     $candidates = @(
-        (Join-Path $ridDir "publish\$AppId-Signed.apk"),
-        (Join-Path $ridDir "$AppId-Signed.apk")
+        [System.IO.Path]::Combine($ridDir, "publish", "$AppId-Signed.apk"),
+        [System.IO.Path]::Combine($ridDir, "$AppId-Signed.apk")
     )
     foreach ($c in $candidates) {
         if (Test-Path $c) { return $c }
@@ -237,14 +249,46 @@ if (-not $appId) { $appId = "io.github.lingyichen.huiyi" }
 
 New-Item -ItemType Directory -Force $artifacts | Out-Null
 
+$extraProps = @()
+if ($Version) {
+    $extraProps += "-p:ApplicationDisplayVersion=$Version"
+}
+if ($VersionCode -gt 0) {
+    $extraProps += "-p:ApplicationVersion=$VersionCode"
+}
+if ($Keystore) {
+    if (-not (Test-Path $Keystore)) {
+        throw "Android keystore file not found: $Keystore"
+    }
+    if (-not $KeystorePass -or -not $KeyAlias) {
+        throw "KeystorePass and KeyAlias are required when Keystore is specified."
+    }
+    $resolvedKeyPass = if ($KeyPass) { $KeyPass } else { $KeystorePass }
+    $extraProps += "-p:AndroidKeyStore=true"
+    $extraProps += "-p:AndroidSigningKeyStore=$Keystore"
+    $extraProps += "-p:AndroidSigningStorePass=$KeystorePass"
+    $extraProps += "-p:AndroidSigningKeyAlias=$KeyAlias"
+    $extraProps += "-p:AndroidSigningKeyPass=$resolvedKeyPass"
+    Write-Host "Using release signing keystore ($KeyAlias)."
+}
+
 $targets = @(
-    @{ Rid = "android-arm64"; Abi = "arm64-v8a"; OutApk = (Join-Path $artifacts "HuiYi-Android-arm64.apk") },
-    @{ Rid = "android-x64";   Abi = "x86_64";    OutApk = (Join-Path $artifacts "HuiYi-Android-x64.apk") }
+    @{ Rid = "android-arm64"; Abi = "arm64-v8a"; OutApk = [System.IO.Path]::Combine($artifacts, "HuiYi-Android-arm64.apk") },
+    @{ Rid = "android-x64";   Abi = "x86_64";    OutApk = [System.IO.Path]::Combine($artifacts, "HuiYi-Android-x64.apk") }
 )
 
 foreach ($t in $targets) {
     Write-Host "Publishing Android APK ($($t.Rid), $Configuration)..."
-    & $dotnet publish $proj -c $Configuration -f net10.0-android -p:AndroidPackageFormat=apk -p:RuntimeIdentifier=$($t.Rid) -nologo -v minimal
+    $publishArgs = @(
+        "publish", $proj,
+        "-c", $Configuration,
+        "-f", "net10.0-android",
+        "-p:AndroidPackageFormat=apk",
+        "-p:RuntimeIdentifier=$($t.Rid)",
+        "-nologo",
+        "-v", "minimal"
+    ) + $extraProps
+    & $dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed for $($t.Rid) (exit $LASTEXITCODE)"
     }

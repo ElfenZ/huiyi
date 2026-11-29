@@ -67,7 +67,14 @@ jobs:
             if ($feat) { $body += @("## 新功能", "") + $feat + "" }
             if ($fix) { $body += @("## 修复", "") + $fix }
           }
-          $downloads = @("## 下载", "", "- **HuiYi-Setup.exe**：安装包，可以选安装位置，之后会自动更新", "- **HuiYi.App-win-Portable.zip**：免安装版，解压即用，也会自动更新")
+          $downloads = @(
+            "## 下载",
+            "",
+            "- **HuiYi-Setup.exe**：Windows 安装包，可以选安装位置，之后会自动更新",
+            "- **HuiYi.App-win-Portable.zip**：Windows 免安装版，解压即用，也会自动更新",
+            "- **HuiYi-Android-arm64.apk**：安卓手机安装包（Android 8.0+，主流 arm64 机型）",
+            "- **HuiYi-Android-x64.apk**：安卓 x86_64 模拟器 / 设备安装包"
+          )
           $commits = git log $range --no-merges --format="* %s ([%h]($env:REPO_URL/commit/%H))"
           $page = $body + @("") + $downloads + @("", "---", "", "## 完整改动", "", "<details>", "<summary>查看全部提交</summary>", "") + $commits + @("", "</details>", "")
           if ($prev) { $page += "完整对比：$env:REPO_URL/compare/$prev...$tag" }
@@ -107,3 +114,106 @@ jobs:
           # RELEASES is the old Squirrel feed (installed copies read releases.win.json).
           foreach ($extra in "HuiYi.App-win-Setup.exe", "RELEASES") { gh release delete-asset $tag $extra -y }
           gh release edit $tag --notes-file notes.md
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from the tag
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          if ($v -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "tag must look like v1.2.3" }
+          $code = ([int]$Matches[1] * 10000) + ([int]$Matches[2] * 100) + [int]$Matches[3]
+          "VERSION=$v" >> $env:GITHUB_ENV
+          "VERSION_CODE=$code" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Install .NET Android workload
+        run: dotnet workload install android
+
+      - name: Ensure Android API 36 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            set -o pipefail
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+          else
+            dotnet build src/HuiYi.Android/HuiYi.Android.csproj -t:InstallAndroidDependencies -f net10.0-android \
+              -p:AndroidSdkDirectory="$SDK_ROOT" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=true
+          fi
+
+      - name: Package & verify Android APKs
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          $argsList = @("-Configuration", "Release", "-Version", $env:VERSION, "-VersionCode", $env:VERSION_CODE)
+          $keystorePath = $null
+          try {
+            if ($env:ANDROID_KEYSTORE_BASE64 -and $env:ANDROID_KEYSTORE_PASSWORD -and $env:ANDROID_KEY_ALIAS) {
+              $keystorePath = Join-Path $env:RUNNER_TEMP "huiyi-release.keystore"
+              [System.IO.File]::WriteAllBytes($keystorePath, [System.Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64.Trim()))
+              $argsList += @("-Keystore", $keystorePath, "-KeystorePass", $env:ANDROID_KEYSTORE_PASSWORD, "-KeyAlias", $env:ANDROID_KEY_ALIAS)
+              if ($env:ANDROID_KEY_PASSWORD) {
+                $argsList += @("-KeyPass", $env:ANDROID_KEY_PASSWORD)
+              }
+            } else {
+              Write-Host "ANDROID_KEYSTORE_* secrets not configured; using default signing."
+            }
+            & pwsh -NoProfile -File scripts/package-android.ps1 @argsList
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            if ($keystorePath -and (Test-Path $keystorePath)) {
+              Remove-Item -Force $keystorePath -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Upload Android APKs for release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-apks
+          path: artifacts/HuiYi-Android-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-android:
+    needs: [release, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: release-android-apks
+          path: android-apks
+
+      - name: Upload Android APKs to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload "${{ github.ref_name }}" \
+            -R "${{ github.repository }}" \
+            android-apks/HuiYi-Android-arm64.apk \
+            android-apks/HuiYi-Android-x64.apk \
+            --clobber
