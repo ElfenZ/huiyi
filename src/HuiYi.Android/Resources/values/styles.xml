@@ -36,6 +36,14 @@
     <item name="android:minHeight">32dp</item>
   </style>
 
+  <style name="Widget.HuiYi.Switch.DarkCompact" parent="Widget.HuiYi.Switch">
+    <item name="android:thumb">@drawable/switch_thumb_huiyi_compact</item>
+    <item name="track">@drawable/switch_track_huiyi_dark</item>
+    <item name="switchMinWidth">40dp</item>
+    <item name="android:minWidth">40dp</item>
+    <item name="android:minHeight">24dp</item>
+  </style>
+
   <style name="Widget.HuiYi.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
     <item name="android:color">@color/huiyi_primary_soft</item>
   </style>

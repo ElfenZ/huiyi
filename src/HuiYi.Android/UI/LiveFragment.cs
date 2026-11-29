@@ -78,8 +78,8 @@ public sealed class LiveFragment : Fragment
     private TextView? liveStateText;
     private TextView? liveClockText;
     private LinearLayout? liveTranslatePill;
-    private View? liveTranslateDot;
     private TextView? liveTranslateLabel;
+    private MaterialSwitch? liveTranslateSwitch;
     private MaterialButton? liveStopBtn;
     private LinearLayout? liveMicSilencedBadge;
     private View? liveMicSilencedDot;
@@ -194,8 +194,8 @@ public sealed class LiveFragment : Fragment
         liveStateText = null;
         liveClockText = null;
         liveTranslatePill = null;
-        liveTranslateDot = null;
         liveTranslateLabel = null;
+        liveTranslateSwitch = null;
         liveStopBtn = null;
         liveMicSilencedBadge = null;
         liveMicSilencedDot = null;
@@ -254,8 +254,8 @@ public sealed class LiveFragment : Fragment
         liveStateText = root.FindViewById<TextView>(Resource.Id.liveStateText);
         liveClockText = root.FindViewById<TextView>(Resource.Id.liveClockText);
         liveTranslatePill = root.FindViewById<LinearLayout>(Resource.Id.liveTranslatePill);
-        liveTranslateDot = root.FindViewById<View>(Resource.Id.liveTranslateDot);
         liveTranslateLabel = root.FindViewById<TextView>(Resource.Id.liveTranslateLabel);
+        liveTranslateSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.liveTranslateSwitch);
         liveStopBtn = root.FindViewById<MaterialButton>(Resource.Id.liveStopBtn);
         liveMicSilencedBadge = root.FindViewById<LinearLayout>(Resource.Id.liveMicSilencedBadge);
         liveMicSilencedDot = root.FindViewById<View>(Resource.Id.liveMicSilencedDot);
@@ -361,6 +361,12 @@ public sealed class LiveFragment : Fragment
 
         if (liveTranslatePill != null)
             liveTranslatePill.Click += (_, _) => Model.SetTranslation(!Model.Settings.TranslationOn);
+
+        if (liveTranslateSwitch != null)
+            liveTranslateSwitch.CheckedChange += (_, args) =>
+            {
+                if (!updatingUi) Model.SetTranslation(args.IsChecked);
+            };
 
         if (liveStopBtn != null)
             liveStopBtn.Click += (_, _) => Model.StopMeeting(RequireContext());
@@ -760,16 +766,22 @@ public sealed class LiveFragment : Fragment
 
     private void RenderTranslatePill()
     {
-        if (liveTranslatePill == null || liveTranslateDot == null || liveTranslateLabel == null || !IsAdded) return;
+        if (liveTranslatePill == null || liveTranslateLabel == null || !IsAdded) return;
         var dp = Resources.DisplayMetrics!.Density;
         var on = Model.Settings.TranslationOn;
 
-        var bg = MakeRounded(on ? Color.Rgb(0x28, 0x2F, 0x58) : Color.Rgb(0x24, 0x29, 0x3B), 17 * dp);
-        bg.SetStroke((int)Math.Max(1, dp), on ? Color.Rgb(0x56, 0x63, 0xDC) : Color.Rgb(0x32, 0x38, 0x4E));
+        var bg = MakeRounded(Color.Rgb(0x24, 0x29, 0x3B), 17 * dp);
+        bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0x32, 0x38, 0x4E));
         liveTranslatePill.Background = bg;
 
-        liveTranslateDot.Background = MakeCircle(on ? Color.Rgb(0x7E, 0x8B, 0xFF) : Color.Rgb(0x64, 0x6B, 0x80));
-        liveTranslateLabel.SetTextColor(new Color(on ? Color.Rgb(0xE8, 0xEC, 0xFF) : ColorNightMuted));
+        liveTranslateLabel.SetTextColor(new Color(on ? ColorNightText : ColorNightMuted));
+
+        if (liveTranslateSwitch != null)
+        {
+            updatingUi = true;
+            liveTranslateSwitch.Checked = on;
+            updatingUi = false;
+        }
     }
 
     private void SelectSubTab(bool notes)
