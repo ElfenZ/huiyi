@@ -153,7 +153,7 @@ public sealed class AiClient
         if (Current is not { } p || !HasKey) { SetState(KeyState.None); return; }
         SetState(KeyState.Checking);
         var started = DateTime.Now;
-        var body = Body(p, new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "hi" }), 1);
+        var body = Body(p, new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "hi" }));
         try
         {
             await Post(p, "chat/completions", body, TimeSpan.FromSeconds(20));
@@ -200,8 +200,10 @@ public sealed class AiClient
 
     private static Uri BaseOf(AiProvider p) => new(p.Info.NormalizeBaseUrl(p.BaseUrl) + "/");
 
-    private static JsonObject Body(AiProvider p, JsonArray messages, int? maxTokens, bool json = false, double temperature = 0.2)
+    private static JsonObject Body(AiProvider p, JsonArray messages, bool json = false, double temperature = 0.2)
     {
+        // Never send max_tokens globally: reasoning/thinking models consume tokens before content and
+        // any cap silently truncates JSON or translation replies. Always apply the platform's thinking-off switch.
         var body = new JsonObject
         {
             ["model"] = p.Model,
@@ -209,8 +211,6 @@ public sealed class AiClient
             ["temperature"] = temperature,
             ["stream"] = false,
         };
-        // Null: no limit sent, the reply as long as the model writes it (the platform's own cap applies).
-        if (maxTokens is { } limit) body["max_tokens"] = limit;
         // Only the parameters this platform knows: others reject what they don't.
         if (p.Info.Extras?.Invoke() is { } extras)
             foreach (var (k, v) in extras) body[k] = v?.DeepClone();
@@ -222,14 +222,15 @@ public sealed class AiClient
     /// message. Notes retry 429s with backoff; translation and speak-back fail fast so the caller can
     /// fall back to another translator.
     /// `temperature`: 0 for a judgement that should not change from one call to the next.
+    /// `maxTokens` is kept only for source compatibility and is never sent in the request payload.
     public async Task<string> Chat(string content, string instruction, Priority priority, bool json = false,
-        int? maxTokens = 1024, TimeSpan? timeout = null, CancellationToken ct = default, double temperature = 0.2)
+        int? maxTokens = null, TimeSpan? timeout = null, CancellationToken ct = default, double temperature = 0.2)
     {
         if (Current is not { } p || !HasKey) throw new AiException(AiFailure.NoKey);
         if (State == KeyState.Invalid) throw new AiException(AiFailure.InvalidKey);
         var body = Body(p, new JsonArray(
             new JsonObject { ["role"] = "system", ["content"] = content },
-            new JsonObject { ["role"] = "user", ["content"] = instruction }), maxTokens, json, temperature);
+            new JsonObject { ["role"] = "user", ["content"] = instruction }), json, temperature);
         var attempts = priority == Priority.Notes ? 4 : 1;
         var delay = 1.0;
         for (var attempt = 1; attempt <= attempts; attempt++)

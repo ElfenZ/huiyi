@@ -92,7 +92,7 @@ switch (cmd)
                 Interlocked.Increment(ref aiPending);
                 try {
                 var reply = await checkAi.Chat(GlossaryAiCheck.Prompt(text, suspects, checkGlossary.ActiveTerms(null)), "Judge each word.",
-                    AiClient.Priority.Notes, json: true, maxTokens: 300, temperature: 0);
+                    AiClient.Priority.Notes, json: true, temperature: 0);
                 var fixes = GlossaryAiCheck.Corrections(reply, suspects);
                 Console.WriteLine($"  [AI 核对] {string.Join(", ", suspects.Select(s => s.Heard + "→" + s.Term))} → {(fixes == null ? "不改" : string.Join(", ", fixes.Select(f => f.From + "→" + f.To)))}");
                 return fixes;
@@ -376,7 +376,7 @@ switch (cmd)
         Console.WriteLine("suspects: " + (suspects.Count == 0 ? "(none: no AI call)" : string.Join(", ", suspects.Select(x => $"{x.Heard}→{x.Term}"))));
         if (suspects.Count == 0) break;
         var terms = g.ActiveTerms(null);
-        var reply = await ai.Chat(GlossaryAiCheck.Prompt(line, suspects, terms), "Judge each word.", AiClient.Priority.Notes, json: true, maxTokens: 300, temperature: 0);
+        var reply = await ai.Chat(GlossaryAiCheck.Prompt(line, suspects, terms), "Judge each word.", AiClient.Priority.Notes, json: true, temperature: 0);
         Console.WriteLine("AI said:  " + reply.Replace("\n", " "));
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
         Console.WriteLine("taken:    " + (fixes == null ? "(nothing)" : string.Join(", ", fixes.Select(f => $"{f.From}→{f.To}"))));

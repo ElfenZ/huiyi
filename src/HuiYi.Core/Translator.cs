@@ -110,7 +110,7 @@ public sealed class TranslationService(AiClient ai)
         try
         {
             var reply = await ai.Chat(prompt, "Translate.", kind == Kind.Speak ? AiClient.Priority.Speak : AiClient.Priority.Translate,
-                maxTokens: 400, timeout: TimeSpan.FromSeconds(kind switch { Kind.Speak => 10, Kind.Draft => 4, _ => 6 }));
+                timeout: TimeSpan.FromSeconds(kind switch { Kind.Speak => 10, Kind.Draft => 4, _ => 6 }));
             return reply.Length == 0 ? null : reply;
         }
         catch (Exception e)

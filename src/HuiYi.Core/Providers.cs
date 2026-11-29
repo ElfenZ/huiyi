@@ -50,6 +50,7 @@ public sealed record ProviderPreset(
     }
 
     private static JsonObject ThinkingOff() => new() { ["thinking"] = new JsonObject { ["type"] = "disabled" } };
+    private static JsonObject EnableThinkingOff() => new() { ["enable_thinking"] = false };
 
     // Addresses checked against each platform (all answer /models, 401 without a key); models taken
     // from the platforms' current lists (UCloud's aggregated list mirrors the vendors' names).
@@ -61,7 +62,7 @@ public sealed record ProviderPreset(
         new("bailian", "阿里云百炼（通义千问）", "https://dashscope.aliyuncs.com/compatible-mode/v1",
             ["qwen-flash", "qwen-plus", "qwen3.7-plus", "qwen3.8-max"],
             "https://bailian.console.aliyun.com/",
-            () => new JsonObject { ["enable_thinking"] = false }),
+            EnableThinkingOff),
         // deepseek-flash thinks unless told not to, and its thinking counts against the reply's
         // length: a part of the notes came back empty (issue #4). deepseek-chat is the old name of
         // deepseek-flash without thinking, kept for settings that still name it.
@@ -74,6 +75,7 @@ public sealed record ProviderPreset(
         new("ucloud", "UCloud 模型服务（聚合）", "https://api.modelverse.cn/v1",
             ["deepseek-v4.1-flash", "qwen3.7-plus", "glm-5.3-flash", "doubao-seed-2-1-lite-260915", "kimi-k3.1-pro", "MiniMax-M3"],
             "https://console.ucloud.cn/",
+            ThinkingOff,
             Hint: "一个 key 可用 DeepSeek、千问、GLM、豆包、Kimi 等上百个模型"),
         new("moonshot", "Kimi（月之暗面）", "https://api.moonshot.cn/v1", ["kimi-k3", "kimi-k2.6"],
             "https://platform.moonshot.cn/console/api-keys"),
@@ -86,7 +88,7 @@ public sealed record ProviderPreset(
         new("qianfan", "百度千帆（文心）", "https://qianfan.baidubce.com/v2", [],
             "https://console.bce.baidu.com/qianfan/", Hint: "填好 key 后点「获取模型列表」"),
         new("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1", [],
-            "https://cloud.siliconflow.cn/account/ak", Hint: "填好 key 后点「获取模型列表」"),
+            "https://cloud.siliconflow.cn/account/ak", EnableThinkingOff, Hint: "填好 key 后点「获取模型列表」"),
         new("openai", "OpenAI", "https://api.openai.com/v1", [], "https://platform.openai.com/api-keys",
             Hint: "填好 key 后点「获取模型列表」"),
         new("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", [], "https://openrouter.ai/keys",

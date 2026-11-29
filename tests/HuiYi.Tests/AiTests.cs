@@ -159,7 +159,8 @@ public sealed class AiTests : IDisposable
     [InlineData("ling", "thinking")]
     [InlineData("bailian", "enable_thinking")]
     [InlineData("deepseek", "thinking")]
-    [InlineData("ucloud", null)]
+    [InlineData("ucloud", "thinking")]
+    [InlineData("siliconflow", "enable_thinking")]
     [InlineData("custom", null)]
     public async Task SendsOnlyThePlatformsOwnThinkingSwitch(string preset, string? param)
     {
@@ -172,8 +173,25 @@ public sealed class AiTests : IDisposable
         Assert.Equal("doubao-x", body!["model"]!.GetValue<string>());
         Assert.Equal("system", body["messages"]![0]!["role"]!.GetValue<string>());
         Assert.Equal("system text", body["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.False(body.ContainsKey("max_tokens"));
+        Assert.False(body.ContainsKey("max_completion_tokens"));
         foreach (var other in new[] { "thinking", "enable_thinking" })
             Assert.Equal(other == param, body.ContainsKey(other));
+    }
+
+    [Fact]
+    public async Task NeverSendsMaxTokensInAnyRequest()
+    {
+        reply = _ => (200, Completion("ok"));
+        var c = Client("ucloud", "qwen3.7-plus");
+        await c.Check();
+        Assert.Equal("ok", await c.Chat("sys", "usr", AiClient.Priority.Notes, json: true, maxTokens: 400));
+        Assert.All(seen, req =>
+        {
+            Assert.NotNull(req.Body);
+            Assert.False(req.Body!.ContainsKey("max_tokens"));
+            Assert.False(req.Body!.ContainsKey("max_completion_tokens"));
+        });
     }
 
     [Fact]
