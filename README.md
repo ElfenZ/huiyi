@@ -9,17 +9,19 @@
 <h1 align="center">会译 HuiYi</h1>
 
 <p align="center">
-  <b>Windows 上的 AI 会议助手：听得懂、记得住、说得出。</b><br>
+  <b>Windows &amp; Android 本地 AI 会议助手：听得懂、记得住、说得出。</b><br>
   开会时它在旁边听：实时字幕和翻译、分清谁在说话、自动写纪要和待办，<br>
-  还能把你说的中文实时译成对方的语言，说进会议里。
+  Windows 端还支持把你说的中文实时译成对方的语言，说进会议里。
 </p>
 
 <p align="center">
   <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Setup.exe"><b>⬇ 下载 Windows 安装包</b></a>
   &nbsp;·&nbsp;
+  <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Android-arm64.apk"><b>⬇ 下载 Android 安装包</b></a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases">所有版本</a>
   &nbsp;·&nbsp;
-  Windows 10 / 11（x64）· 免费开源
+  Windows 10/11 &amp; Android 8.0+ · 免费开源
 </p>
 
 <p align="center">
@@ -166,6 +168,14 @@
 ## Android 端
 
 Android 端面向**线下会议、面对面访谈与现场课程记录**（支持 Android 8.0 及以上）：通过手机麦克风和前台服务持续收听，语音识别与说话人区分都在本机完成，录音不上传。
+
+<p align="center">
+  <img src="docs/images/android-ready.png" width="230" alt="Android 端首页：模型就绪、模板选择与实时翻译开关">
+  &nbsp;&nbsp;
+  <img src="docs/images/android-notes.png" width="230" alt="Android 端会议纪要：概要、议题时间线、结论与待办">
+  &nbsp;&nbsp;
+  <img src="docs/images/android-lines.png" width="230" alt="Android 端双语逐字稿：发言人区分与中英对照">
+</p>
 
 - **本机识别与说话人区分**：复用 SenseVoice、Silero VAD 与 CAM++ 模型，首次使用按引导下载并校验 SHA-256；支持实时区分发言人、点名改名与合并，以及会后用整场录音重新分人。
 - **实时双语字幕与免费翻译**：支持中、英、日、韩、粤语识别；正在说的话支持腾讯交互翻译、火山翻译、Google 翻译、Yandex 翻译、必应翻译（支持自动轮询）或你自己的大模型，也可以在仅需本地转写时关闭实时翻译。
