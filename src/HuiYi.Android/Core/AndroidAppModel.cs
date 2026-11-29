@@ -1,6 +1,7 @@
 using System.Globalization;
 using Android.Content;
 using Android.OS;
+using HuiYi.App.Platform;
 using HuiYi.Audio;
 using HuiYi.Localization;
 using HuiYi.Speech;
@@ -25,6 +26,7 @@ public sealed class AndroidAppModel
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
     public List<NoteTemplate> MyTemplates { get; }
+    public AndroidUpdater Updates { get; }
     public MeetingController? Meeting { get; private set; }
     public Recognizer? Recognizer { get; private set; }
 
@@ -77,6 +79,7 @@ public sealed class AndroidAppModel
         Translator = new TranslationService(Ai);
         MyTemplates = NoteTemplates.LoadMine();
         Glossary = new Glossary();
+        Updates = new AndroidUpdater(global::Android.App.Application.Context, Ui);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,

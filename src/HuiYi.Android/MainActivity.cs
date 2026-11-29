@@ -45,7 +45,9 @@ public sealed class MainActivity : AppCompatActivity
     private int currentTabId = Resource.Id.nav_meeting;
     private bool setupLaunched;
     private bool isResumed;
+    private AndroidX.AppCompat.App.AlertDialog? updateDialog;
     private static bool keyStoreSelfTested;
+    private static bool startupUpdateChecked;
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
@@ -103,6 +105,10 @@ public sealed class MainActivity : AppCompatActivity
             setupLaunched = true;
             OpenSetup();
         }
+        else
+        {
+            ScheduleStartupUpdateCheckOnce();
+        }
     }
 
     public void OpenSetup()
@@ -134,6 +140,8 @@ public sealed class MainActivity : AppCompatActivity
 
     protected override void OnDestroy()
     {
+        updateDialog?.Dismiss();
+        updateDialog = null;
         L.Changed -= OnLanguageChanged;
         Model.StateChanged -= OnModelStateChanged;
         Model.MeetingEnded -= OnMeetingEnded;
@@ -264,6 +272,34 @@ public sealed class MainActivity : AppCompatActivity
         if (AIKey.Backend is AndroidKeyStore ks)
         {
             Task.Run(() => ks.RunSelfTest());
+        }
+    }
+
+    private void ScheduleStartupUpdateCheckOnce()
+    {
+        if (startupUpdateChecked) return;
+        startupUpdateChecked = true;
+        _ = RunStartupUpdateCheckAsync();
+    }
+
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (IsDestroyed || IsFinishing) return;
+            var hasNew = await Model.Updates.CheckAsync(silent: true);
+            if (!hasNew || Model.Updates.Available is not { } release) return;
+            Model.Ui(() =>
+            {
+                if (IsDestroyed || IsFinishing || !isResumed || Model.IsListening) return;
+                updateDialog?.Dismiss();
+                updateDialog = AndroidUpdateDialog.Show(this, Model.Updates, release, Model.Ui);
+            });
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"updates: startup check failed ({e.GetType().Name})");
         }
     }
 

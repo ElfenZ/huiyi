@@ -2710,4 +2710,10 @@
   <data name="正在取消…" xml:space="preserve">
     <value>正在取消…</value>
   </data>
+  <data name="请先允许安装未知应用，授权后再次点击「立即更新」" xml:space="preserve">
+    <value>请先允许安装未知应用，授权后再次点击「立即更新」</value>
+  </data>
+  <data name="前往发布页下载" xml:space="preserve">
+    <value>前往发布页下载</value>
+  </data>
 </root>

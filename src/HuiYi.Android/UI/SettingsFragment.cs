@@ -46,6 +46,7 @@ public sealed class SettingsFragment : Fragment
     private View? rowModels;
     private View? rowBattery;
     private View? rowExportLog;
+    private View? rowUpdate;
 
     private TextView? shortcutsHeader;
     private TextView? aiTitle;
@@ -93,6 +94,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? batteryBadge;
     private TextView? exportLogTitle;
     private TextView? exportLogSub;
+    private TextView? updateTitle;
+    private TextView? updateSub;
+    private TextView? updateBadge;
 
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
     private bool isStarted;
@@ -147,6 +151,7 @@ public sealed class SettingsFragment : Fragment
         rowModels = null;
         rowBattery = null;
         rowExportLog = null;
+        rowUpdate = null;
 
         shortcutsHeader = null;
         aiTitle = null;
@@ -194,6 +199,9 @@ public sealed class SettingsFragment : Fragment
         batteryBadge = null;
         exportLogTitle = null;
         exportLogSub = null;
+        updateTitle = null;
+        updateSub = null;
+        updateBadge = null;
 
         base.OnDestroyView();
     }
@@ -217,6 +225,7 @@ public sealed class SettingsFragment : Fragment
         rowModels = root.FindViewById<View>(Resource.Id.settingsRowModels);
         rowBattery = root.FindViewById<View>(Resource.Id.settingsRowBattery);
         rowExportLog = root.FindViewById<View>(Resource.Id.settingsRowExportLog);
+        rowUpdate = root.FindViewById<View>(Resource.Id.settingsRowUpdate);
 
         shortcutsHeader = root.FindViewById<TextView>(Resource.Id.settingsShortcutsHeader);
         aiTitle = root.FindViewById<TextView>(Resource.Id.settingsAiTitle);
@@ -264,6 +273,9 @@ public sealed class SettingsFragment : Fragment
         batteryBadge = root.FindViewById<TextView>(Resource.Id.settingsBatteryBadge);
         exportLogTitle = root.FindViewById<TextView>(Resource.Id.settingsExportLogTitle);
         exportLogSub = root.FindViewById<TextView>(Resource.Id.settingsExportLogSub);
+        updateTitle = root.FindViewById<TextView>(Resource.Id.settingsUpdateTitle);
+        updateSub = root.FindViewById<TextView>(Resource.Id.settingsUpdateSub);
+        updateBadge = root.FindViewById<TextView>(Resource.Id.settingsUpdateBadge);
     }
 
     private void WireEvents()
@@ -316,6 +328,7 @@ public sealed class SettingsFragment : Fragment
         if (rowModels != null) rowModels.Click += (_, _) => OnModelsClicked();
         if (rowBattery != null) rowBattery.Click += (_, _) => OnBatteryClicked();
         if (rowExportLog != null) rowExportLog.Click += (_, _) => OnExportLogClicked();
+        if (rowUpdate != null) rowUpdate.Click += (_, _) => OnUpdateClicked();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -325,12 +338,14 @@ public sealed class SettingsFragment : Fragment
             L.Changed += OnLanguageChanged;
             Model.StateChanged += OnModelStateChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
+            Model.Updates.Changed += OnUpdatesChanged;
         }
         else
         {
             L.Changed -= OnLanguageChanged;
             Model.StateChanged -= OnModelStateChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
+            Model.Updates.Changed -= OnUpdatesChanged;
         }
     }
 
@@ -345,6 +360,11 @@ public sealed class SettingsFragment : Fragment
     });
 
     private void OnGlossaryChanged() => Model.Ui(() =>
+    {
+        if (IsAlive()) RefreshAll();
+    });
+
+    private void OnUpdatesChanged() => Model.Ui(() =>
     {
         if (IsAlive()) RefreshAll();
     });
@@ -486,6 +506,31 @@ public sealed class SettingsFragment : Fragment
 
         if (exportLogTitle != null) exportLogTitle.Text = L.T("导出调试日志");
         if (exportLogSub != null) exportLogSub.Text = L.T("分享脱敏运行日志（不含转写文本与密钥）");
+
+        var updater = Model.Updates;
+        if (updateTitle != null) updateTitle.Text = L.T("版本与更新");
+        if (updateSub != null)
+        {
+            var status = updater.Status;
+            updateSub.Text = string.IsNullOrWhiteSpace(status)
+                ? $"v{updater.CurrentVersion}"
+                : $"v{updater.CurrentVersion} · {status}";
+        }
+        if (updateBadge != null)
+        {
+            if (updater.Available is { } found)
+            {
+                ApplyBadge(updateBadge, $"v{found.Version}", ColorOnAir, ColorOnAirSoft, dp);
+            }
+            else if (updater.IsChecking)
+            {
+                ApplyBadge(updateBadge, L.T("正在检查更新…"), ColorPrimary, ColorPrimarySoft, dp);
+            }
+            else
+            {
+                ApplyBadge(updateBadge, L.T("检查更新"), ColorPrimary, ColorPrimarySoft, dp);
+            }
+        }
     }
 
     // MARK: Actions & Pickers
@@ -725,6 +770,38 @@ public sealed class SettingsFragment : Fragment
             Log.Debug($"settings: share debug log failed ({ex.GetType().Name})");
             ShowToast(L.T("打开分享面板失败"));
         }
+    }
+
+    private async void OnUpdateClicked()
+    {
+        if (!IsAlive()) return;
+        var updater = Model.Updates;
+        if (updater.IsChecking) return;
+
+        if (updater.Available is { } existing)
+        {
+            ShowUpdateDialog(existing);
+            return;
+        }
+
+        var hasNew = await updater.CheckAsync(silent: false);
+        if (!IsAlive()) return;
+
+        if (hasNew && updater.Available is { } found)
+        {
+            ShowUpdateDialog(found);
+        }
+        else if (!string.IsNullOrWhiteSpace(updater.Status))
+        {
+            ShowToast(updater.Status);
+        }
+    }
+
+    private void ShowUpdateDialog(ReleaseInfo release)
+    {
+        if (!IsAlive() || Activity == null) return;
+        activeDialog?.Dismiss();
+        activeDialog = AndroidUpdateDialog.Show(Activity, Model.Updates, release, Model.Ui);
     }
 
     // MARK: Helpers

@@ -2710,4 +2710,10 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="正在取消…" xml:space="preserve">
     <value>Canceling…</value>
   </data>
+  <data name="请先允许安装未知应用，授权后再次点击「立即更新」" xml:space="preserve">
+    <value>Allow installing unknown apps first, then tap "Update now" again</value>
+  </data>
+  <data name="前往发布页下载" xml:space="preserve">
+    <value>Open release page</value>
+  </data>
 </root>
