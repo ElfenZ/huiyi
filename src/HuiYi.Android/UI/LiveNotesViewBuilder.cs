@@ -156,7 +156,8 @@ internal static class LiveNotesViewBuilder
         IReadOnlyDictionary<int, string> names,
         bool localizeHeadings,
         bool hasAiKey,
-        bool liveNotesOn)
+        bool liveNotesOn,
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
     {
         var emptyMessage = !hasAiKey
             ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
@@ -170,6 +171,7 @@ internal static class LiveNotesViewBuilder
             rawNotes,
             startedAtUtc,
             names,
+            displayMode,
             localizeHeadings,
             cards: false,
             emptyMessage,
@@ -187,7 +189,8 @@ internal static class LiveNotesViewBuilder
         bool localizeHeadings,
         string emptyMessage,
         Func<NoteTerm, View?>? termExtra = null,
-        string? highlightQuery = null)
+        string? highlightQuery = null,
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
     {
         return PopulateCore(
             ctx,
@@ -195,6 +198,7 @@ internal static class LiveNotesViewBuilder
             rawNotes ?? new MeetingNotes(),
             startedAtUtc,
             names,
+            displayMode,
             localizeHeadings,
             cards: true,
             emptyMessage,
@@ -208,6 +212,7 @@ internal static class LiveNotesViewBuilder
         MeetingNotes rawNotes,
         DateTime startedAtUtc,
         IReadOnlyDictionary<int, string> names,
+        SpeakerDisplayMode displayMode,
         bool localizeHeadings,
         bool cards,
         string emptyMessage,
@@ -247,7 +252,7 @@ internal static class LiveNotesViewBuilder
             return search;
         }
 
-        var notes = names.Count > 0 ? SpeakerLabels.WithNames(rawNotes, names) : rawNotes;
+        var notes = SpeakerLabels.FormatNotes(rawNotes, names, displayMode, num => L.F("发言人 {0}", num));
         var localStart = startedAtUtc.ToLocalTime();
 
         AddOverview(ctx, container, notes, p, dp, availWidthPx, search, highlightQuery);
@@ -1047,7 +1052,7 @@ internal static class LiveNotesViewBuilder
 
     private static int OwnerColor(string owner, IReadOnlyDictionary<int, string> names, Palette p)
     {
-        var m = Regex.Match(owner, @"(?:发言人|说话人)\s*(\d+)");
+        var m = Regex.Match(owner, @"(?:发言人|發言人|说话人|Speaker|発言者|発言人|발언자)\s*(\d+)", RegexOptions.IgnoreCase);
         if (m.Success && int.TryParse(m.Groups[1].Value, out var parsed))
             return SpeakerColor(parsed);
         foreach (var (number, name) in names)

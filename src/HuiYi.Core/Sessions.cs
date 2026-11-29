@@ -64,6 +64,8 @@ public sealed class Session
     public Dictionary<string, string>? VoiceNames { get; set; }
     /// Names the AI read from the conversation, keyed by voice id; shown until the user says otherwise.
     public Dictionary<string, VoiceGuess>? VoiceGuesses { get; set; }
+    /// Per-meeting speaker display override; null follows AppSettings.SpeakerDisplay.
+    public SpeakerDisplayMode? SpeakerDisplay { get; set; }
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -243,6 +245,9 @@ public sealed partial class SessionStore
     /// The notes template for one meeting (nil: the default).
     public void SetTemplate(string id, string? templateId) => Mutate(id, s => s.TemplateId = templateId);
 
+    /// Per-meeting speaker display mode override (null: follow AppSettings.SpeakerDisplay).
+    public void SetSpeakerDisplay(string id, SpeakerDisplayMode? mode) => Mutate(id, s => s.SpeakerDisplay = mode);
+
     public void Rename(string id, string title) => Mutate(id, s =>
     {
         s.Title = title.Trim();
@@ -268,6 +273,7 @@ public sealed partial class SessionStore
                 HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TemplateId = s.TemplateId,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
+                SpeakerDisplay = s.SpeakerDisplay,
             };
         }
     }
@@ -350,10 +356,11 @@ public static class TranscriptExport
         return s >= 3600 ? $"{s / 3600}:{s % 3600 / 60:00}:{s % 60:00}" : $"{s / 60:00}:{s % 60:00}";
     }
 
-    public static string Markdown(Session s)
+    public static string Markdown(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
     {
         var sb = new System.Text.StringBuilder();
         var start = s.StartedAt.ToLocalTime();
+        var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
         // Every time is a real clock time: the meeting's start plus the seconds in.
         string At(double seconds) => NotesPrompt.ClockAt(start, seconds);
         sb.AppendLine($"# {s.DisplayTitle}");
@@ -363,7 +370,7 @@ public static class TranscriptExport
         sb.AppendLine();
         if (s.Notes is { IsEmpty: false } written)
         {
-            var n = SpeakerLabels.WithNames(written, SpeakerLabels.Names(s));
+            var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(s), mode);
             sb.AppendLine("## 纪要");
             sb.AppendLine();
             if (n.Summary.Length > 0)
@@ -425,7 +432,7 @@ public static class TranscriptExport
         var names = SpeakerLabels.Names(s);
         foreach (var l in s.Lines)
         {
-            var who = SpeakerLabels.Who(l, numbers, names);
+            var who = SpeakerLabels.Who(l, numbers, names, mode);
             sb.AppendLine($"**{At(l.T)} {who}** {l.Src}  ");
             if (!string.IsNullOrEmpty(l.Dst)) sb.AppendLine($"> {l.Dst}");
             sb.AppendLine();

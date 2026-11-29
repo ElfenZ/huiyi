@@ -47,6 +47,7 @@ public partial class NotesWindow : Window
         model.StateChanged += RenderSpeak;
         model.StateChanged += RenderTranslate;
         model.StateChanged += RenderMic;
+        model.StateChanged += RenderNotes;
         clock.Tick += (_, _) => Tick();
         RenderTranslate();
         RenderMic();
@@ -196,7 +197,7 @@ public partial class NotesWindow : Window
     public void Preview(string id, bool notesTab)
     {
         sessionId = id;
-        if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null);
+        if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         model.Notes.Show(id);
         RenderNotes();
@@ -266,14 +267,14 @@ public partial class NotesWindow : Window
         e.Handled = true;
         var number = vm.Number!.Value;
         var voice = vm.Voice!.Value;
-        var current = vm.HasName ? vm.Who : "";
+        var current = vm.RawName ?? "";
         // Screen pixels → DIPs, so the box lands under the name at any display scale.
         var at = chip.PointToScreen(new Point(0, chip.ActualHeight + 2));
         if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target) at = target.TransformFromDevice.Transform(at);
         SpeakerNameWindow.Ask(at, number, current, name =>
         {
             model.RenameVoice(id, voice, name);
-            if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null);
+            if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         });
     }
 
@@ -281,7 +282,7 @@ public partial class NotesWindow : Window
     {
         if (sessionId == null) return;
         var atBottom = LinesScroll.VerticalOffset >= LinesScroll.ScrollableHeight - 30;
-        if (model.Store.Snapshot(sessionId) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null);
+        if (model.Store.Snapshot(sessionId) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (atBottom) LinesScroll.ScrollToEnd();
     }
@@ -320,7 +321,8 @@ public partial class NotesWindow : Window
             }
             : NotesRenderer.Build(n.Notes, (n.ShownId is { } shown ? model.Store.Get(shown)?.StartedAt : null) ?? DateTime.Now,
                 names: n.ShownId is { } named && model.Store.Snapshot(named) is { } s ? SpeakerLabels.Names(s) : null,
-                localizeHeadings: model.TemplateFor(n.ShownId is { } templateSession ? model.Store.Get(templateSession) : null).BuiltIn);
+                localizeHeadings: model.TemplateFor(n.ShownId is { } templateSession ? model.Store.Get(templateSession) : null).BuiltIn,
+                displayMode: model.SpeakerDisplayFor(n.ShownId is { } ds ? model.Store.Get(ds) : null));
         UiText.Set(NotesState, "Text", () => n.Status switch
         {
             NotesEngine.State.Updating => L.T("纪要整理中…"),

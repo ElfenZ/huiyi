@@ -34,6 +34,8 @@ public sealed class LineVM : INotifyPropertyChanged
     }
     public bool Renamable => !IsMe && Voice != null && number != null;
     public bool HasName { get; private set; }
+    /// The underlying speaker name (without any "(发言人 N)" decoration), for pre-filling rename dialogs.
+    public string? RawName { get; private set; }
 
     public string Src { get => src; set => Set(ref src, value); }
     private IReadOnlyList<LineFix>? fixes;
@@ -63,15 +65,18 @@ public sealed class LineVM : INotifyPropertyChanged
         fixes = l.Fixes?.ToList();
     }
 
-    public void Update(TranscriptLine l, string label, int? number, bool showDst = true, bool hasName = false, string? shownDst = null)
+    public void Update(TranscriptLine l, string? rawName, int? number, bool showDst = true,
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, string? shownDst = null)
     {
         Src = l.Src;
         if (!SameFixes(fixes, l.Fixes)) Fixes = l.Fixes?.ToList();
         Dst = showDst ? shownDst ?? l.Dst : null;
         // Speaker names and transcript text are user content. Only generated labels follow the UI.
-        HasName = hasName;
-        Who = IsMe ? L.T("我") : hasName ? label : number is { } speaker
-            ? L.F("发言人 {0}", speaker) : L.T("发言人");
+        RawName = !string.IsNullOrWhiteSpace(rawName) ? rawName : null;
+        HasName = RawName != null;
+        Who = IsMe ? L.T("我") : number is { } speaker
+            ? SpeakerLabels.Format(speaker, RawName, displayMode, num => L.F("发言人 {0}", num))
+            : L.T("发言人");
         Voice = l.Voice;
         Number = number;
         WhoBrush = IsMe ? Theme.Primary : number is { } n ? Theme.Speaker(n) : Theme.Grey2;
@@ -93,7 +98,8 @@ public sealed class LineVM : INotifyPropertyChanged
     /// label: a voice gets its number only after a few lines, and then its earlier lines show it too).
     /// `showDst`: false hides translations (the live panel with translation switched off).
     /// `shown`: the live panel's translations as on screen (see MeetingController.Shown).
-    public static void Sync(ObservableCollection<LineVM> list, Session s, bool showDst = true, Func<string, string?>? shown = null)
+    public static void Sync(ObservableCollection<LineVM> list, Session s, bool showDst = true,
+        Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
     {
         var numbers = SpeakerLabels.Numbers(s.Lines);
         var names = SpeakerLabels.Names(s);
@@ -106,7 +112,8 @@ public sealed class LineVM : INotifyPropertyChanged
                 list.Add(vm);
             }
             var number = numbers.TryGetValue(l.Id, out var n) ? n : (int?)null;
-            vm.Update(l, SpeakerLabels.Who(l, numbers, names), number, showDst, number is { } speaker && names.ContainsKey(speaker), shown?.Invoke(l.Id));
+            var rawName = number is { } speaker && names.TryGetValue(speaker, out var nm) ? nm : null;
+            vm.Update(l, rawName, number, showDst, displayMode, shown?.Invoke(l.Id));
         }
     }
 }

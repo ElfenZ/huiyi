@@ -4,6 +4,8 @@ namespace HuiYi;
 
 public enum DisplayMode { Notes, Subtitles }
 public enum SpeakKey { RightCtrl, RightAlt }
+/// How named speakers appear in transcripts, notes and exports.
+public enum SpeakerDisplayMode { Name, NameWithNumber, NumberOnly }
 
 /// Every setting, saved as %APPDATA%\HuiYi\settings.json. Never holds an API key.
 public sealed class AppSettings
@@ -39,6 +41,10 @@ public sealed class AppSettings
     public bool SpeakerVoices { get; set; } = true;
     /// After a meeting, check who said what again over its whole recording (kept until then). On by default.
     public bool RedoSpeakers { get; set; } = true;
+    /// Default way named speakers appear across transcripts, notes and exports.
+    public SpeakerDisplayMode SpeakerDisplay { get; set; } = SpeakerDisplayMode.Name;
+    /// Custom trigger keywords that prompt earlier AI speaker-name extraction; null uses SpeakerNameGuess.DefaultKeywords.
+    public List<string>? SpeakerNameKeywords { get; set; }
     /// Notes updated every ~45 s while the meeting runs; off, written once when it ends (issue #3: tokens).
     public bool LiveNotes { get; set; } = true;
     /// Correct recognized text against the glossary (its misheard spellings and sound-alikes). On by default.

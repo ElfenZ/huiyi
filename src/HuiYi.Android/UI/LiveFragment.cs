@@ -898,6 +898,7 @@ public sealed class LiveFragment : Fragment
 
         var numbers = SpeakerLabels.Numbers(session.Lines);
         var names = SpeakerLabels.Names(session);
+        var displayMode = Model.SpeakerDisplayFor(session);
         var showDst = Model.Settings.TranslationOn;
         var localStart = session.StartedAt.ToLocalTime();
 
@@ -909,11 +910,9 @@ public sealed class LiveFragment : Fragment
             var hasName = !isMe && number is { } sp && names.ContainsKey(sp);
             var who = isMe
                 ? L.T("我")
-                : hasName
-                    ? names[number!.Value]
-                    : number is { } speaker
-                        ? L.F("发言人 {0}", speaker)
-                        : L.T("发言人");
+                : number is { } speaker
+                    ? SpeakerLabels.Format(speaker, names.GetValueOrDefault(speaker), displayMode, num => L.F("发言人 {0}", num))
+                    : L.T("发言人");
             var color = isMe
                 ? ColorPrimary
                 : number is { } num
@@ -989,7 +988,8 @@ public sealed class LiveFragment : Fragment
             names,
             localizeHeadings,
             Model.Ai.HasKey,
-            Model.Settings.LiveNotes);
+            Model.Settings.LiveNotes,
+            Model.SpeakerDisplayFor(shownSession));
     }
 
     private void OnSpeakerClicked(LiveLineItem item)
@@ -1012,9 +1012,10 @@ public sealed class LiveFragment : Fragment
         };
         inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
 
+        var currentName = Model.Store.Snapshot(sessionId) is { } snap ? SpeakerLabels.NameOf(snap, voice) ?? "" : "";
         var input = new TextInputEditText(inputLayout.Context!)
         {
-            Text = item.HasName ? item.Who : "",
+            Text = currentName,
             InputType = global::Android.Text.InputTypes.ClassText | global::Android.Text.InputTypes.TextVariationPersonName,
         };
         input.SetSingleLine(true);

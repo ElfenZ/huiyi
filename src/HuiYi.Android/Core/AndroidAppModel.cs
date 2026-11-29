@@ -35,6 +35,9 @@ public sealed class AndroidAppModel
     public NoteTemplate TemplateFor(Session? s) =>
         NoteTemplates.Find(s?.TemplateId ?? Settings.DefaultTemplateId, MyTemplates);
 
+    public SpeakerDisplayMode SpeakerDisplayFor(Session? s) =>
+        SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
+
     public bool IsListening => Meeting?.IsListening == true;
     public string? LiveSessionId => Meeting?.SessionId;
     public bool IsMicSilenced { get; private set; }
@@ -83,6 +86,7 @@ public sealed class AndroidAppModel
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
+            SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
             Live = () => Settings.LiveNotes,
             Language = () => Languages.EnglishName(Settings.NotesLanguage != "auto"
@@ -429,9 +433,10 @@ public sealed class AndroidAppModel
         if (line == null) return (L.T("发言人"), null);
         var numbers = SpeakerLabels.Numbers(s.Lines);
         var names = SpeakerLabels.Names(s);
+        var mode = SpeakerDisplayFor(s);
         int? number = numbers.TryGetValue(lineId, out var n) ? n : null;
         var label = line.Speaker == "me" ? L.T("我")
-            : number is { } speaker ? names.GetValueOrDefault(speaker) ?? L.F("发言人 {0}", speaker)
+            : number is { } speaker ? SpeakerLabels.Format(speaker, names.GetValueOrDefault(speaker), mode, num => L.F("发言人 {0}", num))
             : L.T("发言人");
         return (label, number);
     }
@@ -444,7 +449,7 @@ public sealed class AndroidAppModel
         if (suspects.Count == 0) return null;
         var terms = Glossary.ActiveTerms(template);
         var reply = await Ai.Chat(GlossaryAiCheck.Prompt(text, suspects, terms), "Judge each word.", AiClient.Priority.Notes,
-            json: true, maxTokens: 300, timeout: TimeSpan.FromSeconds(20), temperature: 0);
+            json: true, maxTokens: null, timeout: TimeSpan.FromSeconds(20), temperature: 0);
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
         Log.Debug($"glossary: AI check on {suspects.Count} suspect(s), {(fixes == null ? "no change taken" : $"{fixes.Count} correction(s)")}");
         return fixes;

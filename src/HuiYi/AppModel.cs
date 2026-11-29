@@ -85,7 +85,13 @@ public sealed class AppModel
         Ai.Provider = Settings.ActiveProvider;
         Ai.Refresh();
         Translator = new TranslationService(Ai);
-        Notes = new NotesEngine(Ai, Store) { Template = TemplateFor, Terms = Glossary, Live = () => Settings.LiveNotes };
+        Notes = new NotesEngine(Ai, Store)
+        {
+            Template = TemplateFor,
+            SpeakerDisplay = SpeakerDisplayFor,
+            Terms = Glossary,
+            Live = () => Settings.LiveNotes,
+        };
         Translator.Terms = Glossary;
         Translator.Machine = () => Settings.MachineTranslator;
         // Groups limited to some templates count only in those meetings: the one being heard now,
@@ -248,7 +254,9 @@ public sealed class AppModel
         StateChanged?.Invoke();
     }
 
-    /// Who said a line of the live meeting ("发言人 2", a name, or 发言人) and their number, if shown.
+    public SpeakerDisplayMode SpeakerDisplayFor(Session? s) => SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
+
+    /// Who said a line of the live meeting ("发言人 2", a name, "名称（发言人 2）", or 发言人) and their number, if shown.
     public (string Who, int? Number) SpeakerOf(string? lineId)
     {
         if (lineId == null || LiveSessionId is not { } id || Store.Snapshot(id) is not { } s) return (L.T("发言人"), null);
@@ -256,9 +264,10 @@ public sealed class AppModel
         if (line == null) return (L.T("发言人"), null);
         var numbers = SpeakerLabels.Numbers(s.Lines);
         var names = SpeakerLabels.Names(s);
+        var mode = SpeakerDisplayFor(s);
         int? number = numbers.TryGetValue(lineId, out var n) ? n : null;
         var label = line.Speaker == "me" ? L.T("我") : number is { } speaker
-            ? names.GetValueOrDefault(speaker) ?? L.F("发言人 {0}", speaker) : L.T("发言人");
+            ? SpeakerLabels.Format(speaker, names.GetValueOrDefault(speaker), mode, num => L.F("发言人 {0}", num)) : L.T("发言人");
         return (label, number);
     }
 
@@ -272,7 +281,7 @@ public sealed class AppModel
         if (suspects.Count == 0) return null;
         var terms = Glossary.ActiveTerms(template);
         var reply = await Ai.Chat(GlossaryAiCheck.Prompt(text, suspects, terms), "Judge each word.", AiClient.Priority.Notes,
-            json: true, maxTokens: 300, timeout: TimeSpan.FromSeconds(20), temperature: 0);
+            json: true, maxTokens: null, timeout: TimeSpan.FromSeconds(20), temperature: 0);
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
         Log.Debug($"glossary: AI check on {suspects.Count} suspect(s), {(fixes == null ? "no change taken" : $"{fixes.Count} correction(s)")}");
         return fixes;

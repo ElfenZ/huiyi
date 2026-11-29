@@ -2722,4 +2722,23 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>Download models via China mirror first, falling back to official hosts on failure</value>
   </data>
+  <data name="发言人显示" xml:space="preserve"><value>Speaker display</value></data>
+  <data name="仅姓名" xml:space="preserve"><value>Name only</value></data>
+  <data name="姓名（编号）" xml:space="preserve"><value>Name (Number)</value></data>
+  <data name="仅编号（匿名）" xml:space="preserve"><value>Number only (Anonymous)</value></data>
+  <data name="跟随默认" xml:space="preserve"><value>Follow default</value></data>
+  <data name="跟随默认（{0}）" xml:space="preserve"><value>Default ({0})</value></data>
+  <data name="姓名识别触发词" xml:space="preserve"><value>Name trigger keywords</value></data>
+  <data name="管理触发词" xml:space="preserve"><value>Manage keywords</value></data>
+  <data name="恢复默认" xml:space="preserve"><value>Reset to default</value></data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>One per line or comma-separated</value></data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>When these words appear in the conversation, AI speaker name detection triggers earlier and uses them as hints.</value></data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>Choose how speakers appear in transcripts, notes and exports. You can also override it per meeting.</value></data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>Speaker display for this meeting (Number only for anonymous notes)</value></data>
+  <data name="{0} 个触发词" xml:space="preserve"><value>{0} keywords</value></data>
+  <data name="已恢复默认触发词" xml:space="preserve"><value>Default keywords restored</value></data>
+  <data name="已保存触发词" xml:space="preserve"><value>Keywords saved</value></data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>Add keyword (e.g. Over to, Dr.)</value></data>
+  <data name="添加" xml:space="preserve"><value>Add</value></data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>No keywords yet. Add one above or reset to default.</value></data>
 </root>

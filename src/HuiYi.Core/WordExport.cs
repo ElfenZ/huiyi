@@ -7,8 +7,9 @@ namespace HuiYi;
 
 public static class WordExport
 {
-    public static byte[] Create(Session session)
+    public static byte[] Create(Session session, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
     {
+        var mode = SpeakerLabels.DisplayModeOf(session, defaultDisplay);
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
@@ -33,7 +34,7 @@ public static class WordExport
             body.Append(Paragraph($"{start:yyyy-MM-dd HH:mm} · {L.T("时长")} {TranscriptExport.Clock(session.Duration.TotalSeconds)}"));
             if (session.Notes is { IsEmpty: false } written)
             {
-                var notes = SpeakerLabels.WithNames(written, SpeakerLabels.Names(session));
+                var notes = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(session), mode, n => L.F("发言人 {0}", n));
                 body.Append(Paragraph(L.T("纪要"), "Heading1"));
                 if (notes.Summary.Length > 0) body.Append(Paragraph(notes.Summary));
                 foreach (var topic in notes.Topics)
@@ -70,8 +71,9 @@ public static class WordExport
             var names = SpeakerLabels.Names(session);
             foreach (var line in session.Lines)
             {
+                var who = SpeakerLabels.Who(line, numbers, names, mode, n => L.F("发言人 {0}", n), L.T("我"), L.T("发言人"));
                 var paragraph = new Paragraph(new ParagraphProperties(new ParagraphStyleId { Val = "Normal" }),
-                    new Run(new RunProperties(new Bold()), Text($"{At(line.T)} {SpeakerLabels.Who(line, numbers, names)}  ")),
+                    new Run(new RunProperties(new Bold()), Text($"{At(line.T)} {who}  ")),
                     TextRun(line.Src));
                 if (!string.IsNullOrEmpty(line.Dst)) paragraph.ParagraphProperties!.Append(new KeepNext());
                 body.Append(paragraph);

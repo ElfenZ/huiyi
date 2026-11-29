@@ -29,6 +29,8 @@ public partial class SettingsWindow : Window
         TranslateOn.IsChecked = s.TranslationOn;
         VoicesOn.IsChecked = s.SpeakerVoices;
         RedoOn.IsChecked = s.RedoSpeakers;
+        FillSpeakerDisplay();
+        RenderSpeakerKeywordsCount();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
         GlossaryAiOn.IsChecked = s.GlossaryAiCheck;
@@ -94,6 +96,15 @@ public partial class SettingsWindow : Window
     private void FillMachines() => Fill(MachineBox,
         [(MachineTranslators.Auto, L.T("自动（推荐）")), (MachineTranslators.Ai, L.T("AI 大模型")), .. MachineTranslators.All.Select(e => (e.Id, L.T(e.Name)))], model.Settings.MachineTranslator);
 
+    private void FillSpeakerDisplay() => Fill(SpeakerDisplayBox,
+        [(nameof(SpeakerDisplayMode.Name), L.T("仅姓名")),
+         (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
+         (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）"))],
+        model.Settings.SpeakerDisplay.ToString());
+
+    private void RenderSpeakerKeywordsCount() =>
+        UiText.Set(SpeakerKeywordsCount, "Text", () => L.F("{0} 个触发词", SpeakerNameGuess.EffectiveKeywords(model.Settings.SpeakerNameKeywords).Count));
+
     private static string TagOf(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
     private void FillUiLanguages() => Fill(UiLanguageBox,
@@ -115,6 +126,8 @@ public partial class SettingsWindow : Window
         FillUiLanguages();
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.Target);
         FillMachines();
+        FillSpeakerDisplay();
+        RenderSpeakerKeywordsCount();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);
         Fill(SpeakTargetBox, [("auto", L.T("自动（对方用的语言）")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.SpeakTarget);
         Fill(SilenceBox, [("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], model.Settings.SilenceEnd.ToString());
@@ -142,6 +155,7 @@ public partial class SettingsWindow : Window
         s.Display = ModeSubs.IsChecked == true ? DisplayMode.Subtitles : DisplayMode.Notes;
         s.SpeakerVoices = VoicesOn.IsChecked == true;
         s.RedoSpeakers = RedoOn.IsChecked == true;
+        if (Enum.TryParse<SpeakerDisplayMode>(TagOf(SpeakerDisplayBox), out var spMode)) s.SpeakerDisplay = spMode;
         s.LiveNotes = LiveNotesOn.IsChecked == true;
         s.GlossaryOn = GlossaryOn.IsChecked == true;
         s.GlossaryAiCheck = GlossaryAiOn.IsChecked == true;
@@ -189,6 +203,208 @@ public partial class SettingsWindow : Window
     }
 
     private void Templates_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenTemplates();
+
+    private void SpeakerKeywords_Click(object sender, RoutedEventArgs e)
+    {
+        var items = SpeakerNameGuess.EffectiveKeywords(model.Settings.SpeakerNameKeywords).ToList();
+        var dlg = new Window
+        {
+            Owner = this,
+            Title = L.T("姓名识别触发词"),
+            Width = 480,
+            Height = 420,
+            MinWidth = 420,
+            MinHeight = 350,
+            Background = Background,
+            Foreground = Theme.Ink,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Icon = Icons.Mark(64, false),
+        };
+
+        var chipBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEC, 0xEE, 0xFC));
+        var chipBorder = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0xDA, 0xFA));
+        var chipInk = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x36, 0x40, 0xA8));
+        chipBg.Freeze(); chipBorder.Freeze(); chipInk.Freeze();
+
+        var root = new DockPanel { Margin = new Thickness(20, 16, 20, 16) };
+
+        var top = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        top.Children.Add(new TextBlock
+        {
+            Text = L.T("对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。"),
+            Style = (Style)FindResource("Helper"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+
+        var addRow = new DockPanel();
+        var addBtn = new Button
+        {
+            Content = L.T("添加"),
+            Style = (Style)FindResource("PrimaryBtn"),
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(14, 6, 14, 6),
+        };
+        DockPanel.SetDock(addBtn, Dock.Right);
+        addRow.Children.Add(addBtn);
+
+        var inputGrid = new Grid();
+        var addBox = new TextBox { FontSize = 13, Padding = new Thickness(10, 6, 10, 6), VerticalContentAlignment = VerticalAlignment.Center };
+        var placeholder = new TextBlock
+        {
+            Text = L.T("输入触发词，如：有请、总、老师"),
+            Foreground = Theme.Grey2,
+            FontSize = 12.5,
+            Margin = new Thickness(12, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        addBox.TextChanged += (_, _) => placeholder.Visibility = string.IsNullOrEmpty(addBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        inputGrid.Children.Add(addBox);
+        inputGrid.Children.Add(placeholder);
+        addRow.Children.Add(inputGrid);
+        top.Children.Add(addRow);
+
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
+
+        var bar = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+        var resetBtn = new Button { Content = L.T("恢复默认"), Style = (Style)FindResource("GhostBtn"), HorizontalAlignment = HorizontalAlignment.Left };
+        DockPanel.SetDock(resetBtn, Dock.Left);
+        bar.Children.Add(resetBtn);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancelBtn = new Button { Content = L.T("取消"), Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 8, 0) };
+        cancelBtn.Click += (_, _) => dlg.DialogResult = false;
+        var saveBtn = new Button { Content = L.T("保存"), Style = (Style)FindResource("PrimaryBtn") };
+        actions.Children.Add(cancelBtn);
+        actions.Children.Add(saveBtn);
+        bar.Children.Add(actions);
+        DockPanel.SetDock(bar, Dock.Bottom);
+        root.Children.Add(bar);
+
+        var card = new Border
+        {
+            Style = (Style)FindResource("Panel"),
+            Margin = new Thickness(0),
+            Padding = new Thickness(14, 12, 14, 12),
+        };
+        var cardDock = new DockPanel();
+        var countText = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = Theme.Grey,
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        DockPanel.SetDock(countText, Dock.Top);
+        cardDock.Children.Add(countText);
+
+        var chipsWrap = new WrapPanel();
+        var emptyHint = new TextBlock
+        {
+            Text = L.T("暂无触发词，可在上方添加或点恢复默认"),
+            Foreground = Theme.Grey2,
+            FontSize = 12.5,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 24, 0, 24),
+        };
+        var scrollContent = new Grid();
+        scrollContent.Children.Add(chipsWrap);
+        scrollContent.Children.Add(emptyHint);
+        cardDock.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = scrollContent });
+        card.Child = cardDock;
+        root.Children.Add(card);
+
+        void RenderChips()
+        {
+            chipsWrap.Children.Clear();
+            countText.Text = L.F("{0} 个触发词", items.Count);
+            emptyHint.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var word in items.ToList())
+            {
+                var kw = word;
+                var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(new TextBlock
+                {
+                    Text = kw,
+                    FontSize = 12.5,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = chipInk,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                var delBtn = new Button
+                {
+                    Content = "×",
+                    FontSize = 13,
+                    Foreground = Theme.Grey,
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(5, 0, 2, 1),
+                    Margin = new Thickness(2, 0, 0, 0),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                delBtn.Click += (_, _) =>
+                {
+                    items.Remove(kw);
+                    RenderChips();
+                };
+                row.Children.Add(delBtn);
+
+                chipsWrap.Children.Add(new Border
+                {
+                    Background = chipBg,
+                    BorderBrush = chipBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(14),
+                    Padding = new Thickness(10, 4, 6, 4),
+                    Margin = new Thickness(0, 0, 8, 8),
+                    Child = row,
+                });
+            }
+        }
+
+        void AddFromInput()
+        {
+            var added = SpeakerNameGuess.ParseKeywords(addBox.Text);
+            if (added.Count == 0) return;
+            foreach (var kw in added)
+                if (!items.Any(x => string.Equals(x, kw, StringComparison.OrdinalIgnoreCase))) items.Add(kw);
+            addBox.Clear();
+            addBox.Focus();
+            RenderChips();
+        }
+
+        addBtn.Click += (_, _) => AddFromInput();
+        addBox.KeyDown += (_, ke) =>
+        {
+            if (ke.Key == System.Windows.Input.Key.Enter)
+            {
+                AddFromInput();
+                ke.Handled = true;
+            }
+        };
+        resetBtn.Click += (_, _) =>
+        {
+            items = SpeakerNameGuess.DefaultKeywords.ToList();
+            RenderChips();
+        };
+        saveBtn.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(addBox.Text)) AddFromInput();
+            var isDefault = items.SequenceEqual(SpeakerNameGuess.DefaultKeywords, StringComparer.OrdinalIgnoreCase);
+            model.Settings.SpeakerNameKeywords = isDefault ? null : items;
+            model.SaveSettings();
+            RenderSpeakerKeywordsCount();
+            model.Say(isDefault ? L.T("已恢复默认触发词") : L.T("已保存触发词"));
+            dlg.DialogResult = true;
+        };
+
+        RenderChips();
+        dlg.Content = root;
+        dlg.ShowDialog();
+    }
 
     // MARK: AI services
 

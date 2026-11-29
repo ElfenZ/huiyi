@@ -423,7 +423,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (speakerScroll == null || speakerRow == null) return;
         var voices = SpeakerLabels.VoiceNumbers(session.Lines);
-        if (voices.Count == 0)
+        if (voices.Count == 0 && session.SpeakerDisplay == null)
         {
             speakerScroll.Visibility = ViewStates.Gone;
             speakerRow.RemoveAllViews();
@@ -433,6 +433,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         speakerScroll.Visibility = ViewStates.Visible;
         speakerRow.RemoveAllViews();
         var names = SpeakerLabels.Names(session);
+        var displayMode = Model.SpeakerDisplayFor(session);
         var dp = Resources!.DisplayMetrics!.Density;
 
         var ordered = voices.OrderBy(kv => kv.Value).ToList();
@@ -444,8 +445,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
             var bgWash = Color.Argb(0x1E, fg.R, fg.G, fg.B);
             var stroke = Color.Argb(0x52, fg.R, fg.G, fg.B);
 
-            var hasCustomName = names.TryGetValue(number, out var customName) && customName.Length > 0;
-            var label = hasCustomName ? customName! : L.F("发言人 {0}", number);
+            var customName = names.TryGetValue(number, out var nm) ? nm : null;
+            var label = SpeakerLabels.Format(number, customName, displayMode, num => L.F("发言人 {0}", num));
 
             var chip = new LinearLayout(this)
             {
@@ -460,7 +461,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             chip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
             chip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
             {
-                RightMargin = i == ordered.Count - 1 ? 0 : (int)(8 * dp),
+                RightMargin = (int)(8 * dp),
             };
 
             var dot = new View(this)
@@ -498,6 +499,71 @@ public sealed class SessionDetailActivity : AppCompatActivity
             chip.Click += (_, _) => ShowRenameSpeakerDialog(voice, number);
             speakerRow.AddView(chip);
         }
+
+        // Per-meeting speaker display override pill (Name / NameWithNumber / NumberOnly / Follow default).
+        var modeChip = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Clickable = true,
+            Focusable = true,
+        };
+        modeChip.SetGravity(GravityFlags.CenterVertical);
+        var isOverride = session.SpeakerDisplay != null;
+        var modeBg = LiveNotesViewBuilder.MakeRounded(isOverride ? Color.Rgb(0xEC, 0xEE, 0xFC) : ColorGround, 14 * dp);
+        modeBg.SetStroke((int)Math.Max(1, dp), new Color(isOverride ? Color.Rgb(0xC5, 0xCA, 0xF5) : ColorLine));
+        modeChip.Background = modeBg;
+        modeChip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
+        var modeText = new TextView(this)
+        {
+            Text = $"{L.T("发言人显示")}：{SpeakerDisplayShortLabel(displayMode)} ▾",
+            TextSize = 12f,
+        };
+        modeText.SetTextColor(new Color(isOverride ? ColorPrimary : ColorMuted));
+        modeText.SetSingleLine(true);
+        modeChip.AddView(modeText);
+        modeChip.Click += (_, _) => ShowSpeakerDisplayPicker(session);
+        speakerRow.AddView(modeChip);
+    }
+
+    private static string SpeakerDisplayShortLabel(SpeakerDisplayMode mode) => mode switch
+    {
+        SpeakerDisplayMode.NameWithNumber => L.T("姓名（编号）"),
+        SpeakerDisplayMode.NumberOnly => L.T("仅编号（匿名）"),
+        _ => L.T("仅姓名"),
+    };
+
+    private void ShowSpeakerDisplayPicker(Session session)
+    {
+        if (IsDestroyed || IsFinishing) return;
+        activeDialog?.Dismiss();
+
+        var options = new (SpeakerDisplayMode? Mode, string Label)[]
+        {
+            (null, L.F("跟随默认（{0}）", SpeakerDisplayShortLabel(Model.Settings.SpeakerDisplay))),
+            (SpeakerDisplayMode.Name, L.T("仅姓名")),
+            (SpeakerDisplayMode.NameWithNumber, L.T("姓名（编号）")),
+            (SpeakerDisplayMode.NumberOnly, L.T("仅编号（匿名）")),
+        };
+
+        var labels = options.Select(o => o.Label).ToArray();
+        var checkedIndex = Array.FindIndex(options, o => o.Mode == session.SpeakerDisplay);
+        if (checkedIndex < 0) checkedIndex = 0;
+
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("发言人显示"))!
+            .SetSingleChoiceItems(labels, checkedIndex, (sender, args) =>
+            {
+                if (args.Which >= 0 && args.Which < options.Length)
+                {
+                    Model.Store.SetSpeakerDisplay(sessionId, options[args.Which].Mode);
+                    notesRenderKey = null;
+                    RefreshAll(allowSearchJump: false);
+                }
+                (sender as IDialogInterface)?.Dismiss();
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Create();
+        activeDialog.Show();
     }
 
     private void RenderNotesToolsAndProgress(Session session)
@@ -566,6 +632,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (notesContainer == null) return;
 
         var names = SpeakerLabels.Names(session);
+        var displayMode = Model.SpeakerDisplayFor(session);
         var builtIn = Model.TemplateFor(session).BuiltIn;
         var isBusy = IsNotesBusyForSession();
         var serializedNotes = session.Notes is { IsEmpty: false } ? JsonSerializer.Serialize(session.Notes, Json.Options) : "";
@@ -577,6 +644,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             isBusy,
             glossaryRevision,
             builtIn,
+            displayMode,
             searchQuery,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             serializedNotes);
@@ -599,7 +667,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
             builtIn,
             emptyMsg,
             CreateTermLearnButton,
-            searchQuery);
+            searchQuery,
+            displayMode);
     }
 
     private View? CreateTermLearnButton(NoteTerm term)
@@ -667,6 +736,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
         var numbers = SpeakerLabels.Numbers(session.Lines);
         var names = SpeakerLabels.Names(session);
+        var displayMode = Model.SpeakerDisplayFor(session);
         var localStart = session.StartedAt.ToLocalTime();
         var items = new List<DetailLineItem>(session.Lines.Count);
 
@@ -677,11 +747,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
             var hasName = !isMe && number is { } sp && names.ContainsKey(sp);
             var who = isMe
                 ? L.T("我")
-                : hasName
-                    ? names[number!.Value]
-                    : number is { } speaker
-                        ? L.F("发言人 {0}", speaker)
-                        : L.T("发言人");
+                : number is { } speaker
+                    ? SpeakerLabels.Format(speaker, names.GetValueOrDefault(speaker), displayMode, num => L.F("发言人 {0}", num))
+                    : L.T("发言人");
             var color = isMe
                 ? ColorPrimary
                 : number is { } num
@@ -1153,11 +1221,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
         try
         {
             var title = LocalizedDisplayTitle(snapshot);
+            var defaultDisplay = Model.Settings.SpeakerDisplay;
             var (ext, mimeType, bytes) = await Task.Run(() => format switch
             {
-                ExportFormat.Docx => ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", WordExport.Create(snapshot)),
-                ExportFormat.Markdown => ("md", "text/markdown", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot))),
-                ExportFormat.Text => ("txt", "text/plain", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot))),
+                ExportFormat.Docx => ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", WordExport.Create(snapshot, defaultDisplay)),
+                ExportFormat.Markdown => ("md", "text/markdown", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
+                ExportFormat.Text => ("txt", "text/plain", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
                 ExportFormat.Zip => ("zip", "application/zip", SessionPackage.ExportZip(snapshot)),
                 _ => throw new ArgumentOutOfRangeException(nameof(format)),
             });

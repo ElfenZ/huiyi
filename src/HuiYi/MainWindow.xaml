@@ -207,8 +207,11 @@
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="NotesTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock Text="{local:Loc Key='发言人显示'}" Foreground="#9AA1B2" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="SpeakerDisplayBox" Width="148" MinWidth="110" Margin="0,0,12,0"
+                                      ToolTip="{local:Loc Key='这场会议的发言人显示方式（仅编号可用于匿名纪要）'}" SelectionChanged="SpeakerDisplay_Changed"/>
                             <TextBlock Text="{local:Loc Key='模板'}" Foreground="#9AA1B2" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="TemplateBox" Width="180" MinWidth="120" MaxDropDownHeight="420"
+                            <ComboBox x:Name="TemplateBox" Width="168" MinWidth="115" MaxDropDownHeight="420"
                                       ToolTip="{local:Loc Key='这场会议的纪要模板：换了就按新模板重新整理'}" SelectionChanged="Template_Changed"/>
                             <Button x:Name="NotesBtn" Content="{local:Loc Key='生成纪要'}" Style="{StaticResource PrimaryBtn}" Click="Generate_Click" Margin="10,0,0,0"/>
                         </StackPanel>

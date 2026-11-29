@@ -118,6 +118,14 @@ public sealed class MeetingController
     {
         this.speakers = speakers;
         this.namer = namer;
+        if (namer != null)
+        {
+            namer.Keywords = () => settings.SpeakerNameKeywords;
+            namer.Guessed += id =>
+            {
+                if (id == SessionId) LineChanged?.Invoke("");
+            };
+        }
         if (speakers != null) speakers.Merged += Relabel;
         this.settings = settings;
         this.store = store;
@@ -380,6 +388,7 @@ public sealed class MeetingController
                 s.Lines = rebuilt;
             });
             if (settings.TranslationOn) foreach (var lineId in added) TranslateLine(id, lineId);
+            namer?.Guess(id, force: true);
             notes.Generate(id);
             Redone?.Invoke(id, plan.Relabelled, plan.Split);
         }
@@ -628,8 +637,8 @@ public sealed class MeetingController
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
         if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
-        // Once two voices are on show (and every 20 lines after), the AI may know their names.
-        if (voice != null) namer?.Guess(id);
+        // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
+        namer?.OnLine(id, seg.Text, voice != null);
     }
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the

@@ -396,6 +396,8 @@ public sealed class NotesEngine
 
     /// The template a meeting's notes follow: the one picked for it, else the default.
     public Func<Session, NoteTemplate> Template = _ => NoteTemplates.BuiltIn[0];
+    /// Speaker display mode for a meeting; when NumberOnly, names are kept out of AI notes prompts too.
+    public Func<Session, SpeakerDisplayMode> SpeakerDisplay = s => s.SpeakerDisplay ?? SpeakerDisplayMode.Name;
 
     /// 开会时实时整理纪要: off, nothing goes to the AI while the meeting runs (the notes come once at
     /// the end, or when asked for).
@@ -534,7 +536,11 @@ public sealed class NotesEngine
             if (!based.IsEmpty && (based.TemplateId ?? NoteTemplates.DefaultId) != template.Id) based = new MeetingNotes();
             var from = final ? 0 : Math.Min(based.Covered, lines.Count);
             var lang = Language();
-            var names = SpeakerLabels.Names(new Session { Lines = lines, VoiceNames = session.VoiceNames, VoiceGuesses = session.VoiceGuesses });
+            var displayMode = SpeakerDisplay(session);
+            // When a meeting is set to anonymous (NumberOnly), keep speaker names out of the AI notes prompt too.
+            var names = displayMode == SpeakerDisplayMode.NumberOnly
+                ? new Dictionary<int, string>()
+                : SpeakerLabels.Names(new Session { Lines = lines, VoiceNames = session.VoiceNames, VoiceGuesses = session.VoiceGuesses });
             var started = DateTime.Now;
             // Avoid constructing an unbounded live prompt from accumulated notes or transcript.
             var estimate = lines.Skip(Math.Max(0, from - 2)).Sum(l => (long)l.Src.Length + 100)

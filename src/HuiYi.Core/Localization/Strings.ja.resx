@@ -2722,4 +2722,23 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>中国国内ミラーを優先してモデルをダウンロードし、失敗時は公式ホストに自動切替します</value>
   </data>
+  <data name="发言人显示" xml:space="preserve"><value>発言者の表示</value></data>
+  <data name="仅姓名" xml:space="preserve"><value>名前のみ</value></data>
+  <data name="姓名（编号）" xml:space="preserve"><value>名前（番号）</value></data>
+  <data name="仅编号（匿名）" xml:space="preserve"><value>番号のみ（匿名）</value></data>
+  <data name="跟随默认" xml:space="preserve"><value>既定に従う</value></data>
+  <data name="跟随默认（{0}）" xml:space="preserve"><value>既定（{0}）</value></data>
+  <data name="姓名识别触发词" xml:space="preserve"><value>名前認識トリガー語</value></data>
+  <data name="管理触发词" xml:space="preserve"><value>トリガー語を管理</value></data>
+  <data name="恢复默认" xml:space="preserve"><value>既定に戻す</value></data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>1 行に 1 つ、またはカンマ区切り</value></data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>会話にこれらの語句が出ると、AI による発言者名の認識を早めに実行し手がかりとして使います。</value></data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>文字起こし・議事録・書き出しでの発言者表示を選びます。会議ごとに個別変更もできます。</value></data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>この会議の発言者表示（番号のみで匿名議事録にできます）</value></data>
+  <data name="{0} 个触发词" xml:space="preserve"><value>{0} 件のトリガー語</value></data>
+  <data name="已恢复默认触发词" xml:space="preserve"><value>既定のトリガー語に戻しました</value></data>
+  <data name="已保存触发词" xml:space="preserve"><value>トリガー語を保存しました</value></data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>トリガー語を入力（例：ご紹介、先生）</value></data>
+  <data name="添加" xml:space="preserve"><value>追加</value></data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>トリガー語がありません。上から追加するか既定に戻せます。</value></data>
 </root>

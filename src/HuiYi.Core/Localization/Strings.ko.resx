@@ -2722,4 +2722,23 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>중국 미러를 우선 사용해 모델을 다운로드하며, 실패 시 공식 서버로 자동 전환합니다</value>
   </data>
+  <data name="发言人显示" xml:space="preserve"><value>발언자 표시</value></data>
+  <data name="仅姓名" xml:space="preserve"><value>이름만</value></data>
+  <data name="姓名（编号）" xml:space="preserve"><value>이름(번호)</value></data>
+  <data name="仅编号（匿名）" xml:space="preserve"><value>번호만(익명)</value></data>
+  <data name="跟随默认" xml:space="preserve"><value>기본값 따르기</value></data>
+  <data name="跟随默认（{0}）" xml:space="preserve"><value>기본값({0})</value></data>
+  <data name="姓名识别触发词" xml:space="preserve"><value>이름 인식 트리거 키워드</value></data>
+  <data name="管理触发词" xml:space="preserve"><value>키워드 관리</value></data>
+  <data name="恢复默认" xml:space="preserve"><value>기본값 복원</value></data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>한 줄에 하나씩 또는 쉼표로 구분</value></data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>대화에 이 단어들이 나오면 AI 발언자 이름 인식을 더 빨리 실행하고 추출 단서로 활용합니다.</value></data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>대화록, 회의록 및 내보내기 파일의 발언자 표시 방식을 선택합니다. 개별 회의에서도 변경할 수 있습니다.</value></data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>이 회의의 발언자 표시 방식(번호만 선택 시 익명 회의록)</value></data>
+  <data name="{0} 个触发词" xml:space="preserve"><value>키워드 {0}개</value></data>
+  <data name="已恢复默认触发词" xml:space="preserve"><value>기본 키워드로 복원했습니다</value></data>
+  <data name="已保存触发词" xml:space="preserve"><value>키워드를 저장했습니다</value></data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>키워드 입력(예: 소개, 팀장님)</value></data>
+  <data name="添加" xml:space="preserve"><value>추가</value></data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>키워드가 없습니다. 위에서 추가하거나 기본값으로 복원하세요.</value></data>
 </root>

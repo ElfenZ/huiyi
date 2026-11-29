@@ -282,4 +282,159 @@ public class SpeakerTests
         Assert.Contains("a name like \\\"George\\\"".Replace("\\\"", "\""), p);
         Assert.DoesNotContain("__", p);
     }
+
+    [Fact]
+    public void SpeakerDisplayModesFormatLabelsAndNotesIdempotently()
+    {
+        var names = new Dictionary<int, string> { [1] = "何同学", [2] = "Al" };
+
+        Assert.Equal("何同学", SpeakerLabels.Format(1, "何同学", SpeakerDisplayMode.Name));
+        Assert.Equal("何同学（发言人 1）", SpeakerLabels.Format(1, "何同学", SpeakerDisplayMode.NameWithNumber));
+        Assert.Equal("发言人 1", SpeakerLabels.Format(1, "何同学", SpeakerDisplayMode.NumberOnly));
+        Assert.Equal("发言人 3", SpeakerLabels.Format(3, null, SpeakerDisplayMode.NameWithNumber));
+
+        // Forward and reverse formatting across notes without double-wrapping or mangling English substrings ("Also").
+        var raw = "何同学和发言人2讨论了方案，Al 负责跟进；Also check 发言人1 的演示。";
+        var withNum = SpeakerLabels.FormatText(raw, names, SpeakerDisplayMode.NameWithNumber);
+        Assert.Equal("何同学（发言人 1）和Al（发言人 2）讨论了方案，Al（发言人 2） 负责跟进；Also check 何同学（发言人 1） 的演示。", withNum);
+        // Idempotent when applied again.
+        Assert.Equal(withNum, SpeakerLabels.FormatText(withNum, names, SpeakerDisplayMode.NameWithNumber));
+
+        // Anonymous mode strips known names back to 发言人 N without touching "Also".
+        var anon = SpeakerLabels.FormatText(withNum, names, SpeakerDisplayMode.NumberOnly);
+        Assert.Equal("发言人 1和发言人 2讨论了方案，发言人 2 负责跟进；Also check 发言人 1 的演示。", anon);
+
+        // Name-only mode restores names from anonymous or combined forms.
+        var nameOnly = SpeakerLabels.FormatText(anon, names, SpeakerDisplayMode.Name);
+        Assert.Equal("何同学和Al讨论了方案，Al 负责跟进；Also check 何同学 的演示。", nameOnly);
+    }
+
+    [Fact]
+    public void PerMeetingDisplayOverrideAffectsNotesAndExports()
+    {
+        var s = Named(new() { ["9"] = "何同学", ["4"] = "George" });
+        s.Notes = new MeetingNotes
+        {
+            Summary = "何同学和发言人2确认了下周发布计划。",
+            Todos = [new NoteItem { Text = "何同学整理演示稿", Owner = "何同学" }, new NoteItem { Text = "压测", Owner = "George" }],
+        };
+
+        // Global default NameWithNumber, no session override.
+        var mdWithNum = TranscriptExport.Markdown(s, SpeakerDisplayMode.NameWithNumber);
+        Assert.Contains("何同学（发言人 1）", mdWithNum);
+        Assert.Contains("George（发言人 2）", mdWithNum);
+
+        // Per-meeting override to NumberOnly anonymizes both notes and transcript even if global default is Name.
+        s.SpeakerDisplay = SpeakerDisplayMode.NumberOnly;
+        var mdAnon = TranscriptExport.Markdown(s, SpeakerDisplayMode.Name);
+        Assert.DoesNotContain("何同学", mdAnon);
+        Assert.DoesNotContain("George", mdAnon);
+        Assert.Contains("发言人 1", mdAnon);
+        Assert.Contains("发言人 2", mdAnon);
+
+        var docx = WordExport.Create(s, SpeakerDisplayMode.Name);
+        Assert.True(docx.Length > 0);
+    }
+
+    [Fact]
+    public void SpeakerNameTriggerKeywordsParseMatchAndExtendEvidenceReach()
+    {
+        Assert.NotEmpty(SpeakerNameGuess.DefaultKeywords);
+        Assert.Equal(SpeakerNameGuess.DefaultKeywords, SpeakerNameGuess.EffectiveKeywords(null));
+
+        var parsed = SpeakerNameGuess.ParseKeywords("有请，何同学\n老师、My name is; 有请");
+        Assert.Equal(["有请", "何同学", "老师", "My name is"], parsed);
+        Assert.True(SpeakerNameGuess.MatchesKeyword("下面有请我们今天的嘉宾", parsed));
+        Assert.True(SpeakerNameGuess.MatchesKeyword("Hello, my name is Sarah.", parsed));
+        Assert.False(SpeakerNameGuess.MatchesKeyword("今天天气不错", parsed));
+
+        var inst = SpeakerNameGuess.BuildInstruction(["有请", "老师"]);
+        Assert.Contains("\"有请\"", inst);
+        Assert.Contains("\"老师\"", inst);
+
+        // Evidence line with a trigger keyword reaches up to 4 lines away (KeywordEvidenceReach),
+        // whereas without keywords it is limited to 2 lines (EvidenceReach).
+        var lines = new List<TranscriptLine>
+        {
+            Line(0, 1, src: "下面有请今天的特邀嘉宾何同学。"),
+            Line(1, 1, src: "大家鼓掌欢迎一下。"),
+            Line(2, 1, src: "先调试一下麦克风。"),
+            Line(3, 1, src: "声音没问题吧？"),
+            Line(4, 2, src: "大家好很高兴来到这里和大家交流。"),
+            Line(5, 2, src: "今天主要分享一下我们最近做的项目。"),
+        };
+        var s = new Session { Id = "kw", Lines = lines };
+        const string reply = """{"speakers": [{"speaker": 2, "name": "何同学", "evidence": "L1"}]}""";
+        Assert.Empty(SpeakerNameGuess.Parse(reply, s));
+        var found = SpeakerNameGuess.Parse(reply, s, ["有请"]);
+        Assert.True(found.ContainsKey(2));
+        Assert.Equal("何同学", found[2].Name);
+    }
+
+    [Fact]
+    public async Task SpeakerNamerTriggersEarlyOnCustomKeywordAndUpdatesSession()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "huiyi-namer-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SessionStore(dir);
+            var id = store.Begin().Id;
+            void Add(TranscriptLine l) => store.Mutate(id, s => s.Lines.Add(l));
+            // Add 2 lines from voice 1 (host), then host introduces guest with custom keyword "连线".
+            Add(new TranscriptLine { Id = "L1", T = 1, Speaker = "them", Voice = 1, Src = "欢迎来到今天的节目现场。" });
+            Add(new TranscriptLine { Id = "L2", T = 3, Speaker = "them", Voice = 1, Src = "今天我们聊聊开源工具的设计。" });
+
+            // Stub HTTP server returning a speaker guess JSON and recording the prompt sent.
+            string? capturedBody = null;
+            using var listener = new System.Net.HttpListener();
+            var port = 40000 + Random.Shared.Next(10000);
+            var prefix = $"http://127.0.0.1:{port}/";
+            listener.Prefixes.Add(prefix);
+            listener.Start();
+            var serverTask = Task.Run(async () =>
+            {
+                var ctx = await listener.GetContextAsync();
+                using var reader = new StreamReader(ctx.Request.InputStream);
+                capturedBody = await reader.ReadToEndAsync();
+                var json = """{"choices":[{"message":{"content":"{\"speakers\":[{\"speaker\":2,\"name\":\"何同学\",\"evidence\":\"L3\"}]}"}}]}""";
+                var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                ctx.Response.ContentType = "application/json";
+                ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                ctx.Response.Close();
+            });
+
+            var ai = new AiClient
+            {
+                Provider = () => new AiProvider { Id = "local-test", Name = "Ollama", Preset = "ollama", BaseUrl = prefix + "v1", Model = "qwen" },
+            };
+            ai.Refresh();
+
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var namer = new SpeakerNamer(ai, store) { Keywords = () => ["连线"] };
+            namer.Guessed += sid => tcs.TrySetResult(sid);
+
+            // Feed the cue line + 2 follow-up lines incrementally (total = 5 lines, well below the 20-line cadence).
+            Add(new TranscriptLine { Id = "L3", T = 6, Speaker = "them", Voice = 1, Src = "下面我们连线今天的主讲嘉宾何同学。" });
+            namer.OnLine(id, "下面我们连线今天的主讲嘉宾何同学。", hasVoice: true);
+            Add(new TranscriptLine { Id = "L4", T = 10, Speaker = "them", Voice = 2, Src = "大家好很高兴来和大家一起交流。" });
+            namer.OnLine(id, "大家好很高兴来和大家一起交流。", hasVoice: true);
+            Add(new TranscriptLine { Id = "L5", T = 14, Speaker = "them", Voice = 2, Src = "今天想先分享一下桌面端和手机端的设计。" });
+            namer.OnLine(id, "今天想先分享一下桌面端和手机端的设计。", hasVoice: true);
+
+            var doneId = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(id, doneId);
+            Assert.NotNull(capturedBody);
+            var reqJson = System.Text.Json.Nodes.JsonNode.Parse(capturedBody!)!;
+            var promptSent = string.Join("\n", reqJson["messages"]!.AsArray().Select(m => m?["content"]?.GetValue<string>() ?? ""));
+            Assert.Contains("连线", promptSent);
+            var snap = store.Snapshot(id)!;
+            Assert.Equal("何同学", SpeakerLabels.Names(snap)[2]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
 }

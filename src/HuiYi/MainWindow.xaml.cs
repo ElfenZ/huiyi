@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
+        model.StateChanged += () => Dispatcher.BeginInvoke(RefreshSelectedDetails);
         model.NotesChanged += RefreshSelectedDetails;
         // 加入词库 buttons in the notes show what the glossary knows.
         model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
@@ -163,11 +164,13 @@ public partial class MainWindow : Window
         if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
         UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
         if (switched) lines.Clear();
+        var displayMode = model.SpeakerDisplayFor(s);
         if (model.Store.Snapshot(id) is { } snap)
         {
-            LineVM.Sync(lines, snap);
+            LineVM.Sync(lines, snap, displayMode: displayMode);
             RenderSpeakers(snap);
         }
+        RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
         var generating = model.Notes.GeneratingId == id;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
@@ -175,14 +178,14 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, glossaryRevision, builtIn,
+        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, glossaryRevision, builtIn, displayMode,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
         notesKey = key;
         NotesHost.Content = s.Notes is { IsEmpty: false } n
             ? NotesRenderer.Build(n, s.StartedAt, 14, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: LearnButton)
+                termExtra: LearnButton, displayMode: displayMode)
             : new Border
             {
                 Style = (Style)FindResource("Panel"),
@@ -215,8 +218,9 @@ public partial class MainWindow : Window
         SpeakersPanel.Visibility = voices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", voices.Count));
         var names = SpeakerLabels.Names(session);
+        var mode = model.SpeakerDisplayFor(session);
         UiText.Set(SpeakersPreview, "Text", () => string.Join(" · ", voices.OrderBy(v => v.Value).Take(3)
-            .Select(v => names.GetValueOrDefault(v.Value) ?? L.F("发言人 {0}", v.Value)))
+            .Select(v => SpeakerLabels.Format(v.Value, names.GetValueOrDefault(v.Value), mode, num => L.F("发言人 {0}", num))))
             + (voices.Count > 3 ? $"  +{voices.Count - 3}" : ""));
     }
 
@@ -381,6 +385,47 @@ public partial class MainWindow : Window
     }
 
     private bool fillingTemplates;
+    private bool fillingSpeakerDisplay;
+
+    private static string SpeakerDisplayLabel(SpeakerDisplayMode mode) => mode switch
+    {
+        SpeakerDisplayMode.NameWithNumber => L.T("姓名（编号）"),
+        SpeakerDisplayMode.NumberOnly => L.T("仅编号（匿名）"),
+        _ => L.T("仅姓名"),
+    };
+
+    private void RenderSpeakerDisplayBox(Session s)
+    {
+        if (SpeakerDisplayBox.IsDropDownOpen) return;
+        fillingSpeakerDisplay = true;
+        SpeakerDisplayBox.Items.Clear();
+        var current = s.SpeakerDisplay?.ToString() ?? "";
+        var options = new (string Tag, string Text)[]
+        {
+            ("", L.F("跟随默认（{0}）", SpeakerDisplayLabel(model.Settings.SpeakerDisplay))),
+            (nameof(SpeakerDisplayMode.Name), L.T("仅姓名")),
+            (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
+            (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）")),
+        };
+        foreach (var (tag, text) in options)
+        {
+            var item = new ComboBoxItem { Content = text, Tag = tag };
+            SpeakerDisplayBox.Items.Add(item);
+            if (tag == current) SpeakerDisplayBox.SelectedItem = item;
+        }
+        if (SpeakerDisplayBox.SelectedItem == null && SpeakerDisplayBox.Items.Count > 0) SpeakerDisplayBox.SelectedIndex = 0;
+        fillingSpeakerDisplay = false;
+    }
+
+    private void SpeakerDisplay_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (fillingSpeakerDisplay || selected == null || SpeakerDisplayBox.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        SpeakerDisplayMode? picked = Enum.TryParse<SpeakerDisplayMode>(tag, out var parsed) ? parsed : null;
+        var s = model.Store.Get(selected);
+        if (s == null || s.SpeakerDisplay == picked) return;
+        model.Store.SetSpeakerDisplay(selected, picked);
+        ShowDetail(selected, keepTab: true);
+    }
 
     /// The meeting's template: its own pick, else the default (marked so).
     private void RenderTemplateBox(Session s)
@@ -519,8 +564,8 @@ public partial class MainWindow : Window
         var temporary = dlg.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            if (extension == ".docx") File.WriteAllBytes(temporary, WordExport.Create(s));
-            else File.WriteAllText(temporary, TranscriptExport.Markdown(s));
+            if (extension == ".docx") File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
+            else File.WriteAllText(temporary, TranscriptExport.Markdown(s, model.Settings.SpeakerDisplay));
             File.Move(temporary, dlg.FileName, overwrite: true);
             Native.Open(Path.GetDirectoryName(dlg.FileName)!);
         }
@@ -544,7 +589,7 @@ public partial class MainWindow : Window
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
-        var compact = e.NewSize.Width < 650;
+        var compact = e.NewSize.Width < 780;
         Grid.SetRow(NotesTools, compact ? 1 : 0);
         Grid.SetColumn(NotesTools, compact ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);

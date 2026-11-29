@@ -42,6 +42,8 @@ public sealed class SettingsFragment : Fragment
     private View? rowNotesLang;
     private View? rowTranslator;
     private View? rowSilenceEnd;
+    private View? rowSpeakerDisplay;
+    private View? rowSpeakerKeywords;
     private View? rowSilenceMinutes;
     private View? rowModels;
     private View? rowBattery;
@@ -80,6 +82,12 @@ public sealed class SettingsFragment : Fragment
     private TextView? redoSpeakersTitle;
     private TextView? redoSpeakersSub;
     private MaterialSwitch? redoSpeakersSwitch;
+    private TextView? speakerDisplayTitle;
+    private TextView? speakerDisplaySub;
+    private TextView? speakerDisplayValue;
+    private TextView? speakerKeywordsTitle;
+    private TextView? speakerKeywordsSub;
+    private TextView? speakerKeywordsValue;
     private TextView? silenceEndTitle;
     private TextView? silenceEndValue;
     private TextView? silenceMinutesTitle;
@@ -150,6 +158,8 @@ public sealed class SettingsFragment : Fragment
         rowNotesLang = null;
         rowTranslator = null;
         rowSilenceEnd = null;
+        rowSpeakerDisplay = null;
+        rowSpeakerKeywords = null;
         rowSilenceMinutes = null;
         rowModels = null;
         rowBattery = null;
@@ -188,6 +198,12 @@ public sealed class SettingsFragment : Fragment
         redoSpeakersTitle = null;
         redoSpeakersSub = null;
         redoSpeakersSwitch = null;
+        speakerDisplayTitle = null;
+        speakerDisplaySub = null;
+        speakerDisplayValue = null;
+        speakerKeywordsTitle = null;
+        speakerKeywordsSub = null;
+        speakerKeywordsValue = null;
         silenceEndTitle = null;
         silenceEndValue = null;
         silenceMinutesTitle = null;
@@ -227,6 +243,8 @@ public sealed class SettingsFragment : Fragment
         rowNotesLang = root.FindViewById<View>(Resource.Id.settingsRowNotesLang);
         rowTranslator = root.FindViewById<View>(Resource.Id.settingsRowTranslator);
         rowSilenceEnd = root.FindViewById<View>(Resource.Id.settingsRowSilenceEnd);
+        rowSpeakerDisplay = root.FindViewById<View>(Resource.Id.settingsRowSpeakerDisplay);
+        rowSpeakerKeywords = root.FindViewById<View>(Resource.Id.settingsRowSpeakerKeywords);
         rowSilenceMinutes = root.FindViewById<View>(Resource.Id.settingsRowSilenceMinutes);
         rowModels = root.FindViewById<View>(Resource.Id.settingsRowModels);
         rowBattery = root.FindViewById<View>(Resource.Id.settingsRowBattery);
@@ -265,6 +283,12 @@ public sealed class SettingsFragment : Fragment
         redoSpeakersTitle = root.FindViewById<TextView>(Resource.Id.settingsRedoSpeakersTitle);
         redoSpeakersSub = root.FindViewById<TextView>(Resource.Id.settingsRedoSpeakersSub);
         redoSpeakersSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsRedoSpeakersSwitch);
+        speakerDisplayTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayTitle);
+        speakerDisplaySub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplaySub);
+        speakerDisplayValue = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayValue);
+        speakerKeywordsTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsTitle);
+        speakerKeywordsSub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsSub);
+        speakerKeywordsValue = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsValue);
         silenceEndTitle = root.FindViewById<TextView>(Resource.Id.settingsSilenceEndTitle);
         silenceEndValue = root.FindViewById<TextView>(Resource.Id.settingsSilenceEndValue);
         silenceMinutesTitle = root.FindViewById<TextView>(Resource.Id.settingsSilenceMinutesTitle);
@@ -331,6 +355,8 @@ public sealed class SettingsFragment : Fragment
             };
         }
 
+        if (rowSpeakerDisplay != null) rowSpeakerDisplay.Click += (_, _) => ShowSpeakerDisplayPicker();
+        if (rowSpeakerKeywords != null) rowSpeakerKeywords.Click += (_, _) => ShowSpeakerKeywordsDialog();
         if (rowSilenceEnd != null) rowSilenceEnd.Click += (_, _) => ShowSilenceEndPicker();
         if (rowSilenceMinutes != null) rowSilenceMinutes.Click += (_, _) => ShowSilenceMinutesPicker();
 
@@ -457,6 +483,17 @@ public sealed class SettingsFragment : Fragment
         if (redoSpeakersTitle != null) redoSpeakersTitle.Text = L.T("会议结束后，用整场录音重新校对发言人");
         if (redoSpeakersSub != null)
             redoSpeakersSub.Text = L.T("开会时只能根据已经听到的声音判断，开头几分钟和抢话容易分错；会后会拿整场的声音重新核对一遍，并更新纪要。录音只临时存在本机，校对完立即删除。");
+
+        if (speakerDisplayTitle != null) speakerDisplayTitle.Text = L.T("发言人显示");
+        if (speakerDisplaySub != null)
+            speakerDisplaySub.Text = L.T("选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。");
+        if (speakerDisplayValue != null) speakerDisplayValue.Text = SpeakerDisplayLabel(s.SpeakerDisplay);
+
+        if (speakerKeywordsTitle != null) speakerKeywordsTitle.Text = L.T("姓名识别触发词");
+        if (speakerKeywordsSub != null)
+            speakerKeywordsSub.Text = L.T("对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。");
+        if (speakerKeywordsValue != null)
+            speakerKeywordsValue.Text = L.F("{0} 个触发词", SpeakerNameGuess.EffectiveKeywords(s.SpeakerNameKeywords).Count);
 
         suppressEvents = true;
         if (liveNotesSwitch != null) liveNotesSwitch.Checked = s.LiveNotes;
@@ -631,6 +668,234 @@ public sealed class SettingsFragment : Fragment
             Model.Settings.MachineTranslator = id;
             Model.SaveSettings();
         });
+    }
+
+    private static string SpeakerDisplayLabel(SpeakerDisplayMode mode) => mode switch
+    {
+        SpeakerDisplayMode.NameWithNumber => L.T("姓名（编号）"),
+        SpeakerDisplayMode.NumberOnly => L.T("仅编号（匿名）"),
+        _ => L.T("仅姓名"),
+    };
+
+    private void ShowSpeakerDisplayPicker()
+    {
+        var choices = new (string Value, string Label)[]
+        {
+            (nameof(SpeakerDisplayMode.Name), L.T("仅姓名")),
+            (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
+            (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）")),
+        };
+
+        ShowChoiceDialog(L.T("发言人显示"), choices, Model.Settings.SpeakerDisplay.ToString(), value =>
+        {
+            if (Enum.TryParse<SpeakerDisplayMode>(value, out var mode))
+            {
+                Model.Settings.SpeakerDisplay = mode;
+                Model.SaveSettings();
+            }
+        });
+    }
+
+    private void ShowSpeakerKeywordsDialog()
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        var items = SpeakerNameGuess.EffectiveKeywords(Model.Settings.SpeakerNameKeywords).ToList();
+
+        var body = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Vertical };
+        body.SetPadding((int)(20 * dp), (int)(8 * dp), (int)(20 * dp), (int)(4 * dp));
+
+        var helper = new TextView(ctx)
+        {
+            Text = L.T("对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。"),
+            TextSize = 12.5f,
+        };
+        helper.SetTextColor(new Color(ColorMuted));
+        helper.SetLineSpacing(0f, 1.3f);
+        helper.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(10 * dp),
+        };
+        body.AddView(helper);
+
+        // Input row + Add button
+        var addRow = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Horizontal };
+        addRow.SetGravity(GravityFlags.CenterVertical);
+        addRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(12 * dp),
+        };
+
+        var inputLayout = new Google.Android.Material.TextField.TextInputLayout(ctx)
+        {
+            Hint = L.T("输入触发词，如：有请、总、老师"),
+            BoxBackgroundMode = Google.Android.Material.TextField.TextInputLayout.BoxBackgroundOutline,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
+
+        var input = new Google.Android.Material.TextField.TextInputEditText(inputLayout.Context!)
+        {
+            InputType = global::Android.Text.InputTypes.ClassText,
+        };
+        input.SetSingleLine(true);
+        inputLayout.AddView(input);
+        addRow.AddView(inputLayout);
+
+        var addBtn = new Google.Android.Material.Button.MaterialButton(ctx)
+        {
+            Text = L.T("添加"),
+            TextSize = 13f,
+            CornerRadius = (int)(10 * dp),
+            InsetTop = 0,
+            InsetBottom = 0,
+        };
+        addBtn.SetMinWidth(0);
+        addBtn.SetMinimumWidth(0);
+        addBtn.SetPadding((int)(14 * dp), (int)(10 * dp), (int)(14 * dp), (int)(10 * dp));
+        addBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            LeftMargin = (int)(8 * dp),
+        };
+        addRow.AddView(addBtn);
+        body.AddView(addRow);
+
+        var chipsScroll = new ScrollView(ctx)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(190 * dp)),
+        };
+        var chipsContainer = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Vertical };
+        var boxBg = LiveNotesViewBuilder.MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 12 * dp);
+        boxBg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0xE3, 0xE6, 0xEE));
+        chipsScroll.Background = boxBg;
+        chipsScroll.SetPadding((int)(10 * dp), (int)(10 * dp), (int)(10 * dp), (int)(10 * dp));
+        chipsScroll.AddView(chipsContainer);
+        body.AddView(chipsScroll);
+
+        var maxWidthPx = Math.Max((int)(240 * dp), Resources.DisplayMetrics.WidthPixels - (int)(104 * dp));
+        var chipBgColor = Color.Rgb(0xEC, 0xEE, 0xFC);
+        var chipStrokeColor = Color.Rgb(0xD5, 0xDA, 0xFA);
+        var chipTextColor = Color.Rgb(0x36, 0x40, 0xA8);
+
+        void RenderChips()
+        {
+            chipsContainer.RemoveAllViews();
+            if (items.Count == 0)
+            {
+                var empty = new TextView(ctx)
+                {
+                    Text = L.T("暂无触发词，可在上方添加或点恢复默认"),
+                    TextSize = 12.5f,
+                    Gravity = GravityFlags.Center,
+                };
+                empty.SetTextColor(new Color(ColorFaint));
+                empty.SetPadding(0, (int)(24 * dp), 0, (int)(24 * dp));
+                chipsContainer.AddView(empty);
+                return;
+            }
+
+            var views = new List<View>(items.Count);
+            foreach (var word in items.ToList())
+            {
+                var kw = word;
+                var chip = new LinearLayout(ctx)
+                {
+                    Orientation = global::Android.Widget.Orientation.Horizontal,
+                    Clickable = true,
+                    Focusable = true,
+                };
+                chip.SetGravity(GravityFlags.CenterVertical);
+                var bg = LiveNotesViewBuilder.MakeRounded(chipBgColor, 14 * dp);
+                bg.SetStroke((int)Math.Max(1, dp), chipStrokeColor);
+                chip.Background = bg;
+                chip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(8 * dp), (int)(5 * dp));
+
+                var tv = new TextView(ctx) { Text = kw, TextSize = 12.5f };
+                tv.SetTextColor(chipTextColor);
+                tv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+                tv.SetSingleLine(true);
+                chip.AddView(tv);
+
+                var del = new TextView(ctx) { Text = "  ×", TextSize = 13f };
+                del.SetTextColor(new Color(ColorMuted));
+                chip.AddView(del);
+
+                chip.Click += (_, _) =>
+                {
+                    items.Remove(kw);
+                    RenderChips();
+                };
+                views.Add(chip);
+            }
+
+            // Flow-wrap chips into horizontal rows.
+            LinearLayout? currentRow = null;
+            var rowWidth = 0;
+            var hGap = (int)(8 * dp);
+            var vGap = (int)(8 * dp);
+            var spec = View.MeasureSpec.MakeMeasureSpec(maxWidthPx, MeasureSpecMode.AtMost);
+            var hSpec = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
+            foreach (var v in views)
+            {
+                v.Measure(spec, hSpec);
+                var w = v.MeasuredWidth;
+                if (currentRow == null || (rowWidth > 0 && rowWidth + hGap + w > maxWidthPx))
+                {
+                    currentRow = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Horizontal };
+                    currentRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                    {
+                        BottomMargin = vGap,
+                    };
+                    chipsContainer.AddView(currentRow);
+                    rowWidth = 0;
+                }
+                var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    RightMargin = hGap,
+                };
+                v.LayoutParameters = lp;
+                currentRow.AddView(v);
+                rowWidth += w + hGap;
+            }
+        }
+
+        void AddFromInput()
+        {
+            var added = SpeakerNameGuess.ParseKeywords(input.Text ?? "");
+            if (added.Count == 0) return;
+            foreach (var kw in added)
+                if (!items.Any(x => string.Equals(x, kw, StringComparison.OrdinalIgnoreCase))) items.Add(kw);
+            input.Text = "";
+            RenderChips();
+        }
+
+        addBtn.Click += (_, _) => AddFromInput();
+        RenderChips();
+
+        var builder = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("姓名识别触发词"))!
+            .SetView(body)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetNeutralButton(L.T("恢复默认"), (_, _) =>
+            {
+                Model.Settings.SpeakerNameKeywords = null;
+                Model.SaveSettings();
+                Model.Say(L.T("已恢复默认触发词"));
+            })!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(input.Text)) AddFromInput();
+                var isDefault = items.SequenceEqual(SpeakerNameGuess.DefaultKeywords, StringComparer.OrdinalIgnoreCase);
+                Model.Settings.SpeakerNameKeywords = isDefault ? null : items;
+                Model.SaveSettings();
+                Model.Say(isDefault ? L.T("已恢复默认触发词") : L.T("已保存触发词"));
+            })!;
+
+        activeDialog = builder.Create();
+        activeDialog.Show();
     }
 
     private void ShowSilenceEndPicker()

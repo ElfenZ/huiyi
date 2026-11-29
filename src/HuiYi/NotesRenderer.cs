@@ -31,13 +31,14 @@ public static class NotesRenderer
     }
 
     /// `start`: when the meeting began (UTC or local), for real clock times.
-    /// `names`: the meeting's speaker names (SpeakerLabels.Names): "发言人1" in the notes reads as the
-    /// name given since, and owners keep their voice's colour.
+    /// `names`: the meeting's speaker names (SpeakerLabels.Names): speaker references in the notes follow
+    /// `displayMode`, and owners keep their voice's colour.
     public static UIElement Build(MeetingNotes n, DateTime start, double fontSize = 14, bool cards = false,
-        IReadOnlyDictionary<int, string>? names = null, bool localizeHeadings = true, Func<NoteTerm, UIElement?>? termExtra = null)
+        IReadOnlyDictionary<int, string>? names = null, bool localizeHeadings = true, Func<NoteTerm, UIElement?>? termExtra = null,
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
     {
         TermExtra = termExtra;
-        if (names is { Count: > 0 }) n = SpeakerLabels.WithNames(n, names);
+        n = SpeakerLabels.FormatNotes(n, names ?? new Dictionary<int, string>(), displayMode, num => L.F("发言人 {0}", num));
         var k = new Look(cards, fontSize, start.ToLocalTime(), names);
         var root = new StackPanel();
         if (n.IsEmpty) return root;
@@ -335,7 +336,7 @@ public static class NotesRenderer
     /// An owner reads in the colour their voice has in the transcript.
     private static Brush OwnerBrush(string owner, Look k)
     {
-        var m = Regex.Match(owner, @"(?:发言人|说话人)\s*(\d+)");
+        var m = Regex.Match(owner, @"(?:发言人|發言人|说话人|Speaker|発言者|発言人|발언자)\s*(\d+)", RegexOptions.IgnoreCase);
         if (m.Success) return Theme.Speaker(int.Parse(m.Groups[1].Value));
         foreach (var (number, name) in k.Names)
             if (name.Length > 0 && name == owner) return Theme.Speaker(number);

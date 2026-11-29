@@ -2722,4 +2722,23 @@
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>優先透過國內鏡像高速下載模型，失敗時自動回退官方來源</value>
   </data>
+  <data name="发言人显示" xml:space="preserve"><value>發言人顯示</value></data>
+  <data name="仅姓名" xml:space="preserve"><value>僅姓名</value></data>
+  <data name="姓名（编号）" xml:space="preserve"><value>姓名（編號）</value></data>
+  <data name="仅编号（匿名）" xml:space="preserve"><value>僅編號（匿名）</value></data>
+  <data name="跟随默认" xml:space="preserve"><value>跟隨預設</value></data>
+  <data name="跟随默认（{0}）" xml:space="preserve"><value>跟隨預設（{0}）</value></data>
+  <data name="姓名识别触发词" xml:space="preserve"><value>姓名辨識觸發詞</value></data>
+  <data name="管理触发词" xml:space="preserve"><value>管理觸發詞</value></data>
+  <data name="恢复默认" xml:space="preserve"><value>恢復預設</value></data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>每行一個，或用逗號分隔</value></data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>對話中出現這些詞時，會更快觸發 AI 辨識發言人姓名，並將其作為提取線索。</value></data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>選擇逐字稿、紀要和匯出檔案中發言人的顯示方式；單場會議也可在詳情頁單獨切換。</value></data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>這場會議的發言人顯示方式（僅編號可用於匿名紀要）</value></data>
+  <data name="{0} 个触发词" xml:space="preserve"><value>{0} 個觸發詞</value></data>
+  <data name="已恢复默认触发词" xml:space="preserve"><value>已恢復預設觸發詞</value></data>
+  <data name="已保存触发词" xml:space="preserve"><value>已儲存觸發詞</value></data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>輸入觸發詞，如：有請、總、老師</value></data>
+  <data name="添加" xml:space="preserve"><value>新增</value></data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>暫無觸發詞，可在上方新增或點恢復預設</value></data>
 </root>

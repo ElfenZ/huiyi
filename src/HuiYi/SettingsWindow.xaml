@@ -76,6 +76,19 @@
                             <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='同一个声音说过两句后开始编号（之前的句子会一起补上）；太短的话（如“嗯”“好的”）不计入。'}"/>
                             <CheckBox x:Name="RedoOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='会议结束后，用整场录音重新校对发言人'}" Margin="0,10,0,0" Checked="Changed" Unchecked="Changed"/>
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='开会时只能根据已经听到的声音判断，开头几分钟和抢话容易分错；会后会拿整场的声音重新核对一遍，并更新纪要。录音只临时存在本机，校对完立即删除。'}"/>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,10,0,0">
+                                <ComboBox x:Name="SpeakerDisplayBox" DockPanel.Dock="Right" MinWidth="180" SelectionChanged="Changed"/>
+                                <TextBlock Text="{local:Loc Key='发言人显示'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。'}"/>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,10,0,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SpeakerKeywordsCount" Foreground="#646B80" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <Button Content="{local:Loc Key='管理触发词'}" Style="{StaticResource Btn}" Click="SpeakerKeywords_Click"/>
+                                </StackPanel>
+                                <TextBlock Text="{local:Loc Key='姓名识别触发词'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。'}"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">
