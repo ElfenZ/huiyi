@@ -77,8 +77,9 @@ public sealed class LiveFragment : Fragment
     private View? liveDot;
     private TextView? liveStateText;
     private TextView? liveClockText;
+    private LinearLayout? liveTranslatePill;
+    private View? liveTranslateDot;
     private TextView? liveTranslateLabel;
-    private MaterialSwitch? liveTranslateSwitch;
     private MaterialButton? liveStopBtn;
     private LinearLayout? liveMicSilencedBadge;
     private View? liveMicSilencedDot;
@@ -192,8 +193,9 @@ public sealed class LiveFragment : Fragment
         liveDot = null;
         liveStateText = null;
         liveClockText = null;
+        liveTranslatePill = null;
+        liveTranslateDot = null;
         liveTranslateLabel = null;
-        liveTranslateSwitch = null;
         liveStopBtn = null;
         liveMicSilencedBadge = null;
         liveMicSilencedDot = null;
@@ -251,8 +253,9 @@ public sealed class LiveFragment : Fragment
         liveDot = root.FindViewById<View>(Resource.Id.liveDot);
         liveStateText = root.FindViewById<TextView>(Resource.Id.liveStateText);
         liveClockText = root.FindViewById<TextView>(Resource.Id.liveClockText);
+        liveTranslatePill = root.FindViewById<LinearLayout>(Resource.Id.liveTranslatePill);
+        liveTranslateDot = root.FindViewById<View>(Resource.Id.liveTranslateDot);
         liveTranslateLabel = root.FindViewById<TextView>(Resource.Id.liveTranslateLabel);
-        liveTranslateSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.liveTranslateSwitch);
         liveStopBtn = root.FindViewById<MaterialButton>(Resource.Id.liveStopBtn);
         liveMicSilencedBadge = root.FindViewById<LinearLayout>(Resource.Id.liveMicSilencedBadge);
         liveMicSilencedDot = root.FindViewById<View>(Resource.Id.liveMicSilencedDot);
@@ -281,7 +284,12 @@ public sealed class LiveFragment : Fragment
     {
         var dp = Resources.DisplayMetrics!.Density;
 
-        if (liveOnAirPill != null) liveOnAirPill.Background = MakeRounded(ColorNightPill, 14 * dp);
+        if (liveOnAirPill != null)
+        {
+            var bg = MakeRounded(Color.Rgb(0x24, 0x29, 0x3B), 17 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0x32, 0x38, 0x4E));
+            liveOnAirPill.Background = bg;
+        }
         if (liveDot != null) liveDot.Background = MakeCircle(ColorOnAir);
         if (liveMicSilencedBadge != null)
         {
@@ -304,17 +312,7 @@ public sealed class LiveFragment : Fragment
             liveDraftBar.Background = bg;
         }
         if (liveDraftDot != null) liveDraftDot.Background = MakeCircle(ColorOnAir);
-
-        if (liveTranslateSwitch != null)
-        {
-            var states = new[]
-            {
-                new[] { global::Android.Resource.Attribute.StateChecked },
-                Array.Empty<int>(),
-            };
-            liveTranslateSwitch.ThumbTintList = new ColorStateList(states, [Color.White, new Color(ColorNightMuted)]);
-            liveTranslateSwitch.TrackTintList = new ColorStateList(states, [new Color(ColorOnAir), new Color(ColorNightPill)]);
-        }
+        RenderTranslatePill();
     }
 
     private void SetupRecycler()
@@ -361,11 +359,8 @@ public sealed class LiveFragment : Fragment
         if (readyStartBtn != null)
             readyStartBtn.Click += (_, _) => OnStartClicked();
 
-        if (liveTranslateSwitch != null)
-            liveTranslateSwitch.CheckedChange += (_, args) =>
-            {
-                if (!updatingUi) Model.SetTranslation(args.IsChecked);
-            };
+        if (liveTranslatePill != null)
+            liveTranslatePill.Click += (_, _) => Model.SetTranslation(!Model.Settings.TranslationOn);
 
         if (liveStopBtn != null)
             liveStopBtn.Click += (_, _) => Model.StopMeeting(RequireContext());
@@ -753,10 +748,7 @@ public sealed class LiveFragment : Fragment
         if (liveLinesEmptyHint != null) liveLinesEmptyHint.Text = L.T("会议开始后，听到的对话会一句句出现在这里。");
         if (liveDraftWho != null) liveDraftWho.Text = L.T("正在说…");
 
-        updatingUi = true;
-        if (liveTranslateSwitch != null) liveTranslateSwitch.Checked = Model.Settings.TranslationOn;
-        updatingUi = false;
-
+        RenderTranslatePill();
         RenderClock();
         RenderMicSilenced();
         RenderEndBanner();
@@ -764,6 +756,20 @@ public sealed class LiveFragment : Fragment
         SyncLines(scrollIfNearBottom: true);
         RenderNotes();
         RenderDraftBar(Model.CurrentSubtitle ?? new MeetingController.Subtitle("", "", false));
+    }
+
+    private void RenderTranslatePill()
+    {
+        if (liveTranslatePill == null || liveTranslateDot == null || liveTranslateLabel == null || !IsAdded) return;
+        var dp = Resources.DisplayMetrics!.Density;
+        var on = Model.Settings.TranslationOn;
+
+        var bg = MakeRounded(on ? Color.Rgb(0x28, 0x2F, 0x58) : Color.Rgb(0x24, 0x29, 0x3B), 17 * dp);
+        bg.SetStroke((int)Math.Max(1, dp), on ? Color.Rgb(0x56, 0x63, 0xDC) : Color.Rgb(0x32, 0x38, 0x4E));
+        liveTranslatePill.Background = bg;
+
+        liveTranslateDot.Background = MakeCircle(on ? Color.Rgb(0x7E, 0x8B, 0xFF) : Color.Rgb(0x64, 0x6B, 0x80));
+        liveTranslateLabel.SetTextColor(new Color(on ? Color.Rgb(0xE8, 0xEC, 0xFF) : ColorNightMuted));
     }
 
     private void SelectSubTab(bool notes)

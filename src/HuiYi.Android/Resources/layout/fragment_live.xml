@@ -285,16 +285,15 @@
         <LinearLayout
             android:id="@+id/liveOnAirPill"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="34dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="5dp">
+            android:paddingHorizontal="12dp">
 
           <View
               android:id="@+id/liveDot"
-              android:layout_width="8dp"
-              android:layout_height="8dp" />
+              android:layout_width="7dp"
+              android:layout_height="7dp" />
 
           <TextView
               android:id="@+id/liveStateText"
@@ -303,19 +302,24 @@
               android:layout_marginStart="6dp"
               android:text="收听中"
               android:textColor="@color/huiyi_night_text"
-              android:textSize="12sp"
+              android:textSize="12.5sp"
               android:textStyle="bold" />
-        </LinearLayout>
 
-        <TextView
-            android:id="@+id/liveClockText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:fontFeatureSettings="tnum"
-            android:text="00:00"
-            android:textColor="@color/huiyi_night_muted"
-            android:textSize="13sp" />
+          <View
+              android:layout_width="1dp"
+              android:layout_height="11dp"
+              android:layout_marginHorizontal="8dp"
+              android:background="#3B425B" />
+
+          <TextView
+              android:id="@+id/liveClockText"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:fontFeatureSettings="tnum"
+              android:text="00:00"
+              android:textColor="#B4BBD0"
+              android:textSize="12.5sp" />
+        </LinearLayout>
 
         <View
             android:layout_width="0dp"
@@ -323,43 +327,49 @@
             android:layout_weight="1" />
 
         <LinearLayout
+            android:id="@+id/liveTranslatePill"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="34dp"
             android:layout_marginEnd="8dp"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+          <View
+              android:id="@+id/liveTranslateDot"
+              android:layout_width="7dp"
+              android:layout_height="7dp" />
 
           <TextView
               android:id="@+id/liveTranslateLabel"
               android:layout_width="wrap_content"
               android:layout_height="wrap_content"
-              android:layout_marginEnd="4dp"
+              android:layout_marginStart="6dp"
               android:text="翻译"
               android:textColor="@color/huiyi_night_muted"
-              android:textSize="12sp" />
-
-          <com.google.android.material.materialswitch.MaterialSwitch
-              android:id="@+id/liveTranslateSwitch"
-              android:layout_width="wrap_content"
-              android:layout_height="wrap_content" />
+              android:textSize="12.5sp"
+              android:textStyle="bold" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/liveStopBtn"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="34dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
-            android:minHeight="36dp"
+            android:minHeight="0dp"
             android:paddingHorizontal="14dp"
+            android:paddingVertical="0dp"
             android:text="结束"
-            android:textColor="#FF7A85"
-            android:textSize="13sp"
+            android:textColor="#FF808B"
+            android:textSize="12.5sp"
             android:textStyle="bold"
-            app:backgroundTint="#3D2632"
-            app:cornerRadius="10dp"
-            app:strokeColor="#5E3645"
+            app:backgroundTint="#3B232D"
+            app:cornerRadius="17dp"
+            app:strokeColor="#6A3443"
             app:strokeWidth="1dp" />
       </LinearLayout>
 
