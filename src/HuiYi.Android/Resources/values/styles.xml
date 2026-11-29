@@ -10,11 +10,25 @@
     <item name="colorSurface">@color/huiyi_surface</item>
     <item name="colorOnSurface">@color/huiyi_ink</item>
     <item name="colorOnSurfaceVariant">@color/huiyi_muted</item>
+    <item name="colorSurfaceContainerLowest">@color/huiyi_surface</item>
+    <item name="colorSurfaceContainerLow">@color/huiyi_ground</item>
+    <item name="colorSurfaceContainer">@color/huiyi_ground</item>
+    <item name="colorSurfaceContainerHigh">@color/huiyi_surface</item>
+    <item name="colorSurfaceContainerHighest">@color/huiyi_line</item>
     <item name="colorOutline">@color/huiyi_line</item>
+    <item name="colorOutlineVariant">@color/huiyi_line</item>
+    <item name="materialSwitchStyle">@style/Widget.HuiYi.Switch</item>
     <item name="android:colorBackground">@color/huiyi_ground</item>
     <item name="android:windowBackground">@color/huiyi_ground</item>
     <item name="android:statusBarColor">@color/huiyi_surface</item>
     <item name="android:windowLightStatusBar">true</item>
+  </style>
+
+  <style name="Widget.HuiYi.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+    <item name="thumbTint">@color/switch_thumb_tint</item>
+    <item name="trackTint">@color/switch_track_tint</item>
+    <item name="trackDecorationTint">@color/switch_track_decoration_tint</item>
+    <item name="android:minHeight">36dp</item>
   </style>
 
   <style name="Widget.HuiYi.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
