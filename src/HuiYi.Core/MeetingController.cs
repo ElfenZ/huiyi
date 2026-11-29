@@ -16,6 +16,8 @@ public sealed class MeetingController
     public event Action<string>? LineChanged;      // line id (added or updated)
     public event Action<Subtitle>? SubtitleChanged;
     public event Action? StateChanged;
+    /// A non-empty meeting just ended and was saved to the store: passes its session id.
+    public event Action<string>? MeetingEnded;
     public event Action<string>? Error;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
     /// The after-meeting check changed the record: session id, lines relabelled, lines split.
@@ -171,6 +173,7 @@ public sealed class MeetingController
     public void Stop(DateTime? at = null)
     {
         var emitted = false;
+        string? savedSessionId = null;
         lock (lifecycleGate)
         {
             if (!IsListening) return;
@@ -193,6 +196,7 @@ public sealed class MeetingController
                 var audio = StopRecording();
                 if (id != null && store.Get(id) != null)
                 {
+                    savedSessionId = id;
                     notes.Finish();
                     namer?.Guess(id, force: true);
                 }
@@ -232,6 +236,7 @@ public sealed class MeetingController
             SubtitleChanged?.Invoke(new Subtitle("", "", false));
             StateChanged?.Invoke();
             EndPending?.Invoke(null);
+            if (savedSessionId != null) MeetingEnded?.Invoke(savedSessionId);
         }
     }
 

@@ -45,6 +45,7 @@ public sealed class AndroidAppModel
     public Action<Context>? OnStopMeetingRequested { get; set; }
 
     public event Action? StateChanged;
+    public event Action<string>? MeetingEnded;
     public event Action<MeetingController.Subtitle>? Subtitle;
     public event Action<string>? LineChanged;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
@@ -225,6 +226,7 @@ public sealed class AndroidAppModel
                 }
                 StateChanged?.Invoke();
             });
+            meeting.MeetingEnded += id => Ui(() => MeetingEnded?.Invoke(id));
             meeting.Error += m => Ui(() => Toast?.Invoke(m));
             meeting.EndPending += p => Ui(() =>
             {

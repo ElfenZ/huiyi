@@ -43,6 +43,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 {
     public const string ExtraSessionId = "session_id";
     public const string ExtraSearchQuery = "search_query";
+    public const string ExtraPreferNotes = "prefer_notes";
 
     private const string StateSessionId = "detail_session_id";
     private const string StateSearchQuery = "detail_search_query";
@@ -61,7 +62,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
-    public static Intent CreateIntent(Context context, string sessionId, string? searchQuery = null)
+    public static Intent CreateIntent(Context context, string sessionId, string? searchQuery = null, bool preferNotes = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(sessionId);
@@ -69,6 +70,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         intent.PutExtra(ExtraSessionId, sessionId);
         if (!string.IsNullOrWhiteSpace(searchQuery))
             intent.PutExtra(ExtraSearchQuery, searchQuery.Trim());
+        if (preferNotes)
+            intent.PutExtra(ExtraPreferNotes, true);
         return intent;
     }
 
@@ -142,9 +145,13 @@ public sealed class SessionDetailActivity : AppCompatActivity
             tabChosenByUser = savedInstanceState.GetBoolean(StateUserPickedTab, false);
             searchAutoSwitched = savedInstanceState.GetBoolean(StateSearchSwitched, false);
         }
+        else if (Intent?.GetBooleanExtra(ExtraPreferNotes, false) == true)
+        {
+            showNotes = true;
+        }
         else if (Model.Store.Snapshot(sessionId) is { } initial)
         {
-            showNotes = initial.Notes is { IsEmpty: false };
+            showNotes = initial.Notes is { IsEmpty: false } || IsNotesBusyForSession();
         }
 
         BindViews();

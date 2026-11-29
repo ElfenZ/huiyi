@@ -44,6 +44,7 @@ public sealed class MainActivity : AppCompatActivity
     private EdgeToEdgeInsetsListener? insetsListener;
     private int currentTabId = Resource.Id.nav_meeting;
     private bool setupLaunched;
+    private bool isResumed;
     private static bool keyStoreSelfTested;
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
@@ -86,6 +87,7 @@ public sealed class MainActivity : AppCompatActivity
 
         L.Changed += OnLanguageChanged;
         Model.StateChanged += OnModelStateChanged;
+        Model.MeetingEnded += OnMeetingEnded;
         Model.Toast += OnModelToast;
         ApplyLanguage();
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) == null)
@@ -113,7 +115,14 @@ public sealed class MainActivity : AppCompatActivity
     protected override void OnResume()
     {
         base.OnResume();
+        isResumed = true;
         ApplyLanguage();
+    }
+
+    protected override void OnPause()
+    {
+        isResumed = false;
+        base.OnPause();
     }
 
     protected override void OnSaveInstanceState(Bundle outState)
@@ -127,6 +136,7 @@ public sealed class MainActivity : AppCompatActivity
     {
         L.Changed -= OnLanguageChanged;
         Model.StateChanged -= OnModelStateChanged;
+        Model.MeetingEnded -= OnMeetingEnded;
         Model.Toast -= OnModelToast;
         if (bottomNav != null) bottomNav.ItemSelected -= OnNavItemSelected;
         base.OnDestroy();
@@ -146,6 +156,13 @@ public sealed class MainActivity : AppCompatActivity
     private void OnLanguageChanged() => Model.Ui(ApplyLanguage);
 
     private void OnModelStateChanged() => Model.Ui(ApplyLanguage);
+
+    private void OnMeetingEnded(string sessionId) => Model.Ui(() =>
+    {
+        if (IsDestroyed || IsFinishing || !isResumed) return;
+        if (string.IsNullOrWhiteSpace(sessionId) || Model.Store.Get(sessionId) == null) return;
+        StartActivity(SessionDetailActivity.CreateIntent(this, sessionId, preferNotes: true));
+    });
 
     private void OnModelToast(string message) => Model.Ui(() =>
     {
