@@ -25,10 +25,15 @@
   </style>
 
   <style name="Widget.HuiYi.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
-    <item name="thumbTint">@color/switch_thumb_tint</item>
-    <item name="trackTint">@color/switch_track_tint</item>
-    <item name="trackDecorationTint">@color/switch_track_decoration_tint</item>
-    <item name="android:minHeight">36dp</item>
+    <item name="android:thumb">@drawable/switch_thumb_huiyi</item>
+    <item name="track">@drawable/switch_track_huiyi</item>
+    <item name="trackDecoration">@null</item>
+    <item name="thumbTint">@null</item>
+    <item name="trackTint">@null</item>
+    <item name="trackDecorationTint">@null</item>
+    <item name="switchMinWidth">44dp</item>
+    <item name="android:minWidth">44dp</item>
+    <item name="android:minHeight">32dp</item>
   </style>
 
   <style name="Widget.HuiYi.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
