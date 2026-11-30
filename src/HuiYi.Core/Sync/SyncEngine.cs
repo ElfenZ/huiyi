@@ -65,12 +65,24 @@ public sealed class SyncEngine : IDisposable
             status = new(SyncState.Idle, LastSyncAt: last);
     }
 
+    private ISyncTransport CreateDefaultTransport(SyncSettings cfg, string secret) =>
+        cfg.BackendKind == SyncBackendKind.S3
+            ? new S3Transport(
+                cfg.NormalizedServerUrl(),
+                cfg.Bucket.Trim(),
+                cfg.EffectiveRegion(),
+                cfg.NormalizedFolder(),
+                cfg.Username.Trim(),
+                secret,
+                cfg.PathStyle)
+            : new WebDavTransport(
+                cfg.NormalizedServerUrl(),
+                cfg.NormalizedFolder(),
+                cfg.Username.Trim(),
+                secret);
+
     private ISyncTransport CreateWebDavTransport(SyncSettings cfg) =>
-        new WebDavTransport(
-            cfg.NormalizedServerUrl(),
-            cfg.NormalizedFolder(),
-            cfg.Username.Trim(),
-            readPassword() ?? "");
+        CreateDefaultTransport(cfg, readPassword() ?? "");
 
     /// Schedules a debounced background sync if cloud sync and auto-sync are enabled.
     public void RequestAutoSync(int delayMs = 3000)
@@ -95,7 +107,7 @@ public sealed class SyncEngine : IDisposable
             return new(false, SyncFailure.NotConfigured, validation.Error.ToString());
 
         using var transport = transportFactory == CreateWebDavTransport
-            ? new WebDavTransport(cfg.NormalizedServerUrl(), cfg.NormalizedFolder(), cfg.Username.Trim(), password!)
+            ? CreateDefaultTransport(cfg, password!)
             : transportFactory(cfg);
 
         var conn = await transport.TestConnectionAsync(ct).ConfigureAwait(false);
@@ -201,7 +213,7 @@ public sealed class SyncEngine : IDisposable
     {
         var now = DateTime.UtcNow;
         var state = LoadState();
-        var fingerprint = $"{cfg.NormalizedServerUrl()}|{cfg.NormalizedFolder()}|{cfg.Username.Trim()}|{cfg.EncryptEnabled}";
+        var fingerprint = $"{cfg.Preset}|{cfg.NormalizedServerUrl()}|{cfg.Bucket.Trim()}|{cfg.EffectiveRegion()}|{cfg.NormalizedFolder()}|{cfg.Username.Trim()}|{cfg.EncryptEnabled}";
         if (!string.Equals(state.RemoteFingerprint, fingerprint, StringComparison.Ordinal))
         {
             // Switched remote target or encryption mode: reset ETag/known tracking without deleting any local data.

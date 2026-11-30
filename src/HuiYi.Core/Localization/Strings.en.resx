@@ -2984,4 +2984,100 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="同步异常" xml:space="preserve">
     <value>Error</value>
   </data>
+  <data name="同步服务配置" xml:space="preserve">
+    <value>Sync service settings</value>
+  </data>
+  <data name="坚果云（WebDAV · 免费推荐）" xml:space="preserve">
+    <value>Nutstore (WebDAV · Free, recommended)</value>
+  </data>
+  <data name="阿里云 OSS" xml:space="preserve">
+    <value>Alibaba Cloud OSS</value>
+  </data>
+  <data name="腾讯云 COS" xml:space="preserve">
+    <value>Tencent Cloud COS</value>
+  </data>
+  <data name="Cloudflare R2（免费 10 GB）" xml:space="preserve">
+    <value>Cloudflare R2 (10 GB Free)</value>
+  </data>
+  <data name="通用 S3 / MinIO" xml:space="preserve">
+    <value>S3-Compatible / MinIO</value>
+  </data>
+  <data name="Endpoint 地址" xml:space="preserve">
+    <value>Endpoint URL</value>
+  </data>
+  <data name="存储桶 (Bucket)" xml:space="preserve">
+    <value>Bucket</value>
+  </data>
+  <data name="地域 (Region)" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="同步前缀" xml:space="preserve">
+    <value>Key prefix</value>
+  </data>
+  <data name="打开控制台获取凭据 ↗" xml:space="preserve">
+    <value>Open console ↗</value>
+  </data>
+  <data name="打开控制台 ↗" xml:space="preserve">
+    <value>Open console ↗</value>
+  </data>
+  <data name="使用 Path-Style 路径模式" xml:space="preserve">
+    <value>Use Path-Style addressing</value>
+  </data>
+  <data name="Cloudflare R2 / MinIO 等需要；阿里云与腾讯云请保持关闭" xml:space="preserve">
+    <value>Needed for Cloudflare R2 / MinIO; keep off for Aliyun OSS and Tencent COS</value>
+  </data>
+  <data name="使用 Path-Style 路径模式（Cloudflare R2 / MinIO 等需要；阿里云与腾讯云请保持关闭）" xml:space="preserve">
+    <value>Use Path-Style URLs (needed for Cloudflare R2 / MinIO; keep off for Aliyun OSS &amp; Tencent COS)</value>
+  </data>
+  <data name="端到端加密（本地加密后再上传，云端无法读取内容）" xml:space="preserve">
+    <value>End-to-end encryption (encrypt locally before upload so cloud storage cannot read your data)</value>
+  </data>
+  <data name="本地加密后再上传，云端无法读取内容" xml:space="preserve">
+    <value>Encrypt locally before upload so cloud storage cannot read content</value>
+  </data>
+  <data name="开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。凭据加密保存在本机，不会出现在日志和导出文件里。" xml:space="preserve">
+    <value>Fill in all required fields and test the connection before enabling sync. Only completed meetings, groups, glossary, and custom templates are synced; API keys and temporary audio are never uploaded. Credentials are stored encrypted locally and never logged or exported.</value>
+  </data>
+  <data name="阿里云示例：Endpoint 填 https://oss-cn-hangzhou.aliyuncs.com，Region 留空可自动识别（如 cn-hangzhou）。" xml:space="preserve">
+    <value>Aliyun OSS example: Endpoint https://oss-cn-hangzhou.aliyuncs.com, leave Region blank to auto-detect (e.g. cn-hangzhou).</value>
+  </data>
+  <data name="腾讯云示例：Endpoint 填 https://cos.ap-shanghai.myqcloud.com，Bucket 需带 -APPID（如 huiyi-1250000000），Region 留空自动识别。" xml:space="preserve">
+    <value>Tencent COS example: Endpoint https://cos.ap-shanghai.myqcloud.com, Bucket must include -APPID (e.g. huiyi-1250000000), Region auto-detected.</value>
+  </data>
+  <data name="Cloudflare R2 示例：Endpoint 填 https://&lt;AccountID&gt;.r2.cloudflarestorage.com，Region 填 auto，保持开启 Path-Style。" xml:space="preserve">
+    <value>Cloudflare R2 example: Endpoint https://&lt;AccountID&gt;.r2.cloudflarestorage.com, Region auto, keep Path-Style enabled.</value>
+  </data>
+  <data name="支持 AWS S3、MinIO、RustFS、Backblaze B2 等兼容 S3 的对象存储；自建 MinIO 请开启下方 Path-Style。" xml:space="preserve">
+    <value>Works with AWS S3, MinIO, RustFS, Backblaze B2, and other S3-compatible storage; enable Path-Style for self-hosted MinIO.</value>
+  </data>
+  <data name="密钥/密码已加密保存，留空则保持不变" xml:space="preserve">
+    <value>Secret/password is saved encrypted; leave blank to keep unchanged</value>
+  </data>
+  <data name="建议使用仅拥有当前存储桶读写权限的子账号密钥（RAM / CAM / R2 API Token）" xml:space="preserve">
+    <value>Recommended: use a scoped sub-account key (RAM / CAM / R2 API Token) with access only to this bucket</value>
+  </data>
+  <data name="填写对应 WebDAV 服务的密码或访问令牌" xml:space="preserve">
+    <value>Enter the password or access token for your WebDAV server</value>
+  </data>
+  <data name="请填写正确的 Endpoint 地址（以 http:// 或 https:// 开头）" xml:space="preserve">
+    <value>Enter a valid Endpoint URL starting with http:// or https://</value>
+  </data>
+  <data name="请填写存储桶（Bucket）名称" xml:space="preserve">
+    <value>Please enter the Bucket name</value>
+  </data>
+  <data name="请填写 Access Key ID / SecretId" xml:space="preserve">
+    <value>Please enter Access Key ID / SecretId</value>
+  </data>
+  <data name="请填写 Access Key Secret / SecretKey" xml:space="preserve">
+    <value>Please enter Secret Access Key / SecretKey</value>
+  </data>
+  <data name="Access Key / Secret Key 无效或无存储桶读写权限，请检查密钥、地域（Region）和权限策略" xml:space="preserve">
+    <value>Invalid Access Key / Secret Key or missing bucket permissions; check your credentials, Region, and policy</value>
+  </data>
+  <data name="找不到指定的存储桶（Bucket），请检查桶名与地域是否匹配（腾讯云 COS 桶名需包含 -APPID）" xml:space="preserve">
+    <value>Bucket not found; check the bucket name and region (Tencent COS requires -APPID suffix)</value>
+  </data>
+  <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
+    <value>Off: fill in your sync details below and test the connection to sync across Windows and Android</value>
+  </data>
 </root>

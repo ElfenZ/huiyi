@@ -361,4 +361,89 @@ public sealed class SyncEngineTests
         var goodPut = await dav.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", rawEtag);
         Assert.Equal(SyncPutStatus.Ok, goodPut.Status);
     }
+
+    [Fact]
+    public void SyncPresets_InfersRegionForAliyunTencentR2AndAws()
+    {
+        Assert.Equal("cn-hangzhou", SyncPresets.InferRegion(SyncPresets.AliyunOssId, "https://oss-cn-hangzhou.aliyuncs.com"));
+        Assert.Equal("ap-shanghai", SyncPresets.InferRegion(SyncPresets.TencentCosId, "https://cos.ap-shanghai.myqcloud.com"));
+        Assert.Equal("auto", SyncPresets.InferRegion(SyncPresets.CloudflareR2Id, "https://abc123.r2.cloudflarestorage.com"));
+        Assert.Equal("ap-northeast-1", SyncPresets.InferRegion(SyncPresets.GenericS3Id, "https://s3.ap-northeast-1.amazonaws.com"));
+
+        var s3Cfg = new SyncSettings
+        {
+            Preset = SyncPresets.AliyunOssId,
+            ServerUrl = "https://oss-cn-shanghai.aliyuncs.com",
+            Username = "LTAI5tTest",
+            Bucket = "",
+        };
+        Assert.Equal(SyncValidationError.MissingBucket, s3Cfg.Validate("secret", null).Error);
+        s3Cfg.Bucket = "my-huiyi-bucket";
+        Assert.True(s3Cfg.Validate("secret", null).Ok);
+        Assert.Equal("cn-shanghai", s3Cfg.EffectiveRegion());
+    }
+
+    [Fact]
+    public async Task S3Transport_VirtualHostedForAliyunAndTencent_AndPathStyleForR2AndMinio()
+    {
+        // 1. Aliyun OSS: virtual-hosted-style + SigV4 Authorization header
+        var ossHandler = new StubHttpHandler(req =>
+        {
+            Assert.Equal("my-bucket.oss-cn-hangzhou.aliyuncs.com", req.RequestUri!.Host);
+            Assert.True(req.Headers.TryGetValues("Authorization", out var auth));
+            var authVal = auth.Single();
+            Assert.StartsWith("AWS4-HMAC-SHA256 Credential=AK_OSS/20261201/cn-hangzhou/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=", authVal);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var oss = new S3Transport("https://oss-cn-hangzhou.aliyuncs.com", "my-bucket", "cn-hangzhou", "HuiYiSync", "AK_OSS", "SK_OSS", pathStyle: false, handler: ossHandler);
+        var fixedNow = new DateTime(2026, 12, 1, 7, 30, 0, DateTimeKind.Utc);
+        using var signedReq = oss.CreateSignedRequest(HttpMethod.Get, "HuiYiSync/manifest.dat", null, null, null, fixedNow);
+        Assert.Equal("https://my-bucket.oss-cn-hangzhou.aliyuncs.com/HuiYiSync/manifest.dat", signedReq.RequestUri!.ToString());
+        Assert.Contains("Credential=AK_OSS/20261201/cn-hangzhou/s3/aws4_request", signedReq.Headers.GetValues("Authorization").Single());
+
+        // Avoid double bucket prefix if user pasted bucket-prefixed endpoint
+        using var ossPre = new S3Transport("https://my-bucket.oss-cn-hangzhou.aliyuncs.com", "my-bucket", "cn-hangzhou", "HuiYiSync", "AK_OSS", "SK_OSS", pathStyle: false);
+        Assert.Equal("https://my-bucket.oss-cn-hangzhou.aliyuncs.com/HuiYiSync/manifest.dat", ossPre.BuildTarget("HuiYiSync/manifest.dat").RequestUri.ToString());
+
+        // 2. Tencent COS: virtual-hosted-style with Bucket-APPID
+        using var cos = new S3Transport("https://cos.ap-shanghai.myqcloud.com", "huiyi-1250000000", "ap-shanghai", "HuiYiSync", "AKID_COS", "SK_COS", pathStyle: false);
+        Assert.Equal("https://huiyi-1250000000.cos.ap-shanghai.myqcloud.com/HuiYiSync/manifest.dat", cos.BuildTarget("HuiYiSync/manifest.dat").RequestUri.ToString());
+
+        // 3. Cloudflare R2 & local MinIO IP: path-style + 304 / 412 / 404 handling
+        const string s3Etag = "\"etag-r2-001\"";
+        var r2Handler = new StubHttpHandler(req =>
+        {
+            if (req.Method == HttpMethod.Head)
+            {
+                Assert.Equal("/my-r2-bucket", req.RequestUri!.AbsolutePath);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+            if (req.Method == HttpMethod.Get)
+            {
+                Assert.Equal("/my-r2-bucket/HuiYiSync/manifest.dat", req.RequestUri!.AbsolutePath);
+                if (req.Headers.TryGetValues("If-None-Match", out var inm) && inm.FirstOrDefault() == s3Etag)
+                    return new HttpResponseMessage(HttpStatusCode.NotModified);
+                var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("ok"u8.ToArray()) };
+                ok.Headers.TryAddWithoutValidation("ETag", s3Etag);
+                return ok;
+            }
+            if (req.Method == HttpMethod.Put)
+            {
+                if (req.Headers.TryGetValues("If-Match", out var im) && im.FirstOrDefault() != s3Etag)
+                    return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+                var created = new HttpResponseMessage(HttpStatusCode.OK);
+                created.Headers.TryAddWithoutValidation("ETag", s3Etag);
+                return created;
+            }
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        using var r2 = new S3Transport("https://acc123.r2.cloudflarestorage.com", "my-r2-bucket", "auto", "HuiYiSync", "AK_R2", "SK_R2", pathStyle: true, handler: r2Handler);
+        Assert.True((await r2.TestConnectionAsync()).Ok);
+        var g1 = await r2.GetAsync("manifest.dat");
+        Assert.Equal(SyncBlobStatus.Ok, g1.Status);
+        Assert.Equal(s3Etag, g1.ETag);
+        Assert.Equal(SyncBlobStatus.NotModified, (await r2.GetAsync("manifest.dat", s3Etag)).Status);
+        Assert.Equal(SyncPutStatus.PreconditionFailed, (await r2.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", "\"wrong\"")).Status);
+        Assert.Equal(SyncPutStatus.Ok, (await r2.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", s3Etag)).Status);
+    }
 }

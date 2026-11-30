@@ -5,6 +5,7 @@ public enum SyncFailure
     None,
     NotConfigured,
     AuthFailed,
+    BucketNotFound,
     NetworkError,
     RateLimited,
     ServerError,
