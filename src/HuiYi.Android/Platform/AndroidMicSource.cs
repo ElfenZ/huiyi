@@ -31,6 +31,26 @@ public sealed class AndroidMicSource : IAudioSource
         (AudioSource.VoiceRecognition, OutputSampleRate),
     ];
 
+    // Android emulator's ranchu/tinyalsa virtual audio HAL throws I/O errors and inserts silence at 48 kHz;
+    // prefer native 16 kHz there while keeping 48 kHz wideband capture on real phones.
+    private static readonly (AudioSource Source, int SampleRate)[] EmulatorCaptureCandidates =
+    [
+        (AudioSource.Mic, OutputSampleRate),
+        (AudioSource.VoiceRecognition, OutputSampleRate),
+        (AudioSource.Mic, PreferredCaptureRate),
+    ];
+
+    private static bool IsEmulator()
+    {
+        var hw = Build.Hardware ?? "";
+        var product = Build.Product ?? "";
+        var model = Build.Model ?? "";
+        return hw.Contains("ranchu", StringComparison.OrdinalIgnoreCase)
+            || hw.Contains("goldfish", StringComparison.OrdinalIgnoreCase)
+            || product.Contains("sdk_gphone", StringComparison.OrdinalIgnoreCase)
+            || model.Contains("Emulator", StringComparison.OrdinalIgnoreCase);
+    }
+
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;
     public event Action<bool>? SilencedChanged;
@@ -70,7 +90,8 @@ public sealed class AndroidMicSource : IAudioSource
 
             AudioRecord? created = null;
             var captureRate = OutputSampleRate;
-            foreach (var (source, rate) in CaptureCandidates)
+            var candidates = IsEmulator() ? EmulatorCaptureCandidates : CaptureCandidates;
+            foreach (var (source, rate) in candidates)
             {
                 created = TryCreateAudioRecord(source, rate);
                 if (created != null)
