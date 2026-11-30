@@ -11,6 +11,7 @@ session record format, together with their unit tests. The user interface is thi
 Third-party components, downloaded or referenced, not bundled in source:
 - sherpa-onnx (k2-fsa), Apache-2.0
 - SenseVoice small model (FunAudioLLM), via sherpa-onnx model releases
+- Whisper base / small models (OpenAI, MIT), via sherpa-onnx model releases
 - Silero VAD, MIT
 - 3D-Speaker CAM++ speaker model (zh-cn, 16k common), Apache-2.0, via sherpa-onnx model releases
 - NAudio, MIT
@@ -21,3 +22,5 @@ Third-party components, downloaded or referenced, not bundled in source:
 Bundled data:
 - pinyin-data (mozillazg), MIT, Copyright (c) 2016 mozillazg: the toneless pinyin table in
   src/HuiYi.Core/Resources/pinyin.txt (derived from pinyin.txt), used for the glossary's sound-alike matching.
+- OpenCC (BYVoid), Apache-2.0: the Traditional-to-Simplified character table in
+  src/HuiYi.Core/Resources/t2s.txt (derived from TSCharacters.txt), used to normalize Whisper Chinese transcripts.
