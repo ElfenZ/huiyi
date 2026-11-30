@@ -1,7 +1,9 @@
 using HuiYi.Localization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using HuiYi.Speak;
+using HuiYi.Speech;
 
 namespace HuiYi.App;
 
@@ -9,6 +11,9 @@ public partial class SettingsWindow : Window
 {
     private readonly AppModel model;
     private bool loading = true;
+    private AsrModel? downloadingModel;
+    private int downloadPercent;
+    private CancellationTokenSource? modelDownloadCts;
 
     public SettingsWindow(AppModel model)
     {
@@ -31,6 +36,8 @@ public partial class SettingsWindow : Window
         RedoOn.IsChecked = s.RedoSpeakers;
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
+        FillAsrLanguages();
+        RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
         GlossaryAiOn.IsChecked = s.GlossaryAiCheck;
@@ -70,7 +77,9 @@ public partial class SettingsWindow : Window
             loading = true;
             TranslateOn.IsChecked = model.Settings.TranslationOn;
             loading = was;
+            RenderModels();
         };
+        Closed += (_, _) => modelDownloadCts?.Cancel();
         Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderModels(); };
         RenderProviders();
         RenderKey();
@@ -128,6 +137,8 @@ public partial class SettingsWindow : Window
         FillMachines();
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
+        FillAsrLanguages();
+        RenderModels();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);
         Fill(SpeakTargetBox, [("auto", L.T("自动（对方用的语言）")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.SpeakTarget);
         Fill(SilenceBox, [("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], model.Settings.SilenceEnd.ToString());
@@ -821,11 +832,193 @@ public partial class SettingsWindow : Window
         if (found) UpdateWindow.ShowFor(model, App.Updates);
     }
 
-    // MARK: General
+    // MARK: General & Speech Models
+
+    private void FillAsrLanguages()
+    {
+        var items = Languages.WhisperSource.Select(l => (l.Code, l.Code == "auto" ? L.T(l.Name) : l.Name)).ToArray();
+        Fill(AsrLangBox, items, model.Settings.AsrLanguage);
+    }
+
+    private async void AsrLang_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        var lang = TagOf(AsrLangBox);
+        if (lang.Length == 0 || lang == model.Settings.AsrLanguage) return;
+        if (model.IsListening)
+        {
+            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            var was = loading;
+            loading = true;
+            FillAsrLanguages();
+            loading = was;
+            return;
+        }
+        await model.SwitchAsrModel(model.ActiveAsrModel, lang);
+        RenderModels();
+    }
 
     private void RenderModels()
     {
-        UiText.Set(ModelState, "Text", () => model.Models.Ready ? L.T("识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分") : L.T("识别模型未下载，首次收听前会自动下载"));
+        var active = model.ActiveAsrModel;
+        var activeInfo = AsrModels.InfoOf(active);
+        UiText.Set(ModelState, "Text", () => model.ModelsReady
+            ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+            : L.T("识别模型未下载，首次收听前会自动下载"));
+
+        var busy = model.IsListening;
+        AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
+        AsrLangBox.IsEnabled = !busy && downloadingModel == null;
+
+        AsrModelList.Children.Clear();
+        foreach (var info in AsrModels.All)
+        {
+            var isActive = info.Model == active;
+            var installed = model.Models.IsReady(info.Model);
+            var isDownloading = downloadingModel == info.Model;
+
+            var card = new Border
+            {
+                Background = isActive ? new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xFF)) : Brushes.White,
+                BorderBrush = isActive ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xE4, 0xE7, 0xF0)),
+                BorderThickness = new Thickness(isActive ? 1.5 : 1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 8),
+            };
+
+            var stack = new StackPanel();
+            var top = new DockPanel();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            DockPanel.SetDock(actions, Dock.Right);
+
+            var target = info.Model;
+            if (isDownloading)
+            {
+                actions.Children.Add(new TextBlock
+                {
+                    Text = L.F("下载中 {0}%", downloadPercent),
+                    Foreground = Theme.Primary,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 0),
+                });
+                var cancelBtn = new Button { Content = L.T("取消"), Style = (Style)FindResource("GhostBtn") };
+                cancelBtn.Click += (_, _) => modelDownloadCts?.Cancel();
+                actions.Children.Add(cancelBtn);
+            }
+            else if (isActive && installed)
+            {
+                actions.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xEC, 0xFF)),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 3, 10, 3),
+                    Child = new TextBlock { Text = L.T("使用中"), Foreground = Theme.Primary, FontSize = 12, FontWeight = FontWeights.SemiBold },
+                });
+            }
+            else if (installed)
+            {
+                var useBtn = new Button { Content = L.T("切换"), Style = (Style)FindResource("PrimaryBtn"), IsEnabled = !busy && downloadingModel == null };
+                useBtn.Click += (_, _) => _ = SwitchModelAsync(target);
+                actions.Children.Add(useBtn);
+
+                var delBtn = new Button { Content = L.T("删除"), Style = (Style)FindResource("GhostBtn"), Margin = new Thickness(4, 0, 0, 0), IsEnabled = !busy && downloadingModel == null };
+                delBtn.Click += (_, _) => DeleteModel(target);
+                actions.Children.Add(delBtn);
+            }
+            else
+            {
+                var dlBtn = new Button { Content = L.T("下载"), Style = (Style)FindResource("Btn"), IsEnabled = !busy && downloadingModel == null };
+                dlBtn.Click += (_, _) => _ = DownloadAndSwitchModelAsync(target);
+                actions.Children.Add(dlBtn);
+            }
+
+            top.Children.Add(actions);
+
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            labels.Children.Add(new TextBlock { Text = L.T(info.NameKey), FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
+            labels.Children.Add(new TextBlock { Text = L.T(info.DescKey), FontSize = 11.5, Foreground = Theme.Grey, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+            top.Children.Add(labels);
+            stack.Children.Add(top);
+
+            if (isDownloading)
+            {
+                stack.Children.Add(new ProgressBar
+                {
+                    Height = 5,
+                    Margin = new Thickness(0, 8, 0, 0),
+                    Maximum = 100,
+                    Value = downloadPercent,
+                    Foreground = Theme.Primary,
+                    Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xFC)),
+                    BorderThickness = new Thickness(0),
+                });
+            }
+
+            card.Child = stack;
+            AsrModelList.Children.Add(card);
+        }
+    }
+
+    private async Task SwitchModelAsync(AsrModel target)
+    {
+        if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
+        var ok = await model.SwitchAsrModel(target);
+        RenderModels();
+        if (ok) model.Say(L.F("已切换为 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
+    }
+
+    private void DeleteModel(AsrModel target)
+    {
+        if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
+        if (target == model.ActiveAsrModel) { model.Say(L.T("无法删除当前正在使用的模型")); return; }
+        if (model.DeleteAsrModel(target))
+        {
+            RenderModels();
+            model.Say(L.F("已删除 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
+        }
+    }
+
+    private async Task DownloadAndSwitchModelAsync(AsrModel target)
+    {
+        if (model.IsListening || downloadingModel != null) return;
+        downloadingModel = target;
+        downloadPercent = 0;
+        var cts = new CancellationTokenSource();
+        modelDownloadCts = cts;
+        RenderModels();
+        var lastPct = -1;
+        var progress = new Progress<(long Done, long Total)>(p =>
+        {
+            if (downloadingModel != target) return;
+            var pct = (int)Math.Clamp(p.Done * 100L / Math.Max(1, p.Total), 0, 100);
+            if (pct == lastPct) return;
+            lastPct = pct;
+            downloadPercent = pct;
+            RenderModels();
+        });
+        try
+        {
+            await model.Models.Download(target, progress, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                var ok = await model.SwitchAsrModel(target);
+                if (ok) model.Say(L.F("已切换为 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            model.Say(L.F("切换模型失败：{0}", e.InnerException?.Message ?? e.Message));
+        }
+        finally
+        {
+            if (modelDownloadCts == cts) modelDownloadCts = null;
+            downloadingModel = null;
+            RenderModels();
+        }
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) => Native.Open(Paths.Roaming);

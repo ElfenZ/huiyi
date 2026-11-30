@@ -47,6 +47,7 @@ public sealed class SetupActivity : AppCompatActivity
     private TextView? modelsTitle;
     private TextView? modelsSizeDesc;
     private TextView? modelsDesc;
+    private LinearLayout? setupModelChoices;
     private LinearProgressIndicator? modelsProgress;
     private TextView? modelsStatusText;
     private TextView? modelsDetailText;
@@ -114,7 +115,7 @@ public sealed class SetupActivity : AppCompatActivity
         else
         {
             selectedPresetId = ResolveInitialPresetId();
-            if (Model.Settings.OnboardingDone && !Model.Models.Ready) currentStep = 1;
+            if (Model.Settings.OnboardingDone && !Model.ModelsReady) currentStep = 1;
         }
 
         LoadPresetIntoEditor(ProviderPreset.Find(selectedPresetId), preserveInputs: false);
@@ -163,6 +164,7 @@ public sealed class SetupActivity : AppCompatActivity
         modelsTitle = FindViewById<TextView>(Resource.Id.modelsTitle);
         modelsSizeDesc = FindViewById<TextView>(Resource.Id.modelsSizeDesc);
         modelsDesc = FindViewById<TextView>(Resource.Id.modelsDesc);
+        setupModelChoices = FindViewById<LinearLayout>(Resource.Id.setupModelChoices);
         modelsProgress = FindViewById<LinearProgressIndicator>(Resource.Id.modelsProgress);
         modelsStatusText = FindViewById<TextView>(Resource.Id.modelsStatusText);
         modelsDetailText = FindViewById<TextView>(Resource.Id.modelsDetailText);
@@ -261,8 +263,8 @@ public sealed class SetupActivity : AppCompatActivity
         if (privacyBody1 != null) privacyBody1.Text = L.T("语音识别与声纹区分全部在本机完成，会议录音只保存在你的手机里，绝不上传。");
         if (privacyBody2 != null) privacyBody2.Text = L.T("支持中文、英语、日语、韩语、粤语，配合免费翻译源即可实时看双语字幕与记录。");
 
-        if (modelsTitle != null) modelsTitle.Text = L.T("下载本机语音模型");
-        if (modelsSizeDesc != null) modelsSizeDesc.Text = L.F("约 {0:0} MB · 只需下载一次", Model.Models.TotalBytes / 1_000_000.0);
+        if (modelsTitle != null) modelsTitle.Text = L.T("选择本机语音识别模型");
+        if (modelsSizeDesc != null) modelsSizeDesc.Text = L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", Model.Models.TotalBytesFor(Model.ActiveAsrModel) / 1_000_000.0);
         if (modelsDesc != null) modelsDesc.Text = L.T("包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。");
         if (modelsMirrorTitle != null) modelsMirrorTitle.Text = L.T("中国加速通道");
         if (modelsMirrorSub != null) modelsMirrorSub.Text = L.T("优先通过国内镜像高速下载模型，失败时自动回退官方源");
@@ -331,7 +333,7 @@ public sealed class SetupActivity : AppCompatActivity
             if (primaryBtn != null)
             {
                 primaryBtn.Visibility = ViewStates.Visible;
-                primaryBtn.Enabled = Model.Models.Ready;
+                primaryBtn.Enabled = Model.ModelsReady;
                 primaryBtn.Text = L.T("下一步");
             }
         }
@@ -352,7 +354,7 @@ public sealed class SetupActivity : AppCompatActivity
     {
         if (currentStep < TotalSteps - 1)
         {
-            if (currentStep == 1 && !Model.Models.Ready) return;
+            if (currentStep == 1 && !Model.ModelsReady) return;
             GoToStep(currentStep + 1);
             return;
         }
@@ -363,26 +365,110 @@ public sealed class SetupActivity : AppCompatActivity
     {
         Model.Settings.OnboardingDone = true;
         Model.SaveSettings();
-        Log.Debug($"setup: onboarding done models={(Model.Models.Ready ? "ready" : "missing")} ai={Model.Ai.State}");
+        Log.Debug($"setup: onboarding done models={(Model.ModelsReady ? "ready" : "missing")} ai={Model.Ai.State}");
         SetResult(Result.Ok);
         Finish();
     }
 
     // MARK: Step 2 - On-device Models
 
-    private long GetVerifiedBytes()
+    private long GetVerifiedBytes() => Model.Models.VerifiedBytesFor(Model.ActiveAsrModel);
+
+    private void RenderModelChoices(AsrModel active)
     {
-        long verified = 0;
-        foreach (var file in ModelStore.Files)
+        if (setupModelChoices == null) return;
+        setupModelChoices.RemoveAllViews();
+        var dp = TypedValue.ApplyDimension(ComplexUnitType.Dip, 1, Resources!.DisplayMetrics!);
+        int Dp(float v) => (int)Math.Round(v * dp);
+
+        foreach (var info in AsrModels.All)
         {
-            var path = Model.Models.PathOf(file.RelativePath);
-            if (File.Exists(path) && new FileInfo(path) is { Exists: true } info
-                && file.Fits(info.Length) && File.Exists(path + ".ok"))
+            var selected = info.Model == active;
+            var installed = Model.Models.IsReady(info.Model);
+            var card = new LinearLayout(this)
             {
-                verified += file.Size;
+                Orientation = Orientation.Horizontal,
+                Clickable = !isDownloading,
+                Focusable = !isDownloading,
+            };
+            card.SetGravity(GravityFlags.CenterVertical);
+            var bg = new GradientDrawable();
+            bg.SetColor(Color.ParseColor(selected ? "#F3F5FF" : "#FFFFFF"));
+            bg.SetCornerRadius(12f * dp);
+            bg.SetStroke(Dp(selected ? 1.5f : 1f), Color.ParseColor(selected ? "#4F5BD5" : "#E2E5EF"));
+            card.Background = bg;
+            card.SetPadding(Dp(14), Dp(11), Dp(14), Dp(11));
+            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+            lp.SetMargins(0, 0, 0, Dp(8));
+            card.LayoutParameters = lp;
+
+            var radio = new View(this);
+            var rBg = new GradientDrawable();
+            rBg.SetShape(ShapeType.Oval);
+            rBg.SetColor(Color.White);
+            rBg.SetStroke(Dp(selected ? 4.5f : 1.5f), Color.ParseColor(selected ? "#4F5BD5" : "#B8BECE"));
+            radio.Background = rBg;
+            var rLp = new LinearLayout.LayoutParams(Dp(16), Dp(16));
+            rLp.SetMargins(0, 0, Dp(12), 0);
+            radio.LayoutParameters = rLp;
+            card.AddView(radio);
+
+            var col = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            col.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            var title = new TextView(this)
+            {
+                Text = L.T(info.NameKey),
+                TextSize = 14.5f,
+            };
+            title.SetTextColor(Color.ParseColor("#1E2235"));
+            title.SetTypeface(null, TypefaceStyle.Bold);
+            col.AddView(title);
+
+            var desc = new TextView(this)
+            {
+                Text = L.T(info.DescKey),
+                TextSize = 12f,
+            };
+            desc.SetTextColor(Color.ParseColor("#646B80"));
+            var dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+            dLp.SetMargins(0, Dp(2), 0, 0);
+            desc.LayoutParameters = dLp;
+            col.AddView(desc);
+            card.AddView(col);
+
+            if (installed)
+            {
+                var badge = new TextView(this)
+                {
+                    Text = L.T("✓ 模型已就绪"),
+                    TextSize = 11.5f,
+                };
+                badge.SetTextColor(Color.ParseColor("#22B07D"));
+                badge.SetTypeface(null, TypefaceStyle.Bold);
+                var bLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+                bLp.SetMargins(Dp(8), 0, 0, 0);
+                badge.LayoutParameters = bLp;
+                card.AddView(badge);
             }
+
+            var picked = info.Model;
+            card.Click += (_, _) =>
+            {
+                if (isDownloading || picked == Model.ActiveAsrModel) return;
+                wasCanceled = false;
+                downloadError = null;
+                _ = SelectSetupModelAsync(picked);
+            };
+            setupModelChoices.AddView(card);
         }
-        return verified;
+    }
+
+    private async Task SelectSetupModelAsync(AsrModel picked)
+    {
+        await Model.SwitchAsrModelAsync(picked);
+        if (IsDestroyed || IsFinishing) return;
+        RenderModelSection();
+        UpdateNavigation();
     }
 
     private void RenderModelSection()
@@ -393,9 +479,14 @@ public sealed class SetupActivity : AppCompatActivity
             return;
         }
 
-        var totalBytes = Model.Models.TotalBytes;
-        var ready = Model.Models.Ready;
+        var active = Model.ActiveAsrModel;
+        var activeInfo = AsrModels.InfoOf(active);
+        var totalBytes = Model.Models.TotalBytesFor(active);
+        var ready = Model.Models.IsReady(active);
         var verified = ready ? totalBytes : GetVerifiedBytes();
+        if (modelsSizeDesc != null)
+            modelsSizeDesc.Text = L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", totalBytes / 1_000_000.0);
+        RenderModelChoices(active);
 
         if (modelsMirrorSwitch != null)
         {
@@ -411,7 +502,7 @@ public sealed class SetupActivity : AppCompatActivity
             modelsProgress.Progress = 1000;
             modelsStatusText.Text = L.T("✓ 模型已就绪");
             modelsStatusText.SetTextColor(Color.ParseColor("#22B07D"));
-            modelsDetailText.Text = L.T("识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分");
+            modelsDetailText.Text = L.F("当前模型：{0}", L.T(activeInfo.NameKey));
             modelsStartBtn.Visibility = ViewStates.Gone;
             modelsCancelBtn.Visibility = ViewStates.Gone;
         }
@@ -470,7 +561,8 @@ public sealed class SetupActivity : AppCompatActivity
 
     private async Task StartModelDownloadAsync()
     {
-        if (isDownloading || Model.Models.Ready) return;
+        var target = Model.ActiveAsrModel;
+        if (isDownloading || Model.Models.IsReady(target)) return;
 
         var cts = new CancellationTokenSource();
         downloadCts = cts;
@@ -483,7 +575,7 @@ public sealed class SetupActivity : AppCompatActivity
         lastProgressUiTick = 0;
         if (modelsCancelBtn != null) modelsCancelBtn.Enabled = true;
 
-        Log.Debug("setup: model download started");
+        Log.Debug($"setup: model download started ({AsrModels.IdOf(target)})");
         RenderModelSection();
         UpdateNavigation();
 
@@ -504,8 +596,9 @@ public sealed class SetupActivity : AppCompatActivity
         try
         {
             var preferChina = Model.Settings.ChinaMirror;
-            await Task.Run(() => Model.Models.Download(progress, ct, preferChina));
-            Log.Debug("setup: model download completed");
+            await Task.Run(() => Model.Models.Download(target, progress, ct, preferChina));
+            Log.Debug($"setup: model download completed ({AsrModels.IdOf(target)})");
+            await Model.SwitchAsrModelAsync(target);
         }
         catch (System.OperationCanceledException)
         {

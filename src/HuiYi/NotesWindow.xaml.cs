@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using HuiYi.Speak;
+using HuiYi.Speech;
 
 namespace HuiYi.App;
 
@@ -146,10 +147,22 @@ public partial class NotesWindow : Window
         if (first) PlaceTopRight();
     }
 
-    private void RenderFrom() =>
+    private void RenderFrom()
+    {
         ReadyText.Text = model.Settings.ListenMic
             ? L.T("点「开始会议」后，会译同时收听电脑里的声音和你的麦克风，实时出字幕、整理纪要。")
             : L.T("点「开始会议」后，会译开始收听电脑里的声音，实时出字幕、整理纪要。");
+        var active = model.ActiveAsrModel;
+        if (AsrModels.IsWhisper(active))
+        {
+            ReadyModelBadge.Visibility = Visibility.Visible;
+            ReadyModelText.Text = L.F("当前模型：{0}", L.T(AsrModels.InfoOf(active).NameKey));
+        }
+        else
+        {
+            ReadyModelBadge.Visibility = Visibility.Collapsed;
+        }
+    }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {

@@ -81,6 +81,10 @@ public sealed class AppSettings
     public bool LaunchAtLogin { get; set; }
     /// Prefer China mirror (hf-mirror) when downloading on-device speech models; falls back to official hosts on failure.
     public bool ChinaMirror { get; set; } = true;
+    /// On-device speech recognition model id ("sensevoice", "whisper-base", "whisper-small").
+    public string AsrModel { get; set; } = "sensevoice";
+    /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
+    public string AsrLanguage { get; set; } = "auto";
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

@@ -101,7 +101,7 @@ public partial class App : Application
         }
         if (show == "main") OpenMain();
         else if (show == "settings") OpenSettings();
-        else if (show == "setup" || !Model.Settings.OnboardingDone || !Model.Models.Ready) OpenSetup();
+        else if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
         // Opened from the shortcut: show the meeting records. Started with Windows: stay in the tray.
         else if (!background) OpenMain();
         if (e.Args.Contains("--listen")) _ = ToggleListening();
@@ -129,7 +129,7 @@ public partial class App : Application
             while (signal.WaitOne())
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (!Model.Settings.OnboardingDone || !Model.Models.Ready) OpenSetup();
+                    if (!Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
                     else OpenMain();
                 });
         }) { IsBackground = true, Name = "open-signal" };
@@ -227,7 +227,7 @@ public partial class App : Application
             ShowLive();
             return;
         }
-        if (Model.Settings.TrayClickStarts || !Model.Models.Ready) await ToggleListening();
+        if (Model.Settings.TrayClickStarts || !Model.ModelsReady) await ToggleListening();
         else ShowReady();
     }
 
@@ -248,7 +248,7 @@ public partial class App : Application
             subtitles?.Hide();
             return;
         }
-        if (!Model.Models.Ready)
+        if (!Model.ModelsReady)
         {
             OpenSetup();
             return;

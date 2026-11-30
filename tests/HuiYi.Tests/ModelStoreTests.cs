@@ -22,29 +22,77 @@ public class ModelStoreTests
     }
 
     [Fact]
-    public void WhisperSmallFilesIncludeSharedModelsAndChinaMirrors()
+    public void WhisperModelsIncludeSharedModelsAndChinaMirrors()
     {
-        var files = ModelStore.FilesFor(AsrModel.WhisperSmall);
-        Assert.Contains(files, f => f.RelativePath == "whisper-small/small-encoder.int8.onnx");
-        Assert.Contains(files, f => f.RelativePath == "whisper-small/small-decoder.int8.onnx");
-        Assert.Contains(files, f => f.RelativePath == "whisper-small/small-tokens.txt");
-        Assert.Contains(files, f => f.RelativePath == "silero_vad.onnx");
-        Assert.DoesNotContain(files, f => f.RelativePath.StartsWith("sense-voice/"));
-        foreach (var file in ModelStore.WhisperSmallFiles)
+        foreach (var (model, prefix, files) in new[]
         {
-            Assert.Equal(64, file.Sha256.Length);
-            var cnFirst = ModelStore.OrderUrls(file.Urls, preferChinaMirror: true);
-            Assert.True(ModelStore.IsChinaMirrorUrl(cnFirst[0]));
+            (AsrModel.WhisperBase, "whisper-base/", ModelStore.WhisperBaseFiles),
+            (AsrModel.WhisperSmall, "whisper-small/", ModelStore.WhisperSmallFiles),
+        })
+        {
+            var all = ModelStore.FilesFor(model);
+            Assert.Equal(3, files.Length);
+            Assert.All(files, f => Assert.StartsWith(prefix, f.RelativePath));
+            Assert.Contains(all, f => f.RelativePath == "silero_vad.onnx");
+            Assert.DoesNotContain(all, f => f.RelativePath.StartsWith("sense-voice/"));
+            foreach (var file in files)
+            {
+                Assert.Equal(64, file.Sha256.Length);
+                var cnFirst = ModelStore.OrderUrls(file.Urls, preferChinaMirror: true);
+                Assert.True(ModelStore.IsChinaMirrorUrl(cnFirst[0]));
+            }
         }
+    }
+
+    [Fact]
+    public void DeleteAsrRemovesOnlyTargetEngineFilesAndKeepsSharedModels()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "huiyi-model-del-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ModelStore(tmp);
+            Directory.CreateDirectory(Path.GetDirectoryName(store.WhisperBaseEncoder)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(store.Vad)!);
+            File.WriteAllText(store.WhisperBaseEncoder, "enc");
+            File.WriteAllText(store.WhisperBaseEncoder + ".ok", "hash");
+            File.WriteAllText(store.Vad, "vad");
+            File.WriteAllText(store.Vad + ".ok", "hash");
+
+            store.DeleteAsr(AsrModel.WhisperBase);
+
+            Assert.False(File.Exists(store.WhisperBaseEncoder));
+            Assert.False(File.Exists(store.WhisperBaseEncoder + ".ok"));
+            Assert.True(File.Exists(store.Vad));
+            Assert.True(File.Exists(store.Vad + ".ok"));
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
     }
 
     [Theory]
     [InlineData(null, "Привет, как дела?", true, "ru")]
     [InlineData("de", "Alles hat ein Ende.", true, "de")]
+    [InlineData("en", "Hello everyone", true, "en")]
     [InlineData(null, "مرحبا بالعالم", true, "ar")]
     [InlineData(null, "สวัสดีครับ", true, "th")]
     [InlineData(null, "Bonjour, ça va très bien!", true, "auto")]
-    [InlineData(null, "Hello everyone", true, "en")]
+    [InlineData(null, "Alles hat ein Ende, nur die Wurst hat zwei.", true, "auto")]
+    [InlineData(null, "Hello everyone", false, "en")]
     public void MultilingualLanguageDetectionHandlesSmallLanguages(string? tag, string text, bool multilingual, string expected) =>
         Assert.Equal(expected, Languages.FromRecognizer(tag, text, multilingual));
+
+    [Theory]
+    [InlineData("auto", "")]
+    [InlineData("zh-CN", "zh")]
+    [InlineData("zh-TW", "zh")]
+    [InlineData("ru", "ru")]
+    [InlineData("de", "de")]
+    public void WhisperLanguageCodeNormalizesRegionalTags(string input, string expected) =>
+        Assert.Equal(expected, Recognizer.WhisperLanguageCode(input));
+
+    [Fact]
+    public void LooksTranslatedChecksRussianScript()
+    {
+        Assert.True(TranslationService.LooksTranslated("Hello world", "Привет мир", "ru"));
+        Assert.False(TranslationService.LooksTranslated("Hello world", "Hello there", "ru"));
+    }
 }

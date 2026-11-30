@@ -201,14 +201,21 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingMultiplier="1.35"
-            android:text="包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。"
+            android:text="包含语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。"
             android:textColor="@color/huiyi_muted"
             android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/setupModelChoices"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="10dp"
             app:cardBackgroundColor="@color/huiyi_surface"
             app:cardCornerRadius="14dp"
             app:cardElevation="0dp"

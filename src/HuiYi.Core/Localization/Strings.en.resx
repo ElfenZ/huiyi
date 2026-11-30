@@ -2741,4 +2741,73 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>Add keyword (e.g. Over to, Dr.)</value></data>
   <data name="添加" xml:space="preserve"><value>Add</value></data>
   <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>No keywords yet. Add one above or reset to default.</value></data>
+  <data name="俄语" xml:space="preserve">
+    <value>Russian</value>
+  </data>
+  <data name="自动检测" xml:space="preserve">
+    <value>Auto detect</value>
+  </data>
+  <data name="使用中" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="切换" xml:space="preserve">
+    <value>Switch</value>
+  </data>
+  <data name="下载" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="下载中 {0}%" xml:space="preserve">
+    <value>Downloading {0}%</value>
+  </data>
+  <data name="语音识别模型" xml:space="preserve">
+    <value>Speech recognition model</value>
+  </data>
+  <data name="识别语言" xml:space="preserve">
+    <value>Recognition language</value>
+  </data>
+  <data name="当前模型：{0}" xml:space="preserve">
+    <value>Model: {0}</value>
+  </data>
+  <data name="选择本机语音识别模型" xml:space="preserve">
+    <value>Choose on-device speech model</value>
+  </data>
+  <data name="SenseVoice（默认）" xml:space="preserve">
+    <value>SenseVoice (Default)</value>
+  </data>
+  <data name="中/英/日/韩/粤 · 实时极速 · 约 240 MB" xml:space="preserve">
+    <value>ZH/EN/JA/KO/YUE · Ultra-fast live · ~240 MB</value>
+  </data>
+  <data name="Whisper Base（多语轻量）" xml:space="preserve">
+    <value>Whisper Base (Multilingual Light)</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB" xml:space="preserve">
+    <value>99 languages (RU/DE/FR…) · Lightweight · ~160 MB</value>
+  </data>
+  <data name="Whisper Small（多语高精度）" xml:space="preserve">
+    <value>Whisper Small (Multilingual Accurate)</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB" xml:space="preserve">
+    <value>99 languages (RU/DE/FR…) · Higher accuracy, sentence-by-sentence · ~375 MB</value>
+  </data>
+  <data name="仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准" xml:space="preserve">
+    <value>Applies to Whisper models only. Picking a specific language improves accuracy.</value>
+  </data>
+  <data name="结束当前会议后可切换或删除模型" xml:space="preserve">
+    <value>End the current meeting to switch or delete models</value>
+  </data>
+  <data name="已切换为 {0}" xml:space="preserve">
+    <value>Switched to {0}</value>
+  </data>
+  <data name="已删除 {0}" xml:space="preserve">
+    <value>Deleted {0}</value>
+  </data>
+  <data name="切换模型失败：{0}" xml:space="preserve">
+    <value>Failed to switch model: {0}</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>Cannot delete the currently active model</value>
+  </data>
+  <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
+    <value>~{0:0} MB · Switch or manage models anytime in Settings</value>
+  </data>
 </root>

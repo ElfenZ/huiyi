@@ -1,8 +1,12 @@
 using HuiYi.Localization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using HuiYi.Speak;
+using HuiYi.Speech;
 
 namespace HuiYi.App;
 
@@ -40,13 +44,14 @@ public partial class SetupWindow : Window
         RenderKey();
         RenderCable();
         Go(0);
-        if (!model.Models.Ready) _ = Download();
+        if (!model.ModelsReady) _ = Download();
     }
 
     private void LanguageChanged(object? sender, PropertyChangedEventArgs e)
     {
         Heading.Text = Brand.Name;
         RenderSteps();
+        RenderModels();
     }
 
     /// Developer snapshot: open on a given step.
@@ -69,7 +74,7 @@ public partial class SetupWindow : Window
         for (var i = 0; i < StepNames.Length; i++)
         {
             var current = i == page;
-            var done = i < page || (i == 0 && model.Models.Ready);
+            var done = i < page || (i == 0 && model.ModelsReady);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
             var dot = new Border
             {
@@ -93,38 +98,123 @@ public partial class SetupWindow : Window
 
     private void RenderModels()
     {
-        var ready = model.Models.Ready;
+        var active = model.ActiveAsrModel;
+        var ready = model.Models.IsReady(active);
+        var totalMb = model.Models.TotalBytesFor(active) / 1_048_576.0;
+        UiText.Set(ModelSummary, "Text", () => L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", totalMb));
+        RenderModelChoices(active);
         if (ready) ModelProgress.Value = 1;
+        else if (download == null) ModelProgress.Value = (double)model.Models.VerifiedBytesFor(active) / Math.Max(1, model.Models.TotalBytesFor(active));
         if (ready) UiText.Set(ModelText, "Text", () => L.T("✓ 模型已就绪"));
         else if (download == null) UiText.Set(ModelText, "Text", () => L.T("尚未下载"));
         ModelBtn.Visibility = ready || download != null ? Visibility.Collapsed : Visibility.Visible;
+        UiText.Set(ModelBtn, "Content", () => L.T("下载"));
         TryBtn.IsEnabled = ready;
         // The first step can't be skipped: nothing works without the models.
         NextBtn.IsEnabled = page != 0 || ready;
         UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T("下载完成后才能继续") : "");
     }
 
+    private void RenderModelChoices(AsrModel active)
+    {
+        SetupModelList.Children.Clear();
+        foreach (var info in AsrModels.All)
+        {
+            var selected = info.Model == active;
+            var installed = model.Models.IsReady(info.Model);
+            var card = new Border
+            {
+                Background = selected ? new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xFF)) : Brushes.White,
+                BorderBrush = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xE2, 0xE5, 0xEF)),
+                BorderThickness = new Thickness(selected ? 1.5 : 1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 8),
+                Cursor = Cursors.Hand,
+            };
+            var row = new DockPanel();
+            var badge = new TextBlock
+            {
+                Text = installed ? L.T("✓ 模型已就绪") : "",
+                Foreground = Theme.OnAir,
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+            };
+            DockPanel.SetDock(badge, Dock.Right);
+            row.Children.Add(badge);
+
+            var radio = new Ellipse
+            {
+                Width = 14, Height = 14,
+                Stroke = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xB8, 0xBE, 0xCE)),
+                StrokeThickness = selected ? 4.5 : 1.5,
+                Fill = Brushes.White,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+            };
+            DockPanel.SetDock(radio, Dock.Left);
+            row.Children.Add(radio);
+
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock
+            {
+                Text = L.T(info.NameKey),
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Theme.Ink,
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = L.T(info.DescKey),
+                FontSize = 11.5,
+                Foreground = Theme.Grey,
+                Margin = new Thickness(0, 2, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            row.Children.Add(text);
+            card.Child = row;
+            var picked = info.Model;
+            card.MouseLeftButtonUp += (_, _) => _ = PickSetupModel(picked);
+            SetupModelList.Children.Add(card);
+        }
+    }
+
+    private async Task PickSetupModel(AsrModel picked)
+    {
+        if (picked == model.ActiveAsrModel) return;
+        download?.Cancel();
+        await model.SwitchAsrModel(picked);
+        RenderModels();
+        RenderSteps();
+    }
+
     private async Task Download()
     {
-        download = new CancellationTokenSource();
+        var target = model.ActiveAsrModel;
+        var cts = new CancellationTokenSource();
+        download = cts;
         RenderModels();
         var progress = new Progress<(long Done, long Total)>(p =>
         {
-            ModelProgress.Value = (double)p.Done / p.Total;
+            if (download != cts) return;
+            ModelProgress.Value = (double)p.Done / Math.Max(1, p.Total);
             UiText.Set(ModelText, "Text", () => L.F("下载中  {0} / {1} MB", p.Done / 1_048_576, p.Total / 1_048_576));
         });
         try
         {
-            await model.Models.Download(progress, download.Token);
+            await model.Models.Download(target, progress, cts.Token);
+            if (download != cts) return;
             UiText.Set(ModelText, "Text", () => L.T("正在加载模型…"));
             await model.EnsureEngines();
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
         {
-            UiText.Set(ModelText, "Text", () => L.T("下载失败：") + (e.InnerException?.Message ?? e.Message) + L.T("。请检查网络后点「重新下载」。"));
+            if (download == cts)
+                UiText.Set(ModelText, "Text", () => L.T("下载失败：") + (e.InnerException?.Message ?? e.Message) + L.T("。请检查网络后点「重新下载」。"));
         }
-        download = null;
+        if (download == cts) download = null;
         RenderModels();
         RenderSteps();
     }

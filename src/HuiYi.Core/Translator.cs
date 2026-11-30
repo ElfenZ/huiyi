@@ -126,6 +126,7 @@ public sealed class TranslationService(AiClient ai)
         if (translation.Length == 0 || translation == original) return false;
         var (cjk, letters) = Languages.CjkShare(translation);
         if (letters == 0) return false;
+        if (target == "ru") return translation.Any(c => c is >= '\u0400' and <= '\u04FF');
         var wantsCjk = target.StartsWith("zh") || target is "ja" or "ko";
         return wantsCjk ? cjk > 0 : cjk * 2 <= letters;
     }

@@ -4,11 +4,14 @@ using Android.OS;
 using Android.Runtime;
 using Android.Views;
 using Android.Widget;
+using Google.Android.Material.Button;
 using Google.Android.Material.Dialog;
 using Google.Android.Material.MaterialSwitch;
+using Google.Android.Material.ProgressIndicator;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.Localization;
+using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
 
 namespace HuiYi.App.UI;
@@ -524,13 +527,15 @@ public sealed class SettingsFragment : Fragment
 
         // Card 4: 模型与系统
         if (systemHeader != null) systemHeader.Text = L.T("模型与系统");
-        if (modelsTitle != null) modelsTitle.Text = L.T("离线识别模型");
-        var modelsReady = Model.Models.Ready;
+        if (modelsTitle != null) modelsTitle.Text = L.T("语音识别模型");
+        var activeAsr = Model.ActiveAsrModel;
+        var activeInfo = AsrModels.InfoOf(activeAsr);
+        var modelsReady = Model.ModelsReady;
         if (modelsSub != null)
         {
             modelsSub.Text = modelsReady
-                ? L.T("识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分")
-                : L.T("下载本机语音模型");
+                ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+                : L.T("选择本机语音识别模型");
         }
         if (modelsBadge != null)
         {
@@ -938,49 +943,307 @@ public sealed class SettingsFragment : Fragment
     {
         if (!IsAlive()) return;
         var ctx = RequireContext();
-        if (!Model.Models.Ready)
-        {
-            StartActivity(new Intent(ctx, typeof(SetupActivity)));
-            return;
-        }
+        var dp = ctx.Resources!.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
 
-        activeDialog?.Dismiss();
-        activeDialog = new MaterialAlertDialogBuilder(ctx)
-            .SetTitle(L.T("离线识别模型"))!
-            .SetMessage(L.T("识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分"))!
-            .SetPositiveButton(L.T("打开模型向导"), (_, _) =>
+        AsrModel? downloading = null;
+        int downloadPct = 0;
+        CancellationTokenSource? downloadCts = null;
+
+        var scroll = new ScrollView(ctx);
+        var root = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        root.SetPadding(Dp(18), Dp(12), Dp(18), Dp(4));
+        scroll.AddView(root);
+
+        var busyHint = new TextView(ctx)
+        {
+            Text = L.T("结束当前会议后可切换或删除模型"),
+            TextSize = 12f,
+            Visibility = Model.IsListening ? ViewStates.Visible : ViewStates.Gone,
+        };
+        busyHint.SetTextColor(new Color(ColorWarn));
+        var busyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        busyLp.SetMargins(0, 0, 0, Dp(10));
+        busyHint.LayoutParameters = busyLp;
+        root.AddView(busyHint);
+
+        var cardsHost = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        root.AddView(cardsHost);
+
+        var langSection = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        var langLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        langLp.SetMargins(0, Dp(6), 0, 0);
+        langSection.LayoutParameters = langLp;
+        root.AddView(langSection);
+
+        void RenderDialog()
+        {
+            if (!IsAlive()) return;
+            var active = Model.ActiveAsrModel;
+            var busy = Model.IsListening;
+            busyHint.Visibility = busy ? ViewStates.Visible : ViewStates.Gone;
+            cardsHost.RemoveAllViews();
+
+            foreach (var info in AsrModels.All)
             {
-                if (IsAlive()) StartActivity(new Intent(RequireContext(), typeof(SetupActivity)));
-            })!
-            .SetNeutralButton(L.T("重新校验"), (_, _) =>
-            {
-                if (!IsAlive()) return;
-                if (Model.IsListening)
+                var isActive = info.Model == active;
+                var installed = Model.Models.IsReady(info.Model);
+                var isDl = downloading == info.Model;
+
+                var card = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+                var bg = new Android.Graphics.Drawables.GradientDrawable();
+                bg.SetColor(isActive ? Color.ParseColor("#F3F5FF") : Color.White);
+                bg.SetCornerRadius(12f * dp);
+                bg.SetStroke(Dp(isActive ? 1.5f : 1f), isActive ? new Color(ColorPrimary) : Color.ParseColor("#E2E5EF"));
+                card.Background = bg;
+                card.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+                var cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                cLp.SetMargins(0, 0, 0, Dp(10));
+                card.LayoutParameters = cLp;
+
+                var title = new TextView(ctx) { Text = L.T(info.NameKey), TextSize = 14.5f };
+                title.SetTextColor(new Color(ColorInk));
+                title.SetTypeface(null, TypefaceStyle.Bold);
+                card.AddView(title);
+
+                var desc = new TextView(ctx) { Text = L.T(info.DescKey), TextSize = 12f };
+                desc.SetTextColor(new Color(ColorMuted));
+                var dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                dLp.SetMargins(0, Dp(2), 0, Dp(10));
+                desc.LayoutParameters = dLp;
+                card.AddView(desc);
+
+                if (isDl)
                 {
-                    ShowToast(L.T("正在录音时无法重新校验模型"));
-                    return;
+                    var bar = new LinearProgressIndicator(ctx)
+                    {
+                        Max = 100,
+                        Progress = downloadPct,
+                    };
+                    bar.SetIndicatorColor(ColorPrimary);
+                    bar.TrackColor = ColorPrimarySoft;
+                    bar.TrackThickness = Dp(6);
+                    bar.TrackCornerRadius = Dp(3);
+                    card.AddView(bar);
                 }
-                ClearModelOkMarkers();
-                StartActivity(new Intent(RequireContext(), typeof(SetupActivity)));
-            })!
-            .SetNegativeButton(L.T("取消"), (_, _) => { })!
-            .Show();
-    }
 
-    private void ClearModelOkMarkers()
-    {
-        try
-        {
-            foreach (var file in Speech.ModelStore.Files)
+                var actionRow = new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
+                actionRow.SetGravity(GravityFlags.CenterVertical | GravityFlags.End);
+                var aLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                if (isDl) aLp.SetMargins(0, Dp(8), 0, 0);
+                actionRow.LayoutParameters = aLp;
+
+                var target = info.Model;
+                if (isDl)
+                {
+                    var pctText = new TextView(ctx) { Text = L.F("下载中 {0}%", downloadPct), TextSize = 12f };
+                    pctText.SetTextColor(new Color(ColorPrimary));
+                    pctText.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+                    actionRow.AddView(pctText);
+
+                    var cancelBtn = new MaterialButton(ctx, null, Android.Resource.Attribute.BorderlessButtonStyle)
+                    {
+                        Text = L.T("取消"),
+                        TextSize = 12.5f,
+                    };
+                    cancelBtn.SetTextColor(new Color(ColorMuted));
+                    cancelBtn.Click += (_, _) => downloadCts?.Cancel();
+                    actionRow.AddView(cancelBtn);
+                }
+                else if (isActive && installed)
+                {
+                    var badge = new TextView(ctx) { Text = L.T("使用中"), TextSize = 12f };
+                    badge.SetTypeface(null, TypefaceStyle.Bold);
+                    badge.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
+                    ApplyBadge(badge, L.T("使用中"), ColorPrimary, ColorPrimarySoft, dp);
+                    actionRow.AddView(badge);
+                }
+                else if (installed)
+                {
+                    var delBtn = new MaterialButton(ctx, null, Android.Resource.Attribute.BorderlessButtonStyle)
+                    {
+                        Text = L.T("删除"),
+                        TextSize = 12.5f,
+                        Enabled = !busy && downloading == null,
+                    };
+                    delBtn.SetTextColor(new Color(ColorDanger));
+                    delBtn.Click += (_, _) =>
+                    {
+                        if (Model.DeleteAsrModel(target))
+                        {
+                            ShowToast(L.F("已删除 {0}", L.T(info.NameKey)));
+                            RenderDialog();
+                            RefreshAll();
+                        }
+                    };
+                    actionRow.AddView(delBtn);
+
+                    var useBtn = new MaterialButton(ctx)
+                    {
+                        Text = L.T("切换"),
+                        TextSize = 12.5f,
+                        Enabled = !busy && downloading == null,
+                    };
+                    useBtn.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(new Color(ColorPrimary));
+                    useBtn.SetTextColor(Color.White);
+                    useBtn.CornerRadius = Dp(8);
+                    useBtn.Click += async (_, _) =>
+                    {
+                        if (Model.IsListening) { ShowToast(L.T("结束当前会议后可切换或删除模型")); return; }
+                        var ok = await Model.SwitchAsrModelAsync(target);
+                        if (!IsAlive()) return;
+                        if (ok) ShowToast(L.F("已切换为 {0}", L.T(info.NameKey)));
+                        RenderDialog();
+                        RefreshAll();
+                    };
+                    actionRow.AddView(useBtn);
+                }
+                else
+                {
+                    var dlBtn = new MaterialButton(ctx)
+                    {
+                        Text = L.T("下载"),
+                        TextSize = 12.5f,
+                        Enabled = !busy && downloading == null,
+                    };
+                    dlBtn.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(new Color(ColorPrimarySoft));
+                    dlBtn.SetTextColor(new Color(ColorPrimary));
+                    dlBtn.CornerRadius = Dp(8);
+                    dlBtn.Click += async (_, _) =>
+                    {
+                        if (Model.IsListening || downloading != null) return;
+                        downloading = target;
+                        downloadPct = 0;
+                        var cts = new CancellationTokenSource();
+                        downloadCts = cts;
+                        RenderDialog();
+                        var lastPct = -1;
+                        var progress = new Progress<(long Done, long Total)>(p =>
+                        {
+                            var pct = (int)Math.Clamp(p.Done * 100L / Math.Max(1, p.Total), 0, 100);
+                            if (pct == lastPct) return;
+                            lastPct = pct;
+                            Model.Ui(() =>
+                            {
+                                if (downloading != target || !IsAlive()) return;
+                                downloadPct = pct;
+                                RenderDialog();
+                            });
+                        });
+                        try
+                        {
+                            var preferChina = Model.Settings.ChinaMirror;
+                            await Task.Run(() => Model.Models.Download(target, progress, cts.Token, preferChina));
+                            if (!cts.IsCancellationRequested && IsAlive())
+                            {
+                                var ok = await Model.SwitchAsrModelAsync(target);
+                                if (ok) ShowToast(L.F("已切换为 {0}", L.T(info.NameKey)));
+                            }
+                        }
+                        catch (System.OperationCanceledException) { }
+                        catch (Exception ex)
+                        {
+                            if (IsAlive()) ShowToast(L.F("切换模型失败：{0}", ex.InnerException?.Message ?? ex.Message));
+                        }
+                        finally
+                        {
+                            if (ReferenceEquals(downloadCts, cts)) downloadCts = null;
+                            cts.Dispose();
+                            downloading = null;
+                            if (IsAlive())
+                            {
+                                RenderDialog();
+                                RefreshAll();
+                            }
+                        }
+                    };
+                    actionRow.AddView(dlBtn);
+                }
+
+                card.AddView(actionRow);
+                cardsHost.AddView(card);
+            }
+
+            langSection.RemoveAllViews();
+            if (AsrModels.IsWhisper(active))
             {
-                var okFile = Model.Models.PathOf(file.RelativePath) + ".ok";
-                if (File.Exists(okFile)) File.Delete(okFile);
+                var curCode = Model.Settings.AsrLanguage;
+                var curLang = Languages.WhisperSource.FirstOrDefault(l => l.Code == curCode) ?? Languages.WhisperSource[0];
+                var curLabel = curLang.Code == "auto" ? L.T(curLang.Name) : curLang.Name;
+
+                var langCard = new LinearLayout(ctx)
+                {
+                    Orientation = Orientation.Horizontal,
+                    Clickable = !busy && downloading == null,
+                    Focusable = !busy && downloading == null,
+                };
+                langCard.SetGravity(GravityFlags.CenterVertical);
+                var lBg = new Android.Graphics.Drawables.GradientDrawable();
+                lBg.SetColor(new Color(ColorGround));
+                lBg.SetCornerRadius(10f * dp);
+                langCard.Background = lBg;
+                langCard.SetPadding(Dp(14), Dp(11), Dp(14), Dp(11));
+
+                var langTitle = new TextView(ctx) { Text = L.T("识别语言"), TextSize = 14f };
+                langTitle.SetTextColor(new Color(ColorInk));
+                langTitle.SetTypeface(null, TypefaceStyle.Bold);
+                langTitle.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+                langCard.AddView(langTitle);
+
+                var langVal = new TextView(ctx) { Text = curLabel + " ▾", TextSize = 13.5f };
+                langVal.SetTextColor(new Color(ColorPrimary));
+                langCard.AddView(langVal);
+
+                langCard.Click += (_, _) =>
+                {
+                    if (Model.IsListening || downloading != null) return;
+                    var labels = Languages.WhisperSource.Select(l => l.Code == "auto" ? L.T(l.Name) : l.Name).ToArray();
+                    var checkedIdx = Array.FindIndex(Languages.WhisperSource, l => l.Code == Model.Settings.AsrLanguage);
+                    if (checkedIdx < 0) checkedIdx = 0;
+                    new MaterialAlertDialogBuilder(ctx)
+                        .SetTitle(L.T("识别语言"))!
+                        .SetSingleChoiceItems(labels, checkedIdx, async (s, args) =>
+                        {
+                            (s as AndroidX.AppCompat.App.AlertDialog)?.Dismiss();
+                            var pickedLang = Languages.WhisperSource[args.Which].Code;
+                            if (pickedLang == Model.Settings.AsrLanguage) return;
+                            await Model.SwitchAsrModelAsync(Model.ActiveAsrModel, pickedLang);
+                            if (IsAlive()) RenderDialog();
+                        })!
+                        .SetNegativeButton(L.T("取消"), (_, _) => { })!
+                        .Show();
+                };
+                langSection.AddView(langCard);
+
+                var langHint = new TextView(ctx)
+                {
+                    Text = L.T("仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准"),
+                    TextSize = 11.5f,
+                };
+                langHint.SetTextColor(new Color(ColorMuted));
+                var hLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                hLp.SetMargins(Dp(2), Dp(6), Dp(2), 0);
+                langHint.LayoutParameters = hLp;
+                langSection.AddView(langHint);
             }
         }
-        catch (Exception ex)
-        {
-            Log.Debug($"settings: clear model markers failed ({ex.GetType().Name})");
-        }
+
+        RenderDialog();
+
+        activeDialog?.Dismiss();
+        var dialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("语音识别模型"))!
+            .SetView(scroll)!
+            .SetNeutralButton(L.T("打开模型向导"), (_, _) =>
+            {
+                downloadCts?.Cancel();
+                if (IsAlive()) StartActivity(new Intent(RequireContext(), typeof(SetupActivity)));
+            })!
+            .SetPositiveButton(L.T("确定"), (_, _) => { })!
+            .Create()!;
+        dialog.DismissEvent += (_, _) => downloadCts?.Cancel();
+        activeDialog = dialog;
+        dialog.Show();
     }
 
     private void OnBatteryClicked()

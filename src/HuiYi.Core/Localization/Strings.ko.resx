@@ -2741,4 +2741,73 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>키워드 입력(예: 소개, 팀장님)</value></data>
   <data name="添加" xml:space="preserve"><value>추가</value></data>
   <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>키워드가 없습니다. 위에서 추가하거나 기본값으로 복원하세요.</value></data>
+  <data name="俄语" xml:space="preserve">
+    <value>러시아어</value>
+  </data>
+  <data name="自动检测" xml:space="preserve">
+    <value>자동 감지</value>
+  </data>
+  <data name="使用中" xml:space="preserve">
+    <value>사용 중</value>
+  </data>
+  <data name="切换" xml:space="preserve">
+    <value>전환</value>
+  </data>
+  <data name="下载" xml:space="preserve">
+    <value>다운로드</value>
+  </data>
+  <data name="下载中 {0}%" xml:space="preserve">
+    <value>다운로드 중 {0}%</value>
+  </data>
+  <data name="语音识别模型" xml:space="preserve">
+    <value>음성 인식 모델</value>
+  </data>
+  <data name="识别语言" xml:space="preserve">
+    <value>인식 언어</value>
+  </data>
+  <data name="当前模型：{0}" xml:space="preserve">
+    <value>모델: {0}</value>
+  </data>
+  <data name="选择本机语音识别模型" xml:space="preserve">
+    <value>로컬 음성 모델 선택</value>
+  </data>
+  <data name="SenseVoice（默认）" xml:space="preserve">
+    <value>SenseVoice (기본)</value>
+  </data>
+  <data name="中/英/日/韩/粤 · 实时极速 · 约 240 MB" xml:space="preserve">
+    <value>중/영/일/한/광둥어 · 초고속 실시간 · 약 240 MB</value>
+  </data>
+  <data name="Whisper Base（多语轻量）" xml:space="preserve">
+    <value>Whisper Base (다국어 경량)</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB" xml:space="preserve">
+    <value>99개 언어(러/독/프 등) · 경량 빠름 · 약 160 MB</value>
+  </data>
+  <data name="Whisper Small（多语高精度）" xml:space="preserve">
+    <value>Whisper Small (다국어 고정확)</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB" xml:space="preserve">
+    <value>99개 언어(러/독/프 등) · 높은 정확도, 문장 단위 출력 · 약 375 MB</value>
+  </data>
+  <data name="仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准" xml:space="preserve">
+    <value>Whisper 모델에만 적용됩니다. 특정 언어를 지정하면 인식 정확도가 높아집니다.</value>
+  </data>
+  <data name="结束当前会议后可切换或删除模型" xml:space="preserve">
+    <value>현재 회의를 종료한 후 모델을 전환하거나 삭제할 수 있습니다</value>
+  </data>
+  <data name="已切换为 {0}" xml:space="preserve">
+    <value>{0}(으)로 전환되었습니다</value>
+  </data>
+  <data name="已删除 {0}" xml:space="preserve">
+    <value>{0} 삭제됨</value>
+  </data>
+  <data name="切换模型失败：{0}" xml:space="preserve">
+    <value>모델 전환 실패: {0}</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>현재 사용 중인 모델은 삭제할 수 없습니다</value>
+  </data>
+  <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
+    <value>약 {0:0} MB · 설정에서 언제든 모델 전환·관리 가능</value>
+  </data>
 </root>

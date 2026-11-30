@@ -25,10 +25,36 @@ public static class Languages
         new("English", "en"),
         new("日本語", "ja"),
         new("한국어", "ko"),
+        new("Русский", "ru"),
         new("Español", "es"),
         new("Français", "fr"),
         new("Deutsch", "de"),
         new("Português", "pt"),
+    ];
+
+    /// Spoken language choices for multilingual Whisper models ("auto" lets Whisper detect per clip).
+    public static readonly Lang[] WhisperSource =
+    [
+        new("自动检测", "auto"),
+        new("Русский (俄语)", "ru"),
+        new("Deutsch (德语)", "de"),
+        new("Français (法语)", "fr"),
+        new("Español (西班牙语)", "es"),
+        new("Português (葡萄牙语)", "pt"),
+        new("Italiano (意大利语)", "it"),
+        new("العربية (阿拉伯语)", "ar"),
+        new("ไทย (泰语)", "th"),
+        new("Tiếng Việt (越南语)", "vi"),
+        new("Bahasa Indonesia (印尼语)", "id"),
+        new("Türkçe (土耳其语)", "tr"),
+        new("Polski (波兰语)", "pl"),
+        new("Nederlands (荷兰语)", "nl"),
+        new("Українська (乌克兰语)", "uk"),
+        new("हिन्दी (印地语)", "hi"),
+        new("English", "en"),
+        new("中文", "zh-CN"),
+        new("日本語", "ja"),
+        new("한국어", "ko"),
     ];
 
     /// Maps a system language tag ("zh-Hans-CN", "en-US", "zh-TW") to a translation code.
@@ -86,6 +112,7 @@ public static class Languages
         "fr" => "法语",
         "de" => "德语",
         "pt" => "葡萄牙语",
+        "ru" => "俄语",
         _ => code,
     });
 
@@ -136,7 +163,7 @@ public static class Languages
             case "ru" or "fr" or "de" or "es" or "pt" or "it" or "ar" or "th" or "vi" or "hi" or "uk" or "tr" or "pl" or "nl" or "id":
                 return cleanTag;
         }
-        int kana = 0, hangul = 0, han = 0, cyrillic = 0, arabic = 0, thai = 0, devanagari = 0, latinExt = 0, latin = 0;
+        int kana = 0, hangul = 0, han = 0, cyrillic = 0, arabic = 0, thai = 0, devanagari = 0, latin = 0;
         foreach (var ch in text)
         {
             if (ch is >= '぀' and <= 'ヿ') kana++;
@@ -146,7 +173,6 @@ public static class Languages
             else if (ch is >= '\u0600' and <= '\u06FF') arabic++;
             else if (ch is >= '\u0E00' and <= '\u0E7F') thai++;
             else if (ch is >= '\u0900' and <= '\u097F') devanagari++;
-            else if (ch is >= '\u00C0' and <= '\u024F' or >= '\u1E00' and <= '\u1EFF') { latinExt++; latin++; }
             else if (char.IsLetter(ch)) latin++;
         }
         if (kana > 0 && kana * 4 >= han) return "ja";
@@ -156,7 +182,9 @@ public static class Languages
         if (arabic > 0) return "ar";
         if (thai > 0) return "th";
         if (devanagari > 0) return "hi";
-        if (multilingual && latinExt > 0) return "auto";
+        // Under multilingual Whisper auto-detect, pure Latin text may be German/French/Spanish without
+        // diacritics: return "auto" so translators detect it instead of skipping English targets.
+        if (multilingual) return "auto";
         return "en";
     }
 

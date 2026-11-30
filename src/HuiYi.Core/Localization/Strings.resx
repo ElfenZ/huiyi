@@ -2741,4 +2741,73 @@
   <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>输入触发词，如：有请、总、老师</value></data>
   <data name="添加" xml:space="preserve"><value>添加</value></data>
   <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>暂无触发词，可在上方添加或点恢复默认</value></data>
+  <data name="俄语" xml:space="preserve">
+    <value>俄语</value>
+  </data>
+  <data name="自动检测" xml:space="preserve">
+    <value>自动检测</value>
+  </data>
+  <data name="使用中" xml:space="preserve">
+    <value>使用中</value>
+  </data>
+  <data name="切换" xml:space="preserve">
+    <value>切换</value>
+  </data>
+  <data name="下载" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="下载中 {0}%" xml:space="preserve">
+    <value>下载中 {0}%</value>
+  </data>
+  <data name="语音识别模型" xml:space="preserve">
+    <value>语音识别模型</value>
+  </data>
+  <data name="识别语言" xml:space="preserve">
+    <value>识别语言</value>
+  </data>
+  <data name="当前模型：{0}" xml:space="preserve">
+    <value>当前模型：{0}</value>
+  </data>
+  <data name="选择本机语音识别模型" xml:space="preserve">
+    <value>选择本机语音识别模型</value>
+  </data>
+  <data name="SenseVoice（默认）" xml:space="preserve">
+    <value>SenseVoice（默认）</value>
+  </data>
+  <data name="中/英/日/韩/粤 · 实时极速 · 约 240 MB" xml:space="preserve">
+    <value>中/英/日/韩/粤 · 实时极速 · 约 240 MB</value>
+  </data>
+  <data name="Whisper Base（多语轻量）" xml:space="preserve">
+    <value>Whisper Base（多语轻量）</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB" xml:space="preserve">
+    <value>99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB</value>
+  </data>
+  <data name="Whisper Small（多语高精度）" xml:space="preserve">
+    <value>Whisper Small（多语高精度）</value>
+  </data>
+  <data name="99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB" xml:space="preserve">
+    <value>99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB</value>
+  </data>
+  <data name="仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准" xml:space="preserve">
+    <value>仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准</value>
+  </data>
+  <data name="结束当前会议后可切换或删除模型" xml:space="preserve">
+    <value>结束当前会议后可切换或删除模型</value>
+  </data>
+  <data name="已切换为 {0}" xml:space="preserve">
+    <value>已切换为 {0}</value>
+  </data>
+  <data name="已删除 {0}" xml:space="preserve">
+    <value>已删除 {0}</value>
+  </data>
+  <data name="切换模型失败：{0}" xml:space="preserve">
+    <value>切换模型失败：{0}</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>无法删除当前正在使用的模型</value>
+  </data>
+  <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
+    <value>约 {0:0} MB · 可随时在设置中切换或增删模型</value>
+  </data>
 </root>

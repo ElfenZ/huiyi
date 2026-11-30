@@ -1085,7 +1085,7 @@ public sealed class RecordsFragment : Fragment
             ShowToast(L.T("当前有后台任务正在处理，请稍后再试"));
             return false;
         }
-        if (!Model.Models.Ready)
+        if (!Model.ModelsReady)
         {
             ShowToast(L.T("请先完成识别模型下载"));
             if (Activity is MainActivity main) main.OpenSetup();

@@ -62,10 +62,14 @@ public sealed class AppModel
 
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
+    private ListenEngine? listenEngine;
+    private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
     public bool IsListening => Meeting?.IsListening == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
+    public bool ModelsReady => Models.IsReady(ActiveAsrModel);
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -108,8 +112,9 @@ public sealed class AppModel
         });
         if (!preview)
         {
+            Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-            if (Models.Ready) loading = Task.Run(Load);
+            if (ModelsReady) loading = Task.Run(Load);
             ApplySpeakKey();
         }
     }
@@ -120,19 +125,26 @@ public sealed class AppModel
         else ui.BeginInvoke(a);
     }
 
-    /// Loads the recognizer (~1 s for the 230 MB model) and builds the engines that need it.
+    /// Loads the active speech recognizer and builds the engines that need it.
     private void Load()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var rec = new Recognizer(Models) { Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []) };
-        var listen = new ListenEngine(rec, Models);
+        var asrModel = ActiveAsrModel;
+        var asrLang = Settings.AsrLanguage;
+        var rec = new Recognizer(Models, model: asrModel, language: asrLang)
+        {
+            Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
+        };
+        // Whisper decodes autoregressively over a 30 s window: disable live partial re-decoding so
+        // slower CPUs never build a backlog; SenseVoice keeps fast 0.6 s live drafts.
+        var listen = new ListenEngine(rec, Models, partialEvery: AsrModels.IsWhisper(asrModel) ? TimeSpan.Zero : null);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
         Voiceprints? Prints()
         {
             if (prints != null || printsFailed) return prints;
-            try { prints = new Voiceprints(Models); }
+            try { prints = new Voiceprints(Models); voiceprints = prints; }
             catch (Exception e)
             {
                 printsFailed = true;
@@ -164,17 +176,65 @@ public sealed class AppModel
         speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
+        listenEngine = listen;
         Recognizer = rec;
         Meeting = meeting;
         Speak = speak;
-        Log.Debug($"app: recognizer loaded in {watch.ElapsedMilliseconds} ms");
+        Log.Debug($"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
+    }
+
+    private void UnloadEngines()
+    {
+        var oldRec = Recognizer;
+        var oldListen = listenEngine;
+        var oldPrints = voiceprints;
+        Recognizer = null;
+        listenEngine = null;
+        voiceprints = null;
+        Meeting = null;
+        Speak = null;
+        loading = null;
+        try { oldListen?.Dispose(); } catch { }
+        try { oldRec?.Dispose(); } catch { }
+        try { oldPrints?.Dispose(); } catch { }
+    }
+
+    /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
+    public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
+    {
+        if (IsListening) return false;
+        Settings.AsrModel = AsrModels.IdOf(nextModel);
+        if (language != null) Settings.AsrLanguage = language;
+        Settings.Save();
+        if (loading != null)
+        {
+            try { await loading; } catch { }
+        }
+        UnloadEngines();
+        StateChanged?.Invoke();
+        if (Models.IsReady(nextModel))
+        {
+            var ok = await EnsureEngines();
+            StateChanged?.Invoke();
+            return ok;
+        }
+        return true;
+    }
+
+    /// Deletes a non-active ASR model's files to free disk space.
+    public bool DeleteAsrModel(AsrModel target)
+    {
+        if (IsListening || target == ActiveAsrModel) return false;
+        Models.DeleteAsr(target);
+        StateChanged?.Invoke();
+        return true;
     }
 
     /// Makes sure the engines exist: false when the models still need downloading.
     public async Task<bool> EnsureEngines()
     {
         if (Meeting != null) return true;
-        if (!Models.Ready) return false;
+        if (!ModelsReady) return false;
         loading ??= Task.Run(Load);
         try { await loading; }
         catch (Exception e)

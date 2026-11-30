@@ -186,7 +186,10 @@
                             </Border>
                         </Grid>
                         <TextBlock Text="{local:Loc Key='准备好了就开始'}" FontSize="18" FontWeight="SemiBold" Foreground="#F4F5FA" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-                        <TextBlock x:Name="ReadyText" FontSize="12.5" Foreground="#9AA0B4" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" Margin="0,8,0,22" LineHeight="20"/>
+                        <TextBlock x:Name="ReadyText" FontSize="12.5" Foreground="#9AA0B4" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" Margin="0,8,0,10" LineHeight="20"/>
+                        <Border x:Name="ReadyModelBadge" Background="#252A40" CornerRadius="10" Padding="10,3" HorizontalAlignment="Center" Margin="0,0,0,16" Visibility="Collapsed">
+                            <TextBlock x:Name="ReadyModelText" FontSize="11.5" Foreground="#AEB7E8"/>
+                        </Border>
                         <Button Click="Start_Click" HorizontalAlignment="Center" Cursor="Hand">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">

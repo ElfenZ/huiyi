@@ -143,6 +143,9 @@ public sealed class AndroidAppModel
         return [CultureInfo.CurrentUICulture.Name];
     }
 
+    public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
+    public bool ModelsReady => Models.IsReady(ActiveAsrModel);
+
     /// Ensures the speech recognizer and meeting controller are loaded; returns false when models are missing or fail to load.
     public async Task<bool> EnsureEnginesAsync()
     {
@@ -150,7 +153,7 @@ public sealed class AndroidAppModel
         lock (engineGate)
         {
             if (Meeting != null) return true;
-            if (!Models.Ready) return false;
+            if (!ModelsReady) return false;
             if (loading == null)
             {
                 isLoading = true;
@@ -190,11 +193,16 @@ public sealed class AndroidAppModel
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var threads = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
-            rec = new Recognizer(Models, threads: threads)
+            var asrModel = ActiveAsrModel;
+            var asrLang = Settings.AsrLanguage;
+            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
             {
                 Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
             };
-            listen = new ListenEngine(rec, Models, TimeSpan.FromMilliseconds(600));
+            // Whisper decodes autoregressively over a 30 s window: disable live partials on mobile so
+            // slow decoders never spiral into latency backlog; SenseVoice keeps 600 ms live drafts.
+            var partialInterval = AsrModels.IsWhisper(asrModel) ? TimeSpan.Zero : TimeSpan.FromMilliseconds(600);
+            listen = new ListenEngine(rec, Models, partialInterval);
             // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
             Voiceprints? Prints()
             {
@@ -256,7 +264,7 @@ public sealed class AndroidAppModel
                 listenEngine = listen;
                 Meeting = meeting;
             }
-            Log.Debug($"app: recognizer loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
+            Log.Debug($"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
             return true;
         }
         catch
@@ -269,6 +277,61 @@ public sealed class AndroidAppModel
         {
             lock (engineGate) isLoading = false;
         }
+    }
+
+    /// Switches the active ASR model (and/or Whisper language hint) when idle, unloading old engines.
+    public async Task<bool> SwitchAsrModelAsync(AsrModel nextModel, string? language = null)
+    {
+        if (IsListening) return false;
+        Settings.AsrModel = AsrModels.IdOf(nextModel);
+        if (language != null) Settings.AsrLanguage = language;
+        Settings.Save();
+        Task<bool>? pending;
+        lock (engineGate) pending = loading;
+        if (pending != null)
+        {
+            try { await pending; } catch { }
+        }
+        DisposeCachedEngines();
+        Ui(() => StateChanged?.Invoke());
+        if (Models.IsReady(nextModel))
+        {
+            var ok = await EnsureEnginesAsync();
+            Ui(() => StateChanged?.Invoke());
+            return ok;
+        }
+        return true;
+    }
+
+    private void DisposeCachedEngines()
+    {
+        Recognizer? rec;
+        Voiceprints? prints;
+        ListenEngine? listen;
+        lock (engineGate)
+        {
+            rec = Recognizer;
+            prints = voiceprints;
+            listen = listenEngine;
+            Recognizer = null;
+            voiceprints = null;
+            printsFailed = false;
+            listenEngine = null;
+            Meeting = null;
+            loading = null;
+        }
+        try { listen?.Dispose(); } catch { }
+        try { prints?.Dispose(); } catch { }
+        try { rec?.Dispose(); } catch { }
+    }
+
+    /// Deletes a non-active ASR model's files to free device storage.
+    public bool DeleteAsrModel(AsrModel target)
+    {
+        if (IsListening || target == ActiveAsrModel) return false;
+        Models.DeleteAsr(target);
+        Ui(() => StateChanged?.Invoke());
+        return true;
     }
 
     public Task StartMeeting(Context context)

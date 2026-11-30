@@ -6,22 +6,37 @@ namespace HuiYi.Speech;
 public enum AsrModel
 {
     SenseVoice,
+    WhisperBase,
     WhisperSmall,
 }
 
+public sealed record AsrModelInfo(AsrModel Model, string Id, string NameKey, string DescKey, long EngineBytes, bool IsMultilingual);
+
 public static class AsrModels
 {
+    public static readonly AsrModelInfo[] All =
+    [
+        new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤 · 实时极速 · 约 240 MB", 239_549_735, false),
+        new(AsrModel.WhisperBase, "whisper-base", "Whisper Base（多语轻量）", "99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB", 160_609_290, true),
+        new(AsrModel.WhisperSmall, "whisper-small", "Whisper Small（多语高精度）", "99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB", 375_485_327, true),
+    ];
+
     public static AsrModel Parse(string? id) => id?.Trim().ToLowerInvariant() switch
     {
+        "whisper-base" or "whisper_base" or "whisperbase" => AsrModel.WhisperBase,
         "whisper-small" or "whisper_small" or "whispersmall" => AsrModel.WhisperSmall,
         _ => AsrModel.SenseVoice,
     };
 
     public static string IdOf(AsrModel model) => model switch
     {
+        AsrModel.WhisperBase => "whisper-base",
         AsrModel.WhisperSmall => "whisper-small",
         _ => "sensevoice",
     };
+
+    public static bool IsWhisper(AsrModel model) => model is AsrModel.WhisperBase or AsrModel.WhisperSmall;
+    public static AsrModelInfo InfoOf(AsrModel model) => All.First(m => m.Model == model);
 }
 
 /// The on-device models: SenseVoice (speech recognition for zh/en/ja/ko/yue, k2-fsa, Apache-2.0),
@@ -40,7 +55,21 @@ public sealed class ModelStore
     }
 
     private const string SenseVoice = "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/";
+    private const string WhisperBase = "csukuangfj/sherpa-onnx-whisper-base/resolve/main/";
     private const string WhisperSmall = "csukuangfj/sherpa-onnx-whisper-small/resolve/main/";
+
+    public static readonly ModelFile[] WhisperBaseFiles =
+    [
+        new("whisper-base/base-encoder.int8.onnx",
+            [$"https://huggingface.co/{WhisperBase}base-encoder.int8.onnx", $"https://hf-mirror.com/{WhisperBase}base-encoder.int8.onnx"],
+            29_120_534, "0b8fb1304b6109976038efff5ace81720e00386f3ff6b54ee8c75291ca0a1e11"),
+        new("whisper-base/base-decoder.int8.onnx",
+            [$"https://huggingface.co/{WhisperBase}base-decoder.int8.onnx", $"https://hf-mirror.com/{WhisperBase}base-decoder.int8.onnx"],
+            130_672_026, "9759d217388a01b3a4c7c15533201067b48ae819c4daafc8624e64b9409dc02d"),
+        new("whisper-base/base-tokens.txt",
+            [$"https://huggingface.co/{WhisperBase}base-tokens.txt", $"https://hf-mirror.com/{WhisperBase}base-tokens.txt"],
+            816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+    ];
 
     public static readonly ModelFile[] WhisperSmallFiles =
     [
@@ -106,14 +135,26 @@ public sealed class ModelStore
     public string PathOf(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
     public string SenseVoiceModel => PathOf("sense-voice/model.int8.onnx");
     public string SenseVoiceTokens => PathOf("sense-voice/tokens.txt");
+    public string WhisperBaseEncoder => PathOf("whisper-base/base-encoder.int8.onnx");
+    public string WhisperBaseDecoder => PathOf("whisper-base/base-decoder.int8.onnx");
+    public string WhisperBaseTokens => PathOf("whisper-base/base-tokens.txt");
     public string WhisperSmallEncoder => PathOf("whisper-small/small-encoder.int8.onnx");
     public string WhisperSmallDecoder => PathOf("whisper-small/small-decoder.int8.onnx");
     public string WhisperSmallTokens => PathOf("whisper-small/small-tokens.txt");
     public string Vad => PathOf("silero_vad.onnx");
     public string Speaker => PathOf(SpeakerFile);
 
+    /// Only the ASR-specific model files (excluding shared Silero VAD and CAM++ voiceprint models).
+    public static IReadOnlyList<ModelFile> AsrFilesOf(AsrModel model) => model switch
+    {
+        AsrModel.WhisperBase => WhisperBaseFiles,
+        AsrModel.WhisperSmall => WhisperSmallFiles,
+        _ => Files.Where(f => f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal)).ToArray(),
+    };
+
     public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model switch
     {
+        AsrModel.WhisperBase => [.. WhisperBaseFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
         AsrModel.WhisperSmall => [.. WhisperSmallFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
         _ => Files,
     };
@@ -121,10 +162,34 @@ public sealed class ModelStore
     public long TotalBytes => Files.Sum(f => f.Size);
     public long TotalBytesFor(AsrModel model) => FilesFor(model).Sum(f => f.Size);
 
+    /// Verified bytes already present on disk for a given ASR model (including shared files).
+    public long VerifiedBytesFor(AsrModel model)
+    {
+        long verified = 0;
+        foreach (var f in FilesFor(model))
+        {
+            var path = PathOf(f.RelativePath);
+            if (new FileInfo(path) is { Exists: true } i && f.Fits(i.Length) && File.Exists(path + ".ok"))
+                verified += f.Size;
+        }
+        return verified;
+    }
+
     /// Present with the right size; the hash is checked once after download and remembered.
     public bool Ready => IsReady(AsrModel.SenseVoice);
     public bool IsReady(AsrModel model) => FilesFor(model).All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
                                                                     && File.Exists(PathOf(f.RelativePath) + ".ok"));
+
+    /// Deletes only the ASR-specific files for `model`, keeping shared VAD & voiceprint models intact.
+    public void DeleteAsr(AsrModel model)
+    {
+        foreach (var f in AsrFilesOf(model))
+        {
+            var path = PathOf(f.RelativePath);
+            foreach (var p in new[] { path, path + ".ok", path + ".part" })
+                try { if (File.Exists(p)) File.Delete(p); } catch { }
+        }
+    }
 
     /// Downloads what is missing. `progress` gets (bytes done, bytes total).
     public Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct) =>

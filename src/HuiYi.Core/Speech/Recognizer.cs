@@ -41,24 +41,26 @@ public sealed class Recognizer : IDisposable
     private bool disposed;
 
     public AsrModel Model { get; }
+    public string? ForcedLanguage => forcedLanguage;
 
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
     {
         Model = model;
         forcedLanguage = string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? null
-            : language.Trim().ToLowerInvariant();
+            : language.Trim();
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
-        if (model == AsrModel.WhisperSmall)
+        if (AsrModels.IsWhisper(model))
         {
-            config.ModelConfig.Whisper.Encoder = models.WhisperSmallEncoder;
-            config.ModelConfig.Whisper.Decoder = models.WhisperSmallDecoder;
-            config.ModelConfig.Whisper.Language = forcedLanguage ?? "";
+            var isBase = model == AsrModel.WhisperBase;
+            config.ModelConfig.Whisper.Encoder = isBase ? models.WhisperBaseEncoder : models.WhisperSmallEncoder;
+            config.ModelConfig.Whisper.Decoder = isBase ? models.WhisperBaseDecoder : models.WhisperSmallDecoder;
+            config.ModelConfig.Whisper.Language = WhisperLanguageCode(forcedLanguage);
             config.ModelConfig.Whisper.Task = "transcribe";
             config.ModelConfig.Whisper.TailPaddings = -1;
-            config.ModelConfig.Tokens = models.WhisperSmallTokens;
+            config.ModelConfig.Tokens = isBase ? models.WhisperBaseTokens : models.WhisperSmallTokens;
         }
         else
         {
@@ -72,6 +74,16 @@ public sealed class Recognizer : IDisposable
         config.ModelConfig.Debug = 0;
         config.DecodingMethod = "greedy_search";
         recognizer = new OfflineRecognizer(config);
+    }
+
+    /// Normalizes our language codes (e.g. "zh-CN") into Whisper's ISO 639-1 code ("zh"), or "" for auto-detect.
+    internal static string WhisperLanguageCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || code.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+        var lower = code.Trim().ToLowerInvariant();
+        if (lower.StartsWith("zh")) return "zh";
+        var dash = lower.IndexOf('-');
+        return dash > 0 ? lower[..dash] : lower;
     }
 
     /// The user's glossary (Glossary.Fix): every text recognized — the meeting, imported media, my

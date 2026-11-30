@@ -22,6 +22,7 @@ using Google.Android.Material.TextField;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.Localization;
+using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
 using Uri = Android.Net.Uri;
 
@@ -519,7 +520,9 @@ public sealed class LiveFragment : Fragment
         if (readyPostProcessText != null)
             readyPostProcessText.Text = L.T("正在校对发言人与生成纪要…");
 
-        var ready = Model.Models.Ready;
+        var active = Model.ActiveAsrModel;
+        var activeInfo = AsrModels.InfoOf(active);
+        var ready = Model.ModelsReady;
         if (readyModelDot != null)
             readyModelDot.Background = MakeCircle(ready ? ColorOnAir : ColorWarn);
         if (readyModelStatus != null)
@@ -530,8 +533,8 @@ public sealed class LiveFragment : Fragment
         if (readyModelDetail != null)
         {
             readyModelDetail.Text = ready
-                ? L.T("识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分")
-                : L.F("约 {0:0} MB · 只需下载一次", Model.Models.TotalBytes / 1_000_000.0);
+                ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+                : L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", Model.Models.TotalBytesFor(active) / 1_000_000.0);
         }
         if (readyModelActionBtn != null)
         {
@@ -607,7 +610,7 @@ public sealed class LiveFragment : Fragment
     {
         if (Model.IsListening || startingMeeting || !IsAdded) return;
 
-        if (!Model.Models.Ready)
+        if (!Model.ModelsReady)
         {
             Model.Say(L.T("请先完成识别模型下载"));
             (Activity as MainActivity)?.OpenSetup();
