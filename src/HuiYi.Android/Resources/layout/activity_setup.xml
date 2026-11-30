@@ -212,6 +212,16 @@
             android:layout_marginTop="14dp"
             android:orientation="vertical" />
 
+        <TextView
+            android:id="@+id/modelsRecommendHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:lineSpacingMultiplier="1.3"
+            android:text="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。"
+            android:textColor="@color/huiyi_muted"
+            android:textSize="12sp" />
+
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

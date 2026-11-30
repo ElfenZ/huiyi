@@ -970,6 +970,17 @@ public sealed class SettingsFragment : Fragment
         var cardsHost = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
         root.AddView(cardsHost);
 
+        var recommendHint = new TextView(ctx)
+        {
+            Text = L.T("推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。"),
+            TextSize = 12f,
+        };
+        recommendHint.SetTextColor(new Color(ColorMuted));
+        var recLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        recLp.SetMargins(Dp(2), 0, Dp(2), Dp(6));
+        recommendHint.LayoutParameters = recLp;
+        root.AddView(recommendHint);
+
         var langSection = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
         var langLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
         langLp.SetMargins(0, Dp(6), 0, 0);

@@ -2774,20 +2774,11 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="SenseVoice（默认）" xml:space="preserve">
     <value>SenseVoice（標準）</value>
   </data>
-  <data name="中/英/日/韩/粤 · 实时极速 · 约 240 MB" xml:space="preserve">
-    <value>中/英/日/韓/広東語・超高速・約 240 MB</value>
-  </data>
   <data name="Whisper Base（多语轻量）" xml:space="preserve">
     <value>Whisper Base（多言語・軽量）</value>
   </data>
-  <data name="99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB" xml:space="preserve">
-    <value>99 言語対応（露/独/仏など）・軽量・約 160 MB</value>
-  </data>
   <data name="Whisper Small（多语高精度）" xml:space="preserve">
     <value>Whisper Small（多言語・高精度）</value>
-  </data>
-  <data name="99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB" xml:space="preserve">
-    <value>99 言語対応（露/独/仏など）・高精度（区切り出力）・約 375 MB</value>
   </data>
   <data name="仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准" xml:space="preserve">
     <value>Whisper モデルのみ有効。特定言語を指定すると認識精度が上がります。</value>
@@ -2809,5 +2800,17 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
     <value>約 {0:0} MB・設定からいつでも切替・管理可能</value>
+  </data>
+  <data name="中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB" xml:space="preserve">
+    <value>中/英/日/韓/広東語に最適・句読点付き・超高速・約 240 MB</value>
+  </data>
+  <data name="适合俄/德/法等小语种 · 轻量较快（手机推荐）· 约 160 MB" xml:space="preserve">
+    <value>露/独/仏など多言語向け・軽量高速（スマホ推奨）・約 160 MB</value>
+  </data>
+  <data name="适合俄/德/法等小语种 · 精度更高（电脑推荐）· 约 375 MB" xml:space="preserve">
+    <value>露/独/仏など多言語向け・高精度（PC 推奨）・約 375 MB</value>
+  </data>
+  <data name="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。" xml:space="preserve">
+    <value>おすすめ：中/英/日/韓/広東語の会議には SenseVoice（句読点付き・最速）を優先し、ロシア語・ドイツ語・フランス語などの多言語会議で Whisper に切り替えてください。</value>
   </data>
 </root>

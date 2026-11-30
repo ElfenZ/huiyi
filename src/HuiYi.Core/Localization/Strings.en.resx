@@ -2774,20 +2774,11 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="SenseVoice（默认）" xml:space="preserve">
     <value>SenseVoice (Default)</value>
   </data>
-  <data name="中/英/日/韩/粤 · 实时极速 · 约 240 MB" xml:space="preserve">
-    <value>ZH/EN/JA/KO/YUE · Ultra-fast live · ~240 MB</value>
-  </data>
   <data name="Whisper Base（多语轻量）" xml:space="preserve">
     <value>Whisper Base (Multilingual Light)</value>
   </data>
-  <data name="99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB" xml:space="preserve">
-    <value>99 languages (RU/DE/FR…) · Lightweight · ~160 MB</value>
-  </data>
   <data name="Whisper Small（多语高精度）" xml:space="preserve">
     <value>Whisper Small (Multilingual Accurate)</value>
-  </data>
-  <data name="99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB" xml:space="preserve">
-    <value>99 languages (RU/DE/FR…) · Higher accuracy, sentence-by-sentence · ~375 MB</value>
   </data>
   <data name="仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准" xml:space="preserve">
     <value>Applies to Whisper models only. Picking a specific language improves accuracy.</value>
@@ -2809,5 +2800,17 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
     <value>~{0:0} MB · Switch or manage models anytime in Settings</value>
+  </data>
+  <data name="中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB" xml:space="preserve">
+    <value>Best for ZH/EN/JA/KO/YUE · Full punctuation, ultra-fast · ~240 MB</value>
+  </data>
+  <data name="适合俄/德/法等小语种 · 轻量较快（手机推荐）· 约 160 MB" xml:space="preserve">
+    <value>For RU/DE/FR &amp; other languages · Lightweight (mobile pick) · ~160 MB</value>
+  </data>
+  <data name="适合俄/德/法等小语种 · 精度更高（电脑推荐）· 约 375 MB" xml:space="preserve">
+    <value>For RU/DE/FR &amp; other languages · Higher accuracy (desktop pick) · ~375 MB</value>
+  </data>
+  <data name="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。" xml:space="preserve">
+    <value>Tip: Use SenseVoice for Chinese/English/Japanese/Korean/Cantonese (fastest with full punctuation). Switch to Whisper for Russian, German, French, and other languages.</value>
   </data>
 </root>

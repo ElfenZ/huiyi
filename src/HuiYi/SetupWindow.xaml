@@ -35,8 +35,10 @@
                     <TextBlock Text="{local:Loc Key='第 1 步 · 准备识别模型'}" Style="{StaticResource Overline}"/>
                     <TextBlock Text="{local:Loc Key='选择本机语音识别模型'}" FontSize="22" FontWeight="SemiBold"/>
                     <TextBlock x:Name="ModelSummary" Style="{StaticResource Helper}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                    <StackPanel x:Name="SetupModelList" Margin="0,14,0,0"/>
-                    <ProgressBar x:Name="ModelProgress" Height="8" Margin="0,16,0,0" Foreground="#4F5BD5" Background="#ECEEFC" BorderThickness="0" Maximum="1"/>
+                    <StackPanel x:Name="SetupModelList" Margin="0,12,0,0"/>
+                    <TextBlock Style="{StaticResource Helper}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"
+                               Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>
+                    <ProgressBar x:Name="ModelProgress" Height="8" Margin="0,12,0,0" Foreground="#4F5BD5" Background="#ECEEFC" BorderThickness="0" Maximum="1"/>
                     <DockPanel Margin="0,10,0,0">
                         <Button x:Name="ModelBtn" DockPanel.Dock="Right" Content="{local:Loc Key='下载'}" Style="{StaticResource PrimaryBtn}" Click="Model_Click"/>
                         <TextBlock x:Name="ModelText" VerticalAlignment="Center" FontSize="13" Foreground="#646B80" TextWrapping="Wrap"/>

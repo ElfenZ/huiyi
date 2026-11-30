@@ -16,9 +16,9 @@ public static class AsrModels
 {
     public static readonly AsrModelInfo[] All =
     [
-        new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤 · 实时极速 · 约 240 MB", 239_549_735, false),
-        new(AsrModel.WhisperBase, "whisper-base", "Whisper Base（多语轻量）", "99 种语言（含俄/德/法等）· 轻量较快 · 约 160 MB", 160_609_290, true),
-        new(AsrModel.WhisperSmall, "whisper-small", "Whisper Small（多语高精度）", "99 种语言（含俄/德/法等）· 精度更高，停顿出句 · 约 375 MB", 375_485_327, true),
+        new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB", 239_549_735, false),
+        new(AsrModel.WhisperBase, "whisper-base", "Whisper Base（多语轻量）", "适合俄/德/法等小语种 · 轻量较快（手机推荐）· 约 160 MB", 160_609_290, true),
+        new(AsrModel.WhisperSmall, "whisper-small", "Whisper Small（多语高精度）", "适合俄/德/法等小语种 · 精度更高（电脑推荐）· 约 375 MB", 375_485_327, true),
     ];
 
     public static AsrModel Parse(string? id) => id?.Trim().ToLowerInvariant() switch

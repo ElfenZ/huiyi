@@ -48,6 +48,7 @@ public sealed class SetupActivity : AppCompatActivity
     private TextView? modelsSizeDesc;
     private TextView? modelsDesc;
     private LinearLayout? setupModelChoices;
+    private TextView? modelsRecommendHint;
     private LinearProgressIndicator? modelsProgress;
     private TextView? modelsStatusText;
     private TextView? modelsDetailText;
@@ -165,6 +166,7 @@ public sealed class SetupActivity : AppCompatActivity
         modelsSizeDesc = FindViewById<TextView>(Resource.Id.modelsSizeDesc);
         modelsDesc = FindViewById<TextView>(Resource.Id.modelsDesc);
         setupModelChoices = FindViewById<LinearLayout>(Resource.Id.setupModelChoices);
+        modelsRecommendHint = FindViewById<TextView>(Resource.Id.modelsRecommendHint);
         modelsProgress = FindViewById<LinearProgressIndicator>(Resource.Id.modelsProgress);
         modelsStatusText = FindViewById<TextView>(Resource.Id.modelsStatusText);
         modelsDetailText = FindViewById<TextView>(Resource.Id.modelsDetailText);
@@ -266,6 +268,7 @@ public sealed class SetupActivity : AppCompatActivity
         if (modelsTitle != null) modelsTitle.Text = L.T("选择本机语音识别模型");
         if (modelsSizeDesc != null) modelsSizeDesc.Text = L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", Model.Models.TotalBytesFor(Model.ActiveAsrModel) / 1_000_000.0);
         if (modelsDesc != null) modelsDesc.Text = L.T("包含 SenseVoice 语音识别、Silero VAD 语音检测与 3D-Speaker 声纹模型，全部校验 SHA-256。");
+        if (modelsRecommendHint != null) modelsRecommendHint.Text = L.T("推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。");
         if (modelsMirrorTitle != null) modelsMirrorTitle.Text = L.T("中国加速通道");
         if (modelsMirrorSub != null) modelsMirrorSub.Text = L.T("优先通过国内镜像高速下载模型，失败时自动回退官方源");
         if (modelsCancelBtn != null) modelsCancelBtn.Text = L.T("取消");
