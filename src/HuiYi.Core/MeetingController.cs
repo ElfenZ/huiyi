@@ -589,47 +589,53 @@ public sealed class MeetingController
         }
         string? missing = null;
         string? expect = null;
+        var needsTranslation = settings.TranslationOn && !Languages.SameLanguage(seg.Lang, target);
         lock (gate)
         {
             lastShownId = lineId;
-            // What the draft lacks of the line, null when the recognizer heard it again differently.
-            // (Lined up loosely as a last resort: a word may be dropped or said twice, but what was read
-            // stays on screen rather than turning into the line's own translation in other words.)
-            // A draft of more than the line (a long line ended early at a sentence or clause end, the
-            // words after it going on as the next line) would say those words twice: only a draft
-            // within the line stands in for it.
-            bool Within(string from) => from.Length > 0 && StableDraft.Letters(from) <= StableDraft.Letters(seg.Text) + StableDraft.MaxDrift;
-            var rest = draft.Length > 0 && Within(draftFrom) ? StableDraft.Rest(draftFrom, seg.Text) ?? StableDraft.RestLoosely(draftFrom, seg.Text) : null;
-            // The sentence being said came out differently once finished: keep the sentences that had
-            // ended, and translate the rest of the line after them.
-            if (rest == null && endedDst.Length > 0 && Within(endedSrc) && (StableDraft.Rest(endedSrc, seg.Text) ?? StableDraft.RestLoosely(endedSrc, seg.Text)) is { } afterEnded)
+            if (!needsTranslation)
             {
-                draft = endedDst;
-                rest = afterEnded;
-            }
-            if (rest != null && settings.TranslationOn)
-            {
-                // A piece joined on: the line's translation as on screen plus the draft of the piece.
-                // The earlier part must have words on screen that stay (kept, or its own translation).
-                var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
-                var stays = !joined || (before is { Length: > 0 } && (settled.Contains(lineId) || !standIns.ContainsKey(lineId)));
-                standIns[lineId] = expect = StableDraft.Join(before ?? "", draft, target);
-                if (stays)
-                {
-                    settled.Add(lineId);
-                    if (rest.Length > 0) missing = rest;
-                }
-                else settled.Remove(lineId);
+                // Finalized line needs no translation (same language as target): never keep a stale
+                // draft translation from a misdetected partial (e.g. "hat" -> "帽子" over a Chinese line).
+                standIns.Remove(lineId);
+                settled.Remove(lineId);
             }
             else
             {
-                // No draft to keep: the line's own translation shows when it comes.
-                if (draft.Length > 0 && settings.TranslationOn && Within(draftFrom))
+                // What the draft lacks of the line, null when the recognizer heard it again differently.
+                bool Within(string from) => from.Length > 0 && StableDraft.Letters(from) <= StableDraft.Letters(seg.Text) + StableDraft.MaxDrift;
+                var rest = draft.Length > 0 && Within(draftFrom) ? StableDraft.Rest(draftFrom, seg.Text) ?? StableDraft.RestLoosely(draftFrom, seg.Text) : null;
+                // The sentence being said came out differently once finished: keep the sentences that had
+                // ended, and translate the rest of the line after them.
+                if (rest == null && endedDst.Length > 0 && Within(endedSrc) && (StableDraft.Rest(endedSrc, seg.Text) ?? StableDraft.RestLoosely(endedSrc, seg.Text)) is { } afterEnded)
                 {
-                    var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
-                    standIns[lineId] = StableDraft.Join(before ?? "", draft, target);
+                    draft = endedDst;
+                    rest = afterEnded;
                 }
-                settled.Remove(lineId);
+                if (rest != null)
+                {
+                    // A piece joined on: the line's translation as on screen plus the draft of the piece.
+                    // The earlier part must have words on screen that stay (kept, or its own translation).
+                    var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
+                    var stays = !joined || (before is { Length: > 0 } && (settled.Contains(lineId) || !standIns.ContainsKey(lineId)));
+                    standIns[lineId] = expect = StableDraft.Join(before ?? "", draft, target);
+                    if (stays)
+                    {
+                        settled.Add(lineId);
+                        if (rest.Length > 0) missing = rest;
+                    }
+                    else settled.Remove(lineId);
+                }
+                else
+                {
+                    // No draft to keep: the line's own translation shows when it comes.
+                    if (draft.Length > 0 && Within(draftFrom))
+                    {
+                        var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
+                        standIns[lineId] = StableDraft.Join(before ?? "", draft, target);
+                    }
+                    settled.Remove(lineId);
+                }
             }
         }
         LineChanged?.Invoke(lineId);

@@ -9,11 +9,46 @@ public static class HeardText
     private static readonly HashSet<char> Lead =
         ['.', ',', ';', ':', '!', '?', '…', '、', '，', '。', '；', '：', '！', '？', '-', '–', '—'];
 
+    // Non-speech stage directions emitted by Whisper (e.g. "[laughter]", "(music)", "♪ ... ♪").
+    private static readonly Regex WhisperTags = new(
+        @"(?:\s*[\[\(]\s*(?:laughter|laughing|laughs|music|applause|cheering|cough|coughing|sigh|sighs|sighing|silence|blank_audio|inaudible|noise|groan|gasp|snicker|chuckle|snort|bell|ringing|beeping|panting|screaming|crying|sobbing|clapping|chewing|footsteps|door|typing|background\s+noise|foreign|speaking\s+[a-z]+)\s*[\]\)]\s*)|♪[^♪]*♪|🎵",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Lazy<Dictionary<char, char>> TradToSimp = new(() =>
+    {
+        var map = new Dictionary<char, char>(3000);
+        using var stream = typeof(HeardText).Assembly.GetManifestResourceStream("HuiYi.t2s.txt");
+        if (stream == null) return map;
+        using var reader = new StreamReader(stream);
+        string? line;
+        while ((line = reader.ReadLine()) != null)
+            if (line.Length >= 2) map[line[0]] = line[1];
+        return map;
+    });
+
+    /// Converts Traditional Chinese characters to Simplified using the embedded table (zero-alloc when unchanged).
+    public static string ToSimplified(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var map = TradToSimp.Value;
+        if (map.Count == 0) return text;
+        char[]? buf = null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (map.TryGetValue(text[i], out var simp))
+            {
+                buf ??= text.ToCharArray();
+                buf[i] = simp;
+            }
+        }
+        return buf == null ? text : new string(buf);
+    }
+
     /// Speech recognition leaves stray marks where it hears breaths and hesitations: "in..........",
-    /// ", , that". They start lines, and a translator turns them into "，……" or worse.
+    /// ", , that", or Whisper sound-effect markers like "[laughter]". Strip them before display/translation.
     public static string Clean(string text)
     {
-        var s = text;
+        var s = WhisperTags.Replace(text, " ");
         s = Regex.Replace(s, @"\s*[.。]{2,}|\s*…+", "…");
         s = Regex.Replace(s, @"…(?:[\s,，]*…)+", "…");
         s = Regex.Replace(s, @"([,，])(?:\s*[,，])+", "$1");

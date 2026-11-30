@@ -48,4 +48,20 @@ public class HeardTextTests
     [InlineData("between…", "loading a ship.", "between… loading a ship.")]
     [InlineData("我们下周", "再看", "我们下周再看")]
     public void JoinedText(string a, string b, string expected) => Assert.Equal(expected, HeardText.Join(a, b));
+
+    [Theory]
+    [InlineData("[laughter]", "")]
+    [InlineData("[Music] Hello everyone (applause)", "Hello everyone")]
+    [InlineData("♪ la la la ♪ Good morning", "Good morning")]
+    [InlineData("API (v2) [important]", "API (v2) [important]")]
+    public void StripsWhisperSoundTagsOnly(string input, string expected) => Assert.Equal(expected, HeardText.Clean(input));
+
+    [Fact]
+    public void ConvertsTraditionalChineseToSimplified()
+    {
+        Assert.Equal("原来这个社会对于女性的要求是贤妻良母，现代的独立女性不能够有情感的动摇",
+            HeardText.ToSimplified("原來這個社會對於女性的要求是賢妻良母，現代的獨立女性不能夠有情感的動搖"));
+        const string plain = "已经是简体中文 Hello 123";
+        Assert.Same(plain, HeardText.ToSimplified(plain));
+    }
 }

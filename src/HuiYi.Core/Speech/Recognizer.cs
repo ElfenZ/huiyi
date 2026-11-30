@@ -103,14 +103,22 @@ public sealed class Recognizer : IDisposable
             recognizer.Decode(stream);
             var r = stream.Result;
             var text = r.Text.Trim();
+            var tag = forcedLanguage ?? LangTag(r);
+            var lang = Languages.FromRecognizer(tag, text, multilingual: Model != AsrModel.SenseVoice);
+            // Whisper mixes Traditional Chinese into Mandarin output; normalize to Simplified before
+            // glossary matching unless the user explicitly forced Traditional Chinese.
+            if (AsrModels.IsWhisper(Model) && lang == "zh-CN" && text.Length > 0
+                && !string.Equals(forcedLanguage, "zh-TW", StringComparison.OrdinalIgnoreCase))
+            {
+                text = HeardText.ToSimplified(text);
+            }
             IReadOnlyList<TermFix>? fixes = null;
             if (Fix != null && text.Length > 0)
             {
                 try { (text, fixes) = Fix(text); }
                 catch (Exception e) { Log.Debug($"glossary: fix failed {e.Message}"); }
             }
-            var tag = forcedLanguage ?? LangTag(r);
-            return new Recognized(text, Languages.FromRecognizer(tag, text, multilingual: Model != AsrModel.SenseVoice),
+            return new Recognized(text, lang,
                 r.Tokens, r.Timestamps, fixes is { Count: > 0 } ? fixes : null);
         }
     }

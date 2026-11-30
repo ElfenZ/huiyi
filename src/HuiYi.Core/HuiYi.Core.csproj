@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- Toneless pinyin per character (mozillazg/pinyin-data, MIT): the glossary's sound-alike matching. -->
     <EmbeddedResource Include="Resources\pinyin.txt" LogicalName="HuiYi.pinyin.txt" />
+    <!-- Traditional-to-Simplified character table (BYVoid/OpenCC TSCharacters, Apache-2.0) for Whisper Chinese transcripts. -->
+    <EmbeddedResource Include="Resources\t2s.txt" LogicalName="HuiYi.t2s.txt" />
   </ItemGroup>
 
 </Project>
