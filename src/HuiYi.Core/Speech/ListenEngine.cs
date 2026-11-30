@@ -361,7 +361,7 @@ public sealed class ListenEngine : IDisposable
                 }
                 else runStart = -1;
 
-                if (!offline && vad.IsSpeechDetected())
+                if (!offline && partialEvery > TimeSpan.Zero && vad.IsSpeechDetected())
                 {
                     // Silero needs ~0.3 s of speech to say so: start the live line a little earlier.
                     if (speechStart < 0) speechStart = Math.Max(0, fed - (long)(0.6 * rate));

@@ -23,6 +23,12 @@ if (Environment.GetEnvironmentVariable("HUIYI_DATA") is { Length: > 0 } dataDir)
 WindowsPlatform.EnsureRegistered();
 var cmd = args.FirstOrDefault() ?? "help";
 var models = new ModelStore();
+var asrModel = AsrModels.Parse(Environment.GetEnvironmentVariable("HUIYI_ASR"));
+var asrLang = Environment.GetEnvironmentVariable("HUIYI_ASR_LANG");
+var asrThreads = int.TryParse(Environment.GetEnvironmentVariable("HUIYI_THREADS"), out var thr) && thr > 0 ? thr : 4;
+TimeSpan? partialEvery = int.TryParse(Environment.GetEnvironmentVariable("HUIYI_PARTIAL_MS"), out var pms)
+    ? TimeSpan.FromMilliseconds(Math.Max(0, pms))
+    : null;
 string[] sys = Windows.System.UserProfile.GlobalizationPreferences.Languages.ToArray();
 
 switch (cmd)
@@ -30,22 +36,22 @@ switch (cmd)
     case "models":
     {
         var last = -1;
-        await models.Download(new Progress<(long Done, long Total)>(p =>
+        await models.Download(asrModel, new Progress<(long Done, long Total)>(p =>
         {
-            var pct = (int)(p.Done * 100 / p.Total);
-            if (pct != last) { last = pct; Console.Write($"\r{pct}%"); }
+            var pct = (int)(p.Done * 100 / Math.Max(1, p.Total));
+            if (pct != last) { last = pct; Console.Write($"\r[{AsrModels.IdOf(asrModel)}] {pct}%"); }
         }), CancellationToken.None);
-        Console.WriteLine($"\nready: {models.Ready}");
+        Console.WriteLine($"\n[{AsrModels.IdOf(asrModel)}] ready: {models.IsReady(asrModel)}");
         break;
     }
     case "transcribe":
     {
-        using var rec = new Recognizer(models) { Fix = GlossaryFix() };
+        using var rec = new Recognizer(models, threads: asrThreads, model: asrModel, language: asrLang) { Fix = GlossaryFix() };
         var samples = ReadAll(args[1]);
         var w = Stopwatch.StartNew();
         var r = rec.Recognize(samples);
-        Console.WriteLine($"[{r.Lang}] {r.Text}");
-        Console.WriteLine($"{samples.Length / 16000.0:F1} s audio decoded in {w.ElapsedMilliseconds} ms");
+        Console.WriteLine($"[{AsrModels.IdOf(asrModel)}:{r.Lang}] {r.Text}");
+        Console.WriteLine($"{samples.Length / 16000.0:F1} s audio decoded in {w.ElapsedMilliseconds} ms (RTF {w.Elapsed.TotalSeconds / Math.Max(0.01, samples.Length / 16000.0):F2})");
         break;
     }
     case "listen":
@@ -69,8 +75,8 @@ switch (cmd)
         var ai = subs ? AppAi() : new AiClient();
         var translator = new TranslationService(ai) { Machine = () => settings.MachineTranslator };
         var notes = new NotesEngine(ai, store);
-        using var rec = new Recognizer(models) { Fix = GlossaryFix() };
-        var listen = new ListenEngine(rec, models);
+        using var rec = new Recognizer(models, model: asrModel, language: asrLang) { Fix = GlossaryFix() };
+        var listen = new ListenEngine(rec, models, partialEvery: partialEvery);
         using var prints = new Voiceprints(models);
         var tagger = new SpeakerTagger(() => prints);
         // As the app does; HUIYI_TURNS=0 leaves long stretches whole, for comparing.

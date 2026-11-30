@@ -29,25 +29,44 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
     }
 }
 
-/// SenseVoice through sherpa-onnx: one model for Chinese, English, Japanese, Korean and Cantonese,
-/// with the spoken language in the result. Not streaming, but a 10 s clip decodes in ~0.1 s on a
-/// desktop CPU, so partial text is just the clip so far decoded again. Thread-safe (one decode at a
-/// time); listening and speak-back share it.
+/// Offline speech recognition through sherpa-onnx: SenseVoice by default (fast non-autoregressive,
+/// zh/en/ja/ko/yue), or Whisper Small (99 languages, autoregressive 30 s window). Thread-safe (one
+/// decode at a time); listening and speak-back share it.
 public sealed class Recognizer : IDisposable
 {
     public const int SampleRate = 16000;
     private readonly OfflineRecognizer recognizer;
     private readonly object gate = new();
+    private readonly string? forcedLanguage;
+    private bool disposed;
 
-    public Recognizer(ModelStore models, int threads = 4)
+    public AsrModel Model { get; }
+
+    public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
     {
+        Model = model;
+        forcedLanguage = string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : language.Trim().ToLowerInvariant();
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
-        config.ModelConfig.SenseVoice.Model = models.SenseVoiceModel;
-        config.ModelConfig.SenseVoice.Language = "auto";
-        config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
-        config.ModelConfig.Tokens = models.SenseVoiceTokens;
+        if (model == AsrModel.WhisperSmall)
+        {
+            config.ModelConfig.Whisper.Encoder = models.WhisperSmallEncoder;
+            config.ModelConfig.Whisper.Decoder = models.WhisperSmallDecoder;
+            config.ModelConfig.Whisper.Language = forcedLanguage ?? "";
+            config.ModelConfig.Whisper.Task = "transcribe";
+            config.ModelConfig.Whisper.TailPaddings = -1;
+            config.ModelConfig.Tokens = models.WhisperSmallTokens;
+        }
+        else
+        {
+            config.ModelConfig.SenseVoice.Model = models.SenseVoiceModel;
+            config.ModelConfig.SenseVoice.Language = "auto";
+            config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
+            config.ModelConfig.Tokens = models.SenseVoiceTokens;
+        }
         config.ModelConfig.NumThreads = threads;
         config.ModelConfig.Provider = "cpu";
         config.ModelConfig.Debug = 0;
@@ -66,6 +85,7 @@ public sealed class Recognizer : IDisposable
         if (samples.Length < SampleRate / 10 || !samples.Any(v => Math.Abs(v) > 1e-5f)) return new Recognized("", "");
         lock (gate)
         {
+            if (disposed) return new Recognized("", "");
             using var stream = recognizer.CreateStream();
             stream.AcceptWaveform(SampleRate, samples);
             recognizer.Decode(stream);
@@ -77,7 +97,9 @@ public sealed class Recognizer : IDisposable
                 try { (text, fixes) = Fix(text); }
                 catch (Exception e) { Log.Debug($"glossary: fix failed {e.Message}"); }
             }
-            return new Recognized(text, Languages.FromRecognizer(LangTag(r), text), r.Tokens, r.Timestamps, fixes is { Count: > 0 } ? fixes : null);
+            var tag = forcedLanguage ?? LangTag(r);
+            return new Recognized(text, Languages.FromRecognizer(tag, text, multilingual: Model != AsrModel.SenseVoice),
+                r.Tokens, r.Timestamps, fixes is { Count: > 0 } ? fixes : null);
         }
     }
 
@@ -86,5 +108,13 @@ public sealed class Recognizer : IDisposable
         r.GetType().GetProperty("Lang")?.GetValue(r) as string;
 
     // A decode still running on a listening thread finishes first: freeing the model under it crashes.
-    public void Dispose() { lock (gate) recognizer.Dispose(); }
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            recognizer.Dispose();
+        }
+    }
 }

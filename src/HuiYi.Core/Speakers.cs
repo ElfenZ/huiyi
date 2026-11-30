@@ -21,6 +21,7 @@ public sealed class Voiceprints : IDisposable
     public const double MaxSeconds = 20;
     private readonly SpeakerEmbeddingExtractor extractor;
     private readonly object gate = new();
+    private bool disposed;
 
     public Voiceprints(ModelStore models, int threads = 4)
     {
@@ -35,6 +36,7 @@ public sealed class Voiceprints : IDisposable
         var clip = samples.Length > max ? samples[..max] : samples;
         lock (gate)
         {
+            if (disposed) return null;
             using var stream = extractor.CreateStream();
             stream.AcceptWaveform(Recognizer.SampleRate, clip);
             stream.InputFinished();
@@ -49,7 +51,15 @@ public sealed class Voiceprints : IDisposable
         }
     }
 
-    public void Dispose() => extractor.Dispose();
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            extractor.Dispose();
+        }
+    }
 }
 
 /// Groups voiceprints as lines arrive, never revising a line already labelled. A line joins the

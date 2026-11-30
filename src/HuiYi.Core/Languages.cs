@@ -104,33 +104,59 @@ public static class Languages
         "fr" => "French",
         "de" => "German",
         "pt" => "Portuguese",
+        "ru" => "Russian",
+        "it" => "Italian",
+        "ar" => "Arabic",
+        "th" => "Thai",
+        "vi" => "Vietnamese",
+        "hi" => "Hindi",
+        "uk" => "Ukrainian",
+        "tr" => "Turkish",
+        "pl" => "Polish",
+        "nl" => "Dutch",
+        "id" => "Indonesian",
         "auto" => "the spoken language",
         _ => code,
     };
 
-    /// The language a recognized line is in, from SenseVoice's tag when there is one, else from its
-    /// script: kana is Japanese, hangul Korean, other CJK Chinese, the rest English.
-    public static string FromRecognizer(string? tag, string text)
+    /// The language a recognized line is in, from the recognizer's tag (or forced Whisper language)
+    /// when there is one, else from its script. In multilingual mode (Whisper), non-CJK scripts like
+    /// Cyrillic/Arabic/Thai are detected directly and accented Latin falls back to "auto" rather than "en".
+    public static string FromRecognizer(string? tag, string text, bool multilingual = false)
     {
-        switch (tag?.Trim('<', '|', '>'))
+        var cleanTag = tag?.Trim('<', '|', '>', ' ').ToLowerInvariant();
+        switch (cleanTag)
         {
-            case "zh": return "zh-CN";
+            case "zh" or "zh-cn": return "zh-CN";
+            case "zh-tw": return "zh-TW";
             case "en": return "en";
             case "ja": return "ja";
             case "ko": return "ko";
             case "yue": return "yue";
+            case "ru" or "fr" or "de" or "es" or "pt" or "it" or "ar" or "th" or "vi" or "hi" or "uk" or "tr" or "pl" or "nl" or "id":
+                return cleanTag;
         }
-        int kana = 0, hangul = 0, han = 0, latin = 0;
+        int kana = 0, hangul = 0, han = 0, cyrillic = 0, arabic = 0, thai = 0, devanagari = 0, latinExt = 0, latin = 0;
         foreach (var ch in text)
         {
             if (ch is >= '぀' and <= 'ヿ') kana++;
             else if (ch is >= '가' and <= '힯') hangul++;
             else if (ch is >= '一' and <= '鿿') han++;
+            else if (ch is >= '\u0400' and <= '\u04FF') cyrillic++;
+            else if (ch is >= '\u0600' and <= '\u06FF') arabic++;
+            else if (ch is >= '\u0E00' and <= '\u0E7F') thai++;
+            else if (ch is >= '\u0900' and <= '\u097F') devanagari++;
+            else if (ch is >= '\u00C0' and <= '\u024F' or >= '\u1E00' and <= '\u1EFF') { latinExt++; latin++; }
             else if (char.IsLetter(ch)) latin++;
         }
         if (kana > 0 && kana * 4 >= han) return "ja";
         if (hangul > 0) return "ko";
         if (han > 0 && han * 2 >= latin / 4) return "zh-CN";
+        if (cyrillic > 0) return "ru";
+        if (arabic > 0) return "ar";
+        if (thai > 0) return "th";
+        if (devanagari > 0) return "hi";
+        if (multilingual && latinExt > 0) return "auto";
         return "en";
     }
 

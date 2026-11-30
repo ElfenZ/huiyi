@@ -3,9 +3,31 @@ using System.Security.Cryptography;
 
 namespace HuiYi.Speech;
 
-/// The on-device models: SenseVoice (speech recognition for zh/en/ja/ko/yue, k2-fsa, Apache-2.0)
-/// and Silero VAD (MIT). Downloaded on first use, never bundled, each checked against a pinned
-/// SHA-256 before use. Hugging Face first, then its mirror for networks that can't reach it.
+public enum AsrModel
+{
+    SenseVoice,
+    WhisperSmall,
+}
+
+public static class AsrModels
+{
+    public static AsrModel Parse(string? id) => id?.Trim().ToLowerInvariant() switch
+    {
+        "whisper-small" or "whisper_small" or "whispersmall" => AsrModel.WhisperSmall,
+        _ => AsrModel.SenseVoice,
+    };
+
+    public static string IdOf(AsrModel model) => model switch
+    {
+        AsrModel.WhisperSmall => "whisper-small",
+        _ => "sensevoice",
+    };
+}
+
+/// The on-device models: SenseVoice (speech recognition for zh/en/ja/ko/yue, k2-fsa, Apache-2.0),
+/// optional Whisper multilingual models (99 languages, MIT), Silero VAD (MIT), and CAM++ voiceprints.
+/// Downloaded on first use, never bundled, each checked against a pinned SHA-256 before use.
+/// Hugging Face first, then its mirror for networks that can't reach it.
 public sealed class ModelStore
 {
     /// `Also`: the same model as published again upstream (re-exported, same weights), any of which
@@ -18,6 +40,20 @@ public sealed class ModelStore
     }
 
     private const string SenseVoice = "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/";
+    private const string WhisperSmall = "csukuangfj/sherpa-onnx-whisper-small/resolve/main/";
+
+    public static readonly ModelFile[] WhisperSmallFiles =
+    [
+        new("whisper-small/small-encoder.int8.onnx",
+            [$"https://huggingface.co/{WhisperSmall}small-encoder.int8.onnx", $"https://hf-mirror.com/{WhisperSmall}small-encoder.int8.onnx"],
+            112_442_483, "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9"),
+        new("whisper-small/small-decoder.int8.onnx",
+            [$"https://huggingface.co/{WhisperSmall}small-decoder.int8.onnx", $"https://hf-mirror.com/{WhisperSmall}small-decoder.int8.onnx"],
+            262_226_114, "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee"),
+        new("whisper-small/small-tokens.txt",
+            [$"https://huggingface.co/{WhisperSmall}small-tokens.txt", $"https://hf-mirror.com/{WhisperSmall}small-tokens.txt"],
+            816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+    ];
 
     public static readonly ModelFile[] Files =
     [
@@ -70,32 +106,50 @@ public sealed class ModelStore
     public string PathOf(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
     public string SenseVoiceModel => PathOf("sense-voice/model.int8.onnx");
     public string SenseVoiceTokens => PathOf("sense-voice/tokens.txt");
+    public string WhisperSmallEncoder => PathOf("whisper-small/small-encoder.int8.onnx");
+    public string WhisperSmallDecoder => PathOf("whisper-small/small-decoder.int8.onnx");
+    public string WhisperSmallTokens => PathOf("whisper-small/small-tokens.txt");
     public string Vad => PathOf("silero_vad.onnx");
     public string Speaker => PathOf(SpeakerFile);
 
+    public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model switch
+    {
+        AsrModel.WhisperSmall => [.. WhisperSmallFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
+        _ => Files,
+    };
+
     public long TotalBytes => Files.Sum(f => f.Size);
+    public long TotalBytesFor(AsrModel model) => FilesFor(model).Sum(f => f.Size);
 
     /// Present with the right size; the hash is checked once after download and remembered.
-    public bool Ready => Files.All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
-                                        && File.Exists(PathOf(f.RelativePath) + ".ok"));
+    public bool Ready => IsReady(AsrModel.SenseVoice);
+    public bool IsReady(AsrModel model) => FilesFor(model).All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
+                                                                    && File.Exists(PathOf(f.RelativePath) + ".ok"));
 
     /// Downloads what is missing. `progress` gets (bytes done, bytes total).
     public Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct) =>
-        Download(progress, ct, PreferChinaMirror);
+        Download(AsrModel.SenseVoice, progress, ct, PreferChinaMirror);
 
     /// Downloads what is missing using the specified channel preference (China mirror first vs official first).
-    public async Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool preferChinaMirror)
+    public Task Download(IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool preferChinaMirror) =>
+        Download(AsrModel.SenseVoice, progress, ct, preferChinaMirror);
+
+    /// Downloads all required files for the chosen ASR model (including shared VAD & voiceprint models).
+    public async Task Download(AsrModel model, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool? preferChinaMirror = null)
     {
+        var mirror = preferChinaMirror ?? PreferChinaMirror;
+        var files = FilesFor(model);
+        var totalBytes = files.Sum(f => f.Size);
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HuiYi/0.1");
         long doneBefore = 0;
-        foreach (var f in Files)
+        foreach (var f in files)
         {
             var target = PathOf(f.RelativePath);
             if (new FileInfo(target) is { Exists: true } info && f.Fits(info.Length) && File.Exists(target + ".ok"))
             {
                 doneBefore += f.Size;
-                progress?.Report((doneBefore, TotalBytes));
+                progress?.Report((doneBefore, totalBytes));
                 continue;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -105,12 +159,12 @@ public sealed class ModelStore
             {
                 await File.WriteAllTextAsync(target + ".ok", haveHash, ct);
                 doneBefore += f.Size;
-                progress?.Report((doneBefore, TotalBytes));
+                progress?.Report((doneBefore, totalBytes));
                 continue;
             }
             Exception? last = null;
             var ok = false;
-            foreach (var url in OrderUrls(f.Urls, preferChinaMirror))
+            foreach (var url in OrderUrls(f.Urls, mirror))
             {
                 try
                 {
@@ -129,7 +183,7 @@ public sealed class ModelStore
                         {
                             await dst.WriteAsync(buffer.AsMemory(0, n), ct);
                             got += n;
-                            progress?.Report((doneBefore + got, TotalBytes));
+                            progress?.Report((doneBefore + got, totalBytes));
                         }
                     }
                     var hash = await Sha256Of(part, ct);
