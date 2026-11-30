@@ -49,6 +49,7 @@ public sealed class ListenEngine : IDisposable
     private readonly ModelStore models;
     private readonly TimeSpan partialEvery;
     private readonly float vadThreshold;
+    private readonly float maxSpeech;
     private List<Channel> channels = [];
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource cancellation = new();
@@ -74,12 +75,13 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f)
+    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f, float maxSpeech = MaxSpeech)
     {
         this.recognizer = recognizer;
         this.models = models;
         this.partialEvery = partialEvery ?? DefaultPartialEvery;
         this.vadThreshold = Math.Clamp(vadThreshold, 0.1f, 0.9f);
+        this.maxSpeech = Math.Clamp(maxSpeech, 4f, 25f);
     }
 
     public void Start(IAudioSource audio)
@@ -275,7 +277,7 @@ public sealed class ListenEngine : IDisposable
         // A reply often follows after only ~0.2–0.3 s: 0.3 s of quiet ends a line, so it starts its own.
         config.SileroVad.MinSilenceDuration = 0.3f;
         config.SileroVad.MinSpeechDuration = 0.25f;
-        config.SileroVad.MaxSpeechDuration = MaxSpeech;
+        config.SileroVad.MaxSpeechDuration = maxSpeech;
         config.SileroVad.WindowSize = 512;
         config.SampleRate = Recognizer.SampleRate;
         config.NumThreads = 1;
@@ -332,7 +334,7 @@ public sealed class ListenEngine : IDisposable
                         samples = samples[(int)(consumed - start)..];
                         start = consumed;
                     }
-                    var cut = samples.Length >= (MaxSpeech - 0.5f) * rate;
+                    var cut = samples.Length >= (maxSpeech - 0.5f) * rate;
                     var said = Finish(c, samples, start, cut);
                     // The live line continues from where this piece ended.
                     speechStart = vad.IsSpeechDetected() ? start + samples.Length : -1;
@@ -348,7 +350,7 @@ public sealed class ListenEngine : IDisposable
                 if (vad.IsSpeechDetected())
                 {
                     if (runStart < 0) runStart = Math.Max(consumed, fed - (long)(0.6 * rate));
-                    if (fed - runStart >= (MaxSpeech + 1) * rate)
+                    if (fed - runStart >= (maxSpeech + 1) * rate)
                     {
                         Finish(c, Slice(history, runStart, fed), runStart, true);
                         consumed = runStart = fed;
@@ -502,7 +504,9 @@ public sealed class ListenEngine : IDisposable
         var watch = Stopwatch.StartNew();
         var whole = recognizer.Recognize(samples);
         IReadOnlyList<int> points = [];
-        if (Turns != null && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        // Autoregressive Whisper lacks word timestamps and re-decoding sub-splits multiplies latency
+        // (and makes 2 s fragments misdetect languages); speaker tagging per utterance and post-meeting redo still apply.
+        if (Turns != null && !AsrModels.IsWhisper(recognizer.Model) && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }

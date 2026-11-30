@@ -135,9 +135,15 @@ public sealed class AppModel
         {
             Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
         };
-        // Whisper decodes autoregressively over a 30 s window: disable live partial re-decoding so
-        // slower CPUs never build a backlog; SenseVoice keeps fast 0.6 s live drafts.
-        var listen = new ListenEngine(rec, Models, partialEvery: AsrModels.IsWhisper(asrModel) ? TimeSpan.Zero : null);
+        // Whisper decodes autoregressively over a 30 s window: shorten max segment to 6 s so continuous
+        // speech commits quickly, and pace live drafts by model speed (backlog guard skips drafts if behind).
+        var partialEvery = asrModel switch
+        {
+            AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
+            AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
+            _ => (TimeSpan?)null,
+        };
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: AsrModels.IsWhisper(asrModel) ? 6f : 12f);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
