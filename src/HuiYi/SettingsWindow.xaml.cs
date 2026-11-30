@@ -154,6 +154,7 @@ public partial class SettingsWindow : Window
         RenderVoices();
         RenderKey();
         FillSyncPresets();
+        RenderSyncFieldsForPreset();
         RenderSyncStatus();
         loading = wasLoading;
     }
@@ -1032,7 +1033,7 @@ public partial class SettingsWindow : Window
 
     private void Glossary_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenGlossary();
 
-    // MARK: Cloud sync (WebDAV)
+    // MARK: Cloud sync (WebDAV / S3 / OSS / COS / R2)
 
     private void InitSyncUi()
     {
@@ -1040,31 +1041,74 @@ public partial class SettingsWindow : Window
         FillSyncPresets();
         SyncEnabledOn.IsChecked = cfg.Enabled;
         SyncAutoOn.IsChecked = cfg.AutoSync;
-        SyncUrlBox.Text = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? WebDavPresets.NutstoreUrl : cfg.ServerUrl;
+        SyncUrlBox.Text = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? SyncPresets.Find(cfg.Preset).DefaultEndpoint : cfg.ServerUrl;
+        SyncBucketBox.Text = cfg.Bucket;
+        SyncRegionBox.Text = cfg.Region;
+        SyncPathStyleOn.IsChecked = cfg.PathStyle;
         SyncFolderBox.Text = cfg.NormalizedFolder();
         SyncUserBox.Text = cfg.Username;
         SyncEncryptOn.IsChecked = cfg.EncryptEnabled;
         SyncEncryptPanel.Visibility = cfg.EncryptEnabled ? Visibility.Visible : Visibility.Collapsed;
-        RenderSyncHints();
+        RenderSyncFieldsForPreset();
         RenderSyncStatus();
     }
 
     private void FillSyncPresets() => Fill(SyncPresetBox,
-        [(WebDavPresets.NutstoreId, L.T("坚果云（免费推荐）")),
-         (WebDavPresets.CustomId, L.T("自定义 WebDAV（NAS / Alist / Nextcloud）"))],
-        string.IsNullOrWhiteSpace(model.Settings.Sync.Preset) ? WebDavPresets.NutstoreId : model.Settings.Sync.Preset);
+        SyncPresets.All.Select(p => (p.Id, L.T(p.NameKey))).ToArray(),
+        string.IsNullOrWhiteSpace(model.Settings.Sync.Preset) ? SyncPresets.NutstoreId : model.Settings.Sync.Preset);
 
-    private void RenderSyncHints()
+    private void RenderSyncFieldsForPreset()
     {
+        var preset = SyncPresets.Find(TagOf(SyncPresetBox));
+        var isS3 = preset.Kind == SyncBackendKind.S3;
+
+        SyncS3Fields.Visibility = isS3 ? Visibility.Visible : Visibility.Collapsed;
+        SyncPathStyleOn.Visibility = isS3 ? Visibility.Visible : Visibility.Collapsed;
+
+        UiText.Set(SyncUrlLabel, "Text", () => isS3 ? L.T("Endpoint 地址") : L.T("服务器地址"));
+        UiText.Set(SyncFolderLabel, "Text", () => isS3 ? L.T("同步前缀") : L.T("同步目录"));
+        UiText.Set(SyncUserLabel, "Text", () => preset.Id switch
+        {
+            SyncPresets.TencentCosId => "SecretId",
+            _ when isS3 => "Access Key ID",
+            _ => L.T("账号"),
+        });
+        UiText.Set(SyncPassLabel, "Text", () => preset.Id switch
+        {
+            SyncPresets.TencentCosId => "SecretKey",
+            _ when isS3 => "Secret Access Key",
+            _ => L.T("应用密码"),
+        });
+
+        if (isS3)
+        {
+            UiText.Set(SyncS3Hint, "Text", () => preset.Id switch
+            {
+                SyncPresets.AliyunOssId => L.T("阿里云示例：Endpoint 填 https://oss-cn-hangzhou.aliyuncs.com，Region 留空可自动识别（如 cn-hangzhou）。"),
+                SyncPresets.TencentCosId => L.T("腾讯云示例：Endpoint 填 https://cos.ap-shanghai.myqcloud.com，Bucket 需带 -APPID（如 huiyi-1250000000），Region 留空自动识别。"),
+                SyncPresets.CloudflareR2Id => L.T("Cloudflare R2 示例：Endpoint 填 https://<AccountID>.r2.cloudflarestorage.com，Region 填 auto，保持开启 Path-Style。"),
+                _ => L.T("支持 AWS S3、MinIO、RustFS、Backblaze B2 等兼容 S3 的对象存储；自建 MinIO 请开启下方 Path-Style。"),
+            });
+        }
+
         var hasPass = !string.IsNullOrEmpty(SyncSecrets.ReadPassword());
         UiText.Set(SyncPassHint, "Text", () => hasPass
-            ? L.T("应用密码已加密保存，留空则保持不变")
-            : L.T("坚果云请填写「第三方应用管理」生成的专用应用密码"));
+            ? L.T("密钥/密码已加密保存，留空则保持不变")
+            : isS3
+                ? L.T("建议使用仅拥有当前存储桶读写权限的子账号密钥（RAM / CAM / R2 API Token）")
+                : preset.Id == SyncPresets.NutstoreId
+                    ? L.T("坚果云请填写「第三方应用管理」生成的专用应用密码")
+                    : L.T("填写对应 WebDAV 服务的密码或访问令牌"));
+
         var hasPhrase = !string.IsNullOrEmpty(SyncSecrets.ReadPassphrase());
         UiText.Set(SyncPassphraseHint, "Text", () => hasPhrase
             ? L.T("加密口令已加密保存，留空则保持不变。多台设备必须填写完全相同的口令。")
             : L.T("所有设备必须填写完全相同的口令；忘记口令将无法解密云端历史数据。"));
-        SyncHelpLink.Visibility = TagOf(SyncPresetBox) == WebDavPresets.NutstoreId ? Visibility.Visible : Visibility.Collapsed;
+
+        SyncHelpLink.Visibility = !string.IsNullOrEmpty(preset.HelpUrl) ? Visibility.Visible : Visibility.Collapsed;
+        UiText.Set(SyncHelpLink, "Content", () => preset.Id == SyncPresets.NutstoreId
+            ? L.T("去坚果云获取应用密码 ↗")
+            : L.T("打开控制台 ↗"));
     }
 
     private void RenderSyncStatus()
@@ -1091,17 +1135,18 @@ public partial class SettingsWindow : Window
     private void SyncPreset_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
-        var preset = TagOf(SyncPresetBox);
-        if (preset == WebDavPresets.NutstoreId)
-            SyncUrlBox.Text = WebDavPresets.NutstoreUrl;
-        RenderSyncHints();
+        var preset = SyncPresets.Find(TagOf(SyncPresetBox));
+        SyncUrlBox.Text = preset.DefaultEndpoint;
+        SyncRegionBox.Text = preset.DefaultRegion;
+        SyncPathStyleOn.IsChecked = preset.DefaultPathStyle;
+        RenderSyncFieldsForPreset();
     }
 
     private void SyncEncrypt_Changed(object sender, RoutedEventArgs e)
     {
         if (loading) return;
         SyncEncryptPanel.Visibility = SyncEncryptOn.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        RenderSyncHints();
+        RenderSyncFieldsForPreset();
     }
 
     private void SyncAuto_Changed(object sender, RoutedEventArgs e)
@@ -1123,7 +1168,6 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Turning sync on requires complete WebDAV configuration (URL, username, password, and passphrase if encrypted).
         var draft = ReadSyncDraft();
         var pwd = string.IsNullOrWhiteSpace(SyncPassBox.Password) ? SyncSecrets.ReadPassword() : SyncPassBox.Password.Trim();
         var phrase = string.IsNullOrWhiteSpace(SyncPassphraseBox.Password) ? SyncSecrets.ReadPassphrase() : SyncPassphraseBox.Password.Trim();
@@ -1134,8 +1178,9 @@ public partial class SettingsWindow : Window
             loading = true;
             SyncEnabledOn.IsChecked = false;
             loading = was;
-            ShowSyncFeedback(SyncText.ValidationMessage(check.Error), Theme.Warn);
-            if (check.Error == SyncValidationError.MissingUsername) SyncUserBox.Focus();
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), Theme.Warn);
+            if (check.Error == SyncValidationError.MissingBucket) SyncBucketBox.Focus();
+            else if (check.Error == SyncValidationError.MissingUsername) SyncUserBox.Focus();
             else if (check.Error == SyncValidationError.MissingPassword) SyncPassBox.Focus();
             else if (check.Error == SyncValidationError.MissingPassphrase) SyncPassphraseBox.Focus();
             else SyncUrlBox.Focus();
@@ -1150,8 +1195,11 @@ public partial class SettingsWindow : Window
     private SyncSettings ReadSyncDraft() => new()
     {
         Enabled = SyncEnabledOn.IsChecked == true,
-        Preset = TagOf(SyncPresetBox) is { Length: > 0 } p ? p : WebDavPresets.NutstoreId,
+        Preset = TagOf(SyncPresetBox) is { Length: > 0 } p ? p : SyncPresets.NutstoreId,
         ServerUrl = SyncUrlBox.Text.Trim(),
+        Bucket = SyncBucketBox.Text.Trim(),
+        Region = SyncRegionBox.Text.Trim(),
+        PathStyle = SyncPathStyleOn.IsChecked == true,
         RemoteFolder = SyncFolderBox.Text.Trim(),
         Username = SyncUserBox.Text.Trim(),
         AutoSync = SyncAutoOn.IsChecked == true,
@@ -1164,6 +1212,9 @@ public partial class SettingsWindow : Window
         var cfg = model.Settings.Sync;
         cfg.Preset = draft.Preset;
         cfg.ServerUrl = draft.NormalizedServerUrl();
+        cfg.Bucket = draft.Bucket.Trim();
+        cfg.Region = draft.Region.Trim();
+        cfg.PathStyle = draft.PathStyle;
         cfg.RemoteFolder = draft.NormalizedFolder();
         cfg.Username = draft.Username.Trim();
         cfg.AutoSync = draft.AutoSync;
@@ -1180,7 +1231,7 @@ public partial class SettingsWindow : Window
         SyncUrlBox.Text = cfg.ServerUrl;
         SyncFolderBox.Text = cfg.RemoteFolder;
         model.SaveSettings();
-        RenderSyncHints();
+        RenderSyncFieldsForPreset();
         RenderSyncStatus();
     }
 
@@ -1192,7 +1243,7 @@ public partial class SettingsWindow : Window
         var check = draft.Validate(pwd, phrase);
         if (!check.Ok)
         {
-            ShowSyncFeedback(SyncText.ValidationMessage(check.Error), Theme.Warn);
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), Theme.Warn);
             return;
         }
 
@@ -1204,7 +1255,7 @@ public partial class SettingsWindow : Window
             var test = await model.Sync.TestConnectionAsync(draft, pwd, phrase);
             if (!test.Ok)
             {
-                ShowSyncFeedback(SyncText.FailureMessage(test.Failure), Theme.Warn);
+                ShowSyncFeedback(SyncText.FailureMessage(test.Failure, draft.BackendKind), Theme.Warn);
                 return;
             }
 
@@ -1234,7 +1285,7 @@ public partial class SettingsWindow : Window
         if (result.Ok)
             ShowSyncFeedback(SyncText.FormatStatus(model.Settings.Sync, model.Sync.Status), Theme.OnAir);
         else
-            ShowSyncFeedback(SyncText.FailureMessage(result.Failure), Theme.Warn);
+            ShowSyncFeedback(SyncText.FailureMessage(result.Failure, model.Settings.Sync.BackendKind), Theme.Warn);
     }
 
     private void SyncClear_Click(object sender, RoutedEventArgs e)
@@ -1246,6 +1297,7 @@ public partial class SettingsWindow : Window
         var cfg = model.Settings.Sync;
         cfg.Enabled = false;
         cfg.Username = "";
+        cfg.Bucket = "";
         cfg.EncryptEnabled = false;
         model.SaveSettings();
 
@@ -1253,15 +1305,20 @@ public partial class SettingsWindow : Window
         loading = true;
         SyncEnabledOn.IsChecked = false;
         SyncUserBox.Text = "";
+        SyncBucketBox.Text = "";
         SyncPassBox.Clear();
         SyncPassphraseBox.Clear();
         SyncEncryptOn.IsChecked = false;
         SyncEncryptPanel.Visibility = Visibility.Collapsed;
         loading = was;
         SyncFeedbackText.Visibility = Visibility.Collapsed;
-        RenderSyncHints();
+        RenderSyncFieldsForPreset();
         RenderSyncStatus();
     }
 
-    private void SyncHelp_Click(object sender, RoutedEventArgs e) => Native.Open(WebDavPresets.NutstoreHelpUrl);
+    private void SyncHelp_Click(object sender, RoutedEventArgs e)
+    {
+        var url = SyncPresets.Find(TagOf(SyncPresetBox)).HelpUrl;
+        if (!string.IsNullOrEmpty(url)) Native.Open(url);
+    }
 }

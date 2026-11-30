@@ -21,7 +21,8 @@ using Orientation = Android.Widget.Orientation;
 
 namespace HuiYi.App.UI;
 
-/// Configures WebDAV cloud sync (Nutstore / custom NAS), optional E2EE passphrase, connection testing, and manual sync.
+/// Configures WebDAV and S3-compatible object storage sync (Nutstore, NAS, Aliyun OSS, Tencent COS, Cloudflare R2, S3/MinIO),
+/// optional E2EE passphrase, connection testing, and manual sync.
 [Activity(
     Name = "io.github.lingyichen.huiyi.UI.CloudSyncActivity",
     Exported = false,
@@ -51,9 +52,18 @@ public sealed class CloudSyncActivity : AppCompatActivity
     private MaterialButton? syncNowBtn;
 
     private TextView? presetValue;
+    private TextView? urlLabel;
     private EditText? urlInput;
+    private LinearLayout? s3Box;
+    private EditText? bucketInput;
+    private EditText? regionInput;
+    private TextView? s3Hint;
+    private MaterialSwitch? pathStyleSwitch;
+    private TextView? folderLabel;
     private EditText? folderInput;
+    private TextView? userLabel;
     private EditText? userInput;
+    private TextView? passLabel;
     private EditText? passInput;
     private TextView? passHint;
     private MaterialSwitch? encryptSwitch;
@@ -64,7 +74,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
     private MaterialButton? clearBtn;
     private TextView? feedbackText;
 
-    private string currentPreset = WebDavPresets.NutstoreId;
+    private string currentPreset = SyncPresets.NutstoreId;
     private bool suppress;
 
     public static Intent CreateIntent(Context context) => new(context, typeof(CloudSyncActivity));
@@ -106,7 +116,6 @@ public sealed class CloudSyncActivity : AppCompatActivity
         };
         root.SetBackgroundColor(new Color(ColorGround));
 
-        // Top app bar
         var topBar = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
@@ -139,8 +148,6 @@ public sealed class CloudSyncActivity : AppCompatActivity
 
         root.AddView(topBar);
         root.AddView(MakeDivider());
-
-        // Apply system status-bar inset to topBar
         ViewCompat.SetOnApplyWindowInsetsListener(root, new InsetListener(topBar, Dp(10)));
 
         var scroll = new ScrollView(this)
@@ -186,11 +193,10 @@ public sealed class CloudSyncActivity : AppCompatActivity
         c1.AddView(syncNowBtn);
         body.AddView(card1);
 
-        // Card 2: WebDAV Configuration
-        var (card2, c2) = MakeCard(dp, L.T("WebDAV 同步配置"));
+        // Card 2: Sync Service Configuration
+        var (card2, c2) = MakeCard(dp, L.T("同步服务配置"));
         ((LinearLayout.LayoutParams)card2.LayoutParameters!).TopMargin = Dp(12);
 
-        // Preset row
         var presetRow = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
@@ -214,22 +220,39 @@ public sealed class CloudSyncActivity : AppCompatActivity
         presetRow.Click += (_, _) => ShowPresetPicker();
         c2.AddView(presetRow);
 
-        urlInput = AddField(c2, L.T("服务器地址"), "https://dav.jianguoyun.com/dav/", InputTypes.ClassText | InputTypes.TextVariationUri);
-        folderInput = AddField(c2, L.T("同步目录"), "HuiYiSync", InputTypes.ClassText);
-        userInput = AddField(c2, L.T("账号"), "example@qq.com", InputTypes.ClassText | InputTypes.TextVariationEmailAddress);
-        passInput = AddField(c2, L.T("应用密码"), L.T("坚果云第三方应用密码"), InputTypes.ClassText | InputTypes.TextVariationPassword);
+        (urlLabel, urlInput) = AddField(c2, L.T("服务器地址"), "https://dav.jianguoyun.com/dav/", InputTypes.ClassText | InputTypes.TextVariationUri);
+
+        // S3-specific fields container
+        s3Box = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Visibility = ViewStates.Gone,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        (_, bucketInput) = AddField(s3Box, L.T("存储桶 (Bucket)"), "huiyi-sync", InputTypes.ClassText);
+        (_, regionInput) = AddField(s3Box, L.T("地域 (Region)"), "cn-hangzhou", InputTypes.ClassText);
+        s3Hint = new TextView(this) { TextSize = 12f };
+        s3Hint.SetTextColor(new Color(ColorMuted));
+        s3Hint.SetPadding(0, Dp(4), 0, Dp(4));
+        s3Box.AddView(s3Hint);
+        pathStyleSwitch = AddSwitchRow(s3Box, L.T("使用 Path-Style 路径模式"), L.T("Cloudflare R2 / MinIO 等需要；阿里云与腾讯云请保持关闭"));
+        c2.AddView(s3Box);
+
+        (folderLabel, folderInput) = AddField(c2, L.T("同步目录"), "HuiYiSync", InputTypes.ClassText);
+        (userLabel, userInput) = AddField(c2, L.T("账号"), "example@qq.com", InputTypes.ClassText | InputTypes.TextVariationEmailAddress);
+        (passLabel, passInput) = AddField(c2, L.T("应用密码"), L.T("坚果云第三方应用密码"), InputTypes.ClassText | InputTypes.TextVariationPassword);
 
         passHint = new TextView(this) { TextSize = 12f };
         passHint.SetTextColor(new Color(ColorMuted));
-        passHint.SetPadding(0, Dp(2), 0, Dp(8));
+        passHint.SetPadding(0, Dp(3), 0, Dp(8));
         c2.AddView(passHint);
 
-        encryptSwitch = AddSwitchRow(c2, L.T("端到端加密"), L.T("本地加密后再上传，云盘无法读取内容"));
+        encryptSwitch = AddSwitchRow(c2, L.T("端到端加密"), L.T("本地加密后再上传，云端无法读取内容"));
         encryptSwitch.CheckedChange += (_, args) =>
         {
             if (passphraseBox != null)
                 passphraseBox.Visibility = args.IsChecked ? ViewStates.Visible : ViewStates.Gone;
-            RefreshHints();
+            RefreshPresetFields();
         };
 
         passphraseBox = new LinearLayout(this)
@@ -238,10 +261,10 @@ public sealed class CloudSyncActivity : AppCompatActivity
             Visibility = ViewStates.Gone,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
         };
-        passphraseInput = AddField(passphraseBox, L.T("加密口令"), L.T("所有设备填写相同口令"), InputTypes.ClassText | InputTypes.TextVariationPassword);
+        (_, passphraseInput) = AddField(passphraseBox, L.T("加密口令"), L.T("所有设备填写相同口令"), InputTypes.ClassText | InputTypes.TextVariationPassword);
         passphraseHint = new TextView(this) { TextSize = 12f };
         passphraseHint.SetTextColor(new Color(ColorMuted));
-        passphraseHint.SetPadding(0, Dp(2), 0, Dp(6));
+        passphraseHint.SetPadding(0, Dp(3), 0, Dp(6));
         passphraseBox.AddView(passphraseHint);
         c2.AddView(passphraseBox);
 
@@ -250,7 +273,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
             Orientation = Orientation.Horizontal,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
         };
-        btnRow.SetPadding(0, Dp(12), 0, 0);
+        btnRow.SetPadding(0, Dp(14), 0, 0);
 
         clearBtn = new MaterialButton(this)
         {
@@ -263,8 +286,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         clearBtn.Click += (_, _) => OnClearClicked();
         btnRow.AddView(clearBtn);
 
-        var spacer = new View(this) { LayoutParameters = new LinearLayout.LayoutParams(Dp(10), 1) };
-        btnRow.AddView(spacer);
+        btnRow.AddView(new View(this) { LayoutParameters = new LinearLayout.LayoutParams(Dp(10), 1) });
 
         saveBtn = new MaterialButton(this)
         {
@@ -288,7 +310,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
 
         var helper = new TextView(this)
         {
-            Text = L.T("开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。"),
+            Text = L.T("开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。凭据加密保存在本机，不会出现在日志和导出文件里。"),
             TextSize = 12f,
         };
         helper.SetTextColor(new Color(ColorMuted));
@@ -369,7 +391,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         return sw;
     }
 
-    private EditText AddField(LinearLayout parent, string label, string hint, InputTypes inputType)
+    private (TextView Label, EditText Input) AddField(LinearLayout parent, string label, string hint, InputTypes inputType)
     {
         var lbl = new TextView(this) { Text = label, TextSize = 13f };
         lbl.SetTypeface(null, TypefaceStyle.Bold);
@@ -390,44 +412,80 @@ public sealed class CloudSyncActivity : AppCompatActivity
         edit.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
         edit.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, Dp(8));
         parent.AddView(edit);
-        return edit;
+        return (lbl, edit);
     }
 
     private void LoadFromSettings()
     {
         suppress = true;
         var cfg = Model.Settings.Sync;
-        currentPreset = string.IsNullOrWhiteSpace(cfg.Preset) ? WebDavPresets.NutstoreId : cfg.Preset;
+        currentPreset = string.IsNullOrWhiteSpace(cfg.Preset) ? SyncPresets.NutstoreId : cfg.Preset;
         if (enabledSwitch != null) enabledSwitch.Checked = cfg.Enabled;
         if (autoSwitch != null) autoSwitch.Checked = cfg.AutoSync;
-        if (urlInput != null) urlInput.Text = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? WebDavPresets.NutstoreUrl : cfg.ServerUrl;
+        if (urlInput != null) urlInput.Text = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? SyncPresets.Find(currentPreset).DefaultEndpoint : cfg.ServerUrl;
+        if (bucketInput != null) bucketInput.Text = cfg.Bucket;
+        if (regionInput != null) regionInput.Text = cfg.Region;
+        if (pathStyleSwitch != null) pathStyleSwitch.Checked = cfg.PathStyle;
         if (folderInput != null) folderInput.Text = cfg.NormalizedFolder();
         if (userInput != null) userInput.Text = cfg.Username;
         if (encryptSwitch != null) encryptSwitch.Checked = cfg.EncryptEnabled;
         if (passphraseBox != null) passphraseBox.Visibility = cfg.EncryptEnabled ? ViewStates.Visible : ViewStates.Gone;
         suppress = false;
 
-        RefreshPresetLabel();
-        RefreshHints();
+        RefreshPresetFields();
         RefreshStatus();
     }
 
-    private void RefreshPresetLabel()
+    private void RefreshPresetFields()
     {
-        if (presetValue == null) return;
-        presetValue.Text = currentPreset == WebDavPresets.NutstoreId
-            ? L.T("坚果云（免费推荐）") + " ▾"
-            : L.T("自定义 WebDAV（NAS / Alist / Nextcloud）") + " ▾";
-    }
+        var preset = SyncPresets.Find(currentPreset);
+        var isS3 = preset.Kind == SyncBackendKind.S3;
 
-    private void RefreshHints()
-    {
+        if (presetValue != null) presetValue.Text = L.T(preset.NameKey) + " ▾";
+        if (s3Box != null) s3Box.Visibility = isS3 ? ViewStates.Visible : ViewStates.Gone;
+
+        if (urlLabel != null) urlLabel.Text = isS3 ? L.T("Endpoint 地址") : L.T("服务器地址");
+        if (urlInput != null) urlInput.Hint = preset.DefaultEndpoint.Length > 0 ? preset.DefaultEndpoint : "https://...";
+        if (folderLabel != null) folderLabel.Text = isS3 ? L.T("同步前缀") : L.T("同步目录");
+        if (userLabel != null)
+        {
+            userLabel.Text = preset.Id switch
+            {
+                SyncPresets.TencentCosId => "SecretId",
+                _ when isS3 => "Access Key ID",
+                _ => L.T("账号"),
+            };
+        }
+        if (passLabel != null)
+        {
+            passLabel.Text = preset.Id switch
+            {
+                SyncPresets.TencentCosId => "SecretKey",
+                _ when isS3 => "Secret Access Key",
+                _ => L.T("应用密码"),
+            };
+        }
+        if (s3Hint != null && isS3)
+        {
+            s3Hint.Text = preset.Id switch
+            {
+                SyncPresets.AliyunOssId => L.T("阿里云示例：Endpoint 填 https://oss-cn-hangzhou.aliyuncs.com，Region 留空可自动识别（如 cn-hangzhou）。"),
+                SyncPresets.TencentCosId => L.T("腾讯云示例：Endpoint 填 https://cos.ap-shanghai.myqcloud.com，Bucket 需带 -APPID（如 huiyi-1250000000），Region 留空自动识别。"),
+                SyncPresets.CloudflareR2Id => L.T("Cloudflare R2 示例：Endpoint 填 https://<AccountID>.r2.cloudflarestorage.com，Region 填 auto，保持开启 Path-Style。"),
+                _ => L.T("支持 AWS S3、MinIO、RustFS、Backblaze B2 等兼容 S3 的对象存储；自建 MinIO 请开启下方 Path-Style。"),
+            };
+        }
+
         if (passHint != null)
         {
             var hasPass = !string.IsNullOrEmpty(SyncSecrets.ReadPassword());
             passHint.Text = hasPass
-                ? L.T("应用密码已加密保存，留空则保持不变")
-                : L.T("坚果云请填写「第三方应用管理」生成的专用应用密码");
+                ? L.T("密钥/密码已加密保存，留空则保持不变")
+                : isS3
+                    ? L.T("建议使用仅拥有当前存储桶读写权限的子账号密钥（RAM / CAM / R2 API Token）")
+                    : preset.Id == SyncPresets.NutstoreId
+                        ? L.T("坚果云请填写「第三方应用管理」生成的专用应用密码")
+                        : L.T("填写对应 WebDAV 服务的密码或访问令牌");
         }
         if (passphraseHint != null)
         {
@@ -466,20 +524,22 @@ public sealed class CloudSyncActivity : AppCompatActivity
 
     private void ShowPresetPicker()
     {
-        var labels = new[]
-        {
-            L.T("坚果云（免费推荐）"),
-            L.T("自定义 WebDAV（NAS / Alist / Nextcloud）"),
-        };
-        var selected = currentPreset == WebDavPresets.NutstoreId ? 0 : 1;
+        var all = SyncPresets.All;
+        var labels = all.Select(p => L.T(p.NameKey)).ToArray();
+        var selected = Math.Max(0, all.ToList().FindIndex(p => string.Equals(p.Id, currentPreset, StringComparison.OrdinalIgnoreCase)));
         new MaterialAlertDialogBuilder(this)
             .SetTitle(L.T("服务类型"))!
             .SetSingleChoiceItems(labels, selected, (sender, args) =>
             {
-                currentPreset = args.Which == 0 ? WebDavPresets.NutstoreId : WebDavPresets.CustomId;
-                if (currentPreset == WebDavPresets.NutstoreId && urlInput != null)
-                    urlInput.Text = WebDavPresets.NutstoreUrl;
-                RefreshPresetLabel();
+                if (args.Which >= 0 && args.Which < all.Count)
+                {
+                    var picked = all[args.Which];
+                    currentPreset = picked.Id;
+                    if (urlInput != null) urlInput.Text = picked.DefaultEndpoint;
+                    if (regionInput != null) regionInput.Text = picked.DefaultRegion;
+                    if (pathStyleSwitch != null) pathStyleSwitch.Checked = picked.DefaultPathStyle;
+                    RefreshPresetFields();
+                }
                 (sender as AndroidX.AppCompat.App.AlertDialog)?.Dismiss();
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
@@ -491,6 +551,9 @@ public sealed class CloudSyncActivity : AppCompatActivity
         Enabled = enabledSwitch?.Checked == true,
         Preset = currentPreset,
         ServerUrl = urlInput?.Text?.Trim() ?? "",
+        Bucket = bucketInput?.Text?.Trim() ?? "",
+        Region = regionInput?.Text?.Trim() ?? "",
+        PathStyle = pathStyleSwitch?.Checked == true,
         RemoteFolder = folderInput?.Text?.Trim() ?? "HuiYiSync",
         Username = userInput?.Text?.Trim() ?? "",
         AutoSync = autoSwitch?.Checked == true,
@@ -503,6 +566,9 @@ public sealed class CloudSyncActivity : AppCompatActivity
         var cfg = Model.Settings.Sync;
         cfg.Preset = draft.Preset;
         cfg.ServerUrl = draft.NormalizedServerUrl();
+        cfg.Bucket = draft.Bucket.Trim();
+        cfg.Region = draft.Region.Trim();
+        cfg.PathStyle = draft.PathStyle;
         cfg.RemoteFolder = draft.NormalizedFolder();
         cfg.Username = draft.Username.Trim();
         cfg.AutoSync = draft.AutoSync;
@@ -520,7 +586,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         if (urlInput != null) urlInput.Text = cfg.ServerUrl;
         if (folderInput != null) folderInput.Text = cfg.RemoteFolder;
         Model.SaveSettings();
-        RefreshHints();
+        RefreshPresetFields();
         RefreshStatus();
     }
 
@@ -544,7 +610,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
             suppress = true;
             if (enabledSwitch != null) enabledSwitch.Checked = false;
             suppress = false;
-            ShowFeedback(SyncText.ValidationMessage(check.Error), ColorWarn);
+            ShowFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), ColorWarn);
             return;
         }
 
@@ -561,7 +627,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         var check = draft.Validate(pwd, phrase);
         if (!check.Ok)
         {
-            ShowFeedback(SyncText.ValidationMessage(check.Error), ColorWarn);
+            ShowFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), ColorWarn);
             return;
         }
 
@@ -573,7 +639,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
             var test = await Model.Sync.TestConnectionAsync(draft, pwd, phrase);
             if (!test.Ok)
             {
-                ShowFeedback(SyncText.FailureMessage(test.Failure), ColorWarn);
+                ShowFeedback(SyncText.FailureMessage(test.Failure, draft.BackendKind), ColorWarn);
                 return;
             }
 
@@ -600,7 +666,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         if (res.Ok)
             ShowFeedback(SyncText.FormatStatus(Model.Settings.Sync, Model.Sync.Status), ColorOnAir);
         else
-            ShowFeedback(SyncText.FailureMessage(res.Failure), ColorWarn);
+            ShowFeedback(SyncText.FailureMessage(res.Failure, Model.Settings.Sync.BackendKind), ColorWarn);
     }
 
     private void OnClearClicked()
@@ -616,6 +682,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
                 var cfg = Model.Settings.Sync;
                 cfg.Enabled = false;
                 cfg.Username = "";
+                cfg.Bucket = "";
                 cfg.EncryptEnabled = false;
                 Model.SaveSettings();
                 if (feedbackText != null) feedbackText.Visibility = ViewStates.Gone;

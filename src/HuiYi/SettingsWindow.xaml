@@ -298,7 +298,7 @@
         <!-- 云同步 -->
         <TabItem Header="{local:Loc Key='云同步'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
-                <StackPanel>
+                <StackPanel Margin="0,0,0,12">
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
                             <TextBlock Text="{local:Loc Key='多端云同步'}" Style="{StaticResource Overline}"/>
@@ -306,52 +306,106 @@
                             <CheckBox x:Name="SyncAutoOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='启动与会议结束后自动同步'}" Margin="0,10,0,0" Checked="SyncAuto_Changed" Unchecked="SyncAuto_Changed"/>
                             <DockPanel Margin="0,12,0,0">
                                 <Button x:Name="SyncNowBtn" DockPanel.Dock="Right" Content="{local:Loc Key='立即同步'}" Style="{StaticResource Btn}" Click="SyncNow_Click"/>
-                                <TextBlock x:Name="SyncStateText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="SyncStateText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                             </DockPanel>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
-                            <TextBlock Text="{local:Loc Key='WebDAV 同步配置'}" Style="{StaticResource Overline}"/>
-                            <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="SyncPresetBox" DockPanel.Dock="Right" MinWidth="280" SelectionChanged="SyncPreset_Changed"/>
-                                <TextBlock Text="{local:Loc Key='服务类型'}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{local:Loc Key='同步服务配置'}" Style="{StaticResource Overline}"/>
+
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="310"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{local:Loc Key='服务类型'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ComboBox x:Name="SyncPresetBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch" SelectionChanged="SyncPreset_Changed"/>
+                            </Grid>
+
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="310"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SyncUrlLabel" Text="{local:Loc Key='服务器地址'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBox x:Name="SyncUrlBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                            </Grid>
+
+                            <StackPanel x:Name="SyncS3Fields" Visibility="Collapsed">
+                                <Grid Margin="0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="310"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="SyncBucketLabel" Text="{local:Loc Key='存储桶 (Bucket)'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                    <TextBox x:Name="SyncBucketBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                                </Grid>
+                                <Grid Margin="0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="310"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{local:Loc Key='地域 (Region)'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                    <TextBox x:Name="SyncRegionBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                                </Grid>
+                                <TextBlock x:Name="SyncS3Hint" Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                            </StackPanel>
+
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="310"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SyncFolderLabel" Text="{local:Loc Key='同步目录'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBox x:Name="SyncFolderBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                            </Grid>
+
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="310"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SyncUserLabel" Text="{local:Loc Key='账号'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBox x:Name="SyncUserBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                            </Grid>
+
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="310"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="SyncPassLabel" Text="{local:Loc Key='应用密码'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <PasswordBox x:Name="SyncPassBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                            </Grid>
+
+                            <DockPanel Margin="0,2,0,6">
+                                <Button x:Name="SyncHelpLink" DockPanel.Dock="Right" Content="{local:Loc Key='打开控制台获取凭据 ↗'}" Style="{StaticResource GhostBtn}" Click="SyncHelp_Click"/>
+                                <TextBlock x:Name="SyncPassHint" Style="{StaticResource Helper}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
                             </DockPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <TextBox x:Name="SyncUrlBox" DockPanel.Dock="Right" Width="280"/>
-                                <TextBlock Text="{local:Loc Key='服务器地址'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <TextBox x:Name="SyncFolderBox" DockPanel.Dock="Right" Width="280"/>
-                                <TextBlock Text="{local:Loc Key='同步目录'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <TextBox x:Name="SyncUserBox" DockPanel.Dock="Right" Width="280"/>
-                                <TextBlock Text="{local:Loc Key='账号'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <PasswordBox x:Name="SyncPassBox" DockPanel.Dock="Right" Width="280"/>
-                                <TextBlock Text="{local:Loc Key='应用密码'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <DockPanel Margin="0,0,0,6">
-                                <Button x:Name="SyncHelpLink" DockPanel.Dock="Right" Content="{local:Loc Key='去坚果云获取应用密码 ↗'}" Style="{StaticResource GhostBtn}" Click="SyncHelp_Click"/>
-                                <TextBlock x:Name="SyncPassHint" Style="{StaticResource Helper}" VerticalAlignment="Center" Margin="0"/>
-                            </DockPanel>
-                            <CheckBox x:Name="SyncEncryptOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='端到端加密（本地加密后再上传，云盘无法读取内容）'}" Margin="0,6,0,0" Checked="SyncEncrypt_Changed" Unchecked="SyncEncrypt_Changed"/>
+
+                            <CheckBox x:Name="SyncPathStyleOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='使用 Path-Style 路径模式（Cloudflare R2 / MinIO 等需要；阿里云与腾讯云请保持关闭）'}" Margin="0,4,0,6" Visibility="Collapsed"/>
+
+                            <CheckBox x:Name="SyncEncryptOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='端到端加密（本地加密后再上传，云端无法读取内容）'}" Margin="0,6,0,0" Checked="SyncEncrypt_Changed" Unchecked="SyncEncrypt_Changed"/>
                             <StackPanel x:Name="SyncEncryptPanel" Margin="0,6,0,0" Visibility="Collapsed">
-                                <DockPanel Style="{StaticResource Row}">
-                                    <PasswordBox x:Name="SyncPassphraseBox" DockPanel.Dock="Right" Width="280"/>
-                                    <TextBlock Text="{local:Loc Key='加密口令'}" VerticalAlignment="Center"/>
-                                </DockPanel>
+                                <Grid Margin="0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="310"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{local:Loc Key='加密口令'}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                    <PasswordBox x:Name="SyncPassphraseBox" Grid.Column="1" Width="310" HorizontalAlignment="Stretch"/>
+                                </Grid>
                                 <TextBlock x:Name="SyncPassphraseHint" Style="{StaticResource Helper}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <DockPanel Margin="0,14,0,0">
+
+                            <DockPanel Margin="0,16,0,2">
                                 <Button x:Name="SyncSaveBtn" DockPanel.Dock="Right" Content="{local:Loc Key='保存并测试连接'}" Style="{StaticResource PrimaryBtn}" Click="SyncSave_Click"/>
                                 <Button x:Name="SyncClearBtn" Content="{local:Loc Key='清除凭据'}" Style="{StaticResource GhostBtn}" HorizontalAlignment="Left" Click="SyncClear_Click"/>
                             </DockPanel>
-                            <TextBlock x:Name="SyncFeedbackText" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       Text="{local:Loc Key='开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。'}"/>
+                            <TextBlock x:Name="SyncFeedbackText" FontSize="12.5" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Text="{local:Loc Key='开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。凭据加密保存在本机，不会出现在日志和导出文件里。'}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

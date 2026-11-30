@@ -75,7 +75,7 @@ public partial class App : Application
         Model.Toast += ShowToast;
         Model.EndPending += OnEndPending;
         Model.Subtitle += s => subtitles?.Show(s);
-        CreateTray();
+        if (!e.Args.Contains("--snapshot")) CreateTray();
         Log.Debug("app: started");
         if (!e.Args.Contains("--snapshot")) UiWatch.Start(Dispatcher);
 
