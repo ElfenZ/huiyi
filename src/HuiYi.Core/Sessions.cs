@@ -181,7 +181,8 @@ public sealed partial class SessionStore
         var now = DateTime.UtcNow;
         var s = new Session
         {
-            Id = now.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture),
+            // Include a 4-hex suffix so two devices starting a meeting in the same second never collide during cloud sync.
+            Id = now.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..4],
             Title = Session.DefaultTitle(now),
             StartedAt = now,
         };
@@ -300,6 +301,53 @@ public sealed partial class SessionStore
         {
             if (removed) Changed?.Invoke();
         }
+    }
+
+    /// Inserts or replaces a completed meeting from cloud sync while preserving its exact ID.
+    /// Never overwrites an active live meeting.
+    public bool UpsertSynced(Session session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (string.IsNullOrWhiteSpace(session.Id) || session.EndedAt == null || session.Lines.Count == 0)
+            return false;
+        if (session.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || session.Id.Contains('/') || session.Id.Contains('\\'))
+            return false;
+
+        var copy = JsonSerializer.Deserialize<Session>(JsonSerializer.Serialize(session, Json.Options), Json.Options)!;
+        var json = JsonSerializer.Serialize(copy, Json.Options);
+        lock (gate)
+        {
+            if (LiveId == copy.Id) return false;
+            Directory.CreateDirectory(Folder(copy.Id));
+            var file = Path.Combine(Folder(copy.Id), "session.json");
+            File.WriteAllText(file + ".tmp", json);
+            File.Move(file + ".tmp", file, true);
+            sessions.RemoveAll(s => s.Id == copy.Id);
+            sessions.Add(copy);
+            sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
+            dirty.Remove(copy.Id);
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// Removes a meeting deleted on another synced device; ignores missing or currently live meetings.
+    public bool DeleteSynced(string id)
+    {
+        var removed = false;
+        lock (gate)
+        {
+            if (LiveId == id) return false;
+            if (!sessions.Any(s => s.Id == id)) return false;
+            var folder = Folder(id);
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            sessions.RemoveAll(s => s.Id == id);
+            dirty.Remove(id);
+            RemoveOrganization(id);
+            removed = true;
+        }
+        if (removed) Changed?.Invoke();
+        return removed;
     }
 
     private void ScheduleSave()

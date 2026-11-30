@@ -217,6 +217,30 @@ public sealed class Glossary
         Changed?.Invoke();
     }
 
+    /// Thread-safe snapshot of terms and group template scopes for cloud sync.
+    public (List<GlossaryTerm> Terms, Dictionary<string, List<string>> Scopes) ExportSnapshot()
+    {
+        lock (gate)
+        {
+            return (
+                terms.Select(t => t.Clone()).ToList(),
+                scopes.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
+            );
+        }
+    }
+
+    /// Replaces terms and group scopes with a merged cloud sync snapshot.
+    public void ApplySynced(IEnumerable<GlossaryTerm> syncedTerms, IReadOnlyDictionary<string, List<string>> syncedScopes)
+    {
+        lock (gate)
+        {
+            terms = syncedTerms.Select(t => t.Clone()).Where(t => !string.IsNullOrWhiteSpace(t.Text)).ToList();
+            scopes = syncedScopes.ToDictionary(kv => kv.Key, kv => kv.Value.Distinct().ToList());
+            Commit();
+        }
+        Changed?.Invoke();
+    }
+
     /// How often `part` occurs in `text` (not overlapping).
     public static int CountOf(string text, string part)
     {

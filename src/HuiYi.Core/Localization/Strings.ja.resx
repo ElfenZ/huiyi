@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -12,7 +12,7 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="&#10;识别成 " xml:space="preserve">
+  <data name="&#xA;识别成 " xml:space="preserve">
     <value>
 認識結果： </value>
   </data>
@@ -1102,7 +1102,7 @@
   <data name="没人说话超过" xml:space="preserve">
     <value>無言の時間が次を超えたら</value>
   </data>
-  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#10;&#10;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
+  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#xA;&#xA;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
     <value>このフォルダーへの書き込み権限がありません。Program Files などは管理者権限が必要で、今後の自動更新も行えません。
 
 D:\Apps\HuiYi など、別の場所を選んでください。</value>
@@ -2812,5 +2812,176 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。" xml:space="preserve">
     <value>おすすめ：中/英/日/韓/広東語の会議には SenseVoice（句読点付き・最速）を優先し、ロシア語・ドイツ語・フランス語などの多言語会議で Whisper に切り替えてください。</value>
+  </data>
+  <data name="云同步" xml:space="preserve">
+    <value>クラウド同期</value>
+  </data>
+  <data name="多端云同步" xml:space="preserve">
+    <value>マルチデバイス同期</value>
+  </data>
+  <data name="开启云同步" xml:space="preserve">
+    <value>クラウド同期を有効にする</value>
+  </data>
+  <data name="开启云同步（Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>クラウド同期を有効にする（Windows・Android 間で会議記録・辞書・テンプレートを無料共有）</value>
+  </data>
+  <data name="Windows 与 Android 免费共享会议记录、词库与模板" xml:space="preserve">
+    <value>Windows・Android 間で会議記録・辞書・テンプレートを無料共有</value>
+  </data>
+  <data name="启动与会议结束后自动同步" xml:space="preserve">
+    <value>起動時と会議終了後に自動同期</value>
+  </data>
+  <data name="仅在非录制状态静默增量同步" xml:space="preserve">
+    <value>録音していないときに差分を静かに同期</value>
+  </data>
+  <data name="立即同步" xml:space="preserve">
+    <value>今すぐ同期</value>
+  </data>
+  <data name="WebDAV 同步配置" xml:space="preserve">
+    <value>WebDAV 同期設定</value>
+  </data>
+  <data name="服务类型" xml:space="preserve">
+    <value>サービス</value>
+  </data>
+  <data name="坚果云（免费推荐）" xml:space="preserve">
+    <value>Nutstore（無料・おすすめ）</value>
+  </data>
+  <data name="自定义 WebDAV（NAS / Alist / Nextcloud）" xml:space="preserve">
+    <value>カスタム WebDAV（NAS / Alist / Nextcloud）</value>
+  </data>
+  <data name="服务器地址" xml:space="preserve">
+    <value>サーバー URL</value>
+  </data>
+  <data name="同步目录" xml:space="preserve">
+    <value>同期フォルダー</value>
+  </data>
+  <data name="账号" xml:space="preserve">
+    <value>アカウント</value>
+  </data>
+  <data name="应用密码" xml:space="preserve">
+    <value>アプリパスワード</value>
+  </data>
+  <data name="坚果云第三方应用密码" xml:space="preserve">
+    <value>Nutstore サードパーティ用パスワード</value>
+  </data>
+  <data name="去坚果云获取应用密码 ↗" xml:space="preserve">
+    <value>Nutstore でパスワードを取得 ↗</value>
+  </data>
+  <data name="端到端加密" xml:space="preserve">
+    <value>エンドツーエンド暗号化</value>
+  </data>
+  <data name="本地加密后再上传，云盘无法读取内容" xml:space="preserve">
+    <value>ローカルで暗号化してからアップロード（クラウド側では読めません）</value>
+  </data>
+  <data name="端到端加密（本地加密后再上传，云盘无法读取内容）" xml:space="preserve">
+    <value>エンドツーエンド暗号化（ローカルで暗号化してからアップロード）</value>
+  </data>
+  <data name="加密口令" xml:space="preserve">
+    <value>暗号化パスフレーズ</value>
+  </data>
+  <data name="所有设备填写相同口令" xml:space="preserve">
+    <value>すべての端末で同じパスフレーズを入力</value>
+  </data>
+  <data name="保存并测试连接" xml:space="preserve">
+    <value>保存して接続テスト</value>
+  </data>
+  <data name="清除凭据" xml:space="preserve">
+    <value>認証情報を消去</value>
+  </data>
+  <data name="开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。" xml:space="preserve">
+    <value>同期を有効にする前に必要な情報を入力して接続テストを行ってください。完了した会議記録・グループ・辞書・カスタムテンプレートのみ同期され、API キーや一時録音はアップロードされません。パスワードは端末内に暗号化保存されます。</value>
+  </data>
+  <data name="应用密码已加密保存，留空则保持不变" xml:space="preserve">
+    <value>アプリパスワードは暗号化保存済み（空欄で変更なし）</value>
+  </data>
+  <data name="坚果云请填写「第三方应用管理」生成的专用应用密码" xml:space="preserve">
+    <value>Nutstore はセキュリティ設定のサードパーティ用パスワードを入力してください</value>
+  </data>
+  <data name="加密口令已加密保存，留空则保持不变。多台设备必须填写完全相同的口令。" xml:space="preserve">
+    <value>パスフレーズは暗号化保存済み（空欄で変更なし）。全端末で同じものを入力してください。</value>
+  </data>
+  <data name="所有设备必须填写完全相同的口令；忘记口令将无法解密云端历史数据。" xml:space="preserve">
+    <value>すべての端末で同じパスフレーズを入力してください。忘れるとクラウド上の暗号化データを復元できません。</value>
+  </data>
+  <data name="请填写正确的 WebDAV 服务器地址（以 http:// 或 https:// 开头）" xml:space="preserve">
+    <value>http:// または https:// で始まる正しい WebDAV サーバー URL を入力してください</value>
+  </data>
+  <data name="请填写 WebDAV 账号" xml:space="preserve">
+    <value>WebDAV アカウントを入力してください</value>
+  </data>
+  <data name="请填写 WebDAV 应用密码" xml:space="preserve">
+    <value>WebDAV アプリパスワードを入力してください</value>
+  </data>
+  <data name="已开启端到端加密，请先填写加密口令" xml:space="preserve">
+    <value>エンドツーエンド暗号化がオンです。パスフレーズを入力してください</value>
+  </data>
+  <data name="请先填写完整的同步信息并保存" xml:space="preserve">
+    <value>必要な同期設定をすべて入力して保存してください</value>
+  </data>
+  <data name="账号或应用密码不对，请检查（坚果云需使用第三方应用密码，而非登录密码）" xml:space="preserve">
+    <value>アカウントまたはアプリパスワードが正しくありません（Nutstore はログインパスワードではなく専用パスワードを使用）</value>
+  </data>
+  <data name="无法连接同步服务器，请检查网络或服务器地址" xml:space="preserve">
+    <value>同期サーバーに接続できません。ネットワークと URL を確認してください。</value>
+  </data>
+  <data name="同步请求过于频繁，请稍后再试" xml:space="preserve">
+    <value>同期リクエストが多すぎます。しばらくしてから再試行してください</value>
+  </data>
+  <data name="多端同时写入冲突，请稍后重试" xml:space="preserve">
+    <value>複数端末からの同時書き込みが競合しました。もう一度お試しください</value>
+  </data>
+  <data name="云端数据已开启端到端加密，请开启加密并填写相同口令" xml:space="preserve">
+    <value>クラウドデータは暗号化されています。暗号化を有効にして同じパスフレーズを入力してください</value>
+  </data>
+  <data name="加密口令不对，无法解密云端数据" xml:space="preserve">
+    <value>パスフレーズが正しくないためクラウドデータを復号できません</value>
+  </data>
+  <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
+    <value>クラウド同期データの形式が異常です。同期フォルダーを確認してください</value>
+  </data>
+  <data name="同步失败，请稍后重试" xml:space="preserve">
+    <value>同期に失敗しました。しばらくしてから再試行してください。</value>
+  </data>
+  <data name="未开启：填写下方 WebDAV 信息并测试连接后即可在电脑与手机间免费同步" xml:space="preserve">
+    <value>オフ：下の WebDAV 情報を入力して接続テストを行うと無料で端末間同期できます</value>
+  </data>
+  <data name="正在同步…" xml:space="preserve">
+    <value>同期中…</value>
+  </data>
+  <data name="上次同步 {0}（上传 {1} 场、下载 {2} 场）" xml:space="preserve">
+    <value>最終同期 {0}（送信 {1} 件・受信 {2} 件）</value>
+  </data>
+  <data name="已同步 · 上次检查 {0}" xml:space="preserve">
+    <value>同期済み · 最終確認 {0}</value>
+  </data>
+  <data name="已开启，等待首次同步" xml:space="preserve">
+    <value>有効・初回同期待ち</value>
+  </data>
+  <data name="已开启云同步，正在同步…" xml:space="preserve">
+    <value>クラウド同期を有効にしました。同期中…</value>
+  </data>
+  <data name="正在测试连接…" xml:space="preserve">
+    <value>接続テスト中…</value>
+  </data>
+  <data name="连接成功，已开启云同步，正在首次同步…" xml:space="preserve">
+    <value>接続成功！クラウド同期を有効にし、初回同期を実行中…</value>
+  </data>
+  <data name="清除云同步配置？" xml:space="preserve">
+    <value>クラウド同期設定を消去しますか？</value>
+  </data>
+  <data name="仅清除本机保存的同步账号与密码，不会删除本地或云端已有的会议记录。" xml:space="preserve">
+    <value>この端末に保存された同期アカウントとパスワードのみ消去します。ローカルやクラウドの会議記録は削除されません。</value>
+  </data>
+  <data name="清除" xml:space="preserve">
+    <value>消去</value>
+  </data>
+  <data name="同步中…" xml:space="preserve">
+    <value>同期中…</value>
+  </data>
+  <data name="已同步" xml:space="preserve">
+    <value>同期済み</value>
+  </data>
+  <data name="同步异常" xml:space="preserve">
+    <value>同期エラー</value>
   </data>
 </root>

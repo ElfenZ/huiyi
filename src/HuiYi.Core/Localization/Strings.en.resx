@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -12,7 +12,7 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="&#10;识别成 " xml:space="preserve">
+  <data name="&#xA;识别成 " xml:space="preserve">
     <value>
 Recognized as </value>
   </data>
@@ -1102,7 +1102,7 @@ Recognized as </value>
   <data name="没人说话超过" xml:space="preserve">
     <value>Silence longer than</value>
   </data>
-  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#10;&#10;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
+  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#xA;&#xA;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
     <value>You do not have permission to write to this folder. For example, Program Files requires administrator permission and would also block automatic updates.
 
 Choose another location, such as D:\Apps\HuiYi.</value>
@@ -2030,7 +2030,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>e.g. gateway; ja=ゲートウェイ</value>
   </data>
   <data name="翻译时固定这样译。直接写的是英文译法，其他语言写成「ja=…」，用分号隔开。" xml:space="preserve">
-    <value>Always translated this way. A plain value is the English translation; for other languages write &quot;ja=…&quot;, separated by semicolons.</value>
+    <value>Always translated this way. A plain value is the English translation; for other languages write "ja=…", separated by semicolons.</value>
   </data>
   <data name="比如：支付请求的入口服务（写纪要时 AI 会参考）" xml:space="preserve">
     <value>e.g. the entry service for payment requests (the AI uses it when writing notes)</value>
@@ -2069,13 +2069,13 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Saved. Recognition, translation and notes will use it from now on</value>
   </data>
   <data name="删除词条「{0}」？" xml:space="preserve">
-    <value>Delete the term &quot;{0}&quot;?</value>
+    <value>Delete the term "{0}"?</value>
   </data>
   <data name="之后的会议不再按它纠正和翻译，已经记下的内容不受影响。" xml:space="preserve">
     <value>Later meetings will no longer be corrected or translated with it. What is already recorded stays as it is.</value>
   </data>
   <data name="比如输入「我和毕丽静都没想到」，看它会不会被改对。" xml:space="preserve">
-    <value>For example, type &quot;我和毕丽静都没想到&quot; and see whether it gets corrected.</value>
+    <value>For example, type "我和毕丽静都没想到" and see whether it gets corrected.</value>
   </data>
   <data name="没有需要改的。" xml:space="preserve">
     <value>Nothing to change.</value>
@@ -2120,16 +2120,16 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Correct and add to glossary</value>
   </data>
   <data name="识别成「{0}」的，以后都改成下面的写法。" xml:space="preserve">
-    <value>Whenever &quot;{0}&quot; is recognized, it will be written as below from now on.</value>
+    <value>Whenever "{0}" is recognized, it will be written as below from now on.</value>
   </data>
   <data name="同时改正这场会议里的 {0} 处「{1}」" xml:space="preserve">
-    <value>Also correct the {0} occurrences of &quot;{1}&quot; in this meeting</value>
+    <value>Also correct the {0} occurrences of "{1}" in this meeting</value>
   </data>
   <data name="加入词库" xml:space="preserve">
     <value>Add to glossary</value>
   </data>
   <data name="识别为「{0}」，已按词库改成「{1}」" xml:space="preserve">
-    <value>Recognized as &quot;{0}&quot;, changed to &quot;{1}&quot; by the glossary</value>
+    <value>Recognized as "{0}", changed to "{1}" by the glossary</value>
   </data>
   <data name="✓ 已在词库" xml:space="preserve">
     <value>✓ In the glossary</value>
@@ -2138,16 +2138,16 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>＋ Add to glossary</value>
   </data>
   <data name="以后识别成「{0}」时自动改成「{1}」" xml:space="preserve">
-    <value>From now on &quot;{0}&quot; is corrected to &quot;{1}&quot; automatically</value>
+    <value>From now on "{0}" is corrected to "{1}" automatically</value>
   </data>
   <data name="「{0}」已加入词库" xml:space="preserve">
-    <value>&quot;{0}&quot; added to the glossary</value>
+    <value>"{0}" added to the glossary</value>
   </data>
   <data name="复制" xml:space="preserve">
     <value>Copy</value>
   </data>
   <data name="改正「{0}」并加入词库…" xml:space="preserve">
-    <value>Correct &quot;{0}&quot; and add to glossary…</value>
+    <value>Correct "{0}" and add to glossary…</value>
   </data>
   <data name="选中认错的字，可以改正并加入词库" xml:space="preserve">
     <value>Select a misrecognized word to correct it and add it to the glossary</value>
@@ -2159,7 +2159,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Import a local recording, video or video link</value>
   </data>
   <data name="留空就是通用词条，所有会议都用。填一个分组名（如「支付项目」），可以在左侧分组标题上设置只在哪些模板的会议里用。" xml:space="preserve">
-    <value>Leave empty for a general term used in every meeting. Give a group name (such as &quot;Payments project&quot;) and you can set, on the group&#x27;s header on the left, which templates&#x27; meetings use it.</value>
+    <value>Leave empty for a general term used in every meeting. Give a group name (such as "Payments project") and you can set, on the group's header on the left, which templates' meetings use it.</value>
   </data>
   <data name="所有会议" xml:space="preserve">
     <value>All meetings</value>
@@ -2168,7 +2168,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Only in: {0}</value>
   </data>
   <data name="「{0}」在哪些会议里用" xml:space="preserve">
-    <value>Where &quot;{0}&quot; is used</value>
+    <value>Where "{0}" is used</value>
   </data>
   <data name="只在选中模板的会议里按这组词纠正、翻译和写纪要；其他会议不受影响。" xml:space="preserve">
     <value>Only meetings with the chosen templates are corrected, translated and noted with this group; other meetings are not affected.</value>
@@ -2183,7 +2183,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Ask the AI when a word may be misheard</value>
   </data>
   <data name="一句话里有读音接近词条、但没到自动替换程度的字时，让大模型判断要不要改。只采纳改成词库写法的改动；会消耗你的大模型额度，默认关闭。" xml:space="preserve">
-    <value>When a line has words that sound close to a term but not close enough to replace automatically, the AI decides whether to change them. Only changes into the glossary&#x27;s spellings are taken. Uses your AI quota; off by default.</value>
+    <value>When a line has words that sound close to a term but not close enough to replace automatically, the AI decides whether to change them. Only changes into the glossary's spellings are taken. Uses your AI quota; off by default.</value>
   </data>
   <data name="也可以把文件拖到这里 · 支持 WAV、MP3、M4A、MP4、FLAC 等" xml:space="preserve">
     <value>Or drag a file here · WAV, MP3, M4A, MP4, FLAC and more</value>
@@ -2483,7 +2483,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Template deleted</value>
   </data>
   <data name="还没有自定义模板，可点右上角「＋ 新建模板」，或点内置模板「复制并自定义」。" xml:space="preserve">
-    <value>No custom templates yet. Tap &quot;+ New template&quot; above, or open a built-in template to copy and customize.</value>
+    <value>No custom templates yet. Tap "+ New template" above, or open a built-in template to copy and customize.</value>
   </data>
   <data name="当前默认：{0}" xml:space="preserve">
     <value>Default: {0}</value>
@@ -2516,7 +2516,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Edit AI service</value>
   </data>
   <data name="点右上角「＋ 添加服务」接入大模型，或使用本地 Ollama。" xml:space="preserve">
-    <value>Tap &quot;+ Add service&quot; above to connect an AI provider, or use local Ollama.</value>
+    <value>Tap "+ Add service" above to connect an AI provider, or use local Ollama.</value>
   </data>
   <data name="设为当前使用" xml:space="preserve">
     <value>Set as active</value>
@@ -2812,5 +2812,176 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。" xml:space="preserve">
     <value>Tip: Use SenseVoice for Chinese/English/Japanese/Korean/Cantonese (fastest with full punctuation). Switch to Whisper for Russian, German, French, and other languages.</value>
+  </data>
+  <data name="云同步" xml:space="preserve">
+    <value>Cloud Sync</value>
+  </data>
+  <data name="多端云同步" xml:space="preserve">
+    <value>Cross-device sync</value>
+  </data>
+  <data name="开启云同步" xml:space="preserve">
+    <value>Enable cloud sync</value>
+  </data>
+  <data name="开启云同步（Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>Enable cloud sync (free sync of meetings, glossary, and templates between Windows and Android)</value>
+  </data>
+  <data name="Windows 与 Android 免费共享会议记录、词库与模板" xml:space="preserve">
+    <value>Sync meetings, glossary, and templates for free between Windows and Android</value>
+  </data>
+  <data name="启动与会议结束后自动同步" xml:space="preserve">
+    <value>Auto-sync on startup and after meetings end</value>
+  </data>
+  <data name="仅在非录制状态静默增量同步" xml:space="preserve">
+    <value>Silently sync incremental changes when not recording</value>
+  </data>
+  <data name="立即同步" xml:space="preserve">
+    <value>Sync now</value>
+  </data>
+  <data name="WebDAV 同步配置" xml:space="preserve">
+    <value>WebDAV sync settings</value>
+  </data>
+  <data name="服务类型" xml:space="preserve">
+    <value>Service</value>
+  </data>
+  <data name="坚果云（免费推荐）" xml:space="preserve">
+    <value>Nutstore (Free, recommended)</value>
+  </data>
+  <data name="自定义 WebDAV（NAS / Alist / Nextcloud）" xml:space="preserve">
+    <value>Custom WebDAV (NAS / Alist / Nextcloud)</value>
+  </data>
+  <data name="服务器地址" xml:space="preserve">
+    <value>Server URL</value>
+  </data>
+  <data name="同步目录" xml:space="preserve">
+    <value>Remote folder</value>
+  </data>
+  <data name="账号" xml:space="preserve">
+    <value>Username</value>
+  </data>
+  <data name="应用密码" xml:space="preserve">
+    <value>App password</value>
+  </data>
+  <data name="坚果云第三方应用密码" xml:space="preserve">
+    <value>Nutstore third-party app password</value>
+  </data>
+  <data name="去坚果云获取应用密码 ↗" xml:space="preserve">
+    <value>Get Nutstore app password ↗</value>
+  </data>
+  <data name="端到端加密" xml:space="preserve">
+    <value>End-to-end encryption</value>
+  </data>
+  <data name="本地加密后再上传，云盘无法读取内容" xml:space="preserve">
+    <value>Encrypt locally before upload so cloud storage cannot read content</value>
+  </data>
+  <data name="端到端加密（本地加密后再上传，云盘无法读取内容）" xml:space="preserve">
+    <value>End-to-end encryption (encrypt locally before upload so the cloud provider cannot read your data)</value>
+  </data>
+  <data name="加密口令" xml:space="preserve">
+    <value>Encryption passphrase</value>
+  </data>
+  <data name="所有设备填写相同口令" xml:space="preserve">
+    <value>Use the same passphrase on all devices</value>
+  </data>
+  <data name="保存并测试连接" xml:space="preserve">
+    <value>Save &amp; test connection</value>
+  </data>
+  <data name="清除凭据" xml:space="preserve">
+    <value>Clear credentials</value>
+  </data>
+  <data name="开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。" xml:space="preserve">
+    <value>Fill in all required fields and test the connection before enabling sync. Only completed meetings, groups, glossary, and custom templates are synced; API keys and temporary audio are never uploaded. Passwords are stored encrypted locally and never logged or exported.</value>
+  </data>
+  <data name="应用密码已加密保存，留空则保持不变" xml:space="preserve">
+    <value>App password is saved encrypted; leave blank to keep unchanged</value>
+  </data>
+  <data name="坚果云请填写「第三方应用管理」生成的专用应用密码" xml:space="preserve">
+    <value>For Nutstore, use an App Password generated under Security → Third-party Apps</value>
+  </data>
+  <data name="加密口令已加密保存，留空则保持不变。多台设备必须填写完全相同的口令。" xml:space="preserve">
+    <value>Passphrase is saved encrypted; leave blank to keep unchanged. All devices must use the exact same passphrase.</value>
+  </data>
+  <data name="所有设备必须填写完全相同的口令；忘记口令将无法解密云端历史数据。" xml:space="preserve">
+    <value>All devices must use the exact same passphrase; if forgotten, encrypted cloud data cannot be recovered.</value>
+  </data>
+  <data name="请填写正确的 WebDAV 服务器地址（以 http:// 或 https:// 开头）" xml:space="preserve">
+    <value>Enter a valid WebDAV server URL starting with http:// or https://</value>
+  </data>
+  <data name="请填写 WebDAV 账号" xml:space="preserve">
+    <value>Please enter your WebDAV username</value>
+  </data>
+  <data name="请填写 WebDAV 应用密码" xml:space="preserve">
+    <value>Please enter your WebDAV app password</value>
+  </data>
+  <data name="已开启端到端加密，请先填写加密口令" xml:space="preserve">
+    <value>End-to-end encryption is on; please enter an encryption passphrase</value>
+  </data>
+  <data name="请先填写完整的同步信息并保存" xml:space="preserve">
+    <value>Please fill in and save all required sync settings first</value>
+  </data>
+  <data name="账号或应用密码不对，请检查（坚果云需使用第三方应用密码，而非登录密码）" xml:space="preserve">
+    <value>Invalid username or app password (for Nutstore, use an App Password rather than your login password)</value>
+  </data>
+  <data name="无法连接同步服务器，请检查网络或服务器地址" xml:space="preserve">
+    <value>Could not reach the sync server. Check your network and server URL.</value>
+  </data>
+  <data name="同步请求过于频繁，请稍后再试" xml:space="preserve">
+    <value>Sync requests are being rate-limited; please try again shortly</value>
+  </data>
+  <data name="多端同时写入冲突，请稍后重试" xml:space="preserve">
+    <value>Concurrent sync conflict across devices; please try again</value>
+  </data>
+  <data name="云端数据已开启端到端加密，请开启加密并填写相同口令" xml:space="preserve">
+    <value>Cloud data is end-to-end encrypted; enable encryption and enter the matching passphrase</value>
+  </data>
+  <data name="加密口令不对，无法解密云端数据" xml:space="preserve">
+    <value>Wrong encryption passphrase; cannot decrypt cloud data</value>
+  </data>
+  <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
+    <value>Cloud sync data appears corrupted; please check the remote folder</value>
+  </data>
+  <data name="同步失败，请稍后重试" xml:space="preserve">
+    <value>Sync failed. Please try again later.</value>
+  </data>
+  <data name="未开启：填写下方 WebDAV 信息并测试连接后即可在电脑与手机间免费同步" xml:space="preserve">
+    <value>Off: fill in your WebDAV details below and test the connection to sync across Windows and Android for free</value>
+  </data>
+  <data name="正在同步…" xml:space="preserve">
+    <value>Syncing…</value>
+  </data>
+  <data name="上次同步 {0}（上传 {1} 场、下载 {2} 场）" xml:space="preserve">
+    <value>Last synced {0} ({1} uploaded, {2} downloaded)</value>
+  </data>
+  <data name="已同步 · 上次检查 {0}" xml:space="preserve">
+    <value>Up to date · checked {0}</value>
+  </data>
+  <data name="已开启，等待首次同步" xml:space="preserve">
+    <value>Enabled, waiting for first sync</value>
+  </data>
+  <data name="已开启云同步，正在同步…" xml:space="preserve">
+    <value>Cloud sync enabled, syncing…</value>
+  </data>
+  <data name="正在测试连接…" xml:space="preserve">
+    <value>Testing connection…</value>
+  </data>
+  <data name="连接成功，已开启云同步，正在首次同步…" xml:space="preserve">
+    <value>Connected! Cloud sync enabled, running initial sync…</value>
+  </data>
+  <data name="清除云同步配置？" xml:space="preserve">
+    <value>Clear cloud sync settings?</value>
+  </data>
+  <data name="仅清除本机保存的同步账号与密码，不会删除本地或云端已有的会议记录。" xml:space="preserve">
+    <value>Only removes the saved sync account and password on this device. Existing local and cloud meetings will not be deleted.</value>
+  </data>
+  <data name="清除" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="同步中…" xml:space="preserve">
+    <value>Syncing…</value>
+  </data>
+  <data name="已同步" xml:space="preserve">
+    <value>Synced</value>
+  </data>
+  <data name="同步异常" xml:space="preserve">
+    <value>Error</value>
   </data>
 </root>

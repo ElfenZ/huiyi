@@ -89,6 +89,8 @@ public sealed class AppSettings
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }
     public bool OnboardingDone { get; set; }
+    /// Optional WebDAV cloud sync configuration (passwords and E2EE passphrases live only in AIKey).
+    public Sync.SyncSettings Sync { get; set; } = new();
 
     private static string File => Path.Combine(Paths.Roaming, "settings.json");
 

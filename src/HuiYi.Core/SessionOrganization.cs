@@ -193,4 +193,48 @@ public sealed partial class SessionStore
         next.Sessions.Remove(sessionId);
         SaveOrganization(next);
     }
+
+    /// Thread-safe snapshot of groups and per-session organization metadata for cloud sync.
+    public (List<SessionGroup> Groups, Dictionary<string, (string? GroupId, bool Archived)> Sessions) ExportOrganizationSnapshot()
+    {
+        lock (gate)
+        {
+            return (
+                organization.Groups.Select(g => new SessionGroup(g.Id, g.Name)).ToList(),
+                organization.Sessions.ToDictionary(kv => kv.Key, kv => (kv.Value.GroupId, kv.Value.Archived))
+            );
+        }
+    }
+
+    /// Replaces groups and per-session organization metadata with a merged cloud sync result.
+    public void ApplyOrganizationSnapshot(
+        IEnumerable<SessionGroup> groups,
+        IReadOnlyDictionary<string, (string? GroupId, bool Archived)> entries)
+    {
+        var changed = false;
+        lock (gate)
+        {
+            var validGroups = new List<SessionGroup>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in groups)
+            {
+                if (g == null || string.IsNullOrWhiteSpace(g.Id)) continue;
+                var name = g.Name?.Trim() ?? "";
+                if (name.Length == 0 || !ids.Add(g.Id) || !names.Add(name)) continue;
+                validGroups.Add(new SessionGroup(g.Id, name));
+            }
+            var nextSessions = new Dictionary<string, OrganizationEntry>();
+            foreach (var (sid, val) in entries)
+            {
+                var gid = val.GroupId != null && ids.Contains(val.GroupId) ? val.GroupId : null;
+                if (gid == null && !val.Archived) continue;
+                nextSessions[sid] = new OrganizationEntry(gid, val.Archived);
+            }
+            var next = new Organization { Groups = validGroups, Sessions = nextSessions };
+            SaveOrganization(next);
+            changed = true;
+        }
+        if (changed) Changed?.Invoke();
+    }
 }

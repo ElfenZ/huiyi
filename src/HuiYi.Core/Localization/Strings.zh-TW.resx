@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -12,7 +12,7 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
   </resheader>
-  <data name="&#10;识别成 " xml:space="preserve">
+  <data name="&#xA;识别成 " xml:space="preserve">
     <value>
 識別成 </value>
   </data>
@@ -1168,7 +1168,7 @@
   <data name="没听清，再说一次" xml:space="preserve">
     <value>沒聽清，再說一次</value>
   </data>
-  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#10;&#10;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
+  <data name="没有权限写入这个文件夹（例如 Program Files 需要管理员权限，以后自动更新也会写不进去）。&#xA;&#xA;请换一个位置，例如 D:\Apps\HuiYi。" xml:space="preserve">
     <value>沒有權限寫入這個文件夾（例如 Program Files 需要管理員權限，以后自動更新也會寫不進去）。
 
 請換一個位置，例如 D:\Apps\HuiYi。</value>
@@ -2812,5 +2812,176 @@
   </data>
   <data name="推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。" xml:space="preserve">
     <value>推薦：日常中/英/日/韓/粵會議請優先用 SenseVoice（標點全、速度最快）；遇到俄語、德語、法語等小語種時再切到 Whisper。</value>
+  </data>
+  <data name="云同步" xml:space="preserve">
+    <value>雲端同步</value>
+  </data>
+  <data name="多端云同步" xml:space="preserve">
+    <value>多端雲端同步</value>
+  </data>
+  <data name="开启云同步" xml:space="preserve">
+    <value>開啟雲端同步</value>
+  </data>
+  <data name="开启云同步（Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>開啟雲端同步（Windows 與 Android 免費共享會議記錄、詞庫與範本）</value>
+  </data>
+  <data name="Windows 与 Android 免费共享会议记录、词库与模板" xml:space="preserve">
+    <value>Windows 與 Android 免費共享會議記錄、詞庫與範本</value>
+  </data>
+  <data name="启动与会议结束后自动同步" xml:space="preserve">
+    <value>啟動與會議結束後自動同步</value>
+  </data>
+  <data name="仅在非录制状态静默增量同步" xml:space="preserve">
+    <value>僅在非錄製狀態靜默增量同步</value>
+  </data>
+  <data name="立即同步" xml:space="preserve">
+    <value>立即同步</value>
+  </data>
+  <data name="WebDAV 同步配置" xml:space="preserve">
+    <value>WebDAV 同步設定</value>
+  </data>
+  <data name="服务类型" xml:space="preserve">
+    <value>服務類型</value>
+  </data>
+  <data name="坚果云（免费推荐）" xml:space="preserve">
+    <value>堅果雲（免費推薦）</value>
+  </data>
+  <data name="自定义 WebDAV（NAS / Alist / Nextcloud）" xml:space="preserve">
+    <value>自訂 WebDAV（NAS / Alist / Nextcloud）</value>
+  </data>
+  <data name="服务器地址" xml:space="preserve">
+    <value>伺服器位址</value>
+  </data>
+  <data name="同步目录" xml:space="preserve">
+    <value>同步目錄</value>
+  </data>
+  <data name="账号" xml:space="preserve">
+    <value>帳號</value>
+  </data>
+  <data name="应用密码" xml:space="preserve">
+    <value>應用密碼</value>
+  </data>
+  <data name="坚果云第三方应用密码" xml:space="preserve">
+    <value>堅果雲第三方應用密碼</value>
+  </data>
+  <data name="去坚果云获取应用密码 ↗" xml:space="preserve">
+    <value>前往堅果雲取得應用密碼 ↗</value>
+  </data>
+  <data name="端到端加密" xml:space="preserve">
+    <value>端對端加密</value>
+  </data>
+  <data name="本地加密后再上传，云盘无法读取内容" xml:space="preserve">
+    <value>本機加密後再上傳，雲端無法讀取內容</value>
+  </data>
+  <data name="端到端加密（本地加密后再上传，云盘无法读取内容）" xml:space="preserve">
+    <value>端對端加密（本機加密後再上傳，雲端無法讀取內容）</value>
+  </data>
+  <data name="加密口令" xml:space="preserve">
+    <value>加密口令</value>
+  </data>
+  <data name="所有设备填写相同口令" xml:space="preserve">
+    <value>所有裝置填寫相同口令</value>
+  </data>
+  <data name="保存并测试连接" xml:space="preserve">
+    <value>儲存並測試連線</value>
+  </data>
+  <data name="清除凭据" xml:space="preserve">
+    <value>清除憑證</value>
+  </data>
+  <data name="开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。" xml:space="preserve">
+    <value>開啟同步前需先填寫完整資訊並測試連線。僅同步已結束的會議記錄、分組、詞庫和自訂範本；API key 與暫存錄音不會上傳。密碼加密儲存在本機，不會出現在日誌和匯出檔案裡。</value>
+  </data>
+  <data name="应用密码已加密保存，留空则保持不变" xml:space="preserve">
+    <value>應用密碼已加密儲存，留空則保持不變</value>
+  </data>
+  <data name="坚果云请填写「第三方应用管理」生成的专用应用密码" xml:space="preserve">
+    <value>堅果雲請填寫「第三方應用管理」產生的專用應用密碼</value>
+  </data>
+  <data name="加密口令已加密保存，留空则保持不变。多台设备必须填写完全相同的口令。" xml:space="preserve">
+    <value>加密口令已加密儲存，留空則保持不變。多台裝置必須填寫完全相同的口令。</value>
+  </data>
+  <data name="所有设备必须填写完全相同的口令；忘记口令将无法解密云端历史数据。" xml:space="preserve">
+    <value>所有裝置必須填寫完全相同的口令；忘記口令將無法解密雲端歷史資料。</value>
+  </data>
+  <data name="请填写正确的 WebDAV 服务器地址（以 http:// 或 https:// 开头）" xml:space="preserve">
+    <value>請填寫正確的 WebDAV 伺服器位址（以 http:// 或 https:// 開頭）</value>
+  </data>
+  <data name="请填写 WebDAV 账号" xml:space="preserve">
+    <value>請填寫 WebDAV 帳號</value>
+  </data>
+  <data name="请填写 WebDAV 应用密码" xml:space="preserve">
+    <value>請填寫 WebDAV 應用密碼</value>
+  </data>
+  <data name="已开启端到端加密，请先填写加密口令" xml:space="preserve">
+    <value>已開啟端對端加密，請先填寫加密口令</value>
+  </data>
+  <data name="请先填写完整的同步信息并保存" xml:space="preserve">
+    <value>請先填寫完整的同步資訊並儲存</value>
+  </data>
+  <data name="账号或应用密码不对，请检查（坚果云需使用第三方应用密码，而非登录密码）" xml:space="preserve">
+    <value>帳號或應用密碼不對，請檢查（堅果雲需使用第三方應用密碼，而非登入密碼）</value>
+  </data>
+  <data name="无法连接同步服务器，请检查网络或服务器地址" xml:space="preserve">
+    <value>無法連線同步伺服器，請檢查網路或伺服器位址</value>
+  </data>
+  <data name="同步请求过于频繁，请稍后再试" xml:space="preserve">
+    <value>同步請求過於頻繁，請稍後再試</value>
+  </data>
+  <data name="多端同时写入冲突，请稍后重试" xml:space="preserve">
+    <value>多端同時寫入衝突，請稍後重試</value>
+  </data>
+  <data name="云端数据已开启端到端加密，请开启加密并填写相同口令" xml:space="preserve">
+    <value>雲端資料已開啟端對端加密，請開啟加密並填寫相同口令</value>
+  </data>
+  <data name="加密口令不对，无法解密云端数据" xml:space="preserve">
+    <value>加密口令不對，無法解密雲端資料</value>
+  </data>
+  <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
+    <value>雲端同步資料格式異常，請檢查同步目錄</value>
+  </data>
+  <data name="同步失败，请稍后重试" xml:space="preserve">
+    <value>同步失敗，請稍後重試</value>
+  </data>
+  <data name="未开启：填写下方 WebDAV 信息并测试连接后即可在电脑与手机间免费同步" xml:space="preserve">
+    <value>未開啟：填寫下方 WebDAV 資訊並測試連線後即可在電腦與手機間免費同步</value>
+  </data>
+  <data name="正在同步…" xml:space="preserve">
+    <value>正在同步…</value>
+  </data>
+  <data name="上次同步 {0}（上传 {1} 场、下载 {2} 场）" xml:space="preserve">
+    <value>上次同步 {0}（上傳 {1} 場、下載 {2} 場）</value>
+  </data>
+  <data name="已同步 · 上次检查 {0}" xml:space="preserve">
+    <value>已同步 · 上次檢查 {0}</value>
+  </data>
+  <data name="已开启，等待首次同步" xml:space="preserve">
+    <value>已開啟，等待首次同步</value>
+  </data>
+  <data name="已开启云同步，正在同步…" xml:space="preserve">
+    <value>已開啟雲端同步，正在同步…</value>
+  </data>
+  <data name="正在测试连接…" xml:space="preserve">
+    <value>正在測試連線…</value>
+  </data>
+  <data name="连接成功，已开启云同步，正在首次同步…" xml:space="preserve">
+    <value>連線成功，已開啟雲端同步，正在首次同步…</value>
+  </data>
+  <data name="清除云同步配置？" xml:space="preserve">
+    <value>清除雲端同步設定？</value>
+  </data>
+  <data name="仅清除本机保存的同步账号与密码，不会删除本地或云端已有的会议记录。" xml:space="preserve">
+    <value>僅清除本機儲存的同步帳號與密碼，不會刪除本機或雲端已有的會議記錄。</value>
+  </data>
+  <data name="清除" xml:space="preserve">
+    <value>清除</value>
+  </data>
+  <data name="同步中…" xml:space="preserve">
+    <value>同步中…</value>
+  </data>
+  <data name="已同步" xml:space="preserve">
+    <value>已同步</value>
+  </data>
+  <data name="同步异常" xml:space="preserve">
+    <value>同步異常</value>
   </data>
 </root>
