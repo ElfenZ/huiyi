@@ -12,6 +12,7 @@ using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.Localization;
 using HuiYi.Speech;
+using HuiYi.Sync;
 using Fragment = AndroidX.Fragment.App.Fragment;
 
 namespace HuiYi.App.UI;
@@ -40,6 +41,7 @@ public sealed class SettingsFragment : Fragment
     private View? rowAi;
     private View? rowTemplates;
     private View? rowGlossary;
+    private View? rowSync;
     private View? rowUiLang;
     private View? rowTargetLang;
     private View? rowNotesLang;
@@ -61,6 +63,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? templatesSub;
     private TextView? glossaryTitle;
     private TextView? glossarySub;
+    private TextView? syncTitle;
+    private TextView? syncSub;
+    private TextView? syncBadge;
 
     private TextView? langHeader;
     private TextView? uiLangTitle;
@@ -156,6 +161,7 @@ public sealed class SettingsFragment : Fragment
         rowAi = null;
         rowTemplates = null;
         rowGlossary = null;
+        rowSync = null;
         rowUiLang = null;
         rowTargetLang = null;
         rowNotesLang = null;
@@ -177,6 +183,9 @@ public sealed class SettingsFragment : Fragment
         templatesSub = null;
         glossaryTitle = null;
         glossarySub = null;
+        syncTitle = null;
+        syncSub = null;
+        syncBadge = null;
 
         langHeader = null;
         uiLangTitle = null;
@@ -241,6 +250,7 @@ public sealed class SettingsFragment : Fragment
         rowAi = root.FindViewById<View>(Resource.Id.settingsRowAi);
         rowTemplates = root.FindViewById<View>(Resource.Id.settingsRowTemplates);
         rowGlossary = root.FindViewById<View>(Resource.Id.settingsRowGlossary);
+        rowSync = root.FindViewById<View>(Resource.Id.settingsRowSync);
         rowUiLang = root.FindViewById<View>(Resource.Id.settingsRowUiLang);
         rowTargetLang = root.FindViewById<View>(Resource.Id.settingsRowTargetLang);
         rowNotesLang = root.FindViewById<View>(Resource.Id.settingsRowNotesLang);
@@ -262,6 +272,9 @@ public sealed class SettingsFragment : Fragment
         templatesSub = root.FindViewById<TextView>(Resource.Id.settingsTemplatesSub);
         glossaryTitle = root.FindViewById<TextView>(Resource.Id.settingsGlossaryTitle);
         glossarySub = root.FindViewById<TextView>(Resource.Id.settingsGlossarySub);
+        syncTitle = root.FindViewById<TextView>(Resource.Id.settingsSyncTitle);
+        syncSub = root.FindViewById<TextView>(Resource.Id.settingsSyncSub);
+        syncBadge = root.FindViewById<TextView>(Resource.Id.settingsSyncBadge);
 
         langHeader = root.FindViewById<TextView>(Resource.Id.settingsLangHeader);
         uiLangTitle = root.FindViewById<TextView>(Resource.Id.settingsUiLangTitle);
@@ -324,6 +337,9 @@ public sealed class SettingsFragment : Fragment
 
         if (rowGlossary != null)
             rowGlossary.Click += (_, _) => OnGlossaryClicked();
+
+        if (rowSync != null)
+            rowSync.Click += (_, _) => { if (IsAlive()) StartActivity(CloudSyncActivity.CreateIntent(RequireContext())); };
 
         if (rowUiLang != null) rowUiLang.Click += (_, _) => ShowUiLanguagePicker();
         if (rowTargetLang != null) rowTargetLang.Click += (_, _) => ShowTargetLanguagePicker();
@@ -454,6 +470,14 @@ public sealed class SettingsFragment : Fragment
 
         if (glossaryTitle != null) glossaryTitle.Text = L.T("词库管理");
         if (glossarySub != null) glossarySub.Text = L.F("共 {0} 个词条", Model.Glossary.Terms.Count);
+
+        if (syncTitle != null) syncTitle.Text = L.T("云同步");
+        if (syncSub != null) syncSub.Text = SyncText.FormatStatus(s.Sync, Model.Sync.Status);
+        if (syncBadge != null)
+        {
+            var (text, fg, bg) = FormatSyncBadge(s.Sync, Model.Sync.Status);
+            ApplyBadge(syncBadge, text, fg, bg, dp);
+        }
 
         // Card 2: 语言与字幕
         if (langHeader != null) langHeader.Text = L.T("语言与字幕");
@@ -1422,6 +1446,18 @@ public sealed class SettingsFragment : Fragment
             AiClient.KeyState.Unreachable => (L.T("无法连接"), ColorWarn, ColorWarnSoft),
             AiClient.KeyState.None => (L.T("缺少 Key"), ColorWarn, ColorWarnSoft),
             _ => (L.T("尚未验证"), ColorMuted, ColorGround),
+        };
+    }
+
+    private static (string Text, int Fg, int Bg) FormatSyncBadge(SyncSettings cfg, SyncStatus st)
+    {
+        if (!cfg.Enabled) return (L.T("未开启"), ColorMuted, ColorGround);
+        return st.State switch
+        {
+            SyncState.Syncing => (L.T("同步中…"), ColorPrimary, ColorPrimarySoft),
+            SyncState.Succeeded => (L.T("已同步"), ColorOnAir, ColorOnAirSoft),
+            SyncState.Failed => (L.T("同步异常"), ColorWarn, ColorWarnSoft),
+            _ => (L.T("已开启"), ColorOnAir, ColorOnAirSoft),
         };
     }
 

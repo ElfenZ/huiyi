@@ -295,6 +295,69 @@
             </ScrollViewer>
         </TabItem>
 
+        <!-- 云同步 -->
+        <TabItem Header="{local:Loc Key='云同步'}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
+                <StackPanel>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
+                            <TextBlock Text="{local:Loc Key='多端云同步'}" Style="{StaticResource Overline}"/>
+                            <CheckBox x:Name="SyncEnabledOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='开启云同步（Windows 与 Android 免费共享会议记录、词库与模板）'}" Checked="SyncToggle_Changed" Unchecked="SyncToggle_Changed"/>
+                            <CheckBox x:Name="SyncAutoOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='启动与会议结束后自动同步'}" Margin="0,10,0,0" Checked="SyncAuto_Changed" Unchecked="SyncAuto_Changed"/>
+                            <DockPanel Margin="0,12,0,0">
+                                <Button x:Name="SyncNowBtn" DockPanel.Dock="Right" Content="{local:Loc Key='立即同步'}" Style="{StaticResource Btn}" Click="SyncNow_Click"/>
+                                <TextBlock x:Name="SyncStateText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
+                            <TextBlock Text="{local:Loc Key='WebDAV 同步配置'}" Style="{StaticResource Overline}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="SyncPresetBox" DockPanel.Dock="Right" MinWidth="280" SelectionChanged="SyncPreset_Changed"/>
+                                <TextBlock Text="{local:Loc Key='服务类型'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <TextBox x:Name="SyncUrlBox" DockPanel.Dock="Right" Width="280"/>
+                                <TextBlock Text="{local:Loc Key='服务器地址'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <TextBox x:Name="SyncFolderBox" DockPanel.Dock="Right" Width="280"/>
+                                <TextBlock Text="{local:Loc Key='同步目录'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <TextBox x:Name="SyncUserBox" DockPanel.Dock="Right" Width="280"/>
+                                <TextBlock Text="{local:Loc Key='账号'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <PasswordBox x:Name="SyncPassBox" DockPanel.Dock="Right" Width="280"/>
+                                <TextBlock Text="{local:Loc Key='应用密码'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <Button x:Name="SyncHelpLink" DockPanel.Dock="Right" Content="{local:Loc Key='去坚果云获取应用密码 ↗'}" Style="{StaticResource GhostBtn}" Click="SyncHelp_Click"/>
+                                <TextBlock x:Name="SyncPassHint" Style="{StaticResource Helper}" VerticalAlignment="Center" Margin="0"/>
+                            </DockPanel>
+                            <CheckBox x:Name="SyncEncryptOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='端到端加密（本地加密后再上传，云盘无法读取内容）'}" Margin="0,6,0,0" Checked="SyncEncrypt_Changed" Unchecked="SyncEncrypt_Changed"/>
+                            <StackPanel x:Name="SyncEncryptPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                                <DockPanel Style="{StaticResource Row}">
+                                    <PasswordBox x:Name="SyncPassphraseBox" DockPanel.Dock="Right" Width="280"/>
+                                    <TextBlock Text="{local:Loc Key='加密口令'}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="SyncPassphraseHint" Style="{StaticResource Helper}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <DockPanel Margin="0,14,0,0">
+                                <Button x:Name="SyncSaveBtn" DockPanel.Dock="Right" Content="{local:Loc Key='保存并测试连接'}" Style="{StaticResource PrimaryBtn}" Click="SyncSave_Click"/>
+                                <Button x:Name="SyncClearBtn" Content="{local:Loc Key='清除凭据'}" Style="{StaticResource GhostBtn}" HorizontalAlignment="Left" Click="SyncClear_Click"/>
+                            </DockPanel>
+                            <TextBlock x:Name="SyncFeedbackText" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="{local:Loc Key='开启同步前需先填写完整信息并测试连接。仅同步已结束的会议记录、分组、词库和自定义模板；API key 与临时录音不会上传。密码加密保存在本机，不会出现在日志和导出文件里。'}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
         <!-- 通用 -->
         <TabItem Header="{local:Loc Key='通用'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">

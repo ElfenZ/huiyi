@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using HuiYi.Speak;
 using HuiYi.Speech;
+using HuiYi.Sync;
 
 namespace HuiYi.App;
 
@@ -78,15 +79,17 @@ public partial class SettingsWindow : Window
             TranslateOn.IsChecked = model.Settings.TranslationOn;
             loading = was;
             RenderModels();
+            RenderSyncStatus();
         };
         Closed += (_, _) => modelDownloadCts?.Cancel();
-        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderModels(); };
+        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderModels(); RenderSyncStatus(); };
         RenderProviders();
         RenderKey();
         RenderCable();
         _ = RefreshDevices();
         RenderVoices();
         RenderModels();
+        InitSyncUi();
         loading = false;
     }
 
@@ -150,6 +153,8 @@ public partial class SettingsWindow : Window
         RenderUpdates();
         RenderVoices();
         RenderKey();
+        FillSyncPresets();
+        RenderSyncStatus();
         loading = wasLoading;
     }
 
@@ -1026,4 +1031,237 @@ public partial class SettingsWindow : Window
     private void OpenLog_Click(object sender, RoutedEventArgs e) => Native.Open(Paths.DebugLog);
 
     private void Glossary_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenGlossary();
+
+    // MARK: Cloud sync (WebDAV)
+
+    private void InitSyncUi()
+    {
+        var cfg = model.Settings.Sync;
+        FillSyncPresets();
+        SyncEnabledOn.IsChecked = cfg.Enabled;
+        SyncAutoOn.IsChecked = cfg.AutoSync;
+        SyncUrlBox.Text = string.IsNullOrWhiteSpace(cfg.ServerUrl) ? WebDavPresets.NutstoreUrl : cfg.ServerUrl;
+        SyncFolderBox.Text = cfg.NormalizedFolder();
+        SyncUserBox.Text = cfg.Username;
+        SyncEncryptOn.IsChecked = cfg.EncryptEnabled;
+        SyncEncryptPanel.Visibility = cfg.EncryptEnabled ? Visibility.Visible : Visibility.Collapsed;
+        RenderSyncHints();
+        RenderSyncStatus();
+    }
+
+    private void FillSyncPresets() => Fill(SyncPresetBox,
+        [(WebDavPresets.NutstoreId, L.T("坚果云（免费推荐）")),
+         (WebDavPresets.CustomId, L.T("自定义 WebDAV（NAS / Alist / Nextcloud）"))],
+        string.IsNullOrWhiteSpace(model.Settings.Sync.Preset) ? WebDavPresets.NutstoreId : model.Settings.Sync.Preset);
+
+    private void RenderSyncHints()
+    {
+        var hasPass = !string.IsNullOrEmpty(SyncSecrets.ReadPassword());
+        UiText.Set(SyncPassHint, "Text", () => hasPass
+            ? L.T("应用密码已加密保存，留空则保持不变")
+            : L.T("坚果云请填写「第三方应用管理」生成的专用应用密码"));
+        var hasPhrase = !string.IsNullOrEmpty(SyncSecrets.ReadPassphrase());
+        UiText.Set(SyncPassphraseHint, "Text", () => hasPhrase
+            ? L.T("加密口令已加密保存，留空则保持不变。多台设备必须填写完全相同的口令。")
+            : L.T("所有设备必须填写完全相同的口令；忘记口令将无法解密云端历史数据。"));
+        SyncHelpLink.Visibility = TagOf(SyncPresetBox) == WebDavPresets.NutstoreId ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RenderSyncStatus()
+    {
+        var cfg = model.Settings.Sync;
+        var st = model.Sync.Status;
+        UiText.Set(SyncStateText, "Text", () => SyncText.FormatStatus(cfg, st));
+        SyncStateText.Foreground = st.State switch
+        {
+            SyncState.Succeeded => Theme.OnAir,
+            SyncState.Failed => Theme.Warn,
+            _ => Theme.Grey,
+        };
+        SyncNowBtn.IsEnabled = cfg.Enabled && st.State != SyncState.Syncing;
+    }
+
+    private void ShowSyncFeedback(string message, Brush brush)
+    {
+        SyncFeedbackText.Text = message;
+        SyncFeedbackText.Foreground = brush;
+        SyncFeedbackText.Visibility = Visibility.Visible;
+    }
+
+    private void SyncPreset_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        var preset = TagOf(SyncPresetBox);
+        if (preset == WebDavPresets.NutstoreId)
+            SyncUrlBox.Text = WebDavPresets.NutstoreUrl;
+        RenderSyncHints();
+    }
+
+    private void SyncEncrypt_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        SyncEncryptPanel.Visibility = SyncEncryptOn.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        RenderSyncHints();
+    }
+
+    private void SyncAuto_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        model.Settings.Sync.AutoSync = SyncAutoOn.IsChecked == true;
+        model.SaveSettings();
+    }
+
+    private void SyncToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var wantOn = SyncEnabledOn.IsChecked == true;
+        if (!wantOn)
+        {
+            model.Settings.Sync.Enabled = false;
+            model.SaveSettings();
+            RenderSyncStatus();
+            return;
+        }
+
+        // Turning sync on requires complete WebDAV configuration (URL, username, password, and passphrase if encrypted).
+        var draft = ReadSyncDraft();
+        var pwd = string.IsNullOrWhiteSpace(SyncPassBox.Password) ? SyncSecrets.ReadPassword() : SyncPassBox.Password.Trim();
+        var phrase = string.IsNullOrWhiteSpace(SyncPassphraseBox.Password) ? SyncSecrets.ReadPassphrase() : SyncPassphraseBox.Password.Trim();
+        var check = draft.Validate(pwd, phrase);
+        if (!check.Ok)
+        {
+            var was = loading;
+            loading = true;
+            SyncEnabledOn.IsChecked = false;
+            loading = was;
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error), Theme.Warn);
+            if (check.Error == SyncValidationError.MissingUsername) SyncUserBox.Focus();
+            else if (check.Error == SyncValidationError.MissingPassword) SyncPassBox.Focus();
+            else if (check.Error == SyncValidationError.MissingPassphrase) SyncPassphraseBox.Focus();
+            else SyncUrlBox.Focus();
+            return;
+        }
+
+        ApplySyncDraft(draft, pwd!, phrase, enable: true);
+        ShowSyncFeedback(L.T("已开启云同步，正在同步…"), Theme.OnAir);
+        _ = RunSyncAndRefreshAsync();
+    }
+
+    private SyncSettings ReadSyncDraft() => new()
+    {
+        Enabled = SyncEnabledOn.IsChecked == true,
+        Preset = TagOf(SyncPresetBox) is { Length: > 0 } p ? p : WebDavPresets.NutstoreId,
+        ServerUrl = SyncUrlBox.Text.Trim(),
+        RemoteFolder = SyncFolderBox.Text.Trim(),
+        Username = SyncUserBox.Text.Trim(),
+        AutoSync = SyncAutoOn.IsChecked == true,
+        EncryptEnabled = SyncEncryptOn.IsChecked == true,
+        DeviceId = model.Settings.Sync.EnsureDeviceId(),
+    };
+
+    private void ApplySyncDraft(SyncSettings draft, string password, string? passphrase, bool enable)
+    {
+        var cfg = model.Settings.Sync;
+        cfg.Preset = draft.Preset;
+        cfg.ServerUrl = draft.NormalizedServerUrl();
+        cfg.RemoteFolder = draft.NormalizedFolder();
+        cfg.Username = draft.Username.Trim();
+        cfg.AutoSync = draft.AutoSync;
+        cfg.EncryptEnabled = draft.EncryptEnabled;
+        cfg.Enabled = enable;
+        cfg.EnsureDeviceId();
+        SyncSecrets.SavePassword(password);
+        if (cfg.EncryptEnabled && !string.IsNullOrWhiteSpace(passphrase))
+            SyncSecrets.SavePassphrase(passphrase);
+        else if (!cfg.EncryptEnabled)
+            SyncSecrets.RemovePassphrase();
+        SyncPassBox.Clear();
+        SyncPassphraseBox.Clear();
+        SyncUrlBox.Text = cfg.ServerUrl;
+        SyncFolderBox.Text = cfg.RemoteFolder;
+        model.SaveSettings();
+        RenderSyncHints();
+        RenderSyncStatus();
+    }
+
+    private async void SyncSave_Click(object sender, RoutedEventArgs e)
+    {
+        var draft = ReadSyncDraft();
+        var pwd = string.IsNullOrWhiteSpace(SyncPassBox.Password) ? SyncSecrets.ReadPassword() : SyncPassBox.Password.Trim();
+        var phrase = string.IsNullOrWhiteSpace(SyncPassphraseBox.Password) ? SyncSecrets.ReadPassphrase() : SyncPassphraseBox.Password.Trim();
+        var check = draft.Validate(pwd, phrase);
+        if (!check.Ok)
+        {
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error), Theme.Warn);
+            return;
+        }
+
+        SyncSaveBtn.IsEnabled = false;
+        SyncNowBtn.IsEnabled = false;
+        ShowSyncFeedback(L.T("正在测试连接…"), Theme.Grey);
+        try
+        {
+            var test = await model.Sync.TestConnectionAsync(draft, pwd, phrase);
+            if (!test.Ok)
+            {
+                ShowSyncFeedback(SyncText.FailureMessage(test.Failure), Theme.Warn);
+                return;
+            }
+
+            ApplySyncDraft(draft, pwd!, phrase, enable: true);
+            var was = loading;
+            loading = true;
+            SyncEnabledOn.IsChecked = true;
+            loading = was;
+            ShowSyncFeedback(L.T("连接成功，已开启云同步，正在首次同步…"), Theme.OnAir);
+            await RunSyncAndRefreshAsync();
+        }
+        finally
+        {
+            SyncSaveBtn.IsEnabled = true;
+            RenderSyncStatus();
+        }
+    }
+
+    private async void SyncNow_Click(object sender, RoutedEventArgs e) => await RunSyncAndRefreshAsync();
+
+    private async Task RunSyncAndRefreshAsync()
+    {
+        SyncNowBtn.IsEnabled = false;
+        RenderSyncStatus();
+        var result = await model.Sync.SyncNowAsync();
+        RenderSyncStatus();
+        if (result.Ok)
+            ShowSyncFeedback(SyncText.FormatStatus(model.Settings.Sync, model.Sync.Status), Theme.OnAir);
+        else
+            ShowSyncFeedback(SyncText.FailureMessage(result.Failure), Theme.Warn);
+    }
+
+    private void SyncClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Dialog.Confirm(this, L.T("清除云同步配置？"), L.T("仅清除本机保存的同步账号与密码，不会删除本地或云端已有的会议记录。"), L.T("清除"), danger: true))
+            return;
+        SyncSecrets.RemovePassword();
+        SyncSecrets.RemovePassphrase();
+        var cfg = model.Settings.Sync;
+        cfg.Enabled = false;
+        cfg.Username = "";
+        cfg.EncryptEnabled = false;
+        model.SaveSettings();
+
+        var was = loading;
+        loading = true;
+        SyncEnabledOn.IsChecked = false;
+        SyncUserBox.Text = "";
+        SyncPassBox.Clear();
+        SyncPassphraseBox.Clear();
+        SyncEncryptOn.IsChecked = false;
+        SyncEncryptPanel.Visibility = Visibility.Collapsed;
+        loading = was;
+        SyncFeedbackText.Visibility = Visibility.Collapsed;
+        RenderSyncHints();
+        RenderSyncStatus();
+    }
+
+    private void SyncHelp_Click(object sender, RoutedEventArgs e) => Native.Open(WebDavPresets.NutstoreHelpUrl);
 }

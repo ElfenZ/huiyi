@@ -5,6 +5,7 @@ using HuiYi.App.Platform;
 using HuiYi.Audio;
 using HuiYi.Localization;
 using HuiYi.Speech;
+using HuiYi.Sync;
 
 namespace HuiYi.App.Core;
 
@@ -26,6 +27,7 @@ public sealed class AndroidAppModel
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
     public List<NoteTemplate> MyTemplates { get; }
+    public SyncEngine Sync { get; }
     public AndroidUpdater Updates { get; }
     public MeetingController? Meeting { get; private set; }
     public Recognizer? Recognizer { get; private set; }
@@ -101,7 +103,21 @@ public sealed class AndroidAppModel
             : Settings.DefaultTemplateId;
 
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
-        Notes.Changed += () => Ui(() => NotesChanged?.Invoke());
+        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates);
+        Sync.Changed += () => Ui(() => StateChanged?.Invoke());
+        Notes.Changed += () => Ui(() =>
+        {
+            NotesChanged?.Invoke();
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        });
+        Store.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
+        Glossary.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
@@ -112,6 +128,7 @@ public sealed class AndroidAppModel
 
         CleanupOrphanedRecordings();
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
+        Sync.RequestAutoSync(2500);
     }
 
     public void Ui(Action action)
@@ -446,6 +463,7 @@ public sealed class AndroidAppModel
             CurrentEndPending = null;
             StateChanged?.Invoke();
         });
+        Sync.RequestAutoSync(4000);
     }
 
     /// Waits until both MeetingRedo and final Notes generation (including any pass triggered by Redo) finish.
@@ -587,6 +605,23 @@ public sealed class AndroidAppModel
             Settings.Save();
         }
         Ui(() => StateChanged?.Invoke());
+        Sync.RequestAutoSync(5000);
+    }
+
+    private void ApplySyncedTemplates(List<NoteTemplate> synced)
+    {
+        Ui(() =>
+        {
+            MyTemplates.Clear();
+            MyTemplates.AddRange(synced.Where(t => !t.BuiltIn));
+            NoteTemplates.SaveMine(MyTemplates);
+            if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
+            {
+                Settings.DefaultTemplateId = NoteTemplates.DefaultId;
+                Settings.Save();
+            }
+            StateChanged?.Invoke();
+        });
     }
 
     public void SaveSettings()
@@ -650,6 +685,7 @@ public sealed class AndroidAppModel
 
     public void Shutdown()
     {
+        Sync.Dispose();
         StopListeningInternal();
         Store.Flush();
         ReleaseIdleModels();

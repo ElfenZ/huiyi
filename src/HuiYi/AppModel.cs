@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using HuiYi.Audio;
 using HuiYi.Speak;
 using HuiYi.Speech;
+using HuiYi.Sync;
 
 namespace HuiYi.App;
 
@@ -34,6 +35,8 @@ public sealed class AppModel
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
     public Glossary Glossary { get; } = new();
+    /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
+    public SyncEngine Sync { get; }
 
     public IReadOnlyList<NoteTemplate> Templates => NoteTemplates.All(MyTemplates);
 
@@ -50,6 +53,23 @@ public sealed class AppModel
             Settings.Save();
         }
         StateChanged?.Invoke();
+        Sync.RequestAutoSync(5000);
+    }
+
+    private void ApplySyncedTemplates(List<NoteTemplate> synced)
+    {
+        Ui(() =>
+        {
+            MyTemplates.Clear();
+            MyTemplates.AddRange(synced.Where(t => !t.BuiltIn));
+            NoteTemplates.SaveMine(MyTemplates);
+            if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
+            {
+                Settings.DefaultTemplateId = NoteTemplates.DefaultId;
+                Settings.Save();
+            }
+            StateChanged?.Invoke();
+        });
     }
 
     public event Action? StateChanged;
@@ -102,7 +122,21 @@ public sealed class AppModel
         // else (imports, the try-it box) the default template.
         Glossary.CurrentTemplate = () => LiveSessionId is { } live ? TemplateFor(Store.Get(live)).Id : Settings.DefaultTemplateId;
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
-        Notes.Changed += () => Ui(() => NotesChanged?.Invoke());
+        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates);
+        Sync.Changed += () => Ui(() => StateChanged?.Invoke());
+        Notes.Changed += () => Ui(() =>
+        {
+            NotesChanged?.Invoke();
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        });
+        Store.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
+        Glossary.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
@@ -116,6 +150,7 @@ public sealed class AppModel
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
             if (ModelsReady) loading = Task.Run(Load);
             ApplySpeakKey();
+            Sync.RequestAutoSync(2500);
         }
     }
 
@@ -306,6 +341,7 @@ public sealed class AppModel
     {
         Meeting?.Stop();
         StateChanged?.Invoke();
+        Sync.RequestAutoSync(4000);
     }
 
     public void KeepGoing() => Meeting?.KeepGoing();
@@ -464,6 +500,7 @@ public sealed class AppModel
 
     public void Shutdown()
     {
+        Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
