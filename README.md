@@ -1,4 +1,6 @@
 <p align="center">
+  <a href="https://huiyi.cturing.cn/">🌐 官方网站：huiyi.cturing.cn</a>
+  &nbsp;·&nbsp;
   <a href="https://linux.do/u/cturing/summary">💬 作者在 LINUX DO：@cturing</a>
 </p>
 
@@ -15,6 +17,8 @@
 </p>
 
 <p align="center">
+  <a href="https://huiyi.cturing.cn/"><b>🌐 访问官网</b></a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Setup.exe"><b>⬇ 下载 Windows 安装包</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Android-arm64.apk"><b>⬇ 下载 Android 安装包</b></a>
