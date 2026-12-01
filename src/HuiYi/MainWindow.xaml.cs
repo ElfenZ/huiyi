@@ -163,7 +163,12 @@ public partial class MainWindow : Window
         EmptyText.Visibility = Visibility.Collapsed;
         if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
         if (!UserNotesBox.IsKeyboardFocused) UserNotesBox.Text = s.UserNotes ?? "";
-        UiText.Set(UserNotesSavedHint, "Text", () => L.T("生成纪要时 AI 优先纳入"));
+        UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var starredCount = s.Lines.Count(l => l.Starred == true);
+        UserNotesStarBadge.Visibility = starredCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (starredCount > 0) UiText.Set(UserNotesStarText, "Text", () => L.F("★ {0} 句已标星", starredCount));
+        UserNotesSavedHint.Foreground = Theme.Grey2;
+        UiText.Set(UserNotesSavedHint, "Text", () => L.T("AI 整理纪要时会优先纳入"));
         UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
         if (switched) lines.Clear();
         var displayMode = model.SpeakerDisplayFor(s);
@@ -649,12 +654,38 @@ public partial class MainWindow : Window
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();
 
+    private void UserNotes_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UserNotes_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        UserNotesCard.BorderBrush = Theme.Primary;
+    }
+
     private void UserNotes_LostFocus(object sender, RoutedEventArgs e)
     {
+        UserNotesCard.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2));
         if (selected is not { } id || model.Store.Get(id) is not { } s) return;
         var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
         if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
         model.Store.SetUserNotes(id, next);
+        UserNotesSavedHint.Foreground = Theme.OnAir;
+        UserNotesSavedHint.Text = L.T("✓ 已保存");
+    }
+
+    private void ExpandNotes_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { } id || model.Store.Snapshot(id) is not { } s) return;
+        new ScratchpadWindow(s, text =>
+        {
+            model.Store.SetUserNotes(id, text);
+            UserNotesBox.Text = text ?? "";
+            UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            UserNotesSavedHint.Foreground = Theme.OnAir;
+            UserNotesSavedHint.Text = L.T("✓ 已保存");
+        }) { Owner = this }.ShowDialog();
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)

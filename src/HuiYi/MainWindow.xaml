@@ -231,16 +231,34 @@
                     <Grid>
                     <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="0,0,6,0">
-                            <Border x:Name="UserNotesCard" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="14,12">
+                            <Border x:Name="UserNotesCard" Background="#FFFFFF" BorderBrush="#E6E9F2" BorderThickness="1.1" CornerRadius="12" Margin="0,0,0,12" Padding="16,12,14,12">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
-                                        <TextBlock DockPanel.Dock="Right" x:Name="UserNotesSavedHint" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{local:Loc Key='我的笔记'}" FontSize="12.5" FontWeight="SemiBold" Foreground="#4F5BD5" VerticalAlignment="Center"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="UserNotesSavedHint" Foreground="#9AA1B2" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button Content="{local:Loc Key='展开编辑'}" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="8,2"
+                                                    Click="ExpandNotes_Click" ToolTip="{local:Loc Key='打开完整随手记窗口，支持快捷标签与时间戳'}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="22" Height="22" CornerRadius="6" Background="#ECEEFC" Margin="0,0,8,0">
+                                                <TextBlock Text="✎" FontSize="11.5" Foreground="#4F5BD5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="{local:Loc Key='我的笔记'}" FontSize="13" FontWeight="SemiBold" Foreground="#1E2235" VerticalAlignment="Center"/>
+                                            <Border x:Name="UserNotesStarBadge" Background="#FFF8EB" BorderBrush="#F5DEB3" BorderThickness="1" CornerRadius="8"
+                                                    Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                                <TextBlock x:Name="UserNotesStarText" FontSize="11" FontWeight="Medium" Foreground="#A46210"/>
+                                            </Border>
+                                        </StackPanel>
                                     </DockPanel>
-                                    <TextBox x:Name="UserNotesBox" Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap"
-                                             MinHeight="52" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="10,7" FontSize="13"
-                                             ToolTip="{local:Loc Key='记下你的重点或待确认问题，AI 整理纪要时会优先纳入。'}"
-                                             LostFocus="UserNotes_LostFocus"/>
+                                    <Grid>
+                                        <TextBlock x:Name="UserNotesPlaceholder" Text="{local:Loc Key='随手记下你的重点、结论或待确认问题，AI 生成纪要时会优先纳入…'}"
+                                                   Foreground="#9AA1B2" FontSize="13" LineHeight="20" TextWrapping="Wrap" IsHitTestVisible="False"
+                                                   Margin="30,1,4,0" VerticalAlignment="Top"/>
+                                        <TextBox x:Name="UserNotesBox" BorderThickness="0" Background="Transparent" Foreground="#1E2235" CaretBrush="#4F5BD5"
+                                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                                 MinHeight="24" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="30,0,4,0" FontSize="13.5"
+                                                 TextChanged="UserNotes_TextChanged" GotKeyboardFocus="UserNotes_GotFocus" LostFocus="UserNotes_LostFocus"/>
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                             <ContentControl x:Name="NotesHost"/>

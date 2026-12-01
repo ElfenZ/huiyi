@@ -3639,4 +3639,16 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="随手记：记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
     <value>Scratchpad: jot key points or open questions for AI notes to prioritize</value>
   </data>
+  <data name="打开完整随手记窗口，支持快捷标签与时间戳" xml:space="preserve">
+    <value>Open full scratchpad with quick tags &amp; timestamp</value>
+  </data>
+  <data name="随手记下你的重点、结论或待确认问题，AI 生成纪要时会优先纳入…" xml:space="preserve">
+    <value>Jot down key points, decisions, or open questions — prioritized in AI notes…</value>
+  </data>
+  <data name="✓ 已保存" xml:space="preserve">
+    <value>✓ Saved</value>
+  </data>
+  <data name="展开编辑" xml:space="preserve">
+    <value>Expand</value>
+  </data>
 </root>

@@ -3639,4 +3639,16 @@
   <data name="随手记：记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
     <value>隨手記：記下重點或待確認事項，AI 產生紀要時優先納入</value>
   </data>
+  <data name="打开完整随手记窗口，支持快捷标签与时间戳" xml:space="preserve">
+    <value>開啟完整隨手記視窗，支援快捷標籤與時間戳</value>
+  </data>
+  <data name="随手记下你的重点、结论或待确认问题，AI 生成纪要时会优先纳入…" xml:space="preserve">
+    <value>隨手記下你的重點、結論或待確認問題，AI 產生紀要時會優先納入…</value>
+  </data>
+  <data name="✓ 已保存" xml:space="preserve">
+    <value>✓ 已儲存</value>
+  </data>
+  <data name="展开编辑" xml:space="preserve">
+    <value>展開編輯</value>
+  </data>
 </root>
