@@ -3804,4 +3804,16 @@
   <data name="播放 / 暂停本场录音" xml:space="preserve">
     <value>播放 / 暫停本場錄音</value>
   </data>
+  <data name="要开始记录实时字幕与 AI 纪要吗？" xml:space="preserve">
+    <value>要開始記錄即時字幕與 AI 紀要嗎？</value>
+  </data>
+  <data name="检测到 {0} 正在开会" xml:space="preserve">
+    <value>偵測到 {0} 正在開會</value>
+  </data>
+  <data name="开始记录" xml:space="preserve">
+    <value>開始記錄</value>
+  </data>
+  <data name="暂不需要" xml:space="preserve">
+    <value>暫不需要</value>
+  </data>
 </root>

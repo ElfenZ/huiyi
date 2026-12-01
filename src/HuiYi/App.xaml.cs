@@ -19,6 +19,10 @@ public partial class App : Application
     private MainWindow? mainWindow;
     private SettingsWindow? settingsWindow;
     private SetupWindow? setupWindow;
+    private MeetingPromptWindow? meetingPromptWindow;
+    private readonly MeetingStartWatch meetingStartWatch = new();
+    private Timer? meetingDetectTimer;
+    private int meetingDetectBusy;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -106,6 +110,42 @@ public partial class App : Application
         else if (!background) OpenMain();
         if (e.Args.Contains("--listen")) _ = ToggleListening();
         StartUpdateChecks();
+        StartMeetingDetection();
+    }
+
+    private void StartMeetingDetection()
+    {
+        meetingDetectTimer = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref meetingDetectBusy, 1) == 1) return;
+            try
+            {
+                if (!Model.ModelsReady || !Model.Settings.OnboardingDone) return;
+                var active = MeetingController.DefaultMeetingApps();
+                var hit = meetingStartWatch.Tick(DateTime.UtcNow, active, Model.IsListening, Model.Settings.MeetingDetectPrompt);
+                if (hit is not { } detected) return;
+                Dispatcher.BeginInvoke(() => ShowMeetingPrompt(detected.AppId, detected.AppName));
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"detect: failed ({ex.GetType().Name})");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref meetingDetectBusy, 0);
+            }
+        }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(3));
+    }
+
+    private void ShowMeetingPrompt(string appId, string appName)
+    {
+        if (Model.IsListening || meetingPromptWindow is { IsVisible: true }) return;
+        meetingPromptWindow = new MeetingPromptWindow(
+            appName,
+            onStart: () => _ = ToggleListening(),
+            onDismiss: () => meetingStartWatch.Dismiss(appId));
+        meetingPromptWindow.Closed += (_, _) => meetingPromptWindow = null;
+        meetingPromptWindow.Show();
     }
 
     private void RefreshLanguage()
@@ -410,6 +450,9 @@ public partial class App : Application
 
     public void Quit()
     {
+        meetingDetectTimer?.Dispose();
+        meetingDetectTimer = null;
+        meetingPromptWindow?.Close();
         Model.Shutdown();
         Updates.ApplyOnExit();
         tray?.Dispose();

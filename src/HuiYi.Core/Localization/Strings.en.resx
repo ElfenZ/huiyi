@@ -3804,4 +3804,16 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="播放 / 暂停本场录音" xml:space="preserve">
     <value>Play / Pause recording</value>
   </data>
+  <data name="要开始记录实时字幕与 AI 纪要吗？" xml:space="preserve">
+    <value>Start recording live subtitles and AI meeting notes?</value>
+  </data>
+  <data name="检测到 {0} 正在开会" xml:space="preserve">
+    <value>{0} meeting detected</value>
+  </data>
+  <data name="开始记录" xml:space="preserve">
+    <value>Start Recording</value>
+  </data>
+  <data name="暂不需要" xml:space="preserve">
+    <value>Not now</value>
+  </data>
 </root>

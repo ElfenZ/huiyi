@@ -3804,4 +3804,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="播放 / 暂停本场录音" xml:space="preserve">
     <value>録音を再生 / 一時停止</value>
   </data>
+  <data name="要开始记录实时字幕与 AI 纪要吗？" xml:space="preserve">
+    <value>リアルタイム字幕とAI議事録の記録を開始しますか？</value>
+  </data>
+  <data name="检测到 {0} 正在开会" xml:space="preserve">
+    <value>{0} の会議を検出しました</value>
+  </data>
+  <data name="开始记录" xml:space="preserve">
+    <value>記録を開始</value>
+  </data>
+  <data name="暂不需要" xml:space="preserve">
+    <value>今は不要</value>
+  </data>
 </root>
