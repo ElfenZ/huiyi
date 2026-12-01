@@ -3149,4 +3149,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="还没有自定义分组，点击右上角「新建分组」整理会议。" xml:space="preserve">
     <value>カスタムグループはまだありません。右上の「新規グループ」から作成できます。</value>
+  </data>
+  <data name="双语字幕 (.srt)" xml:space="preserve">
+    <value>バイリンガル字幕 (.srt)</value>
+  </data>
+  <data name="原文字幕 (.srt)" xml:space="preserve">
+    <value>原文字幕 (.srt)</value>
+  </data>
+  <data name="双语字幕 (.vtt)" xml:space="preserve">
+    <value>バイリンガル字幕 (.vtt)</value>
   </data></root>

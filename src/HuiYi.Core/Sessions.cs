@@ -487,4 +487,134 @@ public static class TranscriptExport
         }
         return sb.ToString();
     }
+
+    public enum SubtitleTrack
+    {
+        Bilingual,
+        SourceOnly,
+        TranslationOnly,
+    }
+
+    /// Exports SubRip (.srt) subtitles with monotonic non-overlapping cue timestamps.
+    public static string Srt(
+        Session s,
+        SubtitleTrack track = SubtitleTrack.Bilingual,
+        bool includeSpeaker = false,
+        SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name) =>
+        BuildSubtitles(s, vtt: false, track, includeSpeaker, defaultDisplay);
+
+    /// Exports WebVTT (.vtt) subtitles with monotonic non-overlapping cue timestamps.
+    public static string Vtt(
+        Session s,
+        SubtitleTrack track = SubtitleTrack.Bilingual,
+        bool includeSpeaker = false,
+        SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name) =>
+        BuildSubtitles(s, vtt: true, track, includeSpeaker, defaultDisplay);
+
+    private static string BuildSubtitles(
+        Session s,
+        bool vtt,
+        SubtitleTrack track,
+        bool includeSpeaker,
+        SpeakerDisplayMode defaultDisplay)
+    {
+        var sb = new System.Text.StringBuilder();
+        if (vtt)
+        {
+            sb.Append("WEBVTT\n\n");
+        }
+
+        var lines = s.Lines.Where(l => !string.IsNullOrWhiteSpace(l.Src) || !string.IsNullOrWhiteSpace(l.Dst)).ToList();
+        if (lines.Count == 0) return sb.ToString();
+
+        var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
+        var numbers = includeSpeaker ? SpeakerLabels.Numbers(s.Lines) : null;
+        var names = includeSpeaker ? SpeakerLabels.Names(s) : null;
+
+        var cueIndex = 0;
+        var lastEnd = 0.0;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            var src = CleanCueLine(l.Src);
+            var dst = CleanCueLine(l.Dst);
+
+            var payload = new List<string>(2);
+            switch (track)
+            {
+                case SubtitleTrack.SourceOnly:
+                    if (src.Length > 0) payload.Add(src);
+                    else if (dst.Length > 0) payload.Add(dst);
+                    break;
+                case SubtitleTrack.TranslationOnly:
+                    if (dst.Length > 0) payload.Add(dst);
+                    else if (src.Length > 0) payload.Add(src);
+                    break;
+                default:
+                    if (src.Length > 0) payload.Add(src);
+                    if (dst.Length > 0 && !string.Equals(dst, src, StringComparison.Ordinal)) payload.Add(dst);
+                    break;
+            }
+            if (payload.Count == 0) continue;
+
+            if (includeSpeaker && numbers != null && names != null)
+            {
+                var who = SpeakerLabels.Who(l, numbers, names, mode);
+                if (!string.IsNullOrWhiteSpace(who)) payload[0] = $"{who}: {payload[0]}";
+            }
+
+            var start = Math.Max(0.0, l.T);
+            if (start < lastEnd) start = lastEnd;
+
+            double end;
+            if (l.End is { } explicitEnd && explicitEnd > start + 0.2)
+            {
+                end = explicitEnd;
+            }
+            else
+            {
+                var estimate = Math.Clamp(payload[0].Length * 0.14, 1.5, 5.0);
+                end = start + estimate;
+            }
+
+            if (i + 1 < lines.Count)
+            {
+                var nextStart = Math.Max(0.0, lines[i + 1].T);
+                if (nextStart > start + 0.3 && end > nextStart)
+                    end = nextStart;
+            }
+            if (end <= start + 0.2) end = start + 0.5;
+            lastEnd = end;
+
+            cueIndex++;
+            if (!vtt) sb.Append(cueIndex).Append('\n');
+            sb.Append(FormatSubtitleTime(start, vtt))
+              .Append(" --> ")
+              .Append(FormatSubtitleTime(end, vtt))
+              .Append('\n');
+            foreach (var row in payload)
+                sb.Append(row).Append('\n');
+            sb.Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    private static string CleanCueLine(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        return text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace("-->", "->").Trim();
+    }
+
+    private static string FormatSubtitleTime(double seconds, bool vtt)
+    {
+        var totalMs = (long)Math.Round(Math.Max(0.0, seconds) * 1000.0, MidpointRounding.AwayFromZero);
+        var ms = totalMs % 1000;
+        var totalSec = totalMs / 1000;
+        var sec = totalSec % 60;
+        var min = (totalSec / 60) % 60;
+        var hr = totalSec / 3600;
+        var sep = vtt ? '.' : ',';
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{hr:00}:{min:00}:{sec:00}{sep}{ms:000}");
+    }
 }

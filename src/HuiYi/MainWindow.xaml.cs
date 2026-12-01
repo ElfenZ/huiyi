@@ -544,28 +544,63 @@ public partial class MainWindow : Window
     {
         if (selected == null || sender is not Button button) return;
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var (label, extension) in new[] { ("Word 文档 (.docx)", ".docx"), ("Markdown (.md)", ".md"), ("文本 (.txt)", ".txt") })
+        var items = new (string Label, string Format)[]
         {
+            ("Word 文档 (.docx)", "docx"),
+            ("Markdown (.md)", "md"),
+            ("文本 (.txt)", "txt"),
+            ("双语字幕 (.srt)", "srt-bilingual"),
+            ("原文字幕 (.srt)", "srt-source"),
+            ("双语字幕 (.vtt)", "vtt-bilingual"),
+        };
+        foreach (var (label, fmt) in items)
+        {
+            if (fmt == "srt-bilingual") menu.Items.Add(new Separator());
             var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
-            item.Click += (_, _) => ExportTo(extension);
+            item.Click += (_, _) => ExportTo(fmt);
             menu.Items.Add(item);
         }
         button.ContextMenu = menu;
         menu.IsOpen = true;
     }
 
-    private void ExportTo(string extension)
+    private void ExportTo(string format)
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
         var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars()));
-        var filter = extension == ".docx" ? L.T("Word 文档 (.docx)") : extension == ".md" ? "Markdown (.md)" : L.T("文本 (.txt)");
+        var (extension, filter) = format switch
+        {
+            "docx" => (".docx", L.T("Word 文档 (.docx)")),
+            "md" => (".md", "Markdown (.md)"),
+            "srt-bilingual" => (".srt", L.T("双语字幕 (.srt)")),
+            "srt-source" => (".srt", L.T("原文字幕 (.srt)")),
+            "vtt-bilingual" => (".vtt", L.T("双语字幕 (.vtt)")),
+            _ => (".txt", L.T("文本 (.txt)")),
+        };
         var dlg = new SaveFileDialog { FileName = name + extension, Filter = filter + "|*" + extension, DefaultExt = extension, AddExtension = true };
         if (dlg.ShowDialog(this) != true) return;
         var temporary = dlg.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            if (extension == ".docx") File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
-            else File.WriteAllText(temporary, TranscriptExport.Markdown(s, model.Settings.SpeakerDisplay));
+            var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            switch (format)
+            {
+                case "docx":
+                    File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
+                    break;
+                case "srt-bilingual":
+                    File.WriteAllText(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
+                    break;
+                case "srt-source":
+                    File.WriteAllText(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.SourceOnly, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
+                    break;
+                case "vtt-bilingual":
+                    File.WriteAllText(temporary, TranscriptExport.Vtt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
+                    break;
+                default:
+                    File.WriteAllText(temporary, TranscriptExport.Markdown(s, model.Settings.SpeakerDisplay));
+                    break;
+            }
             File.Move(temporary, dlg.FileName, overwrite: true);
             Native.Open(Path.GetDirectoryName(dlg.FileName)!);
         }

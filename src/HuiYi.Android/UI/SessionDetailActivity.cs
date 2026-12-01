@@ -1187,7 +1187,10 @@ public sealed class SessionDetailActivity : AppCompatActivity
         menu.Menu.Add(0, 1, 0, L.T("Word 文档 (.docx)"));
         menu.Menu.Add(0, 2, 1, L.T("Markdown (.md)"));
         menu.Menu.Add(0, 3, 2, L.T("纯文本 (.txt)"));
-        menu.Menu.Add(0, 4, 3, L.T("会话包 (.zip)"));
+        menu.Menu.Add(0, 5, 3, L.T("双语字幕 (.srt)"));
+        menu.Menu.Add(0, 6, 4, L.T("原文字幕 (.srt)"));
+        menu.Menu.Add(0, 7, 5, L.T("双语字幕 (.vtt)"));
+        menu.Menu.Add(0, 4, 6, L.T("会话包 (.zip)"));
         menu.MenuItemClick += (_, args) =>
         {
             var format = args.Item?.ItemId switch
@@ -1196,6 +1199,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 2 => ExportFormat.Markdown,
                 3 => ExportFormat.Text,
                 4 => ExportFormat.Zip,
+                5 => ExportFormat.SrtBilingual,
+                6 => ExportFormat.SrtSource,
+                7 => ExportFormat.VttBilingual,
                 _ => ExportFormat.None,
             };
             if (format != ExportFormat.None)
@@ -1227,6 +1233,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 ExportFormat.Docx => ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", WordExport.Create(snapshot, defaultDisplay)),
                 ExportFormat.Markdown => ("md", "text/markdown", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
                 ExportFormat.Text => ("txt", "text/plain", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
+                ExportFormat.SrtBilingual => ("srt", "application/x-subrip", Encoding.UTF8.GetBytes(TranscriptExport.Srt(snapshot, TranscriptExport.SubtitleTrack.Bilingual, false, defaultDisplay))),
+                ExportFormat.SrtSource => ("srt", "application/x-subrip", Encoding.UTF8.GetBytes(TranscriptExport.Srt(snapshot, TranscriptExport.SubtitleTrack.SourceOnly, false, defaultDisplay))),
+                ExportFormat.VttBilingual => ("vtt", "text/vtt", Encoding.UTF8.GetBytes(TranscriptExport.Vtt(snapshot, TranscriptExport.SubtitleTrack.Bilingual, false, defaultDisplay))),
                 ExportFormat.Zip => ("zip", "application/zip", SessionPackage.ExportZip(snapshot)),
                 _ => throw new ArgumentOutOfRangeException(nameof(format)),
             });
@@ -1454,6 +1463,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         Markdown,
         Text,
         Zip,
+        SrtBilingual,
+        SrtSource,
+        VttBilingual,
     }
 
     private sealed record UnifiedSearchMatch(bool IsNotes, int NotesIndex, int LinePos, bool InDst, int OrdinalInView);
