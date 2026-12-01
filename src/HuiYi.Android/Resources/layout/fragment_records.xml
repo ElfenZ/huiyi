@@ -47,6 +47,24 @@
           android:textSize="12.5sp" />
 
       <com.google.android.material.button.MaterialButton
+          android:id="@+id/recordsTodosBtn"
+          style="@style/Widget.Material3.Button.TonalButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="6dp"
+          android:insetTop="0dp"
+          android:insetBottom="0dp"
+          android:minWidth="0dp"
+          android:minHeight="34dp"
+          android:paddingHorizontal="12dp"
+          android:text="待办"
+          android:textColor="@color/huiyi_primary"
+          android:textSize="12.5sp"
+          android:textStyle="bold"
+          app:backgroundTint="@color/huiyi_primary_soft"
+          app:cornerRadius="17dp" />
+
+      <com.google.android.material.button.MaterialButton
           android:id="@+id/recordsImportBtn"
           style="@style/Widget.Material3.Button.TonalButton"
           android:layout_width="wrap_content"

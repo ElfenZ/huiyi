@@ -273,6 +273,40 @@ public sealed partial class SessionStore
         return nowStarred;
     }
 
+    /// Toggles completion state on a meeting's action item (syncing both Todos and todo-style Sections) and saves immediately.
+    public bool ToggleTodoDone(string id, string text, string? owner, string? due)
+    {
+        var nowDone = false;
+        var changed = false;
+        bool Matches(NoteItem item) =>
+            string.Equals(item.Text?.Trim(), text.Trim(), StringComparison.Ordinal)
+            && string.Equals(item.Owner?.Trim() ?? "", owner?.Trim() ?? "", StringComparison.Ordinal)
+            && string.Equals(item.Due?.Trim() ?? "", due?.Trim() ?? "", StringComparison.Ordinal);
+
+        Mutate(id, s =>
+        {
+            if (s.Notes == null) return;
+            var targets = new List<NoteItem>();
+            foreach (var t in s.Notes.Todos)
+                if (Matches(t)) targets.Add(t);
+            if (s.Notes.Sections != null)
+            {
+                foreach (var sec in s.Notes.Sections)
+                {
+                    if (!TodoCenter.IsTodoSection(sec)) continue;
+                    foreach (var t in sec.Items)
+                        if (Matches(t)) targets.Add(t);
+                }
+            }
+            if (targets.Count == 0) return;
+            nowDone = !targets.Any(t => t.Done == true);
+            foreach (var t in targets) t.Done = nowDone ? true : null;
+            changed = true;
+        });
+        if (changed) SaveNow(id);
+        return nowDone;
+    }
+
     /// Saves personal scratchpad notes for a meeting (blank clears the field).
     public void SetUserNotes(string id, string? notes)
     {

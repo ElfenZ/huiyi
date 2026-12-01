@@ -908,6 +908,27 @@ public sealed class SyncEngine : IDisposable
             foreach (var l in copy.Lines)
                 if (secondaryStarred.Contains(l.Id)) l.Starred = true;
         }
+        // Preserve completed todo checkmarks from either side.
+        if (copy.Notes != null && secondary.Notes != null)
+        {
+            static string TodoKey(NoteItem x) => $"{x.Text?.Trim()}|{x.Owner?.Trim()}|{x.Due?.Trim()}";
+            var doneKeys = secondary.Notes.Todos.Where(t => t.Done == true).Select(TodoKey).ToHashSet(StringComparer.Ordinal);
+            if (secondary.Notes.Sections != null)
+            {
+                foreach (var sec in secondary.Notes.Sections.Where(TodoCenter.IsTodoSection))
+                    foreach (var t in sec.Items.Where(t => t.Done == true))
+                        doneKeys.Add(TodoKey(t));
+            }
+            if (doneKeys.Count > 0)
+            {
+                foreach (var t in copy.Notes.Todos)
+                    if (doneKeys.Contains(TodoKey(t))) t.Done = true;
+                if (copy.Notes.Sections != null)
+                    foreach (var sec in copy.Notes.Sections.Where(TodoCenter.IsTodoSection))
+                        foreach (var t in sec.Items)
+                            if (doneKeys.Contains(TodoKey(t))) t.Done = true;
+            }
+        }
 
         if (secondary.VoiceNames != null)
         {

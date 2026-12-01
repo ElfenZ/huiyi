@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
+        RefreshTodoBadge();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var rows = model.Store.All
@@ -219,6 +220,30 @@ public partial class MainWindow : Window
 
     private SpeakersWindow? speakersWindow;
     private AskMeetingWindow? askWindow;
+    private TodoCenterWindow? todoWindow;
+
+    private void Todos_Click(object sender, RoutedEventArgs e)
+    {
+        if (todoWindow is { IsVisible: true })
+        {
+            todoWindow.Activate();
+            return;
+        }
+        todoWindow = new TodoCenterWindow(model, id =>
+        {
+            ShowDetail(id, keepTab: false);
+            TabNotes.IsChecked = true;
+        }) { Owner = this };
+        todoWindow.Closed += (_, _) => todoWindow = null;
+        todoWindow.Show();
+    }
+
+    private void RefreshTodoBadge()
+    {
+        var pending = TodoCenter.Collect(model.Store).Count(t => !t.Done);
+        TodoBadge.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (pending > 0) TodoBadgeText.Text = pending > 99 ? "99+" : pending.ToString();
+    }
 
     private void AskMeeting_Click(object sender, RoutedEventArgs e)
     {

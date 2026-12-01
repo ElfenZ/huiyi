@@ -19,25 +19,36 @@
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
                         <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <!-- One wide action, then three equal tools with icons: no ragged widths. -->
+                    <!-- One wide action, then four compact 2x2 tools with icons. -->
                     <Button x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,14,0,0" Click="Listen_Click"/>
-                    <UniformGrid Columns="3" Margin="0,8,0,0">
-                        <Button Style="{StaticResource Btn}" Padding="2,8,2,7" Margin="0,0,4,0" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
-                            <StackPanel>
-                                <TextBlock Text="&#xE8B5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="#4F5BD5" HorizontalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='导入音视频'}" FontSize="12" Margin="0,4,0,0" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,0,4,4" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8B5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="#4F5BD5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{local:Loc Key='导入音视频'}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource Btn}" Padding="2,8,2,7" Margin="2,0,2,0" ToolTip="{local:Loc Key='纪要模板中心：选默认模板、自定义模板'}" Click="Templates_Click">
-                            <StackPanel>
-                                <TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="#4F5BD5" HorizontalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='纪要模板'}" FontSize="12" Margin="0,4,0,0" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="4,0,0,4" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='全局待办中心：聚合所有会议待办并导出日历'}" Click="Todos_Click">
+                            <DockPanel VerticalAlignment="Center">
+                                <Border x:Name="TodoBadge" DockPanel.Dock="Right" Background="#ECEEFC" CornerRadius="7" Padding="5,1" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="TodoBadgeText" FontSize="10.5" FontWeight="SemiBold" Foreground="#4F5BD5"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE73A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="#4F5BD5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{local:Loc Key='待办中心'}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,4,4,0" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='纪要模板中心：选默认模板、自定义模板'}" Click="Templates_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="#4F5BD5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{local:Loc Key='纪要模板'}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource Btn}" Padding="2,8,2,7" Margin="4,0,0,0" ToolTip="{local:Loc Key='人名、产品名、术语的写法和译法'}" Click="Glossary_Click">
-                            <StackPanel>
-                                <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="#4F5BD5" HorizontalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='词库'}" FontSize="12" Margin="0,4,0,0" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="4,4,0,0" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='人名、产品名、术语的写法和译法'}" Click="Glossary_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="#4F5BD5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{local:Loc Key='词库'}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Button>
                     </UniformGrid>

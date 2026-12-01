@@ -87,6 +87,7 @@ public sealed class RecordsFragment : Fragment
     // Views
     private TextView? headerTitleText;
     private TextView? headerCountText;
+    private MaterialButton? todosBtn;
     private MaterialButton? importBtn;
     private LinearLayout? searchBox;
     private TextInputEditText? searchInput;
@@ -203,6 +204,7 @@ public sealed class RecordsFragment : Fragment
 
         headerTitleText = null;
         headerCountText = null;
+        todosBtn = null;
         importBtn = null;
         searchBox = null;
         searchInput = null;
@@ -236,6 +238,7 @@ public sealed class RecordsFragment : Fragment
     {
         headerTitleText = root.FindViewById<TextView>(Resource.Id.recordsHeaderTitle);
         headerCountText = root.FindViewById<TextView>(Resource.Id.recordsHeaderCount);
+        todosBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsTodosBtn);
         importBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsImportBtn);
         searchBox = root.FindViewById<LinearLayout>(Resource.Id.recordsSearchBox);
         searchInput = root.FindViewById<TextInputEditText>(Resource.Id.recordsSearchInput);
@@ -286,6 +289,7 @@ public sealed class RecordsFragment : Fragment
 
     private void WireEvents()
     {
+        if (todosBtn != null) todosBtn.Click += (_, _) => { if (IsAlive()) StartActivity(TodoCenterActivity.CreateIntent(RequireContext())); };
         if (importBtn != null) importBtn.Click += (_, _) => ShowImportMenu(importBtn);
         if (searchClearBtn != null) searchClearBtn.Click += (_, _) => ClearSearch();
 

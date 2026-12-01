@@ -3651,4 +3651,64 @@
   <data name="展开编辑" xml:space="preserve">
     <value>展开编辑</value>
   </data>
+  <data name="日历文件" xml:space="preserve">
+    <value>日历文件</value>
+  </data>
+  <data name="全局待办中心：聚合所有会议待办并导出日历" xml:space="preserve">
+    <value>全局待办中心：聚合所有会议待办并导出日历</value>
+  </data>
+  <data name="将此待办导出为日历提醒 (.ics)" xml:space="preserve">
+    <value>将此待办导出为日历提醒 (.ics)</value>
+  </data>
+  <data name="待办中心" xml:space="preserve">
+    <value>待办中心</value>
+  </data>
+  <data name="会译会议待办" xml:space="preserve">
+    <value>会译会议待办</value>
+  </data>
+  <data name="暂无会议待办事项" xml:space="preserve">
+    <value>暂无会议待办事项</value>
+  </data>
+  <data name="共 {0} 项待办 · {1} 项待完成 · {2} 项已完成" xml:space="preserve">
+    <value>共 {0} 项待办 · {1} 项待完成 · {2} 项已完成</value>
+  </data>
+  <data name="待完成" xml:space="preserve">
+    <value>待完成</value>
+  </data>
+  <data name="已导出 {0} 项待办到日历文件" xml:space="preserve">
+    <value>已导出 {0} 项待办到日历文件</value>
+  </data>
+  <data name="全部负责人" xml:space="preserve">
+    <value>全部负责人</value>
+  </data>
+  <data name="全局待办中心" xml:space="preserve">
+    <value>全局待办中心</value>
+  </data>
+  <data name="已完成" xml:space="preserve">
+    <value>已完成</value>
+  </data>
+  <data name="跳转到原会议查看详情" xml:space="preserve">
+    <value>跳转到原会议查看详情</value>
+  </data>
+  <data name="待完成 {0} · 已完成 {1}" xml:space="preserve">
+    <value>待完成 {0} · 已完成 {1}</value>
+  </data>
+  <data name="搜索待办或会议…" xml:space="preserve">
+    <value>搜索待办或会议…</value>
+  </data>
+  <data name="生成会议纪要后，AI 提炼的待办事项会自动汇总到这里。" xml:space="preserve">
+    <value>生成会议纪要后，AI 提炼的待办事项会自动汇总到这里。</value>
+  </data>
+  <data name="当前筛选条件下没有待办" xml:space="preserve">
+    <value>当前筛选条件下没有待办</value>
+  </data>
+  <data name="导出 .ics" xml:space="preserve">
+    <value>导出 .ics</value>
+  </data>
+  <data name="导出日历 (.ics)" xml:space="preserve">
+    <value>导出日历 (.ics)</value>
+  </data>
+  <data name="试试切换上方筛选条件或清空搜索关键词。" xml:space="preserve">
+    <value>试试切换上方筛选条件或清空搜索关键词。</value>
+  </data>
 </root>

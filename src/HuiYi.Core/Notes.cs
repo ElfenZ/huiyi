@@ -76,6 +76,8 @@ public sealed class NoteItem
     public string? Due { get; set; }
     public int Support { get; set; }
     public double? T { get; set; }
+    /// User completion check for action items (omitted from JSON when false/null to stay Cicada-compatible).
+    public bool? Done { get; set; }
 }
 
 public sealed class NoteTerm
