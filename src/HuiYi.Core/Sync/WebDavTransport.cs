@@ -27,7 +27,15 @@ public sealed class WebDavTransport : ISyncTransport
         rootFolder = (remoteFolder ?? "HuiYiSync").Trim().Replace('\\', '/').Trim('/');
         if (rootFolder.Length == 0) rootFolder = "HuiYiSync";
 
-        http = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        // Use SocketsHttpHandler directly so WebDAV verbs (PROPFIND/MKCOL) work on Android, where
+        // AndroidMessageHandler (Java HttpURLConnection) rejects non-standard HTTP methods.
+        http = handler == null
+            ? new HttpClient(new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            }, disposeHandler: true)
+            : new HttpClient(handler, disposeHandler: false);
         ownsHttp = true;
         http.Timeout = TimeSpan.FromSeconds(25);
         var creds = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}"));
@@ -86,7 +94,7 @@ public sealed class WebDavTransport : ISyncTransport
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or WebException)
         {
             return new(false, SyncFailure.NetworkError, ex.GetType().Name);
         }
@@ -203,7 +211,7 @@ public sealed class WebDavTransport : ISyncTransport
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or WebException)
         {
             throw new SyncTransportException(SyncFailure.NetworkError, ex.GetType().Name, inner: ex);
         }

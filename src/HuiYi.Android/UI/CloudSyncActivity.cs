@@ -148,12 +148,13 @@ public sealed class CloudSyncActivity : AppCompatActivity
 
         root.AddView(topBar);
         root.AddView(MakeDivider());
-        ViewCompat.SetOnApplyWindowInsetsListener(root, new InsetListener(topBar, Dp(10)));
 
         var scroll = new ScrollView(this)
         {
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f),
         };
+        scroll.SetClipToPadding(false);
+        ViewCompat.SetOnApplyWindowInsetsListener(root, new InsetListener(topBar, Dp(10), scroll, Dp(12)));
         var body = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical,
@@ -402,11 +403,13 @@ public sealed class CloudSyncActivity : AppCompatActivity
         var edit = new EditText(this)
         {
             Hint = hint,
-            InputType = inputType,
             TextSize = 14f,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
         };
         edit.SetSingleLine(true);
+        edit.InputType = inputType;
+        if ((inputType & InputTypes.TextVariationPassword) == InputTypes.TextVariationPassword)
+            edit.TransformationMethod = Android.Text.Method.PasswordTransformationMethod.Instance;
         edit.SetTextColor(new Color(ColorInk));
         edit.SetHintTextColor(new Color(ColorMuted));
         edit.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
@@ -650,6 +653,11 @@ public sealed class CloudSyncActivity : AppCompatActivity
             ShowFeedback(L.T("连接成功，已开启云同步，正在首次同步…"), ColorOnAir);
             await RunSyncAsync();
         }
+        catch (Exception ex)
+        {
+            Log.Debug($"sync-ui: save/test failed ({ex.GetType().Name})");
+            ShowFeedback(SyncText.FailureMessage(SyncFailure.NetworkError, draft.BackendKind), ColorWarn);
+        }
         finally
         {
             if (saveBtn != null) saveBtn.Enabled = true;
@@ -661,12 +669,21 @@ public sealed class CloudSyncActivity : AppCompatActivity
     {
         if (syncNowBtn != null) syncNowBtn.Enabled = false;
         RefreshStatus();
-        var res = await Model.Sync.SyncNowAsync();
-        RefreshStatus();
-        if (res.Ok)
-            ShowFeedback(SyncText.FormatStatus(Model.Settings.Sync, Model.Sync.Status), ColorOnAir);
-        else
-            ShowFeedback(SyncText.FailureMessage(res.Failure, Model.Settings.Sync.BackendKind), ColorWarn);
+        try
+        {
+            var res = await Model.Sync.SyncNowAsync();
+            RefreshStatus();
+            if (res.Ok)
+                ShowFeedback(SyncText.FormatStatus(Model.Settings.Sync, Model.Sync.Status), ColorOnAir);
+            else
+                ShowFeedback(SyncText.FailureMessage(res.Failure, Model.Settings.Sync.BackendKind), ColorWarn);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"sync-ui: sync failed ({ex.GetType().Name})");
+            RefreshStatus();
+            ShowFeedback(SyncText.FailureMessage(SyncFailure.NetworkError, Model.Settings.Sync.BackendKind), ColorWarn);
+        }
     }
 
     private void OnClearClicked()
@@ -691,7 +708,8 @@ public sealed class CloudSyncActivity : AppCompatActivity
             .Show();
     }
 
-    private sealed class InsetListener(View topBar, int baseTopPad) : Java.Lang.Object, IOnApplyWindowInsetsListener
+    private sealed class InsetListener(View topBar, int baseTopPad, View scroll, int baseBottomPad)
+        : Java.Lang.Object, IOnApplyWindowInsetsListener
     {
         public WindowInsetsCompat? OnApplyWindowInsets(View? v, WindowInsetsCompat? insets)
         {
@@ -699,7 +717,10 @@ public sealed class CloudSyncActivity : AppCompatActivity
             {
                 var bars = insets.GetInsets(WindowInsetsCompat.Type.SystemBars());
                 if (bars != null)
+                {
                     topBar.SetPadding(topBar.PaddingLeft, baseTopPad + bars.Top, topBar.PaddingRight, topBar.PaddingBottom);
+                    scroll.SetPadding(scroll.PaddingLeft, scroll.PaddingTop, scroll.PaddingRight, baseBottomPad + bars.Bottom);
+                }
             }
             return insets;
         }

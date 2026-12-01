@@ -40,7 +40,14 @@ public sealed class S3Transport : ISyncTransport
         this.secretAccessKey = secretAccessKey.Trim();
         this.pathStyle = pathStyle || IPAddress.TryParse(endpointUri.Host, out _) || endpointUri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
 
-        http = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        // Use SocketsHttpHandler so SigV4 signed headers stay intact across Windows and Android.
+        http = handler == null
+            ? new HttpClient(new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            }, disposeHandler: true)
+            : new HttpClient(handler, disposeHandler: false);
         ownsHttp = true;
         http.Timeout = TimeSpan.FromSeconds(25);
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HuiYi-Sync/1.0");
@@ -77,7 +84,7 @@ public sealed class S3Transport : ISyncTransport
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or WebException)
         {
             return new(false, SyncFailure.NetworkError, ex.GetType().Name);
         }
@@ -244,7 +251,7 @@ public sealed class S3Transport : ISyncTransport
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or WebException)
         {
             throw new SyncTransportException(SyncFailure.NetworkError, ex.GetType().Name, inner: ex);
         }
