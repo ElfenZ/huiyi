@@ -63,12 +63,25 @@
 
         <TextView
             android:id="@+id/detailLineTimeText"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:fontFeatureSettings="tnum"
             android:textColor="@color/huiyi_faint"
             android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/detailLineStarBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:text="☆"
+            android:textColor="@color/huiyi_faint"
+            android:textSize="16sp" />
       </LinearLayout>
 
       <io.github.lingyichen.huiyi.UI.GlossaryTextView

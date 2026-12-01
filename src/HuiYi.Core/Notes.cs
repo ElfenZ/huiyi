@@ -108,7 +108,7 @@ public static class NotesPrompt
         localStart.AddSeconds(seconds).ToString("HH:mm", CultureInfo.InvariantCulture);
 
     public static string Build(MeetingNotes notes, IReadOnlyList<TranscriptLine> lines, int from, string language, bool final,
-        IReadOnlyDictionary<int, string>? names = null, NoteTemplate? template = null, DateTime? meetingStart = null, string? transcript = null)
+        IReadOnlyDictionary<int, string>? names = null, NoteTemplate? template = null, DateTime? meetingStart = null, string? transcript = null, string? userNotes = null)
     {
         template ??= NoteTemplates.BuiltIn[0];
         var start = (meetingStart ?? DateTime.Now).ToLocalTime();
@@ -121,7 +121,8 @@ public static class NotesPrompt
             var who = l.Speaker == "me" ? "你"
                 : numbers.TryGetValue(l.Id, out var n) ? (names.TryGetValue(n, out var nm) ? nm : $"发言人{n}")
                 : numbers.Count == 0 ? "对方" : "未识别";
-            return $"[L{i + 1} {TranscriptExport.Clock(l.T)} {who}] {l.Src}";
+            var star = l.Starred == true ? " ★" : "";
+            return $"[L{i + 1}{star} {TranscriptExport.Clock(l.T)} {who}] {l.Src}";
         }
         var current = "{}";
         if (!notes.IsEmpty)
@@ -148,6 +149,11 @@ public static class NotesPrompt
             p.Append("Already covered (context only):\n" + string.Join("\n", Enumerable.Range(context, from - context).Select(Line)) + "\n\n");
         p.Append($"{(final ? "Transcript" : "New lines")} (id, mm:ss since the start, speaker 对方=the other side / 你=me / a name or 发言人N=one person on the other side, told apart by voice and possibly wrong / 未识别=someone on the other side not identified, text). Speech recognition makes mistakes, often in names: correct them from context, and write a public figure's name as the news spells it.\n");
         p.Append(transcript ?? string.Join("\n", Enumerable.Range(from, lines.Count - from).Select(Line)));
+        var hasStarred = lines.Skip(from).Any(l => l.Starred == true);
+        if (hasStarred)
+            p.Append("\n\nUser highlights: lines marked with ★ were starred by the user as important. Always capture those points accurately in the notes, decisions, or action items.");
+        if (!string.IsNullOrWhiteSpace(userNotes))
+            p.Append($"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{userNotes.Trim()}");
         if (template.Topics)
         {
             if (final && lines.Count > 0)
@@ -549,17 +555,19 @@ public sealed class NotesEngine
             var mine = Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), template.Id) ?? [];
             var glossary = mine.Count == 0 ? ""
                 : "\n\nThe user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", mine);
+            var userNotesExtra = string.IsNullOrWhiteSpace(session.UserNotes) ? ""
+                : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{session.UserNotes.Trim()}";
             var prompt = estimate <= NotesBatch.MaxPromptChars
-                ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt) + glossary : null;
+                ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: session.UserNotes) + glossary : null;
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {
                 next = await NotesBatch.Generate(lines, lang, names, template, session.StartedAt,
                     // No token limit: notes are used however long they come. A limit cut long replies off
                     // mid-JSON, and a cut-off reply is no notes at all (issue #4).
-                    p => ai.Chat(p + glossary, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
+                    p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
                         AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
-                    finalChat: p => ai.Chat(p + glossary, $"Update the notes. Write them in {lang}.",
+                    finalChat: p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}.",
                         AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout));
             }
             else

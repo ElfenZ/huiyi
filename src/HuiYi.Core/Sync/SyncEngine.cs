@@ -899,6 +899,15 @@ public sealed class SyncEngine : IDisposable
 
         copy.TemplateId ??= secondary.TemplateId;
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
+        if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
+            copy.UserNotes = secondary.UserNotes;
+        // Preserve starred highlights from either side.
+        var secondaryStarred = secondary.Lines.Where(l => l.Starred == true).Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        if (secondaryStarred.Count > 0)
+        {
+            foreach (var l in copy.Lines)
+                if (secondaryStarred.Contains(l.Id)) l.Starred = true;
+        }
 
         if (secondary.VoiceNames != null)
         {

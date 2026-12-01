@@ -100,6 +100,8 @@
                         <RadioButton x:Name="TabNotes" Content="{local:Loc Key='纪要'}" GroupName="tab" Style="{StaticResource SegNight}" Checked="Tab_Checked"/>
                     </StackPanel>
                 </Border>
+                <Button x:Name="ScratchpadBtn" Content="{local:Loc Key='随手记'}" Style="{StaticResource NightBtn}" Padding="8,3" Margin="8,0,0,0"
+                        ToolTip="{local:Loc Key='记下重点或待确认事项，AI 生成纪要时优先纳入'}" Click="Scratchpad_Click"/>
             </DockPanel>
 
             <Grid Grid.Row="3" Margin="4,0,4,6">
@@ -124,7 +126,10 @@
                                                         <TextBlock x:Name="pen" Text="✎" Foreground="{Binding WhoBrush}" FontSize="10" Margin="4,0,0,0" Opacity="0"/>
                                                     </StackPanel>
                                                 </Border>
-                                                <TextBlock Text="{Binding Time}" Foreground="#5F6578" FontSize="11" Margin="4,0,0,0"/>
+                                                <TextBlock Text="{Binding Time}" Foreground="#5F6578" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrushNight}" Opacity="{Binding StarOpacity}"
+                                                           FontSize="12" Margin="8,0,0,0" Cursor="Hand" VerticalAlignment="Center"
+                                                           ToolTip="{local:Loc Key='标星重点（AI 整理纪要时优先纳入）'}" MouseLeftButtonUp="Star_Click"/>
                                             </StackPanel>
                                             <TextBlock Text="{Binding Dst}" Visibility="{Binding DstVisibility}" FontSize="15" Foreground="#F2F3F8" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                             <TextBlock Text="{Binding Src}" Foreground="#8E94A8" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>

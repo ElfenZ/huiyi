@@ -3158,4 +3158,25 @@
   </data>
   <data name="双语字幕 (.vtt)" xml:space="preserve">
     <value>双语字幕 (.vtt)</value>
+  </data>
+  <data name="随手记" xml:space="preserve">
+    <value>随手记</value>
+  </data>
+  <data name="我的笔记" xml:space="preserve">
+    <value>我的笔记</value>
+  </data>
+  <data name="标星重点（AI 整理纪要时优先纳入）" xml:space="preserve">
+    <value>标星重点（AI 整理纪要时优先纳入）</value>
+  </data>
+  <data name="记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
+    <value>记下重点或待确认事项，AI 生成纪要时优先纳入</value>
+  </data>
+  <data name="记下你的重点或待确认问题，AI 整理纪要时会优先纳入。" xml:space="preserve">
+    <value>记下你的重点或待确认问题，AI 整理纪要时会优先纳入。</value>
+  </data>
+  <data name="生成纪要时 AI 优先纳入" xml:space="preserve">
+    <value>生成纪要时 AI 优先纳入</value>
+  </data>
+  <data name="输入随手记…" xml:space="preserve">
+    <value>输入随手记…</value>
   </data></root>

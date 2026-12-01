@@ -226,7 +226,21 @@
                     </StackPanel>
                     <Grid>
                     <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto">
-                        <ContentControl x:Name="NotesHost" Margin="0,0,6,0"/>
+                        <StackPanel Margin="0,0,6,0">
+                            <Border x:Name="UserNotesCard" Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="14,12">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock DockPanel.Dock="Right" x:Name="UserNotesSavedHint" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{local:Loc Key='我的笔记'}" FontSize="12.5" FontWeight="SemiBold" Foreground="#4F5BD5" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="UserNotesBox" Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="52" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="10,7" FontSize="13"
+                                             ToolTip="{local:Loc Key='记下你的重点或待确认问题，AI 整理纪要时会优先纳入。'}"
+                                             LostFocus="UserNotes_LostFocus"/>
+                                </StackPanel>
+                            </Border>
+                            <ContentControl x:Name="NotesHost"/>
+                        </StackPanel>
                     </ScrollViewer>
                     <Border x:Name="LinesScroll" Style="{StaticResource Panel}" Padding="0" Margin="0" Visibility="Collapsed">
                             <!-- Only the lines in view are made: a long meeting has thousands, each with two
@@ -254,7 +268,12 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" Margin="0,2,0,0"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrush}" Opacity="{Binding StarOpacity}"
+                                                               FontSize="12" Margin="6,0,0,0" Cursor="Hand" VerticalAlignment="Center"
+                                                               ToolTip="{local:Loc Key='标星重点（AI 整理纪要时优先纳入）'}" MouseLeftButtonUp="StarLine_Click"/>
+                                                </StackPanel>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1">
                                                 <local:SelectableText Text="{Binding Src}" Marks="{Binding Fixes}" FontSize="14"

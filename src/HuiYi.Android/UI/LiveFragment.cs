@@ -129,6 +129,7 @@ public sealed class LiveFragment : Fragment
     private LinearLayout? liveSubTabGroup;
     private TextView? liveTabLines;
     private TextView? liveTabNotes;
+    private TextView? liveScratchpadBtn;
     private TextView? liveNotesStateText;
     private View? liveLinesPane;
     private RecyclerView? liveLinesRecycler;
@@ -275,6 +276,7 @@ public sealed class LiveFragment : Fragment
         liveSubTabGroup = null;
         liveTabLines = null;
         liveTabNotes = null;
+        liveScratchpadBtn = null;
         liveNotesStateText = null;
         liveLinesPane = null;
         liveLinesRecycler = null;
@@ -364,6 +366,7 @@ public sealed class LiveFragment : Fragment
         liveSubTabGroup = root.FindViewById<LinearLayout>(Resource.Id.liveSubTabGroup);
         liveTabLines = root.FindViewById<TextView>(Resource.Id.liveTabLines);
         liveTabNotes = root.FindViewById<TextView>(Resource.Id.liveTabNotes);
+        liveScratchpadBtn = root.FindViewById<TextView>(Resource.Id.liveScratchpadBtn);
         liveNotesStateText = root.FindViewById<TextView>(Resource.Id.liveNotesStateText);
         liveLinesPane = root.FindViewById<View>(Resource.Id.liveLinesPane);
         liveLinesRecycler = root.FindViewById<RecyclerView>(Resource.Id.liveLinesRecycler);
@@ -402,6 +405,12 @@ public sealed class LiveFragment : Fragment
             liveEndBanner.Background = bg;
         }
         if (liveSubTabGroup != null) liveSubTabGroup.Background = MakeRounded(ColorNightRaised, 10 * dp);
+        if (liveScratchpadBtn != null)
+        {
+            var bg = MakeRounded(ColorNightRaised, 9 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(ColorNightBorder));
+            liveScratchpadBtn.Background = bg;
+        }
         if (liveDraftBar != null)
         {
             var bg = MakeRounded(ColorNightRaised, 12 * dp);
@@ -417,7 +426,7 @@ public sealed class LiveFragment : Fragment
         if (liveLinesRecycler == null) return;
         var ctx = RequireContext();
         linesLayoutManager = new LinearLayoutManager(ctx);
-        linesAdapter = new LiveLineAdapter(OnSpeakerClicked, OnGlossaryLineClicked);
+        linesAdapter = new LiveLineAdapter(OnSpeakerClicked, OnGlossaryLineClicked, OnLineStarClicked);
         liveLinesRecycler.SetLayoutManager(linesLayoutManager);
         liveLinesRecycler.SetAdapter(linesAdapter);
         if (liveLinesRecycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -533,6 +542,9 @@ public sealed class LiveFragment : Fragment
 
         if (liveTabNotes != null)
             liveTabNotes.Click += (_, _) => SelectSubTab(notes: true);
+
+        if (liveScratchpadBtn != null)
+            liveScratchpadBtn.Click += (_, _) => ShowLiveScratchpadDialog();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -1024,6 +1036,7 @@ public sealed class LiveFragment : Fragment
         if (liveEndNowBtn != null) liveEndNowBtn.Text = L.T("立即结束");
         if (liveTabLines != null) liveTabLines.Text = L.T("逐字稿");
         if (liveTabNotes != null) liveTabNotes.Text = L.T("纪要");
+        if (liveScratchpadBtn != null) liveScratchpadBtn.Text = L.T("随手记");
         if (liveLinesEmptyHint != null) liveLinesEmptyHint.Text = L.T("会议开始后，听到的对话会一句句出现在这里。");
         if (liveDraftWho != null) liveDraftWho.Text = L.T("正在说…");
 
@@ -1211,10 +1224,65 @@ public sealed class LiveFragment : Fragment
                 line.Src,
                 fixesKey,
                 fixes,
-                dst));
+                dst,
+                line.Starred == true));
         }
 
         return items;
+    }
+
+    private void OnLineStarClicked(LiveLineItem item)
+    {
+        if (!IsAdded || Model.LiveSessionId is not { } sid) return;
+        Model.Store.ToggleLineStar(sid, item.Id);
+        SyncLines(scrollIfNearBottom: false);
+    }
+
+    private void ShowLiveScratchpadDialog()
+    {
+        if (!IsAdded || Model.LiveSessionId is not { } sid) return;
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        var snap = Model.Store.Snapshot(sid);
+
+        var wrap = new LinearLayout(ctx) { Orientation = Android.Widget.Orientation.Vertical };
+        wrap.SetPadding((int)(20 * dp), (int)(12 * dp), (int)(20 * dp), (int)(4 * dp));
+        var hint = new TextView(ctx)
+        {
+            Text = L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。"),
+            TextSize = 12.5f,
+        };
+        hint.SetTextColor(new Color(ColorMuted));
+        wrap.AddView(hint);
+
+        var input = new EditText(ctx)
+        {
+            Text = snap?.UserNotes ?? "",
+            Hint = L.T("输入随手记…"),
+            TextSize = 14f,
+            MinLines = 4,
+            MaxLines = 8,
+            Gravity = GravityFlags.Top | GravityFlags.Start,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(10 * dp),
+            },
+        };
+        input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+        input.Background = MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
+        wrap.AddView(input);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("随手记"))!
+            .SetView(wrap)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                Model.Store.SetUserNotes(sid, input.Text);
+            })!
+            .Show();
     }
 
     private bool IsNearBottom()
@@ -1410,7 +1478,8 @@ public sealed class LiveFragment : Fragment
         string Src,
         string FixesKey,
         IReadOnlyList<LineFix>? Fixes,
-        string? Dst)
+        string? Dst,
+        bool Starred)
     {
         public bool Equals(LiveLineItem? other)
         {
@@ -1426,15 +1495,17 @@ public sealed class LiveFragment : Fragment
                 && Renamable == other.Renamable
                 && Src == other.Src
                 && FixesKey == other.FixesKey
-                && Dst == other.Dst;
+                && Dst == other.Dst
+                && Starred == other.Starred;
         }
 
-        public override int GetHashCode() => HashCode.Combine(Id, Time, Who, SpeakerColor, Src, FixesKey, Dst);
+        public override int GetHashCode() => HashCode.Combine(Id, Time, Who, SpeakerColor, Src, FixesKey, Dst, Starred);
     }
 
     private sealed class LiveLineAdapter(
         Action<LiveLineItem> onSpeakerClick,
-        Action<string> onGlossaryClick) : RecyclerView.Adapter
+        Action<string> onGlossaryClick,
+        Action<LiveLineItem> onStarClick) : RecyclerView.Adapter
     {
         private List<LiveLineItem> items = [];
 
@@ -1450,10 +1521,10 @@ public sealed class LiveFragment : Fragment
         public override RecyclerView.ViewHolder OnCreateViewHolder(ViewGroup parent, int viewType)
         {
             var view = LayoutInflater.From(parent.Context)!.Inflate(Resource.Layout.item_live_line, parent, false)!;
-            return new LineViewHolder(view, pos =>
-            {
-                if (pos >= 0 && pos < items.Count) onSpeakerClick(items[pos]);
-            }, onGlossaryClick);
+            return new LineViewHolder(view,
+                pos => { if (pos >= 0 && pos < items.Count) onSpeakerClick(items[pos]); },
+                onGlossaryClick,
+                pos => { if (pos >= 0 && pos < items.Count) onStarClick(items[pos]); });
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -1471,10 +1542,11 @@ public sealed class LiveFragment : Fragment
             private readonly TextView speakerText;
             private readonly TextView speakerEditMark;
             private readonly TextView timeText;
+            private readonly TextView starBtn;
             private readonly GlossaryTextView srcText;
             private readonly TextView dstText;
 
-            public LineViewHolder(View itemView, Action<int> onSpeakerPosClick, Action<string> onGlossaryClick)
+            public LineViewHolder(View itemView, Action<int> onSpeakerPosClick, Action<string> onGlossaryClick, Action<int> onStarPosClick)
                 : base(itemView)
             {
                 accentBar = itemView.FindViewById<View>(Resource.Id.lineAccentBar)!;
@@ -1482,6 +1554,7 @@ public sealed class LiveFragment : Fragment
                 speakerText = itemView.FindViewById<TextView>(Resource.Id.lineSpeakerText)!;
                 speakerEditMark = itemView.FindViewById<TextView>(Resource.Id.lineSpeakerEditMark)!;
                 timeText = itemView.FindViewById<TextView>(Resource.Id.lineTimeText)!;
+                starBtn = itemView.FindViewById<TextView>(Resource.Id.lineStarBtn)!;
                 srcText = itemView.FindViewById<GlossaryTextView>(Resource.Id.lineSrcText)!;
                 dstText = itemView.FindViewById<TextView>(Resource.Id.lineDstText)!;
 
@@ -1489,6 +1562,12 @@ public sealed class LiveFragment : Fragment
                 {
                     var pos = BindingAdapterPosition;
                     if (pos != RecyclerView.NoPosition) onSpeakerPosClick(pos);
+                };
+
+                starBtn.Click += (_, _) =>
+                {
+                    var pos = BindingAdapterPosition;
+                    if (pos != RecyclerView.NoPosition) onStarPosClick(pos);
                 };
 
                 srcText.Click += (_, _) =>
@@ -1518,6 +1597,8 @@ public sealed class LiveFragment : Fragment
                 speakerEditMark.SetTextColor(speakerColor);
 
                 timeText.Text = item.Time;
+                starBtn.Text = item.Starred ? "★" : "☆";
+                starBtn.SetTextColor(item.Starred ? Color.Rgb(0xF5, 0xBF, 0x4F) : Color.Rgb(0x6E, 0x74, 0x88));
 
                 srcText.SetTranscriptText(item.Src, item.Fixes);
                 var hasFixes = !string.IsNullOrEmpty(srcText.FixesSummary);

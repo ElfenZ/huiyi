@@ -21,6 +21,8 @@ public sealed class TranscriptLine
     public double? End { get; set; }
     /// Words the user's glossary corrected in `Src` (not in Cicada's format; absent when none).
     public List<LineFix>? Fixes { get; set; }
+    /// Marked by the user as a highlight during or after the meeting (omitted when false/null).
+    public bool? Starred { get; set; }
 }
 
 /// A word the glossary corrected in a line: recognized as `From`, written `To`.
@@ -66,6 +68,8 @@ public sealed class Session
     public Dictionary<string, VoiceGuess>? VoiceGuesses { get; set; }
     /// Per-meeting speaker display override; null follows AppSettings.SpeakerDisplay.
     public SpeakerDisplayMode? SpeakerDisplay { get; set; }
+    /// Personal scratchpad notes jotted by the user during or after the meeting; prioritized by AI notes.
+    public string? UserNotes { get; set; }
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -249,6 +253,34 @@ public sealed partial class SessionStore
     /// Per-meeting speaker display mode override (null: follow AppSettings.SpeakerDisplay).
     public void SetSpeakerDisplay(string id, SpeakerDisplayMode? mode) => Mutate(id, s => s.SpeakerDisplay = mode);
 
+    /// Toggles highlight star on a transcript line and persists the session immediately.
+    public bool ToggleLineStar(string id, string lineId)
+    {
+        var nowStarred = false;
+        var changed = false;
+        Mutate(id, s =>
+        {
+            var line = s.Lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            nowStarred = line.Starred != true;
+            line.Starred = nowStarred ? true : null;
+            changed = true;
+        });
+        if (changed) SaveNow(id);
+        return nowStarred;
+    }
+
+    /// Saves personal scratchpad notes for a meeting (blank clears the field).
+    public void SetUserNotes(string id, string? notes)
+    {
+        Mutate(id, s =>
+        {
+            var clean = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+            s.UserNotes = clean;
+        });
+        SaveNow(id);
+    }
+
     public void Rename(string id, string title) => Mutate(id, s =>
     {
         s.Title = title.Trim();
@@ -275,6 +307,7 @@ public sealed partial class SessionStore
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,
+                UserNotes = s.UserNotes,
             };
         }
     }
@@ -474,6 +507,13 @@ public static class TranscriptExport
                 sb.AppendLine();
             }
         }
+        if (!string.IsNullOrWhiteSpace(s.UserNotes))
+        {
+            sb.AppendLine("## 我的笔记");
+            sb.AppendLine();
+            sb.AppendLine(s.UserNotes.Trim());
+            sb.AppendLine();
+        }
         sb.AppendLine("## 逐字稿");
         sb.AppendLine();
         var numbers = SpeakerLabels.Numbers(s.Lines);
@@ -481,7 +521,8 @@ public static class TranscriptExport
         foreach (var l in s.Lines)
         {
             var who = SpeakerLabels.Who(l, numbers, names, mode);
-            sb.AppendLine($"**{At(l.T)} {who}** {l.Src}  ");
+            var star = l.Starred == true ? "★ " : "";
+            sb.AppendLine($"{star}**{At(l.T)} {who}** {l.Src}  ");
             if (!string.IsNullOrEmpty(l.Dst)) sb.AppendLine($"> {l.Dst}");
             sb.AppendLine();
         }

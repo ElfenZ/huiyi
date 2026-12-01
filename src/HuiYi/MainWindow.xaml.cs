@@ -162,6 +162,8 @@ public partial class MainWindow : Window
         Detail.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
         if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
+        if (!UserNotesBox.IsKeyboardFocused) UserNotesBox.Text = s.UserNotes ?? "";
+        UiText.Set(UserNotesSavedHint, "Text", () => L.T("生成纪要时 AI 优先纳入"));
         UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
         if (switched) lines.Clear();
         var displayMode = model.SpeakerDisplayFor(s);
@@ -632,6 +634,21 @@ public partial class MainWindow : Window
     }
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();
+
+    private void UserNotes_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
+        var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
+        if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
+        model.Store.SetUserNotes(id, next);
+    }
+
+    private void StarLine_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LineVM vm } || selected is not { } id) return;
+        e.Handled = true;
+        vm.Starred = model.Store.ToggleLineStar(id, vm.Id);
+    }
 
     private void Title_KeyDown(object sender, KeyEventArgs e)
     {

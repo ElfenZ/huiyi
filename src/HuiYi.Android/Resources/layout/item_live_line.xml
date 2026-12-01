@@ -55,12 +55,25 @@
 
       <TextView
           android:id="@+id/lineTimeText"
-          android:layout_width="wrap_content"
+          android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
+          android:layout_weight="1"
           android:fontFeatureSettings="tnum"
           android:textColor="#6E7488"
           android:textSize="11.5sp" />
+
+      <TextView
+          android:id="@+id/lineStarBtn"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:clickable="true"
+          android:focusable="true"
+          android:paddingHorizontal="8dp"
+          android:paddingVertical="2dp"
+          android:text="☆"
+          android:textColor="#6E7488"
+          android:textSize="15sp" />
     </LinearLayout>
 
     <io.github.lingyichen.huiyi.UI.GlossaryTextView

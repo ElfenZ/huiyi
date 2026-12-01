@@ -1073,6 +1073,20 @@
       </LinearLayout>
 
       <TextView
+          android:id="@+id/liveScratchpadBtn"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:clickable="true"
+          android:focusable="true"
+          android:paddingHorizontal="12dp"
+          android:paddingVertical="6dp"
+          android:text="随手记"
+          android:textColor="@color/huiyi_night_text"
+          android:textSize="12.5sp"
+          android:textStyle="bold" />
+
+      <TextView
           android:id="@+id/liveNotesStateText"
           android:layout_width="0dp"
           android:layout_height="wrap_content"

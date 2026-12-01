@@ -1,6 +1,7 @@
 using HuiYi.Localization;
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using HuiYi.Speak;
@@ -289,6 +290,71 @@ public partial class NotesWindow : Window
             model.RenameVoice(id, voice, name);
             if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         });
+    }
+
+    private void Star_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LineVM vm } || sessionId is not { } id) return;
+        e.Handled = true;
+        vm.Starred = model.Store.ToggleLineStar(id, vm.Id);
+    }
+
+    private void Scratchpad_Click(object sender, RoutedEventArgs e)
+    {
+        if (sessionId is not { } id || model.Store.Snapshot(id) is not { } s) return;
+        var dlg = new Window
+        {
+            Title = L.T("随手记"),
+            Width = 420,
+            Height = 290,
+            MinWidth = 340,
+            MinHeight = 230,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Background = Theme.Surface,
+            Foreground = Theme.Ink,
+            Topmost = true,
+        };
+        var root = new DockPanel { Margin = new Thickness(16) };
+        var hint = new TextBlock
+        {
+            Text = L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。"),
+            Foreground = Theme.Grey,
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        };
+        DockPanel.SetDock(hint, Dock.Top);
+        root.Children.Add(hint);
+
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = L.T("取消"), Style = (Style)FindResource("Btn"), Margin = new Thickness(0, 0, 8, 0) };
+        var save = new Button { Content = L.T("保存"), Style = (Style)FindResource("PrimaryBtn") };
+        btns.Children.Add(cancel);
+        btns.Children.Add(save);
+        DockPanel.SetDock(btns, Dock.Bottom);
+        root.Children.Add(btns);
+
+        var box = new TextBox
+        {
+            Text = s.UserNotes ?? "",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Style = (Style)FindResource("Field"),
+            Padding = new Thickness(10, 8, 10, 8),
+            FontSize = 13.5,
+            VerticalContentAlignment = VerticalAlignment.Top,
+        };
+        root.Children.Add(box);
+        dlg.Content = root;
+        cancel.Click += (_, _) => dlg.Close();
+        save.Click += (_, _) =>
+        {
+            model.Store.SetUserNotes(id, box.Text);
+            dlg.Close();
+        };
+        dlg.Loaded += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
+        dlg.ShowDialog();
     }
 
     private void OnLine(string id)

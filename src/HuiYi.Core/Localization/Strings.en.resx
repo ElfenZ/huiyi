@@ -3158,4 +3158,25 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="双语字幕 (.vtt)" xml:space="preserve">
     <value>Bilingual Subtitles (.vtt)</value>
+  </data>
+  <data name="随手记" xml:space="preserve">
+    <value>Scratchpad</value>
+  </data>
+  <data name="我的笔记" xml:space="preserve">
+    <value>My Notes</value>
+  </data>
+  <data name="标星重点（AI 整理纪要时优先纳入）" xml:space="preserve">
+    <value>Star highlight (prioritized in AI notes)</value>
+  </data>
+  <data name="记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
+    <value>Jot key points or questions; prioritized in AI notes</value>
+  </data>
+  <data name="记下你的重点或待确认问题，AI 整理纪要时会优先纳入。" xml:space="preserve">
+    <value>Jot your key points or open questions—AI will prioritize them when generating notes.</value>
+  </data>
+  <data name="生成纪要时 AI 优先纳入" xml:space="preserve">
+    <value>Prioritized in AI notes</value>
+  </data>
+  <data name="输入随手记…" xml:space="preserve">
+    <value>Write a quick note…</value>
   </data></root>

@@ -282,7 +282,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (linesRecycler == null) return;
         linesLayoutManager = new LinearLayoutManager(this);
-        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked);
+        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked);
         linesRecycler.SetLayoutManager(linesLayoutManager);
         linesRecycler.SetAdapter(linesAdapter);
         if (linesRecycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -646,6 +646,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             builtIn,
             displayMode,
             searchQuery,
+            session.UserNotes ?? "",
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             serializedNotes);
 
@@ -669,6 +670,121 @@ public sealed class SessionDetailActivity : AppCompatActivity
             CreateTermLearnButton,
             searchQuery,
             displayMode);
+
+        // Prepend personal scratchpad card at the top of Notes pane so user highlights are always 1 tap away.
+        notesContainer.AddView(CreateUserNotesCard(session.UserNotes), 0);
+    }
+
+    private View CreateUserNotesCard(string? userNotes)
+    {
+        var dp = Resources!.DisplayMetrics!.Density;
+        var card = new MaterialCardView(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = (int)(12 * dp),
+            },
+            Radius = 14 * dp,
+            CardElevation = 0,
+            StrokeWidth = (int)Math.Max(1, dp),
+            StrokeColor = Color.Rgb(0xE3, 0xE6, 0xEE),
+            Clickable = true,
+            Focusable = true,
+        };
+        card.SetCardBackgroundColor(Color.White);
+
+        var box = new LinearLayout(this)
+        {
+            Orientation = Android.Widget.Orientation.Vertical,
+            LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        box.SetPadding((int)(16 * dp), (int)(12 * dp), (int)(16 * dp), (int)(12 * dp));
+
+        var head = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
+        var title = new TextView(this)
+        {
+            Text = L.T("我的笔记"),
+            TextSize = 12.5f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        title.SetTypeface(null, TypefaceStyle.Bold);
+        title.SetTextColor(new Color(ColorPrimary));
+        var action = new TextView(this)
+        {
+            Text = string.IsNullOrWhiteSpace(userNotes) ? L.T("添加") : L.T("编辑"),
+            TextSize = 12f,
+        };
+        action.SetTextColor(new Color(ColorPrimary));
+        head.AddView(title);
+        head.AddView(action);
+        box.AddView(head);
+
+        var body = new TextView(this)
+        {
+            Text = string.IsNullOrWhiteSpace(userNotes)
+                ? L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。")
+                : userNotes.Trim(),
+            TextSize = 13.5f,
+        };
+        body.SetTextColor(string.IsNullOrWhiteSpace(userNotes) ? Color.Rgb(0x9A, 0xA1, 0xB2) : Color.Rgb(0x1E, 0x22, 0x35));
+        body.SetPadding(0, (int)(6 * dp), 0, 0);
+        box.AddView(body);
+
+        card.AddView(box);
+        card.Click += (_, _) => ShowUserNotesDialog();
+        return card;
+    }
+
+    private void ShowUserNotesDialog()
+    {
+        var dp = Resources!.DisplayMetrics!.Density;
+        var snap = Model.Store.Snapshot(sessionId);
+        var wrap = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
+        wrap.SetPadding((int)(20 * dp), (int)(12 * dp), (int)(20 * dp), (int)(4 * dp));
+        var hint = new TextView(this)
+        {
+            Text = L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。"),
+            TextSize = 12.5f,
+        };
+        hint.SetTextColor(Color.Rgb(0x64, 0x6B, 0x80));
+        wrap.AddView(hint);
+
+        var input = new EditText(this)
+        {
+            Text = snap?.UserNotes ?? "",
+            Hint = L.T("输入随手记…"),
+            TextSize = 14f,
+            MinLines = 4,
+            MaxLines = 8,
+            Gravity = GravityFlags.Top | GravityFlags.Start,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(10 * dp),
+            },
+        };
+        input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+        input.Background = LiveNotesViewBuilder.MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
+        wrap.AddView(input);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("我的笔记"))!
+            .SetView(wrap)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                Model.Store.SetUserNotes(sessionId, input.Text);
+                notesRenderKey = null;
+                RefreshAll();
+            })!
+            .Show();
+    }
+
+    private void OnDetailStarClicked(DetailLineItem item)
+    {
+        Model.Store.ToggleLineStar(sessionId, item.Id);
+        RefreshAll();
     }
 
     private View? CreateTermLearnButton(NoteTerm term)
@@ -774,7 +890,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 line.Src,
                 fixesKey,
                 fixes,
-                line.Dst));
+                line.Dst,
+                line.Starred == true));
         }
 
         return items;
@@ -1483,7 +1600,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         string Src,
         string FixesKey,
         IReadOnlyList<LineFix>? Fixes,
-        string? Dst)
+        string? Dst,
+        bool Starred)
     {
         public bool Equals(DetailLineItem? other)
         {
@@ -1499,16 +1617,18 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 && Renamable == other.Renamable
                 && Src == other.Src
                 && FixesKey == other.FixesKey
-                && Dst == other.Dst;
+                && Dst == other.Dst
+                && Starred == other.Starred;
         }
 
-        public override int GetHashCode() => HashCode.Combine(Id, Time, Who, SpeakerColor, Src, FixesKey, Dst);
+        public override int GetHashCode() => HashCode.Combine(Id, Time, Who, SpeakerColor, Src, FixesKey, Dst, Starred);
     }
 
     private sealed class DetailLineAdapter(
         Action<DetailLineItem> onSpeakerClick,
         Action<string> onGlossaryClick,
-        Action<DetailLineItem> onLongClick) : RecyclerView.Adapter
+        Action<DetailLineItem> onLongClick,
+        Action<DetailLineItem> onStarClick) : RecyclerView.Adapter
     {
         private List<DetailLineItem> items = [];
         private string? searchQuery;
@@ -1553,7 +1673,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 view,
                 pos => { if (pos >= 0 && pos < items.Count) onSpeakerClick(items[pos]); },
                 onGlossaryClick,
-                pos => { if (pos >= 0 && pos < items.Count) onLongClick(items[pos]); });
+                pos => { if (pos >= 0 && pos < items.Count) onLongClick(items[pos]); },
+                pos => { if (pos >= 0 && pos < items.Count) onStarClick(items[pos]); });
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -1576,6 +1697,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             private readonly TextView speakerText;
             private readonly TextView speakerEditMark;
             private readonly TextView timeText;
+            private readonly TextView starBtn;
             private readonly GlossaryTextView srcText;
             private readonly TextView dstText;
 
@@ -1583,7 +1705,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 View itemView,
                 Action<int> onSpeakerPosClick,
                 Action<string> onGlossaryClick,
-                Action<int> onLongPosClick)
+                Action<int> onLongPosClick,
+                Action<int> onStarPosClick)
                 : base(itemView)
             {
                 accentBar = itemView.FindViewById<View>(Resource.Id.detailLineAccentBar)!;
@@ -1591,6 +1714,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 speakerText = itemView.FindViewById<TextView>(Resource.Id.detailLineSpeakerText)!;
                 speakerEditMark = itemView.FindViewById<TextView>(Resource.Id.detailLineSpeakerEditMark)!;
                 timeText = itemView.FindViewById<TextView>(Resource.Id.detailLineTimeText)!;
+                starBtn = itemView.FindViewById<TextView>(Resource.Id.detailLineStarBtn)!;
                 srcText = itemView.FindViewById<GlossaryTextView>(Resource.Id.detailLineSrcText)!;
                 dstText = itemView.FindViewById<TextView>(Resource.Id.detailLineDstText)!;
 
@@ -1598,6 +1722,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 {
                     var pos = BindingAdapterPosition;
                     if (pos != RecyclerView.NoPosition) onSpeakerPosClick(pos);
+                };
+
+                starBtn.Click += (_, _) =>
+                {
+                    var pos = BindingAdapterPosition;
+                    if (pos != RecyclerView.NoPosition) onStarPosClick(pos);
                 };
 
                 srcText.Click += (_, _) =>
@@ -1636,6 +1766,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 speakerEditMark.SetTextColor(speakerColor);
 
                 timeText.Text = item.Time;
+                starBtn.Text = item.Starred ? "★" : "☆";
+                starBtn.SetTextColor(item.Starred ? Color.Rgb(0xD9, 0x82, 0x2B) : Color.Rgb(0x9A, 0xA1, 0xB2));
 
                 srcText.SetTranscriptText(item.Src, item.Fixes, query, activeSrcOrdinal);
                 var hasFixes = !string.IsNullOrEmpty(srcText.FixesSummary);
