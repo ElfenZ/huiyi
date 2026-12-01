@@ -39,6 +39,9 @@ public sealed class AskMeetingActivity : AppCompatActivity
     private static readonly int ColorGround = Color.Rgb(0xF5, 0xF6, 0xFA);
     private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
     private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
+    private static readonly int ColorWarnBg = Color.Rgb(0xFF, 0xF8, 0xED);
+    private static readonly int ColorWarnBorder = Color.Rgb(0xF4, 0xDC, 0xB8);
+    private static readonly int ColorWarnText = Color.Rgb(0x9A, 0x5B, 0x13);
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
@@ -50,11 +53,14 @@ public sealed class AskMeetingActivity : AppCompatActivity
     private readonly List<QaTurn> history = [];
 
     private ScrollView? chatScroll;
+    private LinearLayout? emptyHero;
+    private View? noKeyBanner;
     private LinearLayout? chatList;
     private TextView? statusText;
     private EditText? inputBox;
     private MaterialButton? sendBtn;
     private TextView? scopeToggle;
+    private TextView? subTitle;
 
     public static Intent CreateIntent(Context context, string sessionId)
     {
@@ -74,6 +80,13 @@ public sealed class AskMeetingActivity : AppCompatActivity
         groupName = groupId != null ? Model.Store.Groups.FirstOrDefault(g => g.Id == groupId)?.Name : null;
 
         BuildUi(snap);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        if (noKeyBanner != null)
+            noKeyBanner.Visibility = Model.Ai.HasKey ? ViewStates.Gone : ViewStates.Visible;
     }
 
     private int Dp(float value) => (int)Math.Round(value * Resources!.DisplayMetrics!.Density);
@@ -114,15 +127,17 @@ public sealed class AskMeetingActivity : AppCompatActivity
             LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
         };
         titleCol.SetPadding(Dp(6), 0, Dp(8), 0);
-        var title = new TextView(this) { Text = L.T("AI 追问"), TextSize = 17f };
+        var title = new TextView(this) { Text = session.DisplayTitle, TextSize = 15.5f };
+        title.SetSingleLine(true);
+        title.Ellipsize = TextUtils.TruncateAt.End;
         title.SetTypeface(null, TypefaceStyle.Bold);
         title.SetTextColor(new Color(ColorInk));
-        var sub = new TextView(this) { Text = session.DisplayTitle, TextSize = 12f };
-        sub.SetSingleLine(true);
-        sub.Ellipsize = TextUtils.TruncateAt.End;
-        sub.SetTextColor(new Color(ColorMuted));
+        subTitle = new TextView(this) { TextSize = 12f };
+        subTitle.SetSingleLine(true);
+        subTitle.Ellipsize = TextUtils.TruncateAt.End;
+        subTitle.SetTextColor(new Color(ColorMuted));
         titleCol.AddView(title);
-        titleCol.AddView(sub);
+        titleCol.AddView(subTitle);
         topBar.AddView(titleCol);
 
         if (!string.IsNullOrEmpty(groupId) && !string.IsNullOrEmpty(groupName))
@@ -134,71 +149,51 @@ public sealed class AskMeetingActivity : AppCompatActivity
                 Focusable = true,
             };
             scopeToggle.SetTypeface(null, TypefaceStyle.Bold);
-            scopeToggle.SetPadding(Dp(10), Dp(5), Dp(10), Dp(5));
+            scopeToggle.SetPadding(Dp(10), Dp(6), Dp(10), Dp(6));
             scopeToggle.Click += (_, _) =>
             {
                 groupScope = !groupScope;
                 RenderScopeToggle(dp);
+                RefreshSubtitle(session);
             };
             RenderScopeToggle(dp);
             topBar.AddView(scopeToggle);
         }
+        RefreshSubtitle(session);
 
         root.AddView(topBar);
         root.AddView(MakeDivider());
 
-        // Quick prompt chips strip
-        var chipsScroll = new HorizontalScrollView(this)
-        {
-            HorizontalScrollBarEnabled = false,
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
-        };
-        chipsScroll.SetBackgroundColor(Color.White);
-        chipsScroll.SetClipToPadding(false);
-        chipsScroll.SetPadding(Dp(14), Dp(8), Dp(14), Dp(8));
-
-        var chipsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        foreach (var qp in MeetingQa.QuickPrompts)
-        {
-            var captured = qp;
-            var chip = new TextView(this)
-            {
-                Text = L.T(captured.LabelKey),
-                TextSize = 12.5f,
-                Clickable = true,
-                Focusable = true,
-                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
-                {
-                    RightMargin = Dp(8),
-                },
-            };
-            chip.SetTypeface(null, TypefaceStyle.Bold);
-            chip.SetTextColor(new Color(ColorPrimary));
-            chip.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
-            chip.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 16 * dp);
-            chip.Click += (_, _) => _ = SendAsync(L.T(captured.PromptKey));
-            chipsRow.AddView(chip);
-        }
-        chipsScroll.AddView(chipsRow);
-        root.AddView(chipsScroll);
-        root.AddView(MakeDivider());
-
-        // Chat ScrollView
+        // Main ScrollView holding either Centered Welcome Hero or Conversation Thread
         chatScroll = new ScrollView(this)
         {
+            FillViewport = true,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f),
         };
-        chatList = new LinearLayout(this)
+        var scrollContent = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical,
             LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
         };
-        chatList.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
-        AddWelcomeCard(dp);
-        chatScroll.AddView(chatList);
+
+        // Welcome Hero (Empty State)
+        emptyHero = BuildWelcomeHero(dp);
+        scrollContent.AddView(emptyHero);
+
+        // Active Chat List
+        chatList = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Visibility = ViewStates.Gone,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        chatList.SetPadding(Dp(14), Dp(14), Dp(14), Dp(12));
+        scrollContent.AddView(chatList);
+
+        chatScroll.AddView(scrollContent);
         root.AddView(chatScroll);
 
-        // Status + Input Dock
+        // Status + Modern Composer Dock
         var dock = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical,
@@ -209,7 +204,7 @@ public sealed class AskMeetingActivity : AppCompatActivity
 
         statusText = new TextView(this) { TextSize = 12f, Visibility = ViewStates.Gone };
         statusText.SetTextColor(new Color(ColorMuted));
-        statusText.SetPadding(Dp(14), Dp(6), Dp(14), 0);
+        statusText.SetPadding(Dp(16), Dp(6), Dp(16), 0);
         dock.AddView(statusText);
 
         var bar = new LinearLayout(this)
@@ -229,19 +224,25 @@ public sealed class AskMeetingActivity : AppCompatActivity
         inputBox.SetMaxLines(4);
         inputBox.SetTextColor(new Color(ColorInk));
         inputBox.SetHintTextColor(new Color(ColorMuted));
-        inputBox.SetPadding(Dp(12), Dp(9), Dp(12), Dp(9));
-        inputBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 12 * dp);
+        inputBox.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+        inputBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 14 * dp);
         bar.AddView(inputBox);
 
         sendBtn = new MaterialButton(this)
         {
-            Text = L.T("发送"),
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            Text = L.T("发送 ↑"),
+            TextSize = 13f,
+            InsetTop = 0,
+            InsetBottom = 0,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(40))
             {
                 LeftMargin = Dp(8),
             },
         };
         sendBtn.CornerRadius = Dp(12);
+        sendBtn.SetMinWidth(0);
+        sendBtn.SetMinimumWidth(0);
+        sendBtn.SetPadding(Dp(14), 0, Dp(14), 0);
         sendBtn.BackgroundTintList = ColorStateList.ValueOf(new Color(ColorPrimary));
         sendBtn.SetTextColor(Color.White);
         sendBtn.Click += (_, _) => _ = SendAsync(inputBox?.Text ?? "");
@@ -252,6 +253,181 @@ public sealed class AskMeetingActivity : AppCompatActivity
 
         ViewCompat.SetOnApplyWindowInsetsListener(root, new InsetListener(topBar, Dp(10), dock, Dp(10)));
         SetContentView(root);
+    }
+
+    private LinearLayout BuildWelcomeHero(float dp)
+    {
+        var hero = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent),
+        };
+        hero.SetGravity(GravityFlags.Center);
+        hero.SetPadding(Dp(18), Dp(24), Dp(18), Dp(24));
+
+        var badge = new TextView(this)
+        {
+            Text = "✦",
+            TextSize = 22f,
+            Gravity = GravityFlags.Center,
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(50), Dp(50))
+            {
+                BottomMargin = Dp(12),
+            },
+        };
+        badge.SetTextColor(new Color(ColorPrimary));
+        badge.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 15 * dp);
+        hero.AddView(badge);
+
+        var heading = new TextView(this)
+        {
+            Text = L.T("想从这场会议里了解什么？"),
+            TextSize = 18f,
+            Gravity = GravityFlags.Center,
+        };
+        heading.SetTypeface(null, TypefaceStyle.Bold);
+        heading.SetTextColor(new Color(ColorInk));
+        hero.AddView(heading);
+
+        var desc = new TextView(this)
+        {
+            Text = L.T("基于完整双语逐字稿、标星重点与个人随手记作答"),
+            TextSize = 12.5f,
+            Gravity = GravityFlags.Center,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(6),
+                BottomMargin = Dp(18),
+            },
+        };
+        desc.SetTextColor(new Color(ColorMuted));
+        hero.AddView(desc);
+
+        // 2x2 starter prompt cards
+        var starters = new (string Icon, string TitleKey, string DescKey, string PromptKey)[]
+        {
+            ("✉", "写跟进邮件", "整理核心结论与行动项", MeetingQa.QuickPrompts[0].PromptKey),
+            ("⚠", "提炼争议与风险", "梳理分歧点与潜在阻塞", MeetingQa.QuickPrompts[1].PromptKey),
+            ("◎", "按发言人总结", "归纳每位参与者观点承诺", MeetingQa.QuickPrompts[2].PromptKey),
+            ("#", "核对数字与时间", "列出日期金额与截止节点", MeetingQa.QuickPrompts[3].PromptKey),
+        };
+
+        for (var r = 0; r < 2; r++)
+        {
+            var row = new LinearLayout(this)
+            {
+                Orientation = Orientation.Horizontal,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    BottomMargin = Dp(10),
+                },
+            };
+            for (var c = 0; c < 2; c++)
+            {
+                var item = starters[r * 2 + c];
+                var card = new MaterialCardView(this)
+                {
+                    LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f)
+                    {
+                        RightMargin = c == 0 ? Dp(5) : 0,
+                        LeftMargin = c == 1 ? Dp(5) : 0,
+                    },
+                    Radius = 12 * dp,
+                    CardElevation = 0,
+                    StrokeWidth = Math.Max(1, Dp(1)),
+                    StrokeColor = ColorLine,
+                    Clickable = true,
+                    Focusable = true,
+                };
+                card.SetCardBackgroundColor(Color.White);
+
+                var inner = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                inner.SetPadding(Dp(12), Dp(11), Dp(12), Dp(11));
+                var top = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                top.SetGravity(GravityFlags.CenterVertical);
+                var iconView = new TextView(this)
+                {
+                    Text = item.Icon,
+                    TextSize = 11.5f,
+                    Gravity = GravityFlags.Center,
+                    LayoutParameters = new LinearLayout.LayoutParams(Dp(22), Dp(22)) { RightMargin = Dp(7) },
+                };
+                iconView.SetTextColor(new Color(ColorPrimary));
+                iconView.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 6 * dp);
+                var titleView = new TextView(this) { Text = L.T(item.TitleKey), TextSize = 13f };
+                titleView.SetTypeface(null, TypefaceStyle.Bold);
+                titleView.SetTextColor(new Color(ColorInk));
+                top.AddView(iconView);
+                top.AddView(titleView);
+                inner.AddView(top);
+
+                var subView = new TextView(this)
+                {
+                    Text = L.T(item.DescKey),
+                    TextSize = 11.5f,
+                    LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                    {
+                        TopMargin = Dp(5),
+                    },
+                };
+                subView.SetTextColor(new Color(ColorMuted));
+                inner.AddView(subView);
+                card.AddView(inner);
+                var capturedPrompt = item.PromptKey;
+                card.Click += (_, _) => _ = SendAsync(L.T(capturedPrompt));
+                row.AddView(card);
+            }
+            hero.AddView(row);
+        }
+
+        // Unconfigured AI Callout Card (clickable -> AiProvidersActivity)
+        var warnCard = new MaterialCardView(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(8),
+            },
+            Radius = 12 * dp,
+            CardElevation = 0,
+            StrokeWidth = Math.Max(1, Dp(1)),
+            StrokeColor = ColorWarnBorder,
+            Visibility = Model.Ai.HasKey ? ViewStates.Gone : ViewStates.Visible,
+            Clickable = true,
+            Focusable = true,
+        };
+        warnCard.SetCardBackgroundColor(new Color(ColorWarnBg));
+        var warnBox = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        warnBox.SetGravity(GravityFlags.CenterVertical);
+        warnBox.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+        var warnText = new TextView(this)
+        {
+            Text = L.T("尚未配置 AI 大模型，点击前往「AI 服务」设置"),
+            TextSize = 12.5f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        warnText.SetTextColor(new Color(ColorWarnText));
+        var warnArrow = new TextView(this) { Text = L.T("去配置 →"), TextSize = 12.5f };
+        warnArrow.SetTypeface(null, TypefaceStyle.Bold);
+        warnArrow.SetTextColor(new Color(ColorPrimary));
+        warnBox.AddView(warnText);
+        warnBox.AddView(warnArrow);
+        warnCard.AddView(warnBox);
+        warnCard.Click += (_, _) => StartActivity(AiProvidersActivity.CreateIntent(this));
+        noKeyBanner = warnCard;
+        hero.AddView(warnCard);
+
+        return hero;
+    }
+
+    private void RefreshSubtitle(Session session)
+    {
+        if (subTitle == null) return;
+        if (groupScope && !string.IsNullOrEmpty(groupId) && !string.IsNullOrEmpty(groupName))
+        {
+            subTitle.Text = L.F("分组「{0}」· 共 {1} 场会议跨会问答", groupName, GroupSessions().Count);
+            return;
+        }
+        subTitle.Text = $"{session.StartedAt.ToLocalTime():MM-dd HH:mm} · {L.F("{0} 句逐字稿", session.Lines.Count)}";
     }
 
     private void RenderScopeToggle(float dp)
@@ -279,31 +455,6 @@ public sealed class AskMeetingActivity : AppCompatActivity
         return v;
     }
 
-    private void AddWelcomeCard(float dp)
-    {
-        if (chatList == null) return;
-        var card = new MaterialCardView(this)
-        {
-            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(10) },
-            Radius = 12 * dp,
-            CardElevation = 0,
-            StrokeWidth = Math.Max(1, Dp(1)),
-            StrokeColor = ColorLine,
-        };
-        card.SetCardBackgroundColor(Color.White);
-        var tv = new TextView(this)
-        {
-            Text = Model.Ai.HasKey
-                ? L.T("可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或点右上角切换到「同分组」跨多场会议对比进展。")
-                : L.T("请先在「设置 › AI 服务」里配置一个大模型后，即可使用 AI 追问功能。"),
-            TextSize = 13f,
-        };
-        tv.SetTextColor(new Color(ColorMuted));
-        tv.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
-        card.AddView(tv);
-        chatList.AddView(card);
-    }
-
     private async Task SendAsync(string raw)
     {
         var q = (raw ?? "").Trim();
@@ -317,7 +468,9 @@ public sealed class AskMeetingActivity : AppCompatActivity
         busy = true;
         if (sendBtn != null) sendBtn.Enabled = false;
         if (inputBox != null) inputBox.Text = "";
-        ShowStatus(L.T("AI 正在阅读会议内容并回答…"));
+        if (emptyHero != null) emptyHero.Visibility = ViewStates.Gone;
+        if (chatList != null) chatList.Visibility = ViewStates.Visible;
+        ShowStatus(L.T("AI 正在阅读会议内容并整理回答…"));
         AppendUserBubble(q);
 
         try
@@ -381,12 +534,12 @@ public sealed class AskMeetingActivity : AppCompatActivity
             {
                 Gravity = GravityFlags.End,
                 LeftMargin = Dp(48),
-                BottomMargin = Dp(10),
+                BottomMargin = Dp(12),
             },
         };
         tv.SetTextColor(Color.White);
-        tv.SetPadding(Dp(13), Dp(9), Dp(13), Dp(9));
-        tv.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimary, 14 * dp);
+        tv.SetPadding(Dp(14), Dp(9), Dp(14), Dp(9));
+        tv.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimary, 15 * dp);
         chatList.AddView(tv);
         chatScroll?.Post(() => chatScroll?.FullScroll(FocusSearchDirection.Down));
     }
@@ -399,8 +552,8 @@ public sealed class AskMeetingActivity : AppCompatActivity
         {
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
-                RightMargin = Dp(24),
-                BottomMargin = Dp(12),
+                RightMargin = Dp(20),
+                BottomMargin = Dp(14),
             },
             Radius = 14 * dp,
             CardElevation = 0,
@@ -410,18 +563,47 @@ public sealed class AskMeetingActivity : AppCompatActivity
             Focusable = true,
         };
         card.SetCardBackgroundColor(Color.White);
-        var tv = new TextView(this) { Text = answer, TextSize = 14f };
+
+        var box = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        box.SetPadding(Dp(14), Dp(11), Dp(14), Dp(12));
+
+        var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        head.SetGravity(GravityFlags.CenterVertical);
+        var modelTv = new TextView(this)
+        {
+            Text = $"✦  {Model.Ai.Describe}",
+            TextSize = 11.5f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        modelTv.SetTextColor(new Color(ColorPrimary));
+        modelTv.SetTypeface(null, TypefaceStyle.Bold);
+        var copyHint = new TextView(this) { Text = L.T("点按复制"), TextSize = 11f };
+        copyHint.SetTextColor(new Color(ColorMuted));
+        head.AddView(modelTv);
+        head.AddView(copyHint);
+        box.AddView(head);
+
+        var tv = new TextView(this)
+        {
+            Text = answer,
+            TextSize = 14f,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(6),
+            },
+        };
         tv.SetTextColor(new Color(ColorInk));
-        tv.SetLineSpacing(0f, 1.35f);
-        tv.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
-        card.AddView(tv);
+        tv.SetLineSpacing(0f, 1.38f);
+        box.AddView(tv);
+        card.AddView(box);
+
         card.Click += (_, _) =>
         {
             var cm = GetSystemService(ClipboardService) as Android.Content.ClipboardManager;
             if (cm != null)
             {
                 cm.PrimaryClip = ClipData.NewPlainText("HuiYi QA", answer);
-                Toast.MakeText(this, L.T("已复制"), ToastLength.Short)?.Show();
+                Toast.MakeText(this, L.T("✓ 已复制"), ToastLength.Short)?.Show();
             }
         };
         chatList.AddView(card);

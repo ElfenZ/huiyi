@@ -1,27 +1,50 @@
 using HuiYi.Localization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 
 namespace HuiYi.App;
 
-/// Non-modal AI Q&A window for asking follow-up questions about a single meeting or all meetings in its group.
+/// Non-modal AI Q&amp;A window for asking follow-up questions about a single meeting or all meetings in its group.
 public sealed class AskMeetingWindow : Window
 {
+    private static readonly SolidColorBrush BgGround = Frozen(0xF5, 0xF6, 0xFA);
+    private static readonly SolidColorBrush BgCardHover = Frozen(0xF8, 0xF9, 0xFF);
+    private static readonly SolidColorBrush BorderSubtle = Frozen(0xE6, 0xE9, 0xF2);
+    private static readonly SolidColorBrush BorderFocus = Frozen(0x4F, 0x5B, 0xD5);
+    private static readonly SolidColorBrush WarnBg = Frozen(0xFF, 0xF8, 0xED);
+    private static readonly SolidColorBrush WarnBorder = Frozen(0xF4, 0xDC, 0xB8);
+    private static readonly SolidColorBrush WarnText = Frozen(0x9A, 0x5B, 0x13);
+    private static readonly SolidColorBrush DangerBg = Frozen(0xFD, 0xED, 0xEE);
+    private static readonly SolidColorBrush DangerText = Frozen(0xC6, 0x37, 0x3D);
+
     private readonly AppModel model;
     private readonly string sessionId;
     private readonly string? groupId;
     private readonly string? groupName;
     private readonly List<QaTurn> history = [];
 
-    private readonly StackPanel chatPanel = new() { Margin = new Thickness(0, 0, 4, 8) };
+    private readonly TextBlock metaText;
+    private readonly Button clearBtn;
+    private readonly Grid contentHost = new();
+    private readonly ScrollViewer emptyScroll;
+    private readonly Border noKeyBanner;
     private readonly ScrollViewer chatScroll;
+    private readonly StackPanel chatPanel = new() { Margin = new Thickness(20, 16, 20, 12) };
+    private readonly Border errorBar;
+    private readonly TextBlock errorText;
+    private readonly Border composerCard;
     private readonly TextBox inputBox;
+    private readonly TextBlock placeholderText;
+    private readonly Ellipse modelDot;
+    private readonly TextBlock modelLabel;
     private readonly Button sendBtn;
-    private readonly TextBlock statusText;
-    private readonly RadioButton? scopeSingle;
-    private readonly RadioButton? scopeGroup;
+
+    private Border? thinkingCard;
     private bool groupScope;
     private bool busy;
 
@@ -38,103 +61,189 @@ public sealed class AskMeetingWindow : Window
         groupScope = startInGroup && !string.IsNullOrEmpty(groupId);
 
         Title = L.T("AI 追问");
-        Width = 560;
-        Height = 660;
-        MinWidth = 420;
-        MinHeight = 460;
+        Width = 620;
+        Height = 700;
+        MinWidth = 480;
+        MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA));
+        Background = BgGround;
         Foreground = Theme.Ink;
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
-        var root = new DockPanel { Margin = new Thickness(18, 14, 18, 14) };
+        var root = new DockPanel();
 
-        // Top Header + Scope Toggle
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var titleRow = new DockPanel();
-        var title = new TextBlock
+        // 1. Elevated White Header Bar
+        var headerBar = new Border
         {
-            Text = session?.DisplayTitle ?? L.T("AI 追问"),
-            FontSize = 16,
-            FontWeight = FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
+            Background = Theme.Surface,
+            BorderBrush = BorderSubtle,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(20, 14, 20, 14),
         };
+        var headerDock = new DockPanel();
+
+        // Right controls: scope toggle + clear chat
+        var rightControls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+
         if (!string.IsNullOrEmpty(groupId) && !string.IsNullOrEmpty(groupName))
         {
             var groupCount = GroupSessions().Count;
             var segBorder = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xEB, 0xF2)),
-                CornerRadius = new CornerRadius(6),
+                Background = BgGround,
+                BorderBrush = BorderSubtle,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(2),
-                Margin = new Thickness(12, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
             };
             var segStack = new StackPanel { Orientation = Orientation.Horizontal };
-            scopeSingle = new RadioButton { Content = L.T("仅本场"), GroupName = "qaScope", Style = (Style)Application.Current.FindResource("Seg"), IsChecked = !groupScope };
-            scopeGroup = new RadioButton { Content = L.F("同分组 ({0})", groupCount), GroupName = "qaScope", Style = (Style)Application.Current.FindResource("Seg"), IsChecked = groupScope };
-            scopeSingle.Checked += (_, _) => { groupScope = false; };
-            scopeGroup.Checked += (_, _) => { groupScope = true; };
+            var scopeSingle = new RadioButton
+            {
+                Content = L.T("仅本场"),
+                GroupName = "qaScope",
+                Style = (Style)Application.Current.FindResource("Seg"),
+                IsChecked = !groupScope,
+                Padding = new Thickness(10, 4, 10, 4),
+            };
+            var scopeGroup = new RadioButton
+            {
+                Content = L.F("同分组 ({0})", groupCount),
+                GroupName = "qaScope",
+                Style = (Style)Application.Current.FindResource("Seg"),
+                IsChecked = groupScope,
+                Padding = new Thickness(10, 4, 10, 4),
+            };
+            scopeSingle.Checked += (_, _) => { groupScope = false; RefreshMeta(); };
+            scopeGroup.Checked += (_, _) => { groupScope = true; RefreshMeta(); };
             segStack.Children.Add(scopeSingle);
             segStack.Children.Add(scopeGroup);
             segBorder.Child = segStack;
-            DockPanel.SetDock(segBorder, Dock.Right);
-            titleRow.Children.Add(segBorder);
+            rightControls.Children.Add(segBorder);
         }
-        titleRow.Children.Add(title);
-        header.Children.Add(titleRow);
 
-        // Quick prompt chips
-        var chips = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        foreach (var qp in MeetingQa.QuickPrompts)
+        clearBtn = new Button
         {
-            var captured = qp;
-            var chip = new Button
-            {
-                Content = L.T(captured.LabelKey),
-                Style = (Style)Application.Current.FindResource("Btn"),
-                Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(0, 0, 6, 6),
-                FontSize = 12,
-                Foreground = Theme.Primary,
-                Background = Theme.PrimarySoft,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xD5, 0xDA, 0xFA)),
-            };
-            chip.Click += (_, _) => _ = SendAsync(L.T(captured.PromptKey));
-            chips.Children.Add(chip);
-        }
-        header.Children.Add(chips);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-
-        // Bottom Input Bar
-        var bottom = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        statusText = new TextBlock
-        {
-            Foreground = Theme.Grey,
+            Content = L.T("清空"),
+            Style = (Style)Application.Current.FindResource("GhostBtn"),
             FontSize = 12,
-            Margin = new Thickness(2, 0, 0, 6),
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = Visibility.Collapsed,
+            ToolTip = L.T("清空当前对话记录"),
+        };
+        clearBtn.Click += (_, _) => ClearConversation();
+        rightControls.Children.Add(clearBtn);
+
+        DockPanel.SetDock(rightControls, Dock.Right);
+        headerDock.Children.Add(rightControls);
+
+        // Left: Indigo sparkle icon + Meeting title + Meta subtitle
+        var titleCluster = new DockPanel();
+        var iconBadge = BuildSparkleBadge(34, 10, 16);
+        iconBadge.Margin = new Thickness(0, 0, 12, 0);
+        iconBadge.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(iconBadge, Dock.Left);
+        titleCluster.Children.Add(iconBadge);
+
+        var titleLines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        titleLines.Children.Add(new TextBlock
+        {
+            Text = session?.DisplayTitle ?? L.T("AI 追问"),
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.Ink,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        metaText = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = Theme.Grey,
+            Margin = new Thickness(0, 2, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        titleLines.Children.Add(metaText);
+        titleCluster.Children.Add(titleLines);
+        headerDock.Children.Add(titleCluster);
+
+        headerBar.Child = headerDock;
+        DockPanel.SetDock(headerBar, Dock.Top);
+        root.Children.Add(headerBar);
+
+        // 2. Bottom Floating Composer Dock
+        var bottomWrap = new StackPanel
+        {
+            Background = BgGround,
+            Margin = new Thickness(20, 8, 20, 16),
+        };
+
+        errorBar = new Border
+        {
+            Background = DangerBg,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 7, 12, 7),
+            Margin = new Thickness(0, 0, 0, 8),
             Visibility = Visibility.Collapsed,
         };
-        bottom.Children.Add(statusText);
+        errorText = new TextBlock
+        {
+            Foreground = DangerText,
+            FontSize = 12.5,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        errorBar.Child = errorText;
+        bottomWrap.Children.Add(errorBar);
 
-        var inputGrid = new Grid();
-        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        composerCard = new Border
+        {
+            Background = Theme.Surface,
+            BorderBrush = BorderSubtle,
+            BorderThickness = new Thickness(1.2),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14, 10, 12, 10),
+            Effect = new DropShadowEffect
+            {
+                Color = Color.FromRgb(0x1E, 0x22, 0x35),
+                Opacity = 0.05,
+                BlurRadius = 14,
+                ShadowDepth = 2,
+            },
+        };
+        var composerStack = new StackPanel();
 
+        // Multi-line borderless input + overlay placeholder
+        var inputOverlay = new Grid { MinHeight = 36 };
+        placeholderText = new TextBlock
+        {
+            Text = L.T("输入想追问的问题，例如：这次会议确定的核心结论是什么？"),
+            Foreground = Theme.Grey2,
+            FontSize = 13.5,
+            IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(2, 2, 2, 2),
+            TextWrapping = TextWrapping.Wrap,
+        };
         inputBox = new TextBox
         {
-            Style = (Style)Application.Current.FindResource("Field"),
-            Padding = new Thickness(10, 8, 10, 8),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Foreground = Theme.Ink,
+            CaretBrush = Theme.Primary,
             FontSize = 13.5,
-            AcceptsReturn = false,
+            AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 96,
+            MaxHeight = 110,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            ToolTip = L.T("输入想追问的问题，按回车发送"),
+            Padding = new Thickness(0, 1, 0, 2),
         };
-        inputBox.KeyDown += (_, e) =>
+        inputBox.TextChanged += (_, _) => UpdateInputState();
+        inputBox.GotKeyboardFocus += (_, _) => composerCard.BorderBrush = BorderFocus;
+        inputBox.LostKeyboardFocus += (_, _) => composerCard.BorderBrush = BorderSubtle;
+        inputBox.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
             {
@@ -142,37 +251,315 @@ public sealed class AskMeetingWindow : Window
                 _ = SendAsync(inputBox.Text);
             }
         };
+        inputOverlay.Children.Add(placeholderText);
+        inputOverlay.Children.Add(inputBox);
+        composerStack.Children.Add(inputOverlay);
+
+        // Composer utility bar: model indicator + shortcut hint + send pill
+        var utilBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         sendBtn = new Button
         {
-            Content = L.T("发送"),
+            Content = L.T("发送 ↑"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
-            Padding = new Thickness(16, 8, 16, 8),
-            Margin = new Thickness(8, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Bottom,
+            Padding = new Thickness(16, 6, 16, 6),
+            FontSize = 12.5,
+            Cursor = Cursors.Hand,
         };
         sendBtn.Click += (_, _) => _ = SendAsync(inputBox.Text);
+        DockPanel.SetDock(sendBtn, Dock.Right);
+        utilBar.Children.Add(sendBtn);
 
-        Grid.SetColumn(inputBox, 0);
-        Grid.SetColumn(sendBtn, 1);
-        inputGrid.Children.Add(inputBox);
-        inputGrid.Children.Add(sendBtn);
-        bottom.Children.Add(inputGrid);
+        var leftMeta = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var modelChip = new Border
+        {
+            Background = BgGround,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 3, 9, 3),
+            Cursor = Cursors.Hand,
+        };
+        var modelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        modelDot = new Ellipse { Width = 6.5, Height = 6.5, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        modelLabel = new TextBlock { FontSize = 11.5, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
+        modelStack.Children.Add(modelDot);
+        modelStack.Children.Add(modelLabel);
+        modelChip.Child = modelStack;
+        modelChip.MouseLeftButtonUp += (_, _) => OpenAiSettings();
+        leftMeta.Children.Add(modelChip);
 
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        root.Children.Add(bottom);
+        leftMeta.Children.Add(new TextBlock
+        {
+            Text = L.T("Enter 发送 · Shift+Enter 换行"),
+            FontSize = 11,
+            Foreground = Theme.Grey2,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+        });
+        utilBar.Children.Add(leftMeta);
 
-        // Chat Scroll Area
-        AddWelcomeCard();
+        composerStack.Children.Add(utilBar);
+        composerCard.Child = composerStack;
+        bottomWrap.Children.Add(composerCard);
+
+        DockPanel.SetDock(bottomWrap, Dock.Bottom);
+        root.Children.Add(bottomWrap);
+
+        // 3. Center Canvas: Centered Empty Hero vs. Active Chat Thread
+        var emptyInner = new StackPanel
+        {
+            MaxWidth = 540,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(24, 24, 24, 16),
+        };
+
+        var heroIcon = BuildSparkleBadge(52, 16, 24);
+        heroIcon.HorizontalAlignment = HorizontalAlignment.Center;
+        heroIcon.Margin = new Thickness(0, 0, 0, 14);
+        emptyInner.Children.Add(heroIcon);
+
+        emptyInner.Children.Add(new TextBlock
+        {
+            Text = L.T("想从这场会议里了解什么？"),
+            FontSize = 19,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.Ink,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+        });
+        emptyInner.Children.Add(new TextBlock
+        {
+            Text = L.T("基于完整双语逐字稿、标星重点与个人随手记作答，也可切换「同分组」跨多场对比"),
+            FontSize = 12.5,
+            Foreground = Theme.Grey,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 22),
+        });
+
+        // 2x2 Prompt Starter Cards
+        var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-5, 0, -5, 0) };
+        var starters = new (string Icon, string TitleKey, string DescKey, string PromptKey)[]
+        {
+            ("✉", "写跟进邮件", "整理核心结论与行动项，生成可直接发送的邮件", MeetingQa.QuickPrompts[0].PromptKey),
+            ("⚠", "提炼争议与风险", "梳理分歧点、未决问题与潜在阻塞项", MeetingQa.QuickPrompts[1].PromptKey),
+            ("◎", "按发言人总结", "逐一归纳每位参与者的核心观点与承诺", MeetingQa.QuickPrompts[2].PromptKey),
+            ("#", "核对数字与时间", "列出所有日期、金额、比例与截止节点", MeetingQa.QuickPrompts[3].PromptKey),
+        };
+        foreach (var item in starters)
+            grid.Children.Add(BuildPromptCard(item.Icon, item.TitleKey, item.DescKey, item.PromptKey));
+        emptyInner.Children.Add(grid);
+
+        // Actionable Unconfigured AI Callout (shown ONLY when no AI service is configured)
+        noKeyBanner = new Border
+        {
+            Background = WarnBg,
+            BorderBrush = WarnBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16, 12, 14, 12),
+            Margin = new Thickness(0, 18, 0, 0),
+        };
+        var bannerDock = new DockPanel();
+        var setupAiBtn = new Button
+        {
+            Content = L.T("去配置 AI 服务 →"),
+            Style = (Style)Application.Current.FindResource("PrimaryBtn"),
+            Padding = new Thickness(14, 6, 14, 6),
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            Cursor = Cursors.Hand,
+        };
+        setupAiBtn.Click += (_, _) => OpenAiSettings();
+        DockPanel.SetDock(setupAiBtn, Dock.Right);
+        bannerDock.Children.Add(setupAiBtn);
+
+        var bannerText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        bannerText.Children.Add(new TextBlock
+        {
+            Text = L.T("尚未配置 AI 大模型"),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = WarnText,
+        });
+        bannerText.Children.Add(new TextBlock
+        {
+            Text = L.T("接入 DeepSeek、通义千问或豆包等任意模型后，即可随时追问会议细节。"),
+            FontSize = 12,
+            Foreground = WarnText,
+            Opacity = 0.85,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0),
+        });
+        bannerDock.Children.Add(bannerText);
+        noKeyBanner.Child = bannerDock;
+        emptyInner.Children.Add(noKeyBanner);
+
+        emptyScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new Grid { Children = { emptyInner } },
+        };
+
         chatScroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = chatPanel,
+            Visibility = Visibility.Collapsed,
         };
-        root.Children.Add(chatScroll);
+
+        contentHost.Children.Add(emptyScroll);
+        contentHost.Children.Add(chatScroll);
+        root.Children.Add(contentHost);
 
         Content = root;
+        RefreshMeta();
+        RefreshAiState();
+        UpdateInputState();
+
+        model.Ai.Changed += OnAiChanged;
+        Closed += (_, _) => model.Ai.Changed -= OnAiChanged;
         Loaded += (_, _) => inputBox.Focus();
     }
+
+    private void OnAiChanged() => Dispatcher.BeginInvoke(RefreshAiState);
+
+    private void OpenAiSettings()
+    {
+        if (Application.Current is App app)
+            app.OpenSettingsTab(1);
+    }
+
+    private void RefreshMeta()
+    {
+        if (groupScope && !string.IsNullOrEmpty(groupId) && !string.IsNullOrEmpty(groupName))
+        {
+            var count = GroupSessions().Count;
+            metaText.Text = L.F("分组「{0}」· 共 {1} 场会议跨会问答", groupName, count);
+            return;
+        }
+        var s = model.Store.Snapshot(sessionId);
+        if (s == null) { metaText.Text = ""; return; }
+        var speakers = SpeakerLabels.VoiceNumbers(s.Lines).Count;
+        var starred = s.Lines.Count(l => l.Starred == true);
+        var parts = new List<string>
+        {
+            s.StartedAt.ToLocalTime().ToString("MM-dd HH:mm"),
+            L.F("{0} 句逐字稿", s.Lines.Count),
+        };
+        if (speakers > 0) parts.Add(L.F("{0} 位发言人", speakers));
+        if (starred > 0) parts.Add(L.F("{0} 句标星", starred));
+        metaText.Text = string.Join(" · ", parts);
+    }
+
+    private void RefreshAiState()
+    {
+        var ready = model.Ai.HasKey;
+        noKeyBanner.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        modelDot.Fill = ready ? Theme.OnAir : Theme.Warn;
+        modelLabel.Text = ready ? model.Ai.Describe : L.T("未配置 AI 服务 · 点击去设置");
+        modelLabel.Foreground = ready ? Theme.Grey : WarnText;
+        UpdateInputState();
+    }
+
+    private void UpdateInputState()
+    {
+        var hasText = !string.IsNullOrWhiteSpace(inputBox.Text);
+        placeholderText.Visibility = inputBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        sendBtn.IsEnabled = !busy && hasText;
+    }
+
+    private Border BuildPromptCard(string iconGlyph, string titleKey, string descKey, string promptKey)
+    {
+        var card = new Border
+        {
+            Background = Theme.Surface,
+            BorderBrush = BorderSubtle,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(5),
+            Cursor = Cursors.Hand,
+        };
+        var stack = new StackPanel();
+        var topRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var glyphBadge = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(7),
+            Background = Theme.PrimarySoft,
+            Margin = new Thickness(0, 0, 8, 0),
+            Child = new TextBlock
+            {
+                Text = iconGlyph,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Theme.Primary,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        topRow.Children.Add(glyphBadge);
+        topRow.Children.Add(new TextBlock
+        {
+            Text = L.T(titleKey),
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.Ink,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        stack.Children.Add(topRow);
+        stack.Children.Add(new TextBlock
+        {
+            Text = L.T(descKey),
+            FontSize = 11.5,
+            Foreground = Theme.Grey,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0),
+            LineHeight = 17,
+        });
+        card.Child = stack;
+
+        card.MouseEnter += (_, _) =>
+        {
+            card.Background = BgCardHover;
+            card.BorderBrush = BorderFocus;
+        };
+        card.MouseLeave += (_, _) =>
+        {
+            card.Background = Theme.Surface;
+            card.BorderBrush = BorderSubtle;
+        };
+        card.MouseLeftButtonUp += (_, _) => _ = SendAsync(L.T(promptKey));
+        return card;
+    }
+
+    private static Border BuildSparkleBadge(double size, double radius, double glyphSize) => new()
+    {
+        Width = size,
+        Height = size,
+        CornerRadius = new CornerRadius(radius),
+        Background = new LinearGradientBrush(
+            Color.FromRgb(0xEC, 0xEE, 0xFC),
+            Color.FromRgb(0xE0, 0xE5, 0xFF),
+            45),
+        Child = new TextBlock
+        {
+            Text = "✦",
+            FontSize = glyphSize,
+            Foreground = Theme.Primary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        },
+    };
 
     private List<Session> GroupSessions()
     {
@@ -183,27 +570,16 @@ public sealed class AskMeetingWindow : Window
             .ToList();
     }
 
-    private void AddWelcomeCard()
+    private void ClearConversation()
     {
-        var card = new Border
-        {
-            Background = Theme.Surface,
-            BorderBrush = Theme.Line,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(14, 12, 14, 12),
-            Margin = new Thickness(0, 0, 0, 10),
-            Child = new TextBlock
-            {
-                Text = model.Ai.HasKey
-                    ? L.T("可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或切换到「同分组」跨多场会议对比进展。")
-                    : L.T("请先在「设置 › AI 服务」里配置一个大模型后，即可使用 AI 追问功能。"),
-                Foreground = Theme.Grey,
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-            },
-        };
-        chatPanel.Children.Add(card);
+        if (busy) return;
+        history.Clear();
+        chatPanel.Children.Clear();
+        emptyScroll.Visibility = Visibility.Visible;
+        chatScroll.Visibility = Visibility.Collapsed;
+        clearBtn.Visibility = Visibility.Collapsed;
+        errorBar.Visibility = Visibility.Collapsed;
+        inputBox.Focus();
     }
 
     private async Task SendAsync(string raw)
@@ -212,17 +588,22 @@ public sealed class AskMeetingWindow : Window
         if (busy || q.Length == 0) return;
         if (!model.Ai.HasKey)
         {
-            statusText.Text = L.T("请先在「设置 › AI 服务」配置大模型。");
-            statusText.Visibility = Visibility.Visible;
+            ShowError(L.T("请先配置 AI 大模型后再提问，点击下方「未配置 AI 服务」可直达设置。"));
             return;
         }
 
         busy = true;
-        sendBtn.IsEnabled = false;
+        errorBar.Visibility = Visibility.Collapsed;
         inputBox.Text = "";
-        statusText.Text = L.T("AI 正在阅读会议内容并回答…");
-        statusText.Visibility = Visibility.Visible;
+        UpdateInputState();
+
+        // Transition smoothly from welcome hero into active conversation thread.
+        emptyScroll.Visibility = Visibility.Collapsed;
+        chatScroll.Visibility = Visibility.Visible;
+        clearBtn.Visibility = Visibility.Visible;
+
         AppendUserBubble(q);
+        ShowThinkingCard();
 
         try
         {
@@ -238,38 +619,45 @@ public sealed class AskMeetingWindow : Window
                 var snap = model.Store.Snapshot(sessionId);
                 if (snap == null)
                 {
-                    statusText.Text = L.T("会议不存在或已被删除");
+                    RemoveThinkingCard();
+                    ShowError(L.T("会议不存在或已被删除"));
                     return;
                 }
                 answer = await MeetingQa.AskSessionAsync(model.Ai, snap, q, history, model.Settings.SpeakerDisplay);
             }
 
+            RemoveThinkingCard();
             history.Add(new QaTurn(q, answer, DateTime.UtcNow));
             AppendAssistantCard(answer);
-            statusText.Visibility = Visibility.Collapsed;
         }
         catch (AiException ex)
         {
-            statusText.Text = ex.Failure switch
+            RemoveThinkingCard();
+            ShowError(ex.Failure switch
             {
                 AiFailure.InvalidKey => L.T("AI 服务的 key 不可用，请到设置里检查。"),
                 AiFailure.RateLimited => L.T("请求有点频繁，稍等几秒再试。"),
                 _ => L.T("这次没连上 AI 服务，请稍后再试。"),
-            };
-            statusText.Visibility = Visibility.Visible;
+            });
         }
         catch (Exception ex)
         {
+            RemoveThinkingCard();
             Log.Debug($"qa: failed ({ex.GetType().Name})");
-            statusText.Text = L.T("回答失败，请稍后再试。");
-            statusText.Visibility = Visibility.Visible;
+            ShowError(L.T("回答失败，请稍后再试。"));
         }
         finally
         {
             busy = false;
-            sendBtn.IsEnabled = true;
+            UpdateInputState();
             inputBox.Focus();
         }
+    }
+
+    private void ShowError(string message)
+    {
+        errorText.Text = message;
+        errorBar.Visibility = Visibility.Visible;
     }
 
     private void AppendUserBubble(string text)
@@ -277,15 +665,16 @@ public sealed class AskMeetingWindow : Window
         var bubble = new Border
         {
             Background = Theme.Primary,
-            CornerRadius = new CornerRadius(12, 12, 3, 12),
-            Padding = new Thickness(12, 8, 12, 8),
-            Margin = new Thickness(56, 0, 0, 10),
+            CornerRadius = new CornerRadius(16, 16, 4, 16),
+            Padding = new Thickness(14, 9, 14, 9),
+            Margin = new Thickness(72, 0, 0, 12),
             HorizontalAlignment = HorizontalAlignment.Right,
             Child = new TextBlock
             {
                 Text = text,
                 Foreground = Brushes.White,
                 FontSize = 13.5,
+                LineHeight = 20,
                 TextWrapping = TextWrapping.Wrap,
             },
         };
@@ -293,9 +682,96 @@ public sealed class AskMeetingWindow : Window
         chatScroll.ScrollToEnd();
     }
 
+    private void ShowThinkingCard()
+    {
+        RemoveThinkingCard();
+        var stack = new StackPanel();
+        var top = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var badge = BuildSparkleBadge(22, 6, 11);
+        badge.Margin = new Thickness(0, 0, 8, 0);
+        top.Children.Add(badge);
+        top.Children.Add(new TextBlock
+        {
+            Text = L.T("AI 正在阅读会议内容并整理回答…"),
+            FontSize = 12.5,
+            Foreground = Theme.Grey,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        stack.Children.Add(top);
+        stack.Children.Add(new ProgressBar
+        {
+            IsIndeterminate = true,
+            Height = 3,
+            BorderThickness = new Thickness(0),
+            Background = Theme.PrimarySoft,
+            Foreground = Theme.Primary,
+            Margin = new Thickness(0, 10, 0, 2),
+        });
+        thinkingCard = new Border
+        {
+            Background = Theme.Surface,
+            BorderBrush = BorderSubtle,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14, 14, 14, 4),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 40, 12),
+            Child = stack,
+        };
+        chatPanel.Children.Add(thinkingCard);
+        chatScroll.ScrollToEnd();
+    }
+
+    private void RemoveThinkingCard()
+    {
+        if (thinkingCard == null) return;
+        chatPanel.Children.Remove(thinkingCard);
+        thinkingCard = null;
+    }
+
     private void AppendAssistantCard(string answer)
     {
         var box = new StackPanel();
+
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var copyBtn = new Button
+        {
+            Content = L.T("复制"),
+            Style = (Style)Application.Current.FindResource("GhostBtn"),
+            Padding = new Thickness(8, 2, 8, 2),
+            FontSize = 11.5,
+            Cursor = Cursors.Hand,
+        };
+        copyBtn.Click += async (_, _) =>
+        {
+            copyBtn.Content = L.T("✓ 已复制");
+            copyBtn.Foreground = Theme.OnAir;
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+            try { Clipboard.SetDataObject(answer, true); } catch { }
+            await Task.Delay(2000);
+            if (IsLoaded)
+            {
+                copyBtn.Content = L.T("复制");
+                copyBtn.ClearValue(ForegroundProperty);
+            }
+        };
+        DockPanel.SetDock(copyBtn, Dock.Right);
+        head.Children.Add(copyBtn);
+
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var badge = BuildSparkleBadge(22, 6, 11);
+        badge.Margin = new Thickness(0, 0, 8, 0);
+        left.Children.Add(badge);
+        left.Children.Add(new TextBlock
+        {
+            Text = model.Ai.Describe,
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            Foreground = Theme.Grey,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        head.Children.Add(left);
+        box.Children.Add(head);
+
         var body = new TextBox
         {
             Text = answer,
@@ -305,34 +781,29 @@ public sealed class AskMeetingWindow : Window
             Foreground = Theme.Ink,
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
+            Padding = new Thickness(0),
         };
-        var copyBtn = new Button
-        {
-            Content = L.T("复制"),
-            Style = (Style)Application.Current.FindResource("GhostBtn"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Padding = new Thickness(8, 2, 8, 2),
-            Margin = new Thickness(0, 6, 0, 0),
-            FontSize = 12,
-        };
-        copyBtn.Click += (_, _) =>
-        {
-            try { Clipboard.SetText(answer); copyBtn.Content = L.T("已复制"); } catch { }
-        };
+        TextBlock.SetLineHeight(body, 22);
         box.Children.Add(body);
-        box.Children.Add(copyBtn);
 
         var card = new Border
         {
             Background = Theme.Surface,
-            BorderBrush = Theme.Line,
+            BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12, 12, 12, 3),
-            Padding = new Thickness(14, 12, 14, 8),
-            Margin = new Thickness(0, 0, 28, 12),
+            CornerRadius = new CornerRadius(14, 14, 14, 4),
+            Padding = new Thickness(15, 12, 15, 13),
+            Margin = new Thickness(0, 0, 32, 14),
             Child = box,
         };
         chatPanel.Children.Add(card);
         chatScroll.ScrollToEnd();
+    }
+
+    private static SolidColorBrush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
     }
 }

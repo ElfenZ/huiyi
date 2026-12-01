@@ -3495,4 +3495,94 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="正在解密配对配置…" xml:space="preserve">
     <value>페어링 설정 복호화 중…</value>
   </data>
+  <data name="基于完整双语逐字稿、标星重点与个人随手记作答，也可切换「同分组」跨多场对比" xml:space="preserve">
+    <value>전체 이중 언어 기록, 별표 강조 및 개인 메모를 바탕으로 답변합니다. 그룹 전환으로 여러 회의를 비교할 수 있습니다.</value>
+  </data>
+  <data name="请先配置 AI 大模型后再提问，点击下方「未配置 AI 服务」可直达设置。" xml:space="preserve">
+    <value>먼저 AI 모델을 설정하세요. 아래 상태 표시를 클릭하면 설정으로 이동합니다.</value>
+  </data>
+  <data name="Enter 发送 · Shift+Enter 换行" xml:space="preserve">
+    <value>Enter 전송 · Shift+Enter 줄바꿈</value>
+  </data>
+  <data name="接入 DeepSeek、通义千问或豆包等任意模型后，即可随时追问会议细节。" xml:space="preserve">
+    <value>DeepSeek, Qwen, OpenAI 등 원하는 모델을 연결하면 회의 세부 내용을 언제든 질문할 수 있습니다.</value>
+  </data>
+  <data name="点按复制" xml:space="preserve">
+    <value>탭하여 복사</value>
+  </data>
+  <data name="输入想追问的问题，例如：这次会议确定的核心结论是什么？" xml:space="preserve">
+    <value>회의에 대해 궁금한 점을 입력하세요 (예: 이번 회의의 핵심 결론은?)</value>
+  </data>
+  <data name="{0} 句逐字稿" xml:space="preserve">
+    <value>{0}개 문장</value>
+  </data>
+  <data name="✓ 已复制" xml:space="preserve">
+    <value>✓ 복사됨</value>
+  </data>
+  <data name="归纳每位参与者观点承诺" xml:space="preserve">
+    <value>화자별 핵심 의견 요약</value>
+  </data>
+  <data name="{0} 句标星" xml:space="preserve">
+    <value>별표 {0}개</value>
+  </data>
+  <data name="尚未配置 AI 大模型" xml:space="preserve">
+    <value>AI 모델이 설정되지 않았습니다</value>
+  </data>
+  <data name="分组「{0}」· 共 {1} 场会议跨会问答" xml:space="preserve">
+    <value>그룹 "{0}" · 총 {1}개 회의 통합 질문</value>
+  </data>
+  <data name="清空当前对话记录" xml:space="preserve">
+    <value>현재 대화 지우기</value>
+  </data>
+  <data name="AI 正在阅读会议内容并整理回答…" xml:space="preserve">
+    <value>회의 내용을 읽고 답변을 정리하고 있습니다…</value>
+  </data>
+  <data name="未配置 AI 服务 · 点击去设置" xml:space="preserve">
+    <value>AI 미설정 · 클릭하여 설정</value>
+  </data>
+  <data name="{0} 位发言人" xml:space="preserve">
+    <value>화자 {0}명</value>
+  </data>
+  <data name="想从这场会议里了解什么？" xml:space="preserve">
+    <value>이 회의에서 무엇을 알고 싶으신가요?</value>
+  </data>
+  <data name="尚未配置 AI 大模型，点击前往「AI 服务」设置" xml:space="preserve">
+    <value>AI 모델이 설정되지 않았습니다. 눌러서 설정하세요.</value>
+  </data>
+  <data name="列出所有日期、金额、比例与截止节点" xml:space="preserve">
+    <value>언급된 모든 날짜, 수치, 금액 및 마감일 정리</value>
+  </data>
+  <data name="逐一归纳每位参与者的核心观点与承诺" xml:space="preserve">
+    <value>각 화자의 핵심 의견과 약속 사항을 정리</value>
+  </data>
+  <data name="发送 ↑" xml:space="preserve">
+    <value>전송 ↑</value>
+  </data>
+  <data name="整理核心结论与行动项，生成可直接发送的邮件" xml:space="preserve">
+    <value>핵심 결론과 실행 항목을 바로 보낼 수 있는 이메일로 작성</value>
+  </data>
+  <data name="梳理分歧点、未决问题与潜在阻塞项" xml:space="preserve">
+    <value>의견 차이, 미해결 사항 및 잠재적 리스크 정리</value>
+  </data>
+  <data name="清空" xml:space="preserve">
+    <value>지우기</value>
+  </data>
+  <data name="列出日期金额与截止节点" xml:space="preserve">
+    <value>날짜 및 수치 확인</value>
+  </data>
+  <data name="梳理分歧点与潜在阻塞" xml:space="preserve">
+    <value>이견 및 리스크 정리</value>
+  </data>
+  <data name="去配置 AI 服务 →" xml:space="preserve">
+    <value>AI 설정하기 →</value>
+  </data>
+  <data name="去配置 →" xml:space="preserve">
+    <value>설정 →</value>
+  </data>
+  <data name="整理核心结论与行动项" xml:space="preserve">
+    <value>결론 및 실행 항목 정리</value>
+  </data>
+  <data name="基于完整双语逐字稿、标星重点与个人随手记作答" xml:space="preserve">
+    <value>전체 이중 언어 기록, 별표 강조 및 개인 메모를 바탕으로 답변합니다</value>
+  </data>
 </root>

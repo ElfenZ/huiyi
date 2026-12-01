@@ -335,12 +335,16 @@ public partial class App : Application
         Bring(templateWindow);
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettingsTab(0);
+
+    public void OpenSettingsTab(int tabIndex)
     {
         UiWatch.Time("open settings", () =>
         {
             settingsWindow ??= new SettingsWindow(Model);
             settingsWindow.Closed += (_, _) => settingsWindow = null;
+            if (tabIndex >= 0 && tabIndex < settingsWindow.Pages.Items.Count)
+                settingsWindow.Pages.SelectedIndex = tabIndex;
             Bring(settingsWindow);
         });
     }
