@@ -153,6 +153,7 @@ public sealed class AppModel
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
             if (ModelsReady) loading = Task.Run(Load);
             ApplySpeakKey();
+            _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
         }
     }
@@ -213,6 +214,7 @@ public sealed class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
+        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));

@@ -3750,4 +3750,58 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="会议截图" xml:space="preserve">
     <value>Screenshots</value>
   </data>
+  <data name="删除本场本地录音文件以释放空间" xml:space="preserve">
+    <value>Delete local audio file to free disk space</value>
+  </data>
+  <data name="仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。" xml:space="preserve">
+    <value>Only removes the local audio file. Transcripts and meeting notes remain intact.</value>
+  </data>
+  <data name="检测到会议软件通话时，提醒我开始记录" xml:space="preserve">
+    <value>Notify me to start recording when a meeting app begins a call</value>
+  </data>
+  <data name="删除录音" xml:space="preserve">
+    <value>Delete Audio</value>
+  </data>
+  <data name="当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。" xml:space="preserve">
+    <value>Shows a subtle prompt when Zoom, Teams, Tencent Meeting, Feishu, or DingTalk uses your mic while idle. Never records automatically.</value>
+  </data>
+  <data name="开会检测提醒" xml:space="preserve">
+    <value>Meeting Detection Reminder</value>
+  </data>
+  <data name="录音自动清理" xml:space="preserve">
+    <value>Auto-delete audio</value>
+  </data>
+  <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
+    <value>Keep compressed local audio after meetings for click-to-replay (off by default)</value>
+  </data>
+  <data name="点此从该句原声回听（开启本机录音留存后可用）" xml:space="preserve">
+    <value>Click to replay audio from this line (requires local audio retention)</value>
+  </data>
+  <data name="本场会议未保留本地录音，可在「设置 › 会议」开启录音回听" xml:space="preserve">
+    <value>No local audio kept for this meeting. Enable Local Audio Replay in Settings &gt; Meeting.</value>
+  </data>
+  <data name="录音采用高压缩编码（每小时约 20 MB），仅保存在本机，永不参与云同步。" xml:space="preserve">
+    <value>Compressed (~20 MB/hr), stored strictly on this device, and never uploaded to cloud sync.</value>
+  </data>
+  <data name="删除本场本地录音？" xml:space="preserve">
+    <value>Delete local recording?</value>
+  </data>
+  <data name="30 天后自动清理" xml:space="preserve">
+    <value>After 30 days</value>
+  </data>
+  <data name="本机录音回听" xml:space="preserve">
+    <value>Local Audio Replay</value>
+  </data>
+  <data name="7 天后自动清理" xml:space="preserve">
+    <value>After 7 days</value>
+  </data>
+  <data name="不自动清理" xml:space="preserve">
+    <value>Keep manually</value>
+  </data>
+  <data name="90 天后自动清理" xml:space="preserve">
+    <value>After 90 days</value>
+  </data>
+  <data name="播放 / 暂停本场录音" xml:space="preserve">
+    <value>Play / Pause recording</value>
+  </data>
 </root>

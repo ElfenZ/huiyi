@@ -387,6 +387,13 @@ public sealed partial class SessionStore
         }
     }
 
+    /// Marks whether a locally archived audio file is available for click-to-replay verification.
+    public void SetHasAudio(string id, bool hasAudio)
+    {
+        Mutate(id, s => s.HasAudio = hasAudio);
+        SaveNow(id);
+    }
+
     /// Saves personal scratchpad notes for a meeting (blank clears the field).
     public void SetUserNotes(string id, string? notes)
     {

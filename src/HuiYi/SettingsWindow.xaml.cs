@@ -60,6 +60,9 @@ public partial class SettingsWindow : Window
         FillMics();
 
         FollowApps.IsChecked = s.FollowMeetingApps;
+        MeetingDetectOn.IsChecked = s.MeetingDetectPrompt;
+        KeepAudioOn.IsChecked = s.KeepAudio;
+        Fill(AudioRetentionBox, [("7", L.T("7 天后自动清理")), ("30", L.T("30 天后自动清理")), ("90", L.T("90 天后自动清理")), ("0", L.T("不自动清理"))], s.AudioRetentionDays.ToString());
         Fill(SilenceBox, [("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], s.SilenceEnd.ToString());
         Fill(SilenceMinBox, new[] { 5, 10, 15, 30 }.Select(m => (m.ToString(), L.F("{0} 分钟", m))).ToArray(), s.SilenceMinutes.ToString());
         LoginOn.IsChecked = s.LaunchAtLogin;
@@ -187,6 +190,9 @@ public partial class SettingsWindow : Window
         s.SpeakMicId = TagOf(MicBox) is { Length: > 0 } mic ? mic : null;
         s.ListenMicId = TagOf(ListenMicBox) is { Length: > 0 } room ? room : null;
         s.FollowMeetingApps = FollowApps.IsChecked == true;
+        s.MeetingDetectPrompt = MeetingDetectOn.IsChecked == true;
+        s.KeepAudio = KeepAudioOn.IsChecked == true;
+        s.AudioRetentionDays = int.TryParse(TagOf(AudioRetentionBox), out var rd) ? rd : 30;
         s.SilenceEnd = Enum.TryParse<MeetingEndWatch.Silence>(TagOf(SilenceBox), out var sil) ? sil : MeetingEndWatch.Silence.Prompt;
         s.SilenceMinutes = int.TryParse(TagOf(SilenceMinBox), out var m) ? m : 10;
         s.TrayClickStarts = TrayStartOn.IsChecked == true;

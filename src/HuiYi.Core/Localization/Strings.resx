@@ -3750,4 +3750,58 @@
   <data name="会议截图" xml:space="preserve">
     <value>会议截图</value>
   </data>
+  <data name="删除本场本地录音文件以释放空间" xml:space="preserve">
+    <value>删除本场本地录音文件以释放空间</value>
+  </data>
+  <data name="仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。" xml:space="preserve">
+    <value>仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。</value>
+  </data>
+  <data name="检测到会议软件通话时，提醒我开始记录" xml:space="preserve">
+    <value>检测到会议软件通话时，提醒我开始记录</value>
+  </data>
+  <data name="删除录音" xml:space="preserve">
+    <value>删除录音</value>
+  </data>
+  <data name="当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。" xml:space="preserve">
+    <value>当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。</value>
+  </data>
+  <data name="开会检测提醒" xml:space="preserve">
+    <value>开会检测提醒</value>
+  </data>
+  <data name="录音自动清理" xml:space="preserve">
+    <value>录音自动清理</value>
+  </data>
+  <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
+    <value>会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）</value>
+  </data>
+  <data name="点此从该句原声回听（开启本机录音留存后可用）" xml:space="preserve">
+    <value>点此从该句原声回听（开启本机录音留存后可用）</value>
+  </data>
+  <data name="本场会议未保留本地录音，可在「设置 › 会议」开启录音回听" xml:space="preserve">
+    <value>本场会议未保留本地录音，可在「设置 › 会议」开启录音回听</value>
+  </data>
+  <data name="录音采用高压缩编码（每小时约 20 MB），仅保存在本机，永不参与云同步。" xml:space="preserve">
+    <value>录音采用高压缩编码（每小时约 20 MB），仅保存在本机，永不参与云同步。</value>
+  </data>
+  <data name="删除本场本地录音？" xml:space="preserve">
+    <value>删除本场本地录音？</value>
+  </data>
+  <data name="30 天后自动清理" xml:space="preserve">
+    <value>30 天后自动清理</value>
+  </data>
+  <data name="本机录音回听" xml:space="preserve">
+    <value>本机录音回听</value>
+  </data>
+  <data name="7 天后自动清理" xml:space="preserve">
+    <value>7 天后自动清理</value>
+  </data>
+  <data name="不自动清理" xml:space="preserve">
+    <value>不自动清理</value>
+  </data>
+  <data name="90 天后自动清理" xml:space="preserve">
+    <value>90 天后自动清理</value>
+  </data>
+  <data name="播放 / 暂停本场录音" xml:space="preserve">
+    <value>播放 / 暂停本场录音</value>
+  </data>
 </root>

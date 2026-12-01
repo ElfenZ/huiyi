@@ -3750,4 +3750,58 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议截图" xml:space="preserve">
     <value>会議スクリーンショット</value>
   </data>
+  <data name="删除本场本地录音文件以释放空间" xml:space="preserve">
+    <value>ローカル録音ファイルを削除して容量を解放</value>
+  </data>
+  <data name="仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。" xml:space="preserve">
+    <value>ローカル録音ファイルのみ削除されます。文字起こしと議事録は残ります。</value>
+  </data>
+  <data name="检测到会议软件通话时，提醒我开始记录" xml:space="preserve">
+    <value>会議アプリが通話を開始したら記録開始を通知する</value>
+  </data>
+  <data name="删除录音" xml:space="preserve">
+    <value>録音削除</value>
+  </data>
+  <data name="当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。" xml:space="preserve">
+    <value>Zoom・Teams・Feishu 等がマイクを使用している際に軽い通知を出します。自動録音は一切行いません。</value>
+  </data>
+  <data name="开会检测提醒" xml:space="preserve">
+    <value>会議検出リマインダー</value>
+  </data>
+  <data name="录音自动清理" xml:space="preserve">
+    <value>録音の自動削除</value>
+  </data>
+  <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
+    <value>会議後に圧縮音声をローカル保存し、発言タップで再生可能にする（初期値オフ）</value>
+  </data>
+  <data name="点此从该句原声回听（开启本机录音留存后可用）" xml:space="preserve">
+    <value>クリックしてこの発言から音声再生（ローカル録音保存がオンの場合）</value>
+  </data>
+  <data name="本场会议未保留本地录音，可在「设置 › 会议」开启录音回听" xml:space="preserve">
+    <value>この会議のローカル録音はありません。「設定 › 会議」から有効にできます。</value>
+  </data>
+  <data name="录音采用高压缩编码（每小时约 20 MB），仅保存在本机，永不参与云同步。" xml:space="preserve">
+    <value>高圧縮（1時間あたり約20MB）で本機のみに保存され、クラウド同期には一切含まれません。</value>
+  </data>
+  <data name="删除本场本地录音？" xml:space="preserve">
+    <value>この会議の録音を削除しますか？</value>
+  </data>
+  <data name="30 天后自动清理" xml:space="preserve">
+    <value>30日後に削除</value>
+  </data>
+  <data name="本机录音回听" xml:space="preserve">
+    <value>ローカル録音再生</value>
+  </data>
+  <data name="7 天后自动清理" xml:space="preserve">
+    <value>7日後に削除</value>
+  </data>
+  <data name="不自动清理" xml:space="preserve">
+    <value>自動削除しない</value>
+  </data>
+  <data name="90 天后自动清理" xml:space="preserve">
+    <value>90日後に削除</value>
+  </data>
+  <data name="播放 / 暂停本场录音" xml:space="preserve">
+    <value>録音を再生 / 一時停止</value>
+  </data>
 </root>

@@ -129,6 +129,7 @@ public sealed class AndroidAppModel
         });
 
         CleanupOrphanedRecordings();
+        _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
         Sync.RequestAutoSync(2500);
     }
@@ -276,6 +277,11 @@ public sealed class AndroidAppModel
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
+            meeting.ArchiveAudio = (id, paths) =>
+            {
+                var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
+                return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
+            };
             meeting.CheckLine = CheckLine;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
                 L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",

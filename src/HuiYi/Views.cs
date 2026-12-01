@@ -13,6 +13,7 @@ namespace HuiYi.App;
 public sealed class LineVM : INotifyPropertyChanged
 {
     public string Id { get; }
+    public double T { get; }
     public string Time { get; }
     public bool IsMe { get; }
     private string src = "";
@@ -86,6 +87,7 @@ public sealed class LineVM : INotifyPropertyChanged
     public LineVM(TranscriptLine l, DateTime start)
     {
         Id = l.Id;
+        T = l.T;
         Time = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
         IsMe = l.Speaker == "me";
         src = l.Src;

@@ -26,6 +26,9 @@ public sealed class MeetingController
     /// Runs the after-meeting check (MeetingRedo with the app's models); null leaves records as heard.
     /// Its arguments: the recording read a stretch at a time, the lines, and a step callback.
     public Func<Func<double, double, float[]>, IReadOnlyList<TranscriptLine>, Action<int, int>, MeetingRedo.Plan?>? Redo { get; set; }
+    /// Optional platform audio archiver invoked when `settings.KeepAudio` is enabled: receives (sessionId, channelWavPaths),
+    /// writes a compressed local audio file inside the session folder, and returns its path (or null). Never synced.
+    public Func<string, string?[], string?>? ArchiveAudio { get; set; }
     /// One after-meeting check at a time: two meetings ending close together queue up.
     private static readonly SemaphoreSlim RedoGate = new(1, 1);
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
@@ -229,24 +232,53 @@ public sealed class MeetingController
                 Log.Debug($"meeting: ended {id}");
                 if (id != null && audio.Any(a => a != null))
                 {
-                    lock (postProcessGate)
+                    var keepAudio = settings.KeepAudio && ArchiveAudio != null && savedSessionId != null;
+                    var wantRedo = Redo != null && settings.RedoSpeakers && settings.SpeakerVoices && savedSessionId != null;
+                    if (!keepAudio && !wantRedo)
                     {
-                        Task? redoTask = null;
-                        redoTask = Task.Run(() =>
+                        foreach (var p in audio) if (p != null) { try { File.Delete(p); } catch { } }
+                    }
+                    else
+                    {
+                        lock (postProcessGate)
                         {
-                            try { RedoSpeakers(id, audio); }
-                            finally
+                            Task? redoTask = null;
+                            redoTask = Task.Run(() =>
                             {
-                                bool idle;
-                                lock (postProcessGate)
+                                try
                                 {
-                                    postProcessTasks.Remove(redoTask!);
-                                    idle = postProcessTasks.Count == 0;
+                                    if (keepAudio)
+                                    {
+                                        try
+                                        {
+                                            var archived = ArchiveAudio!(id, audio);
+                                            if (!string.IsNullOrEmpty(archived))
+                                            {
+                                                store.SetHasAudio(id, true);
+                                                Log.Debug($"audio: archived local recording for {id}");
+                                            }
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            Log.Debug($"audio: archive failed ({ex.GetType().Name})");
+                                        }
+                                    }
+                                    if (wantRedo) RedoSpeakers(id, audio);
+                                    else foreach (var p in audio) if (p != null) { try { File.Delete(p); } catch { } }
                                 }
-                                if (idle) StateChanged?.Invoke();
-                            }
-                        });
-                        postProcessTasks.Add(redoTask);
+                                finally
+                                {
+                                    bool idle;
+                                    lock (postProcessGate)
+                                    {
+                                        postProcessTasks.Remove(redoTask!);
+                                        idle = postProcessTasks.Count == 0;
+                                    }
+                                    if (idle) StateChanged?.Invoke();
+                                }
+                            });
+                            postProcessTasks.Add(redoTask);
+                        }
                     }
                 }
                 emitted = true;
@@ -270,7 +302,9 @@ public sealed class MeetingController
 
     private void StartRecording(string id)
     {
-        if (Redo == null || !settings.RedoSpeakers || !settings.SpeakerVoices) return;
+        var wantRedo = Redo != null && settings.RedoSpeakers && settings.SpeakerVoices;
+        var wantKeep = settings.KeepAudio && ArchiveAudio != null;
+        if (!wantRedo && !wantKeep) return;
         try
         {
             Directory.CreateDirectory(Paths.Recordings);

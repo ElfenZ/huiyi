@@ -39,6 +39,10 @@ public partial class MainWindow : Window
     /// What the notes on show were built from: unchanged, they aren't built again.
     private string? notesKey;
     private int glossaryRevision;
+    private readonly LocalAudioPlayer audioPlayer = new();
+    private readonly System.Windows.Threading.DispatcherTimer audioTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private string? currentAudioPath;
+    private bool draggingAudioSlider;
 
     public MainWindow(AppModel model)
     {
@@ -46,7 +50,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
-        Closed += (_, _) => { searchTimer.Stop(); listTimer.Stop(); };
+        audioTimer.Tick += (_, _) => RefreshAudioBar();
+        audioPlayer.StateChanged += () => Dispatcher.BeginInvoke(RefreshAudioBar);
+        Closed += (_, _) => { searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose(); };
         StateChanged += (_, _) => { if (WindowState != WindowState.Minimized && listPending) RefreshList(); };
         UiText.Set(this, "Title", () => L.F("{0} · 会议记录", L.T("会译")));
         Icon = Icons.Mark(64, false);
@@ -178,6 +184,7 @@ public partial class MainWindow : Window
             LineVM.Sync(lines, snap, displayMode: displayMode);
             RenderSpeakers(snap);
             RenderSnapshots(snap);
+            RenderAudioSection(snap, switched);
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
@@ -898,6 +905,98 @@ public partial class MainWindow : Window
             UserNotesSavedHint.Foreground = Theme.OnAir;
             UserNotesSavedHint.Text = L.T("✓ 已保存");
         }) { Owner = this }.ShowDialog();
+    }
+
+    private void RenderAudioSection(Session session, bool switched)
+    {
+        var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(session.Id));
+        if (switched && !string.Equals(path, currentAudioPath, StringComparison.OrdinalIgnoreCase))
+        {
+            audioTimer.Stop();
+            audioPlayer.Unload();
+        }
+        currentAudioPath = path;
+        AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
+        if (path != null)
+        {
+            audioPlayer.Load(path);
+            RefreshAudioBar();
+        }
+    }
+
+    private void RefreshAudioBar()
+    {
+        if (currentAudioPath == null || !audioPlayer.IsLoaded)
+        {
+            audioTimer.Stop();
+            return;
+        }
+        AudioPlayBtn.Content = audioPlayer.IsPlaying ? "⏸" : "▶";
+        var pos = audioPlayer.PositionSeconds;
+        var dur = Math.Max(0.1, audioPlayer.DurationSeconds);
+        AudioClockText.Text = $"{TranscriptExport.Clock(pos)} / {TranscriptExport.Clock(dur)}";
+        if (!draggingAudioSlider)
+        {
+            AudioSlider.Maximum = dur;
+            AudioSlider.Value = Math.Clamp(pos, 0, dur);
+        }
+        if (audioPlayer.IsPlaying && !audioTimer.IsEnabled) audioTimer.Start();
+        else if (!audioPlayer.IsPlaying && audioTimer.IsEnabled) audioTimer.Stop();
+    }
+
+    private void PlayLine_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LineVM vm } || selected is not { } id) return;
+        e.Handled = true;
+        var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(id));
+        if (path == null)
+        {
+            model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
+            return;
+        }
+        currentAudioPath = path;
+        AudioReplayBar.Visibility = Visibility.Visible;
+        audioPlayer.PlayFrom(path, Math.Max(0, vm.T - 0.3));
+        RefreshAudioBar();
+    }
+
+    private void AudioPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentAudioPath == null) return;
+        if (!audioPlayer.IsLoaded) audioPlayer.Load(currentAudioPath);
+        audioPlayer.Toggle();
+        RefreshAudioBar();
+    }
+
+    private void AudioSlider_Down(object sender, MouseButtonEventArgs e) => draggingAudioSlider = true;
+
+    private void AudioSlider_Up(object sender, MouseButtonEventArgs e)
+    {
+        draggingAudioSlider = false;
+        if (audioPlayer.IsLoaded)
+        {
+            audioPlayer.Seek(AudioSlider.Value);
+            RefreshAudioBar();
+        }
+    }
+
+    private void AudioSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (draggingAudioSlider && audioPlayer.IsLoaded)
+            AudioClockText.Text = $"{TranscriptExport.Clock(AudioSlider.Value)} / {TranscriptExport.Clock(audioPlayer.DurationSeconds)}";
+    }
+
+    private void AudioDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { } id) return;
+        if (!Dialog.Confirm(this, L.T("删除本场本地录音？"), L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"), L.T("删除"), danger: true))
+            return;
+        audioTimer.Stop();
+        audioPlayer.Unload();
+        currentAudioPath = null;
+        AudioArchive.DeleteAudioFiles(model.Store.SessionFolder(id));
+        model.Store.SetHasAudio(id, false);
+        AudioReplayBar.Visibility = Visibility.Collapsed;
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)

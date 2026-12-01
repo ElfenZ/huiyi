@@ -294,6 +294,26 @@
                         </StackPanel>
                     </ScrollViewer>
                     <Border x:Name="LinesScroll" Style="{StaticResource Panel}" Padding="0" Margin="0" Visibility="Collapsed">
+                        <DockPanel>
+                            <Border x:Name="AudioReplayBar" DockPanel.Dock="Bottom" Background="#F8F9FC" BorderBrush="#E6E9F2" BorderThickness="0,1,0,0"
+                                    Padding="16,10" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="AudioPlayBtn" Content="▶" Style="{StaticResource PrimaryBtn}" Padding="11,4" FontSize="12"
+                                            VerticalAlignment="Center" Click="AudioPlay_Click" ToolTip="{local:Loc Key='播放 / 暂停本场录音'}"/>
+                                    <TextBlock x:Name="AudioClockText" Grid.Column="1" Text="00:00 / 00:00" FontSize="12" Foreground="#646B80"
+                                               VerticalAlignment="Center" Margin="12,0,12,0"/>
+                                    <Slider x:Name="AudioSlider" Grid.Column="2" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                            PreviewMouseLeftButtonDown="AudioSlider_Down" PreviewMouseLeftButtonUp="AudioSlider_Up" ValueChanged="AudioSlider_ValueChanged"/>
+                                    <Button Grid.Column="3" Content="{local:Loc Key='删除录音'}" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="8,3"
+                                            Margin="10,0,0,0" VerticalAlignment="Center" Click="AudioDelete_Click" ToolTip="{local:Loc Key='删除本场本地录音文件以释放空间'}"/>
+                                </Grid>
+                            </Border>
                             <!-- Only the lines in view are made: a long meeting has thousands, each with two
                                  selectable text boxes, and making them all held the window for seconds. -->
                             <ItemsControl x:Name="LinesList" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
@@ -320,7 +340,8 @@
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                    <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"
+                                                               Cursor="Hand" ToolTip="{local:Loc Key='点此从该句原声回听（开启本机录音留存后可用）'}" MouseLeftButtonUp="PlayLine_Click"/>
                                                     <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrush}" Opacity="{Binding StarOpacity}"
                                                                FontSize="12" Margin="6,0,0,0" Cursor="Hand" VerticalAlignment="Center"
                                                                ToolTip="{local:Loc Key='标星重点（AI 整理纪要时优先纳入）'}" MouseLeftButtonUp="StarLine_Click"/>
@@ -336,6 +357,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                        </DockPanel>
                     </Border>
                     </Grid>
                 </DockPanel>
