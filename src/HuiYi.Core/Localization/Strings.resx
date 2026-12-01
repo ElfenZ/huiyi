@@ -3080,4 +3080,58 @@
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步</value>
   </data>
-</root>
+
+  <data name="随时开始记录" xml:space="preserve">
+    <value>随时开始记录</value>
+  </data>
+  <data name="需要下载语音模型" xml:space="preserve">
+    <value>需要下载语音模型</value>
+  </data>
+  <data name="已就绪" xml:space="preserve">
+    <value>已就绪</value>
+  </data>
+  <data name="本机离线转写 · 实时双语字幕与纪要" xml:space="preserve">
+    <value>本机离线转写 · 实时双语字幕与纪要</value>
+  </data>
+  <data name="语音模型" xml:space="preserve">
+    <value>语音模型</value>
+  </data>
+  <data name="未下载" xml:space="preserve">
+    <value>未下载</value>
+  </data>
+  <data name="去下载" xml:space="preserve">
+    <value>去下载</value>
+  </data>
+  <data name="AI 纪要" xml:space="preserve">
+    <value>AI 纪要</value>
+  </data>
+  <data name="已连接" xml:space="preserve">
+    <value>已连接</value>
+  </data>
+  <data name="去配置" xml:space="preserve">
+    <value>去配置</value>
+  </data>
+  <data name="去开启" xml:space="preserve">
+    <value>去开启</value>
+  </data>
+  <data name="坚果云" xml:space="preserve">
+    <value>坚果云</value>
+  </data>
+  <data name="会前配置" xml:space="preserve">
+    <value>会前配置</value>
+  </data>
+  <data name="区分发言人" xml:space="preserve">
+    <value>区分发言人</value>
+  </data>
+  <data name="按声音自动标注不同发言人" xml:space="preserve">
+    <value>按声音自动标注不同发言人</value>
+  </data>
+  <data name="最近会议" xml:space="preserve">
+    <value>最近会议</value>
+  </data>
+  <data name="本机离线识别 · 录音仅存本机" xml:space="preserve">
+    <value>本机离线识别 · 录音仅存本机</value>
+  </data>
+  <data name="{0} 条" xml:space="preserve">
+    <value>{0} 条</value>
+  </data></root>

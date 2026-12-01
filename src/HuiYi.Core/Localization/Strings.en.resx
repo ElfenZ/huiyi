@@ -3080,4 +3080,58 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>Off: fill in your sync details below and test the connection to sync across Windows and Android</value>
   </data>
-</root>
+
+  <data name="随时开始记录" xml:space="preserve">
+    <value>Ready to record</value>
+  </data>
+  <data name="需要下载语音模型" xml:space="preserve">
+    <value>Speech model needed</value>
+  </data>
+  <data name="已就绪" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="本机离线转写 · 实时双语字幕与纪要" xml:space="preserve">
+    <value>On-device transcription · Live subtitles &amp; AI notes</value>
+  </data>
+  <data name="语音模型" xml:space="preserve">
+    <value>Speech Model</value>
+  </data>
+  <data name="未下载" xml:space="preserve">
+    <value>Not installed</value>
+  </data>
+  <data name="去下载" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="AI 纪要" xml:space="preserve">
+    <value>AI Notes</value>
+  </data>
+  <data name="已连接" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="去配置" xml:space="preserve">
+    <value>Set up</value>
+  </data>
+  <data name="去开启" xml:space="preserve">
+    <value>Enable</value>
+  </data>
+  <data name="坚果云" xml:space="preserve">
+    <value>Nutstore</value>
+  </data>
+  <data name="会前配置" xml:space="preserve">
+    <value>Pre-meeting Setup</value>
+  </data>
+  <data name="区分发言人" xml:space="preserve">
+    <value>Speaker Separation</value>
+  </data>
+  <data name="按声音自动标注不同发言人" xml:space="preserve">
+    <value>Identify speakers automatically by voice</value>
+  </data>
+  <data name="最近会议" xml:space="preserve">
+    <value>Recent Meeting</value>
+  </data>
+  <data name="本机离线识别 · 录音仅存本机" xml:space="preserve">
+    <value>On-device speech recognition · Audio stays local</value>
+  </data>
+  <data name="{0} 条" xml:space="preserve">
+    <value>{0} lines</value>
+  </data></root>

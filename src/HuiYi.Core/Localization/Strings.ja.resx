@@ -3080,4 +3080,58 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>オフ：下の同期情報を入力して接続テストを行うと端末間同期を開始できます</value>
   </data>
-</root>
+
+  <data name="随时开始记录" xml:space="preserve">
+    <value>いつでも記録開始</value>
+  </data>
+  <data name="需要下载语音模型" xml:space="preserve">
+    <value>音声モデルが必要です</value>
+  </data>
+  <data name="已就绪" xml:space="preserve">
+    <value>準備完了</value>
+  </data>
+  <data name="本机离线转写 · 实时双语字幕与纪要" xml:space="preserve">
+    <value>オフライン文字起こし · リアルタイム字幕と議事録</value>
+  </data>
+  <data name="语音模型" xml:space="preserve">
+    <value>音声モデル</value>
+  </data>
+  <data name="未下载" xml:space="preserve">
+    <value>未取得</value>
+  </data>
+  <data name="去下载" xml:space="preserve">
+    <value>ダウンロード</value>
+  </data>
+  <data name="AI 纪要" xml:space="preserve">
+    <value>AI 議事録</value>
+  </data>
+  <data name="已连接" xml:space="preserve">
+    <value>接続済み</value>
+  </data>
+  <data name="去配置" xml:space="preserve">
+    <value>設定する</value>
+  </data>
+  <data name="去开启" xml:space="preserve">
+    <value>有効にする</value>
+  </data>
+  <data name="坚果云" xml:space="preserve">
+    <value>Nutstore</value>
+  </data>
+  <data name="会前配置" xml:space="preserve">
+    <value>会議前の設定</value>
+  </data>
+  <data name="区分发言人" xml:space="preserve">
+    <value>話者分離</value>
+  </data>
+  <data name="按声音自动标注不同发言人" xml:space="preserve">
+    <value>声で発言者を自動的に区別</value>
+  </data>
+  <data name="最近会议" xml:space="preserve">
+    <value>最近の会議</value>
+  </data>
+  <data name="本机离线识别 · 录音仅存本机" xml:space="preserve">
+    <value>端末内でオフライン認識 · 音声はローカル保存</value>
+  </data>
+  <data name="{0} 条" xml:space="preserve">
+    <value>{0} 件</value>
+  </data></root>

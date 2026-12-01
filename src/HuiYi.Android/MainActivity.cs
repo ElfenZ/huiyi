@@ -118,6 +118,14 @@ public sealed class MainActivity : AppCompatActivity
         else StartActivity(intent);
     }
 
+    public void SelectTab(int itemId)
+    {
+        if (bottomNav != null && bottomNav.SelectedItemId != itemId)
+        {
+            bottomNav.SelectedItemId = itemId;
+        }
+    }
+
     protected override void OnResume()
     {
         base.OnResume();

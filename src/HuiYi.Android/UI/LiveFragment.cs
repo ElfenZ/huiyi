@@ -23,6 +23,7 @@ using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.Localization;
 using HuiYi.Speech;
+using HuiYi.Sync;
 using Fragment = AndroidX.Fragment.App.Fragment;
 using Uri = Android.Net.Uri;
 
@@ -43,8 +44,14 @@ public sealed class LiveFragment : Fragment
     private static readonly int ColorNightText = Color.Rgb(0xE8, 0xEA, 0xF2);
     private static readonly int ColorNightMuted = Color.Rgb(0x8E, 0x94, 0xA8);
     private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
+    private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
     private static readonly int ColorOnAir = Color.Rgb(0x22, 0xB0, 0x7D);
+    private static readonly int ColorOnAirSoft = Color.Rgb(0xED, 0xF9, 0xF3);
     private static readonly int ColorWarn = Color.Rgb(0xD9, 0x82, 0x2B);
+    private static readonly int ColorWarnSoft = Color.Rgb(0xFD, 0xF4, 0xE7);
+    private static readonly int ColorDanger = Color.Rgb(0xD5, 0x48, 0x4D);
+    private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
+    private static readonly int ColorFaint = Color.Rgb(0x9A, 0xA1, 0xB2);
     private static readonly int ColorSpeakerFallback = Color.Rgb(0x9A, 0xA1, 0xB2);
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
@@ -59,16 +66,46 @@ public sealed class LiveFragment : Fragment
     private View? readyView;
     private MaterialCardView? readyPostProcessCard;
     private TextView? readyPostProcessText;
+    private View? readyHeroMicWrap;
+    private TextView? readyHeroTitle;
+    private LinearLayout? readyStatusPill;
     private View? readyModelDot;
     private TextView? readyModelStatus;
     private TextView? readyModelDetail;
     private MaterialButton? readyModelActionBtn;
+    private View? readyTileModel;
+    private TextView? readyTileModelLabel;
+    private TextView? readyTileModelValue;
+    private View? readyTileModelDot;
+    private TextView? readyTileModelState;
+    private View? readyTileAi;
+    private TextView? readyTileAiLabel;
+    private TextView? readyTileAiValue;
+    private View? readyTileAiDot;
+    private TextView? readyTileAiState;
+    private View? readyTileSync;
+    private TextView? readyTileSyncLabel;
+    private TextView? readyTileSyncValue;
+    private View? readyTileSyncDot;
+    private TextView? readyTileSyncState;
+    private TextView? readyConfigHeader;
+    private View? readyTemplateRow;
     private TextView? readyTemplateLabel;
-    private TextInputEditText? readyTemplateInput;
+    private TextView? readyTemplateValue;
     private TextView? readyTemplateDesc;
+    private View? readyTranslateRow;
     private TextView? readyTranslateTitle;
     private TextView? readyTranslateSub;
     private MaterialSwitch? readyTranslateSwitch;
+    private View? readySpeakersRow;
+    private TextView? readySpeakersTitle;
+    private TextView? readySpeakersSub;
+    private MaterialSwitch? readySpeakersSwitch;
+    private View? readyRecentCard;
+    private TextView? readyRecentLabel;
+    private TextView? readyRecentTitle;
+    private TextView? readyRecentMeta;
+    private string? recentSessionId;
     private MaterialButton? readyStartBtn;
     private TextView? readyPrivacyHint;
 
@@ -176,16 +213,46 @@ public sealed class LiveFragment : Fragment
         readyView = null;
         readyPostProcessCard = null;
         readyPostProcessText = null;
+        readyHeroMicWrap = null;
+        readyHeroTitle = null;
+        readyStatusPill = null;
         readyModelDot = null;
         readyModelStatus = null;
         readyModelDetail = null;
         readyModelActionBtn = null;
+        readyTileModel = null;
+        readyTileModelLabel = null;
+        readyTileModelValue = null;
+        readyTileModelDot = null;
+        readyTileModelState = null;
+        readyTileAi = null;
+        readyTileAiLabel = null;
+        readyTileAiValue = null;
+        readyTileAiDot = null;
+        readyTileAiState = null;
+        readyTileSync = null;
+        readyTileSyncLabel = null;
+        readyTileSyncValue = null;
+        readyTileSyncDot = null;
+        readyTileSyncState = null;
+        readyConfigHeader = null;
+        readyTemplateRow = null;
         readyTemplateLabel = null;
-        readyTemplateInput = null;
+        readyTemplateValue = null;
         readyTemplateDesc = null;
+        readyTranslateRow = null;
         readyTranslateTitle = null;
         readyTranslateSub = null;
         readyTranslateSwitch = null;
+        readySpeakersRow = null;
+        readySpeakersTitle = null;
+        readySpeakersSub = null;
+        readySpeakersSwitch = null;
+        readyRecentCard = null;
+        readyRecentLabel = null;
+        readyRecentTitle = null;
+        readyRecentMeta = null;
+        recentSessionId = null;
         readyStartBtn = null;
         readyPrivacyHint = null;
 
@@ -236,16 +303,45 @@ public sealed class LiveFragment : Fragment
         readyView = root.FindViewById<View>(Resource.Id.liveReadyView);
         readyPostProcessCard = root.FindViewById<MaterialCardView>(Resource.Id.readyPostProcessCard);
         readyPostProcessText = root.FindViewById<TextView>(Resource.Id.readyPostProcessText);
+        readyHeroMicWrap = root.FindViewById<View>(Resource.Id.readyHeroMicWrap);
+        readyHeroTitle = root.FindViewById<TextView>(Resource.Id.readyHeroTitle);
+        readyStatusPill = root.FindViewById<LinearLayout>(Resource.Id.readyStatusPill);
         readyModelDot = root.FindViewById<View>(Resource.Id.readyModelDot);
         readyModelStatus = root.FindViewById<TextView>(Resource.Id.readyModelStatus);
         readyModelDetail = root.FindViewById<TextView>(Resource.Id.readyModelDetail);
         readyModelActionBtn = root.FindViewById<MaterialButton>(Resource.Id.readyModelActionBtn);
+        readyTileModel = root.FindViewById<View>(Resource.Id.readyTileModel);
+        readyTileModelLabel = root.FindViewById<TextView>(Resource.Id.readyTileModelLabel);
+        readyTileModelValue = root.FindViewById<TextView>(Resource.Id.readyTileModelValue);
+        readyTileModelDot = root.FindViewById<View>(Resource.Id.readyTileModelDot);
+        readyTileModelState = root.FindViewById<TextView>(Resource.Id.readyTileModelState);
+        readyTileAi = root.FindViewById<View>(Resource.Id.readyTileAi);
+        readyTileAiLabel = root.FindViewById<TextView>(Resource.Id.readyTileAiLabel);
+        readyTileAiValue = root.FindViewById<TextView>(Resource.Id.readyTileAiValue);
+        readyTileAiDot = root.FindViewById<View>(Resource.Id.readyTileAiDot);
+        readyTileAiState = root.FindViewById<TextView>(Resource.Id.readyTileAiState);
+        readyTileSync = root.FindViewById<View>(Resource.Id.readyTileSync);
+        readyTileSyncLabel = root.FindViewById<TextView>(Resource.Id.readyTileSyncLabel);
+        readyTileSyncValue = root.FindViewById<TextView>(Resource.Id.readyTileSyncValue);
+        readyTileSyncDot = root.FindViewById<View>(Resource.Id.readyTileSyncDot);
+        readyTileSyncState = root.FindViewById<TextView>(Resource.Id.readyTileSyncState);
+        readyConfigHeader = root.FindViewById<TextView>(Resource.Id.readyConfigHeader);
+        readyTemplateRow = root.FindViewById<View>(Resource.Id.readyTemplateRow);
         readyTemplateLabel = root.FindViewById<TextView>(Resource.Id.readyTemplateLabel);
-        readyTemplateInput = root.FindViewById<TextInputEditText>(Resource.Id.readyTemplateInput);
+        readyTemplateValue = root.FindViewById<TextView>(Resource.Id.readyTemplateValue);
         readyTemplateDesc = root.FindViewById<TextView>(Resource.Id.readyTemplateDesc);
+        readyTranslateRow = root.FindViewById<View>(Resource.Id.readyTranslateRow);
         readyTranslateTitle = root.FindViewById<TextView>(Resource.Id.readyTranslateTitle);
         readyTranslateSub = root.FindViewById<TextView>(Resource.Id.readyTranslateSub);
         readyTranslateSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.readyTranslateSwitch);
+        readySpeakersRow = root.FindViewById<View>(Resource.Id.readySpeakersRow);
+        readySpeakersTitle = root.FindViewById<TextView>(Resource.Id.readySpeakersTitle);
+        readySpeakersSub = root.FindViewById<TextView>(Resource.Id.readySpeakersSub);
+        readySpeakersSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.readySpeakersSwitch);
+        readyRecentCard = root.FindViewById<View>(Resource.Id.readyRecentCard);
+        readyRecentLabel = root.FindViewById<TextView>(Resource.Id.readyRecentLabel);
+        readyRecentTitle = root.FindViewById<TextView>(Resource.Id.readyRecentTitle);
+        readyRecentMeta = root.FindViewById<TextView>(Resource.Id.readyRecentMeta);
         readyStartBtn = root.FindViewById<MaterialButton>(Resource.Id.readyStartBtn);
         readyPrivacyHint = root.FindViewById<TextView>(Resource.Id.readyPrivacyHint);
 
@@ -345,16 +441,65 @@ public sealed class LiveFragment : Fragment
 
     private void WireEvents()
     {
+        if (readyHeroMicWrap != null)
+            readyHeroMicWrap.Click += (_, _) => OnStartClicked();
+
         if (readyModelActionBtn != null)
             readyModelActionBtn.Click += (_, _) => (Activity as MainActivity)?.OpenSetup();
 
-        if (readyTemplateInput != null)
-            readyTemplateInput.Click += (_, _) => ShowTemplatePicker();
+        if (readyTileModel != null)
+            readyTileModel.Click += (_, _) =>
+            {
+                if (!Model.ModelsReady) (Activity as MainActivity)?.OpenSetup();
+                else (Activity as MainActivity)?.SelectTab(Resource.Id.nav_settings);
+            };
+
+        if (readyTileAi != null)
+            readyTileAi.Click += (_, _) =>
+            {
+                if (IsAdded) StartActivity(AiProvidersActivity.CreateIntent(RequireContext()));
+            };
+
+        if (readyTileSync != null)
+            readyTileSync.Click += (_, _) =>
+            {
+                if (IsAdded) StartActivity(CloudSyncActivity.CreateIntent(RequireContext()));
+            };
+
+        if (readyTemplateRow != null)
+            readyTemplateRow.Click += (_, _) => ShowTemplatePicker();
+
+        if (readyTranslateRow != null)
+            readyTranslateRow.Click += (_, _) =>
+            {
+                if (readyTranslateSwitch != null) readyTranslateSwitch.Checked = !readyTranslateSwitch.Checked;
+            };
 
         if (readyTranslateSwitch != null)
             readyTranslateSwitch.CheckedChange += (_, args) =>
             {
                 if (!updatingUi) Model.SetTranslation(args.IsChecked);
+            };
+
+        if (readySpeakersRow != null)
+            readySpeakersRow.Click += (_, _) =>
+            {
+                if (readySpeakersSwitch != null) readySpeakersSwitch.Checked = !readySpeakersSwitch.Checked;
+            };
+
+        if (readySpeakersSwitch != null)
+            readySpeakersSwitch.CheckedChange += (_, args) =>
+            {
+                if (updatingUi) return;
+                Model.Settings.SpeakerVoices = args.IsChecked;
+                Model.SaveSettings();
+            };
+
+        if (readyRecentCard != null)
+            readyRecentCard.Click += (_, _) =>
+            {
+                if (!IsAdded || string.IsNullOrWhiteSpace(recentSessionId)) return;
+                StartActivity(SessionDetailActivity.CreateIntent(RequireContext(), recentSessionId));
             };
 
         if (readyStartBtn != null)
@@ -457,9 +602,16 @@ public sealed class LiveFragment : Fragment
 
     private void OnStoreChanged() => Model.Ui(() =>
     {
-        if (!isStarted || !IsAdded || View == null || !Model.IsListening) return;
-        SyncLines(scrollIfNearBottom: false);
-        RenderNotes();
+        if (!isStarted || !IsAdded || View == null) return;
+        if (Model.IsListening)
+        {
+            SyncLines(scrollIfNearBottom: false);
+            RenderNotes();
+        }
+        else
+        {
+            RenderReadyState();
+        }
     });
 
     private void OnNotesChanged() => Model.Ui(() =>
@@ -513,6 +665,7 @@ public sealed class LiveFragment : Fragment
     private void RenderReadyState()
     {
         if (!IsAdded || Context == null) return;
+        var dp = Resources.DisplayMetrics!.Density;
 
         var postProcessing = (Model.Meeting?.IsRedoing == true) || Model.Notes.IsBusy;
         if (readyPostProcessCard != null)
@@ -521,19 +674,24 @@ public sealed class LiveFragment : Fragment
             readyPostProcessText.Text = L.T("正在校对发言人与生成纪要…");
 
         var active = Model.ActiveAsrModel;
-        var activeInfo = AsrModels.InfoOf(active);
         var ready = Model.ModelsReady;
+
+        // Hero banner
+        if (readyHeroTitle != null)
+            readyHeroTitle.Text = ready ? L.T("随时开始记录") : L.T("需要下载语音模型");
+        if (readyStatusPill != null)
+            readyStatusPill.Background = MakeRounded(ready ? ColorOnAirSoft : ColorWarnSoft, 999 * dp);
         if (readyModelDot != null)
             readyModelDot.Background = MakeCircle(ready ? ColorOnAir : ColorWarn);
         if (readyModelStatus != null)
         {
-            readyModelStatus.Text = ready ? L.T("✓ 模型已就绪") : L.T("尚未下载");
+            readyModelStatus.Text = ready ? L.T("已就绪") : L.T("尚未下载");
             readyModelStatus.SetTextColor(new Color(ready ? ColorOnAir : ColorWarn));
         }
         if (readyModelDetail != null)
         {
             readyModelDetail.Text = ready
-                ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+                ? L.T("本机离线转写 · 实时双语字幕与纪要")
                 : L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", Model.Models.TotalBytesFor(active) / 1_000_000.0);
         }
         if (readyModelActionBtn != null)
@@ -542,10 +700,53 @@ public sealed class LiveFragment : Fragment
             readyModelActionBtn.Visibility = ready ? ViewStates.Gone : ViewStates.Visible;
         }
 
-        if (readyTemplateLabel != null) readyTemplateLabel.Text = L.T("默认模板");
+        // Tile 1: Speech Model
+        if (readyTileModelLabel != null) readyTileModelLabel.Text = L.T("语音模型");
+        if (readyTileModelValue != null)
+            readyTileModelValue.Text = ready ? ShortAsrName(active) : L.T("未下载");
+        if (readyTileModelDot != null)
+            readyTileModelDot.Background = MakeCircle(ready ? ColorOnAir : ColorWarn);
+        if (readyTileModelState != null)
+        {
+            readyTileModelState.Text = ready ? L.T("已就绪") : L.T("去下载");
+            readyTileModelState.SetTextColor(new Color(ready ? ColorOnAir : ColorWarn));
+        }
+
+        // Tile 2: AI Notes
+        if (readyTileAiLabel != null) readyTileAiLabel.Text = L.T("AI 纪要");
+        var aiCurrent = Model.Ai.Current;
+        if (readyTileAiValue != null)
+            readyTileAiValue.Text = aiCurrent != null ? aiCurrent.Name : L.T("未设置");
+        var (aiStateText, aiStateColor) = FormatReadyAiState(Model.Ai);
+        if (readyTileAiDot != null) readyTileAiDot.Background = MakeCircle(aiStateColor);
+        if (readyTileAiState != null)
+        {
+            readyTileAiState.Text = aiStateText;
+            readyTileAiState.SetTextColor(new Color(aiStateColor));
+        }
+
+        // Tile 3: Cloud Sync
+        if (readyTileSyncLabel != null) readyTileSyncLabel.Text = L.T("云同步");
+        var syncCfg = Model.Settings.Sync;
+        if (readyTileSyncValue != null)
+            readyTileSyncValue.Text = syncCfg.Enabled ? ShortSyncPresetName(syncCfg.Preset) : L.T("未开启");
+        var (syncStateText, syncStateColor) = FormatReadySyncState(syncCfg, Model.Sync.Status);
+        if (readyTileSyncDot != null) readyTileSyncDot.Background = MakeCircle(syncStateColor);
+        if (readyTileSyncState != null)
+        {
+            readyTileSyncState.Text = syncStateText;
+            readyTileSyncState.SetTextColor(new Color(syncStateColor));
+        }
+
+        // Pre-meeting configuration card
+        if (readyConfigHeader != null) readyConfigHeader.Text = L.T("会前配置");
+        if (readyTemplateLabel != null) readyTemplateLabel.Text = L.T("纪要模板");
         var tpl = NoteTemplates.Find(Model.Settings.DefaultTemplateId, Model.MyTemplates);
-        if (readyTemplateInput != null)
-            readyTemplateInput.Text = tpl.BuiltIn ? L.T(tpl.Name) : tpl.Name;
+        if (readyTemplateValue != null)
+        {
+            readyTemplateValue.Text = tpl.BuiltIn ? L.T(tpl.Name) : tpl.Name;
+            readyTemplateValue.Background = MakeRounded(ColorPrimarySoft, 8 * dp);
+        }
         if (readyTemplateDesc != null)
         {
             var desc = tpl.BuiltIn ? L.T(tpl.Description) : tpl.Description;
@@ -556,9 +757,25 @@ public sealed class LiveFragment : Fragment
         if (readyTranslateTitle != null) readyTranslateTitle.Text = L.T("翻译字幕");
         if (readyTranslateSub != null) readyTranslateSub.Text = L.T("把对方说的话实时翻译成你的语言");
 
+        if (readySpeakersTitle != null) readySpeakersTitle.Text = L.T("区分发言人");
+        if (readySpeakersSub != null) readySpeakersSub.Text = L.T("按声音自动标注不同发言人");
+
         updatingUi = true;
         if (readyTranslateSwitch != null) readyTranslateSwitch.Checked = Model.Settings.TranslationOn;
+        if (readySpeakersSwitch != null) readySpeakersSwitch.Checked = Model.Settings.SpeakerVoices;
         updatingUi = false;
+
+        // Recent meeting quick resume card
+        var latest = Model.Store.All.FirstOrDefault(s => !Model.Store.IsArchived(s.Id));
+        recentSessionId = latest?.Id;
+        if (readyRecentCard != null)
+            readyRecentCard.Visibility = latest != null ? ViewStates.Visible : ViewStates.Gone;
+        if (latest != null)
+        {
+            if (readyRecentLabel != null) readyRecentLabel.Text = L.T("最近会议");
+            if (readyRecentTitle != null) readyRecentTitle.Text = latest.DisplayTitle;
+            if (readyRecentMeta != null) readyRecentMeta.Text = FormatRecentMeta(latest);
+        }
 
         if (readyStartBtn != null)
         {
@@ -566,7 +783,60 @@ public sealed class LiveFragment : Fragment
             readyStartBtn.Text = startingMeeting ? L.T("正在加载模型…") : L.T("开始会议");
         }
         if (readyPrivacyHint != null)
-            readyPrivacyHint.Text = L.T("会议实时字幕与纪要");
+            readyPrivacyHint.Text = L.T("本机离线识别 · 录音仅存本机");
+    }
+
+    private static string ShortAsrName(AsrModel model) => model switch
+    {
+        AsrModel.WhisperBase => "Whisper Base",
+        AsrModel.WhisperSmall => "Whisper Small",
+        _ => "SenseVoice",
+    };
+
+    private static (string Text, int Color) FormatReadyAiState(AiClient ai)
+    {
+        if (ai.Current == null) return (L.T("去配置"), ColorFaint);
+        return ai.State switch
+        {
+            AiClient.KeyState.Ok => (L.T("已连接"), ColorOnAir),
+            AiClient.KeyState.Checking => (L.T("验证中…"), ColorPrimary),
+            AiClient.KeyState.Invalid => (L.T("Key 无效"), ColorDanger),
+            AiClient.KeyState.Unreachable => (L.T("无法连接"), ColorWarn),
+            AiClient.KeyState.None => (L.T("缺少 Key"), ColorWarn),
+            _ => (L.T("尚未验证"), ColorMuted),
+        };
+    }
+
+    private static string ShortSyncPresetName(string? presetId) => presetId switch
+    {
+        SyncPresets.NutstoreId => L.T("坚果云"),
+        SyncPresets.AliyunOssId => L.T("阿里云 OSS"),
+        SyncPresets.TencentCosId => L.T("腾讯云 COS"),
+        SyncPresets.CloudflareR2Id => "Cloudflare R2",
+        SyncPresets.GenericS3Id => "S3 / MinIO",
+        _ => "WebDAV",
+    };
+
+    private static (string Text, int Color) FormatReadySyncState(SyncSettings cfg, SyncStatus st)
+    {
+        if (!cfg.Enabled) return (L.T("去开启"), ColorFaint);
+        return st.State switch
+        {
+            SyncState.Syncing => (L.T("同步中…"), ColorPrimary),
+            SyncState.Succeeded => (L.T("已同步"), ColorOnAir),
+            SyncState.Failed => (L.T("同步异常"), ColorWarn),
+            _ => (L.T("已开启"), ColorOnAir),
+        };
+    }
+
+    private static string FormatRecentMeta(Session s)
+    {
+        var local = s.StartedAt.ToLocalTime();
+        var when = local.Date == DateTime.Today
+            ? local.ToString("HH:mm")
+            : local.ToString("MM-dd HH:mm");
+        var mins = Math.Max(1, (int)Math.Round(s.Duration.TotalMinutes));
+        return $"{when} · {L.F("{0} 分钟", mins)} · {L.F("{0} 条", s.Lines.Count)}";
     }
 
     private void ShowTemplatePicker()

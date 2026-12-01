@@ -3080,4 +3080,58 @@
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>未開啟：填寫下方同步資訊並測試連線後即可在電腦與手機間同步</value>
   </data>
-</root>
+
+  <data name="随时开始记录" xml:space="preserve">
+    <value>隨時開始記錄</value>
+  </data>
+  <data name="需要下载语音模型" xml:space="preserve">
+    <value>需要下載語音模型</value>
+  </data>
+  <data name="已就绪" xml:space="preserve">
+    <value>已就緒</value>
+  </data>
+  <data name="本机离线转写 · 实时双语字幕与纪要" xml:space="preserve">
+    <value>本機離線轉寫 · 即時雙語字幕與紀要</value>
+  </data>
+  <data name="语音模型" xml:space="preserve">
+    <value>語音模型</value>
+  </data>
+  <data name="未下载" xml:space="preserve">
+    <value>未下載</value>
+  </data>
+  <data name="去下载" xml:space="preserve">
+    <value>去下載</value>
+  </data>
+  <data name="AI 纪要" xml:space="preserve">
+    <value>AI 紀要</value>
+  </data>
+  <data name="已连接" xml:space="preserve">
+    <value>已連線</value>
+  </data>
+  <data name="去配置" xml:space="preserve">
+    <value>去設定</value>
+  </data>
+  <data name="去开启" xml:space="preserve">
+    <value>去開啟</value>
+  </data>
+  <data name="坚果云" xml:space="preserve">
+    <value>堅果雲</value>
+  </data>
+  <data name="会前配置" xml:space="preserve">
+    <value>會前設定</value>
+  </data>
+  <data name="区分发言人" xml:space="preserve">
+    <value>區分發言人</value>
+  </data>
+  <data name="按声音自动标注不同发言人" xml:space="preserve">
+    <value>依聲音自動標註不同發言人</value>
+  </data>
+  <data name="最近会议" xml:space="preserve">
+    <value>最近會議</value>
+  </data>
+  <data name="本机离线识别 · 录音仅存本机" xml:space="preserve">
+    <value>本機離線辨識 · 錄音僅存本機</value>
+  </data>
+  <data name="{0} 条" xml:space="preserve">
+    <value>{0} 條</value>
+  </data></root>
