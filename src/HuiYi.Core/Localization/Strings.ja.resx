@@ -3477,4 +3477,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="6 位配对解锁码（手机导入时输入）" xml:space="preserve">
     <value>6桁のロック解除 PIN（スマホ側で入力）</value>
   </data>
+  <data name="先在电脑端点击「复制加密配对码」，再粘贴到这里" xml:space="preserve">
+    <value>PC側で「暗号化コードをコピー」を押してから、ここに貼り付けてください</value>
+  </data>
+  <data name="✓ 已复制配对码" xml:space="preserve">
+    <value>✓ コピーしました</value>
+  </data>
+  <data name="✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码" xml:space="preserve">
+    <value>✓ クリップボードにコピーしました。スマホで貼り付けて上の6桁のPINを入力してください。</value>
+  </data>
 </root>

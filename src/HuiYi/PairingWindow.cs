@@ -17,7 +17,9 @@ public sealed class PairingWindow : Window
     private readonly Image qrImage;
     private readonly TextBlock emptyNote;
     private readonly TextBlock pinText;
+    private readonly TextBlock copyStatus;
     private readonly Button copyBtn;
+    private int copyEpoch;
 
     private string currentPin = ConfigPairing.GeneratePin();
     private string? currentCode;
@@ -159,6 +161,16 @@ public sealed class PairingWindow : Window
         pinCard.Child = pinRow;
         root.Children.Add(pinCard);
 
+        copyStatus = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = Theme.OnAir,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+            Visibility = Visibility.Collapsed,
+        };
+        root.Children.Add(copyStatus);
+
         var footer = new DockPanel();
         var closeBtn = new Button
         {
@@ -177,11 +189,21 @@ public sealed class PairingWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(16, 6, 16, 6),
         };
-        copyBtn.Click += (_, _) =>
+        copyBtn.Click += async (_, _) =>
         {
             if (string.IsNullOrEmpty(currentCode)) return;
             Clipboard.SetText(currentCode);
-            model.Say(L.T("已复制加密配对码，请在手机端粘贴并输入 6 位解锁码"));
+            var epoch = ++copyEpoch;
+            copyBtn.Content = L.T("✓ 已复制配对码");
+            copyBtn.Background = Theme.OnAir;
+            copyStatus.Text = L.T("✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码");
+            copyStatus.Visibility = Visibility.Visible;
+            await Task.Delay(2500);
+            if (epoch == copyEpoch && IsLoaded)
+            {
+                copyBtn.Content = L.T("复制加密配对码");
+                copyBtn.ClearValue(BackgroundProperty);
+            }
         };
         footer.Children.Add(copyBtn);
         root.Children.Add(footer);
@@ -193,6 +215,10 @@ public sealed class PairingWindow : Window
 
     private void Rebuild()
     {
+        copyEpoch++;
+        copyBtn.Content = L.T("复制加密配对码");
+        copyBtn.ClearValue(BackgroundProperty);
+        copyStatus.Visibility = Visibility.Collapsed;
         pinText.Text = $"{currentPin[..3]} {currentPin[3..]}";
         var payload = ConfigPairing.BuildPayload(
             model.Settings,

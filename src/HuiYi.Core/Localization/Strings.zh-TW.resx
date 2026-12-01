@@ -3477,4 +3477,13 @@
   <data name="6 位配对解锁码（手机导入时输入）" xml:space="preserve">
     <value>6 位配對解鎖碼（手機匯入時輸入）</value>
   </data>
+  <data name="先在电脑端点击「复制加密配对码」，再粘贴到这里" xml:space="preserve">
+    <value>先在電腦端點擊「複製加密配對碼」，再貼到這裡</value>
+  </data>
+  <data name="✓ 已复制配对码" xml:space="preserve">
+    <value>✓ 已複製配對碼</value>
+  </data>
+  <data name="✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码" xml:space="preserve">
+    <value>✓ 已複製到剪貼簿，請在手機端貼上並輸入上方 6 位解鎖碼</value>
+  </data>
 </root>

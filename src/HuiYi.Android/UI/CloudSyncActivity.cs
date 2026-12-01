@@ -956,7 +956,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
         var codeBox = new EditText(this)
         {
             Text = prefill,
-            Hint = L.T("粘贴 HYP1:... 加密配对码"),
+            Hint = L.T("先在电脑端点击「复制加密配对码」，再粘贴到这里"),
             TextSize = 13f,
             Gravity = GravityFlags.Top | GravityFlags.Start,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
@@ -990,6 +990,8 @@ public sealed class CloudSyncActivity : AppCompatActivity
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .SetPositiveButton(L.T("解密并导入"), (_, _) => TryImportPairing(codeBox.Text ?? "", pinBox.Text ?? ""))!
             .Show();
+
+        if (!string.IsNullOrEmpty(prefill)) pinBox.RequestFocus();
     }
 
     private void TryImportPairing(string code, string pin)
