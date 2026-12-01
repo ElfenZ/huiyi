@@ -212,6 +212,7 @@ public partial class NotesWindow : Window
     {
         sessionId = id;
         if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
+        RefreshScratchpadDot();
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         model.Notes.Show(id);
         RenderNotes();
@@ -289,6 +290,7 @@ public partial class NotesWindow : Window
         {
             model.RenameVoice(id, voice, name);
             if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
+        RefreshScratchpadDot();
         });
     }
 
@@ -302,7 +304,17 @@ public partial class NotesWindow : Window
     private void Scratchpad_Click(object sender, RoutedEventArgs e)
     {
         if (sessionId is not { } id || model.Store.Snapshot(id) is not { } s) return;
-        new ScratchpadWindow(s, text => model.Store.SetUserNotes(id, text)).ShowDialog();
+        new ScratchpadWindow(s, text =>
+        {
+            model.Store.SetUserNotes(id, text);
+            RefreshScratchpadDot();
+        }).ShowDialog();
+    }
+
+    private void RefreshScratchpadDot()
+    {
+        var hasNotes = sessionId != null && !string.IsNullOrWhiteSpace(model.Store.Snapshot(sessionId)?.UserNotes);
+        ScratchpadDot.Visibility = hasNotes ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnLine(string id)

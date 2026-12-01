@@ -94,14 +94,21 @@
                 <CheckBox x:Name="TranslateSwitch" DockPanel.Dock="Right" Content="{local:Loc Key='翻译'}" FontSize="12" Style="{StaticResource SwitchNight}"
                           VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{local:Loc Key='把对方说的话译成你的语言'}" Click="Translate_Click"/>
                 <TextBlock x:Name="NotesState" DockPanel.Dock="Right" Foreground="#8E94A8" FontSize="12" VerticalAlignment="Center"/>
-                <Border Background="#252939" CornerRadius="5" Padding="2" HorizontalAlignment="Left">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="TabLines" Content="{local:Loc Key='逐字稿'}" GroupName="tab" Style="{StaticResource SegNight}" IsChecked="True" Checked="Tab_Checked"/>
-                        <RadioButton x:Name="TabNotes" Content="{local:Loc Key='纪要'}" GroupName="tab" Style="{StaticResource SegNight}" Checked="Tab_Checked"/>
-                    </StackPanel>
-                </Border>
-                <Button x:Name="ScratchpadBtn" Content="{local:Loc Key='随手记'}" Style="{StaticResource NightBtn}" Padding="8,3" Margin="8,0,0,0"
-                        ToolTip="{local:Loc Key='记下重点或待确认事项，AI 生成纪要时优先纳入'}" Click="Scratchpad_Click"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border Background="#252939" CornerRadius="5" Padding="2">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TabLines" Content="{local:Loc Key='逐字稿'}" GroupName="tab" Style="{StaticResource SegNight}" IsChecked="True" Checked="Tab_Checked"/>
+                            <RadioButton x:Name="TabNotes" Content="{local:Loc Key='纪要'}" GroupName="tab" Style="{StaticResource SegNight}" Checked="Tab_Checked"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="ScratchpadBtn" Style="{StaticResource NightIconBtn}" Margin="6,0,0,0" Width="28" Height="26" Padding="0"
+                            ToolTip="{local:Loc Key='随手记：记下重点或待确认事项，AI 生成纪要时优先纳入'}" Click="Scratchpad_Click">
+                        <Grid Width="22" Height="20">
+                            <TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="ScratchpadDot" Width="5" Height="5" Fill="#6C7BFF" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
+                        </Grid>
+                    </Button>
+                </StackPanel>
             </DockPanel>
 
             <Grid Grid.Row="3" Margin="4,0,4,6">

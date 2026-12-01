@@ -3636,4 +3636,7 @@
   <data name="AI 整理纪要时会优先纳入" xml:space="preserve">
     <value>AI 整理紀要時會優先納入</value>
   </data>
+  <data name="随手记：记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
+    <value>隨手記：記下重點或待確認事項，AI 產生紀要時優先納入</value>
+  </data>
 </root>

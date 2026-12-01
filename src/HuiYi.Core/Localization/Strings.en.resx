@@ -3636,4 +3636,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="AI 整理纪要时会优先纳入" xml:space="preserve">
     <value>Prioritized when generating AI notes</value>
   </data>
+  <data name="随手记：记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
+    <value>Scratchpad: jot key points or open questions for AI notes to prioritize</value>
+  </data>
 </root>

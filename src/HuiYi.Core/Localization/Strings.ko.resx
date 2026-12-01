@@ -3636,4 +3636,7 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="AI 整理纪要时会优先纳入" xml:space="preserve">
     <value>AI 회의록 생성 시 우선 반영됩니다</value>
   </data>
+  <data name="随手记：记下重点或待确认事项，AI 生成纪要时优先纳入" xml:space="preserve">
+    <value>메모: 핵심 포인트나 확인 사항 기록 (AI 회의록 우선 반영)</value>
+  </data>
 </root>
