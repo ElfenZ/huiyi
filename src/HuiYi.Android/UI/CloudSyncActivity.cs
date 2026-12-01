@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.OS;
+using Android.Provider;
 using Android.Runtime;
 using Android.Text;
 using Android.Views;
@@ -16,7 +17,9 @@ using Google.Android.Material.MaterialSwitch;
 using HuiYi.App.Core;
 using HuiYi.Localization;
 using HuiYi.Sync;
+using ClipboardManager = Android.Content.ClipboardManager;
 using ColorStateList = Android.Content.Res.ColorStateList;
+using FileProvider = AndroidX.Core.Content.FileProvider;
 using Orientation = Android.Widget.Orientation;
 
 namespace HuiYi.App.UI;
@@ -74,7 +77,11 @@ public sealed class CloudSyncActivity : AppCompatActivity
     private MaterialButton? clearBtn;
     private TextView? feedbackText;
 
+    private const int ReqScanCamera = 9101;
+    private const int ReqPickQrImage = 9102;
+
     private string currentPreset = SyncPresets.NutstoreId;
+    private string? pendingCameraPhotoPath;
     private bool suppress;
 
     public static Intent CreateIntent(Context context) => new(context, typeof(CloudSyncActivity));
@@ -162,8 +169,54 @@ public sealed class CloudSyncActivity : AppCompatActivity
         };
         body.SetPadding(Dp(16), Dp(14), Dp(16), Dp(32));
 
+        // Card 0: One-Tap Encrypted Pairing Import from PC
+        var (card0, c0) = MakeCard(dp, L.T("从电脑一键导入配置"));
+        var pairHint = new TextView(this)
+        {
+            Text = L.T("在电脑端「设置 › 云同步」点「同步配置到手机」，用手机扫码、选截图或粘贴加密配对码，即可同步云同步与 AI 配置。"),
+            TextSize = 12.5f,
+        };
+        pairHint.SetTextColor(new Color(ColorMuted));
+        pairHint.SetLineSpacing(0f, 1.3f);
+        pairHint.SetPadding(0, 0, 0, Dp(10));
+        c0.AddView(pairHint);
+
+        var pairRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        MaterialButton MakePairBtn(string label, bool primary, int rightMarginDp, EventHandler onClick)
+        {
+            var b = new MaterialButton(this)
+            {
+                Text = label,
+                TextSize = 12.5f,
+                CornerRadius = Dp(10),
+                InsetTop = 0,
+                InsetBottom = 0,
+                LayoutParameters = new LinearLayout.LayoutParams(0, Dp(38), 1f)
+                {
+                    RightMargin = Dp(rightMarginDp),
+                },
+            };
+            b.SetMinWidth(0);
+            b.SetMinimumWidth(0);
+            b.SetPadding(Dp(6), 0, Dp(6), 0);
+            b.BackgroundTintList = ColorStateList.ValueOf(new Color(primary ? ColorPrimary : ColorPrimarySoft));
+            b.SetTextColor(primary ? Color.White : new Color(ColorPrimary));
+            b.Click += onClick;
+            return b;
+        }
+        pairRow.AddView(MakePairBtn(L.T("拍照扫码"), primary: true, rightMarginDp: 6, (_, _) => StartCameraQrScan()));
+        pairRow.AddView(MakePairBtn(L.T("选二维码图"), primary: false, rightMarginDp: 6, (_, _) => StartGalleryQrPick()));
+        pairRow.AddView(MakePairBtn(L.T("粘贴配对码"), primary: false, rightMarginDp: 0, (_, _) => ShowPastePairingDialog()));
+        c0.AddView(pairRow);
+        body.AddView(card0);
+
         // Card 1: Status & Switches
         var (card1, c1) = MakeCard(dp, L.T("多端云同步"));
+        ((LinearLayout.LayoutParams)card1.LayoutParameters!).TopMargin = Dp(12);
         enabledSwitch = AddSwitchRow(c1, L.T("开启云同步"), L.T("Windows 与 Android 免费共享会议记录、词库与模板"));
         enabledSwitch.CheckedChange += (_, args) => OnEnabledToggled(args.IsChecked);
 
@@ -706,6 +759,262 @@ public sealed class CloudSyncActivity : AppCompatActivity
                 LoadFromSettings();
             })!
             .Show();
+    }
+
+    private void StartCameraQrScan()
+    {
+        try
+        {
+            var dir = System.IO.Path.Combine(CacheDir!.AbsolutePath, "exports");
+            Directory.CreateDirectory(dir);
+            var filePath = System.IO.Path.Combine(dir, $"pair-scan-{Guid.NewGuid():N}.jpg");
+            pendingCameraPhotoPath = filePath;
+            var javaFile = new Java.IO.File(filePath);
+            var uri = FileProvider.GetUriForFile(this, $"{PackageName}.fileprovider", javaFile);
+            var intent = new Intent(MediaStore.ActionImageCapture);
+            intent.PutExtra(MediaStore.ExtraOutput, uri);
+            intent.AddFlags(ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantReadUriPermission);
+            StartActivityForResult(intent, ReqScanCamera);
+        }
+        catch
+        {
+            Toast.MakeText(this, L.T("无法调用相机，请改用「选二维码图」或「粘贴配对码」"), ToastLength.Long)?.Show();
+        }
+    }
+
+    private void StartGalleryQrPick()
+    {
+        try
+        {
+            var intent = new Intent(Intent.ActionGetContent);
+            intent.SetType("image/*");
+            intent.AddCategory(Intent.CategoryOpenable);
+            StartActivityForResult(Intent.CreateChooser(intent, L.T("选择配对二维码图片")), ReqPickQrImage);
+        }
+        catch
+        {
+            Toast.MakeText(this, L.T("无法打开相册"), ToastLength.Short)?.Show();
+        }
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (resultCode != Result.Ok)
+        {
+            CleanupPendingPhoto();
+            return;
+        }
+
+        if (requestCode == ReqScanCamera)
+        {
+            var path = pendingCameraPhotoPath;
+            pendingCameraPhotoPath = null;
+            _ = DecodeQrFromFileAsync(path);
+        }
+        else if (requestCode == ReqPickQrImage && data?.Data is { } uri)
+        {
+            _ = DecodeQrFromUriAsync(uri);
+        }
+    }
+
+    private void CleanupPendingPhoto()
+    {
+        var p = pendingCameraPhotoPath;
+        pendingCameraPhotoPath = null;
+        if (!string.IsNullOrEmpty(p))
+        {
+            try { if (File.Exists(p)) File.Delete(p); } catch { }
+        }
+    }
+
+    private async Task DecodeQrFromFileAsync(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            Toast.MakeText(this, L.T("未识别到会译配对二维码，请重试或改用粘贴配对码"), ToastLength.Long)?.Show();
+            return;
+        }
+        string? decoded = null;
+        try
+        {
+            decoded = await Task.Run(() =>
+            {
+                using var bmp = DecodeSampledBitmap(() => BitmapFactory.DecodeFile(path), opts => BitmapFactory.DecodeFile(path, opts));
+                return bmp != null ? DecodeQrBitmap(bmp) : null;
+            });
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+        HandleScannedQr(decoded);
+    }
+
+    private async Task DecodeQrFromUriAsync(Android.Net.Uri uri)
+    {
+        var decoded = await Task.Run(() =>
+        {
+            try
+            {
+                using var bmp = DecodeSampledBitmap(
+                    () =>
+                    {
+                        using var s = ContentResolver?.OpenInputStream(uri);
+                        return s != null ? BitmapFactory.DecodeStream(s) : null;
+                    },
+                    opts =>
+                    {
+                        using var s = ContentResolver?.OpenInputStream(uri);
+                        return s != null ? BitmapFactory.DecodeStream(s, null, opts) : null;
+                    });
+                return bmp != null ? DecodeQrBitmap(bmp) : null;
+            }
+            catch { return null; }
+        });
+        HandleScannedQr(decoded);
+    }
+
+    private static Bitmap? DecodeSampledBitmap(Func<Bitmap?> fallback, Func<BitmapFactory.Options, Bitmap?> decodeWithOpts)
+    {
+        var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+        decodeWithOpts(bounds);
+        if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0) return fallback();
+        var maxDim = Math.Max(bounds.OutWidth, bounds.OutHeight);
+        var sample = 1;
+        while (maxDim / sample > 1400) sample *= 2;
+        var opts = new BitmapFactory.Options { InSampleSize = sample, InPreferredConfig = Bitmap.Config.Argb8888 };
+        return decodeWithOpts(opts);
+    }
+
+    private static string? DecodeQrBitmap(Bitmap bitmap)
+    {
+        var w = bitmap.Width;
+        var h = bitmap.Height;
+        if (w <= 0 || h <= 0) return null;
+        var pixels = new int[w * h];
+        bitmap.GetPixels(pixels, 0, w, 0, 0, w, h);
+        return ConfigPairing.DecodeQrArgb(pixels, w, h);
+    }
+
+    private void HandleScannedQr(string? decoded)
+    {
+        if (IsFinishing || IsDestroyed) return;
+        if (!ConfigPairing.LooksLikePairingCode(decoded))
+        {
+            Toast.MakeText(this, L.T("未识别到会译配对二维码，请重试或改用粘贴配对码"), ToastLength.Long)?.Show();
+            return;
+        }
+        ShowPairingPinDialog(decoded!.Trim());
+    }
+
+    private void ShowPairingPinDialog(string code)
+    {
+        var wrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        wrap.SetPadding(Dp(20), Dp(12), Dp(20), Dp(4));
+
+        var note = new TextView(this)
+        {
+            Text = L.T("已识别加密配对二维码，请输入电脑端显示的 6 位解锁码："),
+            TextSize = 13f,
+        };
+        note.SetTextColor(new Color(ColorMuted));
+        wrap.AddView(note);
+
+        var pinBox = new EditText(this)
+        {
+            Hint = "000000",
+            TextSize = 18f,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(10),
+            },
+        };
+        pinBox.SetSingleLine(true);
+        pinBox.InputType = InputTypes.ClassNumber;
+        pinBox.SetTextColor(new Color(ColorInk));
+        pinBox.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+        pinBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, Dp(10));
+        wrap.AddView(pinBox);
+
+        new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("输入配对解锁码"))!
+            .SetView(wrap)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("解密并导入"), (_, _) => TryImportPairing(code, pinBox.Text ?? ""))!
+            .Show();
+    }
+
+    private void ShowPastePairingDialog()
+    {
+        var wrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        wrap.SetPadding(Dp(20), Dp(12), Dp(20), Dp(4));
+
+        var clip = (GetSystemService(ClipboardService) as ClipboardManager)?.PrimaryClip?.GetItemAt(0)?.Text?.Trim();
+        var prefill = ConfigPairing.LooksLikePairingCode(clip) ? clip : "";
+
+        var codeBox = new EditText(this)
+        {
+            Text = prefill,
+            Hint = L.T("粘贴 HYP1:... 加密配对码"),
+            TextSize = 13f,
+            Gravity = GravityFlags.Top | GravityFlags.Start,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        codeBox.SetMinLines(3);
+        codeBox.SetMaxLines(5);
+        codeBox.SetTextColor(new Color(ColorInk));
+        codeBox.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+        codeBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, Dp(10));
+        wrap.AddView(codeBox);
+
+        var pinBox = new EditText(this)
+        {
+            Hint = L.T("输入电脑端显示的 6 位解锁码"),
+            TextSize = 15f,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(10),
+            },
+        };
+        pinBox.SetSingleLine(true);
+        pinBox.InputType = InputTypes.ClassNumber;
+        pinBox.SetTextColor(new Color(ColorInk));
+        pinBox.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+        pinBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, Dp(10));
+        wrap.AddView(pinBox);
+
+        new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("粘贴加密配对码"))!
+            .SetView(wrap)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("解密并导入"), (_, _) => TryImportPairing(codeBox.Text ?? "", pinBox.Text ?? ""))!
+            .Show();
+    }
+
+    private void TryImportPairing(string code, string pin)
+    {
+        var cleanPin = new string((pin ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var payload = ConfigPairing.Decode(code, cleanPin);
+        if (payload == null)
+        {
+            Toast.MakeText(this, L.T("配对码或 6 位解锁码不正确，请检查后重试"), ToastLength.Long)?.Show();
+            return;
+        }
+
+        var (syncOk, aiOk) = ConfigPairing.Apply(payload, Model.Settings, Model.Ai);
+        LoadFromSettings();
+        RefreshStatus();
+
+        var imported = new List<string>();
+        if (syncOk) imported.Add(L.T("云同步"));
+        if (aiOk) imported.Add(L.T("AI 服务"));
+        var summary = string.Join(" + ", imported);
+        ShowFeedback(L.F("已导入：{0}，正在验证连接…", summary), ColorOnAir);
+        Toast.MakeText(this, L.F("已成功导入：{0}", summary), ToastLength.Long)?.Show();
+
+        if (aiOk) _ = Model.Ai.Check();
+        if (syncOk) _ = RunSyncAsync();
     }
 
     private sealed class InsetListener(View topBar, int baseTopPad, View scroll, int baseBottomPad)

@@ -3390,4 +3390,91 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。" xml:space="preserve">
     <value>声紋がまだ登録されていません。会議で発言者に名前を付けて「声紋を記憶」を押すと次回から自動認識されます。</value>
   </data>
+  <data name="拍照扫码" xml:space="preserve">
+    <value>カメラでスキャン</value>
+  </data>
+  <data name="粘贴 HYP1:... 加密配对码" xml:space="preserve">
+    <value>HYP1:... 暗号化コードを貼り付け</value>
+  </data>
+  <data name="已导入：{0}，正在验证连接…" xml:space="preserve">
+    <value>取り込み完了：{0}。接続を確認しています…</value>
+  </data>
+  <data name="配对码或 6 位解锁码不正确，请检查后重试" xml:space="preserve">
+    <value>コードまたは6桁のPINが正しくありません。確認して再試行してください。</value>
+  </data>
+  <data name="已识别加密配对二维码，请输入电脑端显示的 6 位解锁码：" xml:space="preserve">
+    <value>暗号化QRを検出しました。PCに表示された6桁のPINを入力してください：</value>
+  </data>
+  <data name="粘贴加密配对码" xml:space="preserve">
+    <value>暗号化コードを貼り付け</value>
+  </data>
+  <data name="选择配对二维码图片" xml:space="preserve">
+    <value>配対QR画像を選択</value>
+  </data>
+  <data name="在手机版会译的「设置 › 云同步」里扫码、选截图或粘贴加密配对码，即可一键导入。全程本机加密，不经过任何服务器。" xml:space="preserve">
+    <value>Android版 HuiYi の「設定 › クラウド同期」でスキャン、画像選択、または暗号化コードを貼り付けて取り込めます。ローカル暗号化のみでサーバーを経由しません。</value>
+  </data>
+  <data name="包含云同步配置（含账号密码与端到端口令）" xml:space="preserve">
+    <value>クラウド同期設定を含める（認証情報・暗号化パスフレーズ含む）</value>
+  </data>
+  <data name="同步配置到手机" xml:space="preserve">
+    <value>スマホへ設定を同期</value>
+  </data>
+  <data name="在电脑端「设置 › 云同步」点「同步配置到手机」，用手机扫码、选截图或粘贴加密配对码，即可同步云同步与 AI 配置。" xml:space="preserve">
+    <value>PC版「設定 › クラウド同期」で「スマホへ設定を同期」を開き、スキャン・画像選択・コード貼り付けで取り込めます。</value>
+  </data>
+  <data name="请先勾选至少一项已保存的配置（云同步或 AI 服务）。" xml:space="preserve">
+    <value>クラウド同期または AI サービスのいずれかを選択してください。</value>
+  </data>
+  <data name="包含当前 AI 服务（{0}，含 API Key）" xml:space="preserve">
+    <value>現在の AI サービスを含める（{0}、API Key 含む）</value>
+  </data>
+  <data name="解密并导入" xml:space="preserve">
+    <value>復号して取り込む</value>
+  </data>
+  <data name="已成功导入：{0}" xml:space="preserve">
+    <value>取り込みました：{0}</value>
+  </data>
+  <data name="未识别到会译配对二维码，请重试或改用粘贴配对码" xml:space="preserve">
+    <value>HuiYiのペアリングQRコードが見つかりませんでした。再試行するかコードを貼り付けてください。</value>
+  </data>
+  <data name="包含云同步配置（尚未保存云同步凭据）" xml:space="preserve">
+    <value>クラウド同期設定を含める（未設定）</value>
+  </data>
+  <data name="包含当前 AI 服务（尚未配置 AI 服务）" xml:space="preserve">
+    <value>現在の AI サービスを含める（未設定）</value>
+  </data>
+  <data name="选二维码图" xml:space="preserve">
+    <value>画像を選択</value>
+  </data>
+  <data name="无法调用相机，请改用「选二维码图」或「粘贴配对码」" xml:space="preserve">
+    <value>カメラを起動できません。「画像を選択」または「コードを貼付」をお試しください。</value>
+  </data>
+  <data name="输入配对解锁码" xml:space="preserve">
+    <value>ペアリングPINを入力</value>
+  </data>
+  <data name="已复制加密配对码，请在手机端粘贴并输入 6 位解锁码" xml:space="preserve">
+    <value>コードをコピーしました。スマホで貼り付けて6桁のPINを入力してください。</value>
+  </data>
+  <data name="粘贴配对码" xml:space="preserve">
+    <value>コードを貼付</value>
+  </data>
+  <data name="无法打开相册" xml:space="preserve">
+    <value>ギャラリーを開けません</value>
+  </data>
+  <data name="换一个" xml:space="preserve">
+    <value>再生成</value>
+  </data>
+  <data name="输入电脑端显示的 6 位解锁码" xml:space="preserve">
+    <value>PCに表示された6桁のPINを入力</value>
+  </data>
+  <data name="从电脑一键导入配置" xml:space="preserve">
+    <value>PCから設定を一括取り込み</value>
+  </data>
+  <data name="复制加密配对码" xml:space="preserve">
+    <value>暗号化コードをコピー</value>
+  </data>
+  <data name="6 位配对解锁码（手机导入时输入）" xml:space="preserve">
+    <value>6桁のロック解除 PIN（スマホ側で入力）</value>
+  </data>
 </root>

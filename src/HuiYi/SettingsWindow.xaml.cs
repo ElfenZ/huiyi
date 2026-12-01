@@ -1276,6 +1276,12 @@ public partial class SettingsWindow : Window
 
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await RunSyncAndRefreshAsync();
 
+    private void SyncPair_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new PairingWindow(model) { Owner = this };
+        win.ShowDialog();
+    }
+
     private async Task RunSyncAndRefreshAsync()
     {
         SyncNowBtn.IsEnabled = false;

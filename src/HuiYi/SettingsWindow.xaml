@@ -305,7 +305,10 @@
                             <CheckBox x:Name="SyncEnabledOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='开启云同步（Windows 与 Android 免费共享会议记录、词库与模板）'}" Checked="SyncToggle_Changed" Unchecked="SyncToggle_Changed"/>
                             <CheckBox x:Name="SyncAutoOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='启动与会议结束后自动同步'}" Margin="0,10,0,0" Checked="SyncAuto_Changed" Unchecked="SyncAuto_Changed"/>
                             <DockPanel Margin="0,12,0,0">
-                                <Button x:Name="SyncNowBtn" DockPanel.Dock="Right" Content="{local:Loc Key='立即同步'}" Style="{StaticResource Btn}" Click="SyncNow_Click"/>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="SyncPairBtn" Content="{local:Loc Key='同步配置到手机'}" Style="{StaticResource Btn}" Margin="0,0,8,0" Click="SyncPair_Click"/>
+                                    <Button x:Name="SyncNowBtn" Content="{local:Loc Key='立即同步'}" Style="{StaticResource Btn}" Click="SyncNow_Click"/>
+                                </StackPanel>
                                 <TextBlock x:Name="SyncStateText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                             </DockPanel>
                         </StackPanel>
