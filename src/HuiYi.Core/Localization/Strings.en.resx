@@ -3585,4 +3585,55 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="基于完整双语逐字稿、标星重点与个人随手记作答" xml:space="preserve">
     <value>Grounded in full bilingual transcripts, starred highlights, and your notes</value>
   </data>
+  <data name="记下你的重点或待确认问题，AI 整理纪要时会优先纳入" xml:space="preserve">
+    <value>Jot key points or open questions; AI notes will prioritize them</value>
+  </data>
+  <data name="⏱ 时间戳" xml:space="preserve">
+    <value>⏱ Timestamp</value>
+  </data>
+  <data name="+ 待办" xml:space="preserve">
+    <value>+ Action</value>
+  </data>
+  <data name="- 【结论】" xml:space="preserve">
+    <value>- [Decision] </value>
+  </data>
+  <data name="- 【待办】" xml:space="preserve">
+    <value>- [Action] </value>
+  </data>
+  <data name="保存笔记" xml:space="preserve">
+    <value>Save Note</value>
+  </data>
+  <data name="+ 待确认" xml:space="preserve">
+    <value>+ Question</value>
+  </data>
+  <data name="已标星 {0} 句原话，最近一句：" xml:space="preserve">
+    <value>{0} starred highlight(s), latest: </value>
+  </data>
+  <data name="- 【风险】" xml:space="preserve">
+    <value>- [Risk] </value>
+  </data>
+  <data name="+ 结论" xml:space="preserve">
+    <value>+ Decision</value>
+  </data>
+  <data name="+ 风险" xml:space="preserve">
+    <value>+ Risk</value>
+  </data>
+  <data name="点上方标签快速记录，或直接输入你的会议重点、待确认问题…" xml:space="preserve">
+    <value>Click a tag above or jot down key points, action items, and open questions…</value>
+  </data>
+  <data name="{0} 字" xml:space="preserve">
+    <value>{0} chars</value>
+  </data>
+  <data name="Ctrl+Enter 保存" xml:space="preserve">
+    <value>Ctrl+Enter to save</value>
+  </data>
+  <data name="★ {0} 句已标星" xml:space="preserve">
+    <value>★ {0} starred</value>
+  </data>
+  <data name="- 【待确认】" xml:space="preserve">
+    <value>- [Question] </value>
+  </data>
+  <data name="AI 整理纪要时会优先纳入" xml:space="preserve">
+    <value>Prioritized when generating AI notes</value>
+  </data>
 </root>

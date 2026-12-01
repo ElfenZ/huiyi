@@ -3585,4 +3585,55 @@
   <data name="基于完整双语逐字稿、标星重点与个人随手记作答" xml:space="preserve">
     <value>基於完整雙語逐字稿、標星重點與個人隨手記作答</value>
   </data>
+  <data name="记下你的重点或待确认问题，AI 整理纪要时会优先纳入" xml:space="preserve">
+    <value>記下你的重點或待確認問題，AI 整理紀要時會優先納入</value>
+  </data>
+  <data name="⏱ 时间戳" xml:space="preserve">
+    <value>⏱ 時間戳</value>
+  </data>
+  <data name="+ 待办" xml:space="preserve">
+    <value>+ 待辦</value>
+  </data>
+  <data name="- 【结论】" xml:space="preserve">
+    <value>- 【結論】</value>
+  </data>
+  <data name="- 【待办】" xml:space="preserve">
+    <value>- 【待辦】</value>
+  </data>
+  <data name="保存笔记" xml:space="preserve">
+    <value>儲存筆記</value>
+  </data>
+  <data name="+ 待确认" xml:space="preserve">
+    <value>+ 待確認</value>
+  </data>
+  <data name="已标星 {0} 句原话，最近一句：" xml:space="preserve">
+    <value>已標星 {0} 句原話，最近一句：</value>
+  </data>
+  <data name="- 【风险】" xml:space="preserve">
+    <value>- 【風險】</value>
+  </data>
+  <data name="+ 结论" xml:space="preserve">
+    <value>+ 結論</value>
+  </data>
+  <data name="+ 风险" xml:space="preserve">
+    <value>+ 風險</value>
+  </data>
+  <data name="点上方标签快速记录，或直接输入你的会议重点、待确认问题…" xml:space="preserve">
+    <value>點上方標籤快速記錄，或直接輸入你的會議重點、待確認問題…</value>
+  </data>
+  <data name="{0} 字" xml:space="preserve">
+    <value>{0} 字</value>
+  </data>
+  <data name="Ctrl+Enter 保存" xml:space="preserve">
+    <value>Ctrl+Enter 儲存</value>
+  </data>
+  <data name="★ {0} 句已标星" xml:space="preserve">
+    <value>★ {0} 句已標星</value>
+  </data>
+  <data name="- 【待确认】" xml:space="preserve">
+    <value>- 【待確認】</value>
+  </data>
+  <data name="AI 整理纪要时会优先纳入" xml:space="preserve">
+    <value>AI 整理紀要時會優先納入</value>
+  </data>
 </root>
