@@ -80,6 +80,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private View? titleContainer;
     private TextView? titleText;
     private TextView? metaText;
+    private MaterialButton? askBtn;
     private MaterialButton? exportBtn;
     private HorizontalScrollView? speakerScroll;
     private LinearLayout? speakerRow;
@@ -211,6 +212,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         titleContainer = FindViewById<View>(Resource.Id.detailTitleContainer);
         titleText = FindViewById<TextView>(Resource.Id.detailTitleText);
         metaText = FindViewById<TextView>(Resource.Id.detailMetaText);
+        askBtn = FindViewById<MaterialButton>(Resource.Id.detailAskBtn);
         exportBtn = FindViewById<MaterialButton>(Resource.Id.detailExportBtn);
         speakerScroll = FindViewById<HorizontalScrollView>(Resource.Id.detailSpeakerScroll);
         speakerRow = FindViewById<LinearLayout>(Resource.Id.detailSpeakerRow);
@@ -295,6 +297,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (backBtn != null) backBtn.Click += (_, _) => Finish();
         if (titleContainer != null) titleContainer.Click += (_, _) => ShowRenameTitleDialog();
+        if (askBtn != null) askBtn.Click += (_, _) => StartActivity(AskMeetingActivity.CreateIntent(this, sessionId));
         if (exportBtn != null) exportBtn.Click += (_, _) => ShowExportMenu();
         if (templatePicker != null) templatePicker.Click += (_, _) => ShowTemplatePicker();
         if (generateBtn != null) generateBtn.Click += (_, _) => OnGenerateNotesClicked();
@@ -390,6 +393,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private void RenderLocalizedLabels()
     {
         if (backBtn != null) backBtn.ContentDescription = L.T("返回");
+        if (askBtn != null) askBtn.Text = L.T("AI 追问");
         if (exportBtn != null) exportBtn.Text = L.T("导出 ▾");
         if (templatePrefix != null) templatePrefix.Text = L.T("模板");
         if (tabNotes != null) tabNotes.Text = L.T("纪要");

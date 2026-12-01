@@ -3179,4 +3179,76 @@
   </data>
   <data name="输入随手记…" xml:space="preserve">
     <value>輸入隨手記…</value>
+  </data>
+  <data name="AI 追问" xml:space="preserve">
+    <value>AI 追問</value>
+  </data>
+  <data name="针对本场或同分组会议向 AI 追问细节" xml:space="preserve">
+    <value>針對本場或同分組會議向 AI 追問細節</value>
+  </data>
+  <data name="仅本场" xml:space="preserve">
+    <value>僅本場</value>
+  </data>
+  <data name="同分组 ({0})" xml:space="preserve">
+    <value>同分組 ({0})</value>
+  </data>
+  <data name="写跟进邮件" xml:space="preserve">
+    <value>寫跟進郵件</value>
+  </data>
+  <data name="提炼争议与风险" xml:space="preserve">
+    <value>提煉爭議與風險</value>
+  </data>
+  <data name="按发言人总结" xml:space="preserve">
+    <value>依發言人總結</value>
+  </data>
+  <data name="核对数字与时间" xml:space="preserve">
+    <value>核對數字與時間</value>
+  </data>
+  <data name="根据本次会议内容，写一封简洁专业的会后跟进邮件，包含核心结论、下一步行动项、负责人与时间节点。" xml:space="preserve">
+    <value>根據本次會議內容，寫一封簡潔專業的會後跟進郵件，包含核心結論、下一步行動項、負責人與時間節點。</value>
+  </data>
+  <data name="梳理本次会议中各方的主要分歧、待澄清问题和潜在风险，并标明相关发言人与时间点。" xml:space="preserve">
+    <value>梳理本次會議中各方的主要分歧、待澄清問題和潛在風險，並標明相關發言人與時間點。</value>
+  </data>
+  <data name="按不同发言人分别总结各自的核心观点、关注重点与承诺事项。" xml:space="preserve">
+    <value>依不同發言人分別總結各自的核心觀點、關注重點與承諾事項。</value>
+  </data>
+  <data name="列出本次会议中提到的所有具体数字、预算、指标、版本号与截止日期。" xml:space="preserve">
+    <value>列出本次會議中提到的所有具體數字、預算、指標、版本號與截止日期。</value>
+  </data>
+  <data name="输入想追问的问题，按回车发送" xml:space="preserve">
+    <value>輸入想追問的問題，按 Enter 發送</value>
+  </data>
+  <data name="输入想追问的问题…" xml:space="preserve">
+    <value>輸入想追問的問題…</value>
+  </data>
+  <data name="发送" xml:space="preserve">
+    <value>發送</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>可以針對本場會議逐字稿和個人筆記追問細節、生成跟進郵件，或切換到「同分組」跨多場會議對比進展。</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或点右上角切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>可以針對本場會議逐字稿和個人筆記追問細節、生成跟進郵件，或點右上角切換到「同分組」跨多場會議對比進展。</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」里配置一个大模型后，即可使用 AI 追问功能。" xml:space="preserve">
+    <value>請先在「設定 › AI 服務」裡設定一個大模型後，即可使用 AI 追問功能。</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」配置大模型。" xml:space="preserve">
+    <value>請先在「設定 › AI 服務」設定大模型。</value>
+  </data>
+  <data name="AI 正在阅读会议内容并回答…" xml:space="preserve">
+    <value>AI 正在閱讀會議內容並回答…</value>
+  </data>
+  <data name="AI 服务的 key 不可用，请到设置里检查。" xml:space="preserve">
+    <value>AI 服務的 key 不可用，請到設定裡檢查。</value>
+  </data>
+  <data name="请求有点频繁，稍等几秒再试。" xml:space="preserve">
+    <value>請求有點頻繁，稍等幾秒再試。</value>
+  </data>
+  <data name="这次没连上 AI 服务，请稍后再试。" xml:space="preserve">
+    <value>這次沒連上 AI 服務，請稍後再試。</value>
+  </data>
+  <data name="回答失败，请稍后再试。" xml:space="preserve">
+    <value>回答失敗，請稍後再試。</value>
   </data></root>

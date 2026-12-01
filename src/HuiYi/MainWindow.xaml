@@ -173,7 +173,11 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" FontSize="22" Margin="-7,0,16,0"
                                  Foreground="#1E2235" LostFocus="Title_LostFocus" KeyDown="Title_KeyDown" ToolTip="{local:Loc Key='点击修改标题'}"/>
-                        <Button Grid.Column="1" Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource GhostBtn}" Click="Export_Click" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA"
+                                    Padding="10,5" Margin="0,0,8,0" Click="AskMeeting_Click" ToolTip="{local:Loc Key='针对本场或同分组会议向 AI 追问细节'}"/>
+                            <Button Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource GhostBtn}" Click="Export_Click"/>
+                        </StackPanel>
                     </Grid>
                     <Grid Margin="0,4,0,14">
                         <Grid.ColumnDefinitions>

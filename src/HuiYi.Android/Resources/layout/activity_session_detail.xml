@@ -81,6 +81,24 @@
     </LinearLayout>
 
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/detailAskBtn"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:minHeight="36dp"
+        android:paddingHorizontal="10dp"
+        android:text="AI 追问"
+        android:textColor="@color/huiyi_primary"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/huiyi_primary_soft"
+        app:cornerRadius="10dp" />
+
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/detailExportBtn"
         style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="wrap_content"

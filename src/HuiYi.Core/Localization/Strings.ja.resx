@@ -3179,4 +3179,76 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="输入随手记…" xml:space="preserve">
     <value>メモを入力…</value>
+  </data>
+  <data name="AI 追问" xml:space="preserve">
+    <value>AI に質問</value>
+  </data>
+  <data name="针对本场或同分组会议向 AI 追问细节" xml:space="preserve">
+    <value>この会議やグループ内の会議について AI に質問</value>
+  </data>
+  <data name="仅本场" xml:space="preserve">
+    <value>この会議のみ</value>
+  </data>
+  <data name="同分组 ({0})" xml:space="preserve">
+    <value>グループ ({0})</value>
+  </data>
+  <data name="写跟进邮件" xml:space="preserve">
+    <value>フォローメール</value>
+  </data>
+  <data name="提炼争议与风险" xml:space="preserve">
+    <value>論点とリスク</value>
+  </data>
+  <data name="按发言人总结" xml:space="preserve">
+    <value>発言者別に要約</value>
+  </data>
+  <data name="核对数字与时间" xml:space="preserve">
+    <value>数値と期限</value>
+  </data>
+  <data name="根据本次会议内容，写一封简洁专业的会后跟进邮件，包含核心结论、下一步行动项、负责人与时间节点。" xml:space="preserve">
+    <value>この会議の内容に基づき、主な結論・ネクストアクション・担当者・期限を含む簡潔なフォローアップメールを作成してください。</value>
+  </data>
+  <data name="梳理本次会议中各方的主要分歧、待澄清问题和潜在风险，并标明相关发言人与时间点。" xml:space="preserve">
+    <value>この会議で挙がった主な意見の相違、未解決の課題、潜在的なリスクを発言者と時刻付きで整理してください。</value>
+  </data>
+  <data name="按不同发言人分别总结各自的核心观点、关注重点与承诺事项。" xml:space="preserve">
+    <value>発言者ごとに主な意見、関心事項、約束したことを要約してください。</value>
+  </data>
+  <data name="列出本次会议中提到的所有具体数字、预算、指标、版本号与截止日期。" xml:space="preserve">
+    <value>この会議で言及された具体的な数値、予算、指標、バージョン、期限をすべて一覧にしてください。</value>
+  </data>
+  <data name="输入想追问的问题，按回车发送" xml:space="preserve">
+    <value>質問を入力して Enter で送信</value>
+  </data>
+  <data name="输入想追问的问题…" xml:space="preserve">
+    <value>質問を入力…</value>
+  </data>
+  <data name="发送" xml:space="preserve">
+    <value>送信</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>文字起こしやメモの詳細を質問したり、フォローメールを作成したり、「グループ」に切り替えて複数会議を横断比較できます。</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或点右上角切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>文字起こしやメモの詳細を質問したり、右上の切替で同グループの複数会議を横断質問できます。</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」里配置一个大模型后，即可使用 AI 追问功能。" xml:space="preserve">
+    <value>「設定 › AI サービス」でモデルを設定すると AI 質問が利用できます。</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」配置大模型。" xml:space="preserve">
+    <value>先に「設定 › AI サービス」でモデルを設定してください。</value>
+  </data>
+  <data name="AI 正在阅读会议内容并回答…" xml:space="preserve">
+    <value>AI が会議内容を読み込んで回答中…</value>
+  </data>
+  <data name="AI 服务的 key 不可用，请到设置里检查。" xml:space="preserve">
+    <value>AI サービスの API キーが無効です。設定を確認してください。</value>
+  </data>
+  <data name="请求有点频繁，稍等几秒再试。" xml:space="preserve">
+    <value>リクエストが集中しています。数秒後に再試行してください。</value>
+  </data>
+  <data name="这次没连上 AI 服务，请稍后再试。" xml:space="preserve">
+    <value>AI サービスに接続できませんでした。後ほど再試行してください。</value>
+  </data>
+  <data name="回答失败，请稍后再试。" xml:space="preserve">
+    <value>回答の取得に失敗しました。再試行してください。</value>
   </data></root>

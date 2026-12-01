@@ -3179,4 +3179,76 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="输入随手记…" xml:space="preserve">
     <value>Write a quick note…</value>
+  </data>
+  <data name="AI 追问" xml:space="preserve">
+    <value>Ask AI</value>
+  </data>
+  <data name="针对本场或同分组会议向 AI 追问细节" xml:space="preserve">
+    <value>Ask AI follow-up questions about this meeting or group</value>
+  </data>
+  <data name="仅本场" xml:space="preserve">
+    <value>This Meeting</value>
+  </data>
+  <data name="同分组 ({0})" xml:space="preserve">
+    <value>Group ({0})</value>
+  </data>
+  <data name="写跟进邮件" xml:space="preserve">
+    <value>Follow-up Email</value>
+  </data>
+  <data name="提炼争议与风险" xml:space="preserve">
+    <value>Risks &amp; Debates</value>
+  </data>
+  <data name="按发言人总结" xml:space="preserve">
+    <value>By Speaker</value>
+  </data>
+  <data name="核对数字与时间" xml:space="preserve">
+    <value>Numbers &amp; Dates</value>
+  </data>
+  <data name="根据本次会议内容，写一封简洁专业的会后跟进邮件，包含核心结论、下一步行动项、负责人与时间节点。" xml:space="preserve">
+    <value>Write a concise, professional follow-up email based on this meeting covering key decisions, next steps, owners, and timelines.</value>
+  </data>
+  <data name="梳理本次会议中各方的主要分歧、待澄清问题和潜在风险，并标明相关发言人与时间点。" xml:space="preserve">
+    <value>List the main disagreements, open questions, and potential risks raised in this meeting with speakers and timestamps.</value>
+  </data>
+  <data name="按不同发言人分别总结各自的核心观点、关注重点与承诺事项。" xml:space="preserve">
+    <value>Summarize each speaker's key viewpoints, priorities, and commitments separately.</value>
+  </data>
+  <data name="列出本次会议中提到的所有具体数字、预算、指标、版本号与截止日期。" xml:space="preserve">
+    <value>List all concrete numbers, budgets, metrics, versions, and deadlines mentioned in this meeting.</value>
+  </data>
+  <data name="输入想追问的问题，按回车发送" xml:space="preserve">
+    <value>Ask a question, press Enter to send</value>
+  </data>
+  <data name="输入想追问的问题…" xml:space="preserve">
+    <value>Ask a question…</value>
+  </data>
+  <data name="发送" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>Ask about any detail in the transcript or your notes, draft follow-up emails, or switch to "Group" to compare across meetings.</value>
+  </data>
+  <data name="可以针对本场会议逐字稿和个人笔记追问细节、生成跟进邮件，或点右上角切换到「同分组」跨多场会议对比进展。" xml:space="preserve">
+    <value>Ask about any detail in the transcript or your notes, draft follow-up emails, or tap the top-right badge to query across the group.</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」里配置一个大模型后，即可使用 AI 追问功能。" xml:space="preserve">
+    <value>Set up an AI provider in Settings › AI Service to use Ask AI.</value>
+  </data>
+  <data name="请先在「设置 › AI 服务」配置大模型。" xml:space="preserve">
+    <value>Please configure an AI provider in Settings › AI Service first.</value>
+  </data>
+  <data name="AI 正在阅读会议内容并回答…" xml:space="preserve">
+    <value>AI is reading the meeting and answering…</value>
+  </data>
+  <data name="AI 服务的 key 不可用，请到设置里检查。" xml:space="preserve">
+    <value>Your AI API key is invalid. Please check it in Settings.</value>
+  </data>
+  <data name="请求有点频繁，稍等几秒再试。" xml:space="preserve">
+    <value>Too many requests. Please wait a few seconds and try again.</value>
+  </data>
+  <data name="这次没连上 AI 服务，请稍后再试。" xml:space="preserve">
+    <value>Could not reach the AI service. Please try again shortly.</value>
+  </data>
+  <data name="回答失败，请稍后再试。" xml:space="preserve">
+    <value>Failed to get an answer. Please try again.</value>
   </data></root>

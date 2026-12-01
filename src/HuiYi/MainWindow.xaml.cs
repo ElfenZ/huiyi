@@ -213,6 +213,20 @@ public partial class MainWindow : Window
     }
 
     private SpeakersWindow? speakersWindow;
+    private AskMeetingWindow? askWindow;
+
+    private void AskMeeting_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected == null) return;
+        if (askWindow is { IsVisible: true } open && open.SessionId == selected)
+        {
+            open.Activate();
+            return;
+        }
+        askWindow?.Close();
+        askWindow = new AskMeetingWindow(model, selected) { Owner = this };
+        askWindow.Show();
+    }
 
     private void RenderSpeakers(Session session)
     {
