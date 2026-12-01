@@ -13,7 +13,7 @@
       android:background="@color/huiyi_surface"
       android:orientation="vertical">
 
-    <!-- Top Header Title Row -->
+    <!-- Row 1: Title + Count + Compact Import Action -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -21,80 +21,55 @@
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:paddingTop="12dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="10dp">
 
       <TextView
           android:id="@+id/recordsHeaderTitle"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_marginEnd="8dp"
-          android:layout_weight="1"
-          android:ellipsize="end"
-          android:maxLines="1"
-          android:text="会议记录"
-          android:textColor="@color/huiyi_ink"
-          android:textSize="17sp"
-          android:textStyle="bold" />
-
-      <TextView
-          android:id="@+id/recordsHeaderCount"
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
           android:ellipsize="end"
           android:maxLines="1"
-          android:textColor="@color/huiyi_muted"
-          android:textSize="12sp" />
-    </LinearLayout>
-
-    <!-- Header Actions Row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="10dp">
-
-      <com.google.android.material.button.MaterialButton
-          android:id="@+id/recordsImportMediaBtn"
-          style="@style/Widget.Material3.Button.OutlinedButton"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:ellipsize="end"
-          android:insetTop="0dp"
-          android:insetBottom="0dp"
-          android:maxLines="1"
-          android:minWidth="0dp"
-          android:minHeight="36dp"
-          android:paddingHorizontal="10dp"
-          android:text="导入音视频"
+          android:text="会议记录"
           android:textColor="@color/huiyi_ink"
-          android:textSize="12sp"
-          app:cornerRadius="10dp"
-          app:strokeColor="@color/huiyi_line" />
+          android:textSize="18sp"
+          android:textStyle="bold" />
 
-      <com.google.android.material.button.MaterialButton
-          android:id="@+id/recordsImportSessionBtn"
+      <TextView
+          android:id="@+id/recordsHeaderCount"
           android:layout_width="0dp"
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
+          android:layout_marginEnd="8dp"
           android:layout_weight="1"
           android:ellipsize="end"
+          android:maxLines="1"
+          android:textColor="@color/huiyi_muted"
+          android:textSize="12.5sp" />
+
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/recordsImportBtn"
+          style="@style/Widget.Material3.Button.TonalButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
           android:insetTop="0dp"
           android:insetBottom="0dp"
-          android:maxLines="1"
           android:minWidth="0dp"
-          android:minHeight="36dp"
+          android:minHeight="34dp"
           android:paddingHorizontal="12dp"
-          android:text="导入会话"
-          android:textColor="@color/huiyi_surface"
-          android:textSize="12sp"
+          android:text="导入"
+          android:textColor="@color/huiyi_primary"
+          android:textSize="12.5sp"
           android:textStyle="bold"
-          app:backgroundTint="@color/huiyi_primary"
-          app:cornerRadius="10dp" />
+          app:backgroundTint="@color/huiyi_primary_soft"
+          app:cornerRadius="17dp"
+          app:icon="@drawable/ic_records_add"
+          app:iconGravity="textStart"
+          app:iconPadding="4dp"
+          app:iconSize="16dp"
+          app:iconTint="@color/huiyi_primary" />
     </LinearLayout>
 
-    <!-- Search Bar -->
+    <!-- Row 2: Search Bar -->
     <LinearLayout
         android:id="@+id/recordsSearchBox"
         android:layout_width="match_parent"
@@ -141,83 +116,114 @@
           android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Scope Segmented Toggle: 未归档 / 全部 / 已归档 -->
+    <!-- Row 3: Unified Single-Row Filter Bar (Group BottomSheet Pill + Archive Scope Pill) -->
     <LinearLayout
-        android:id="@+id/recordsScopeTrack"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="6dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="3dp">
-
-      <TextView
-          android:id="@+id/recordsScopeActive"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:clickable="true"
-          android:ellipsize="end"
-          android:focusable="true"
-          android:gravity="center"
-          android:maxLines="1"
-          android:paddingVertical="7dp"
-          android:text="未归档"
-          android:textColor="@color/huiyi_primary"
-          android:textSize="13sp"
-          android:textStyle="bold" />
-
-      <TextView
-          android:id="@+id/recordsScopeAll"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:clickable="true"
-          android:ellipsize="end"
-          android:focusable="true"
-          android:gravity="center"
-          android:maxLines="1"
-          android:paddingVertical="7dp"
-          android:text="全部"
-          android:textColor="@color/huiyi_muted"
-          android:textSize="13sp"
-          android:textStyle="bold" />
-
-      <TextView
-          android:id="@+id/recordsScopeArchived"
-          android:layout_width="0dp"
-          android:layout_height="wrap_content"
-          android:layout_weight="1"
-          android:clickable="true"
-          android:ellipsize="end"
-          android:focusable="true"
-          android:gravity="center"
-          android:maxLines="1"
-          android:paddingVertical="7dp"
-          android:text="已归档"
-          android:textColor="@color/huiyi_muted"
-          android:textSize="13sp"
-          android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Horizontal Group Chips -->
-    <HorizontalScrollView
-        android:id="@+id/recordsGroupScroll"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clipToPadding="false"
         android:paddingHorizontal="16dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="10dp"
-        android:scrollbars="none">
+        android:paddingBottom="12dp">
 
+      <!-- Group Selector Pill -->
       <LinearLayout
-          android:id="@+id/recordsGroupRow"
+          android:id="@+id/recordsGroupChip"
           android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
+          android:layout_height="36dp"
+          android:clickable="true"
+          android:focusable="true"
           android:gravity="center_vertical"
-          android:orientation="horizontal" />
-    </HorizontalScrollView>
+          android:orientation="horizontal"
+          android:paddingStart="11dp"
+          android:paddingEnd="9dp">
+
+        <ImageView
+            android:id="@+id/recordsGroupChipIcon"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_records_folder" />
+
+        <TextView
+            android:id="@+id/recordsGroupChipText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="156dp"
+            android:text="全部会议"
+            android:textColor="@color/huiyi_ink"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/recordsGroupChipChevron"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_chevron_down" />
+      </LinearLayout>
+
+      <!-- One-tap Group Reset Button (shown only when filtering by a specific group) -->
+      <ImageButton
+          android:id="@+id/recordsGroupClearBtn"
+          android:layout_width="30dp"
+          android:layout_height="30dp"
+          android:layout_marginStart="6dp"
+          android:contentDescription="清除分组筛选"
+          android:padding="7dp"
+          android:scaleType="fitCenter"
+          android:src="@drawable/ic_close"
+          android:visibility="gone" />
+
+      <View
+          android:layout_width="0dp"
+          android:layout_height="1dp"
+          android:layout_weight="1" />
+
+      <!-- Archive Scope Pill -->
+      <LinearLayout
+          android:id="@+id/recordsScopeChip"
+          android:layout_width="wrap_content"
+          android:layout_height="36dp"
+          android:layout_marginStart="8dp"
+          android:clickable="true"
+          android:focusable="true"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingStart="11dp"
+          android:paddingEnd="9dp">
+
+        <ImageView
+            android:id="@+id/recordsScopeChipIcon"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_records_archive" />
+
+        <TextView
+            android:id="@+id/recordsScopeChipText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="未归档"
+            android:textColor="@color/huiyi_muted"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/recordsScopeChipChevron"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="3dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_chevron_down" />
+      </LinearLayout>
+    </LinearLayout>
   </LinearLayout>
 
   <View

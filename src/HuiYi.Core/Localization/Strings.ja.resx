@@ -3134,4 +3134,19 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="{0} 条" xml:space="preserve">
     <value>{0} 件</value>
+  </data>
+  <data name="全部会议" xml:space="preserve">
+    <value>すべての会議</value>
+  </data>
+  <data name="清除分组筛选" xml:space="preserve">
+    <value>グループ絞り込みを解除</value>
+  </data>
+  <data name="会议分组" xml:space="preserve">
+    <value>会議グループ</value>
+  </data>
+  <data name="我的分组" xml:space="preserve">
+    <value>マイグループ</value>
+  </data>
+  <data name="还没有自定义分组，点击右上角「新建分组」整理会议。" xml:space="preserve">
+    <value>カスタムグループはまだありません。右上の「新規グループ」から作成できます。</value>
   </data></root>

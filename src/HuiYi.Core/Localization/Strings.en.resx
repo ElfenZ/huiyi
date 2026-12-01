@@ -3134,4 +3134,19 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="{0} 条" xml:space="preserve">
     <value>{0} lines</value>
+  </data>
+  <data name="全部会议" xml:space="preserve">
+    <value>All Meetings</value>
+  </data>
+  <data name="清除分组筛选" xml:space="preserve">
+    <value>Clear group filter</value>
+  </data>
+  <data name="会议分组" xml:space="preserve">
+    <value>Meeting Groups</value>
+  </data>
+  <data name="我的分组" xml:space="preserve">
+    <value>My Groups</value>
+  </data>
+  <data name="还没有自定义分组，点击右上角「新建分组」整理会议。" xml:space="preserve">
+    <value>No custom groups yet. Tap "New Group" above to organize meetings.</value>
   </data></root>

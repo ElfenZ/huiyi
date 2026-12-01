@@ -12,6 +12,7 @@ using Android.Widget;
 using AndroidX.Activity.Result;
 using AndroidX.Activity.Result.Contract;
 using AndroidX.RecyclerView.Widget;
+using Google.Android.Material.BottomSheet;
 using Google.Android.Material.Button;
 using Google.Android.Material.Card;
 using Google.Android.Material.Dialog;
@@ -56,7 +57,6 @@ public sealed class RecordsFragment : Fragment
     private static readonly int ColorTabTrack = Color.Rgb(0xE8, 0xEB, 0xF2);
     private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
     private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
-    private static readonly int ColorPrimaryStroke = Color.Rgb(0xD5, 0xDA, 0xFA);
     private static readonly int ColorOnAir = Color.Rgb(0x22, 0xB0, 0x7D);
     private static readonly int ColorOnAirSoft = Color.Rgb(0xED, 0xF9, 0xF3);
     private static readonly int ColorWarn = Color.Rgb(0xD9, 0x82, 0x2B);
@@ -75,6 +75,7 @@ public sealed class RecordsFragment : Fragment
     private ActivityResultLauncher? importPackageLauncher;
     private ActivityResultLauncher? importMediaLauncher;
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
+    private BottomSheetDialog? activeBottomSheet;
     private AndroidX.AppCompat.App.AlertDialog? mediaImportDialog;
     private TextView? mediaImportFileText;
     private TextView? mediaImportStatusText;
@@ -86,17 +87,19 @@ public sealed class RecordsFragment : Fragment
     // Views
     private TextView? headerTitleText;
     private TextView? headerCountText;
-    private MaterialButton? importMediaBtn;
-    private MaterialButton? importSessionBtn;
+    private MaterialButton? importBtn;
     private LinearLayout? searchBox;
     private TextInputEditText? searchInput;
     private ImageButton? searchClearBtn;
-    private LinearLayout? scopeTrack;
-    private TextView? scopeActiveBtn;
-    private TextView? scopeAllBtn;
-    private TextView? scopeArchivedBtn;
-    private HorizontalScrollView? groupScroll;
-    private LinearLayout? groupRow;
+    private LinearLayout? groupChip;
+    private ImageView? groupChipIcon;
+    private TextView? groupChipText;
+    private ImageView? groupChipChevron;
+    private ImageButton? groupClearBtn;
+    private LinearLayout? scopeChip;
+    private ImageView? scopeChipIcon;
+    private TextView? scopeChipText;
+    private ImageView? scopeChipChevron;
     private RecyclerView? recycler;
     private LinearLayoutManager? layoutManager;
     private SessionCardAdapter? adapter;
@@ -107,7 +110,6 @@ public sealed class RecordsFragment : Fragment
     private int archiveScope = ScopeActive;
     private string selectedGroupId = GroupFilterAll;
     private string searchQuery = "";
-    private string? groupsRenderKey;
     private bool isStarted;
     private bool isImportingPackage;
     private bool suppressSearchChange;
@@ -193,30 +195,33 @@ public sealed class RecordsFragment : Fragment
 
         activePopup?.Dismiss();
         activePopup = null;
+        activeBottomSheet?.Dismiss();
+        activeBottomSheet = null;
         activeDialog?.Dismiss();
         activeDialog = null;
         DismissMediaImportDialog();
 
         headerTitleText = null;
         headerCountText = null;
-        importMediaBtn = null;
-        importSessionBtn = null;
+        importBtn = null;
         searchBox = null;
         searchInput = null;
         searchClearBtn = null;
-        scopeTrack = null;
-        scopeActiveBtn = null;
-        scopeAllBtn = null;
-        scopeArchivedBtn = null;
-        groupScroll = null;
-        groupRow = null;
+        groupChip = null;
+        groupChipIcon = null;
+        groupChipText = null;
+        groupChipChevron = null;
+        groupClearBtn = null;
+        scopeChip = null;
+        scopeChipIcon = null;
+        scopeChipText = null;
+        scopeChipChevron = null;
         recycler = null;
         layoutManager = null;
         adapter = null;
         emptyView = null;
         emptyTitleText = null;
         emptyHintText = null;
-        groupsRenderKey = null;
 
         base.OnDestroyView();
     }
@@ -224,7 +229,6 @@ public sealed class RecordsFragment : Fragment
     public void RefreshLocalization()
     {
         if (!IsAlive()) return;
-        groupsRenderKey = null;
         RefreshAll();
     }
 
@@ -232,17 +236,19 @@ public sealed class RecordsFragment : Fragment
     {
         headerTitleText = root.FindViewById<TextView>(Resource.Id.recordsHeaderTitle);
         headerCountText = root.FindViewById<TextView>(Resource.Id.recordsHeaderCount);
-        importMediaBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsImportMediaBtn);
-        importSessionBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsImportSessionBtn);
+        importBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsImportBtn);
         searchBox = root.FindViewById<LinearLayout>(Resource.Id.recordsSearchBox);
         searchInput = root.FindViewById<TextInputEditText>(Resource.Id.recordsSearchInput);
         searchClearBtn = root.FindViewById<ImageButton>(Resource.Id.recordsSearchClearBtn);
-        scopeTrack = root.FindViewById<LinearLayout>(Resource.Id.recordsScopeTrack);
-        scopeActiveBtn = root.FindViewById<TextView>(Resource.Id.recordsScopeActive);
-        scopeAllBtn = root.FindViewById<TextView>(Resource.Id.recordsScopeAll);
-        scopeArchivedBtn = root.FindViewById<TextView>(Resource.Id.recordsScopeArchived);
-        groupScroll = root.FindViewById<HorizontalScrollView>(Resource.Id.recordsGroupScroll);
-        groupRow = root.FindViewById<LinearLayout>(Resource.Id.recordsGroupRow);
+        groupChip = root.FindViewById<LinearLayout>(Resource.Id.recordsGroupChip);
+        groupChipIcon = root.FindViewById<ImageView>(Resource.Id.recordsGroupChipIcon);
+        groupChipText = root.FindViewById<TextView>(Resource.Id.recordsGroupChipText);
+        groupChipChevron = root.FindViewById<ImageView>(Resource.Id.recordsGroupChipChevron);
+        groupClearBtn = root.FindViewById<ImageButton>(Resource.Id.recordsGroupClearBtn);
+        scopeChip = root.FindViewById<LinearLayout>(Resource.Id.recordsScopeChip);
+        scopeChipIcon = root.FindViewById<ImageView>(Resource.Id.recordsScopeChipIcon);
+        scopeChipText = root.FindViewById<TextView>(Resource.Id.recordsScopeChipText);
+        scopeChipChevron = root.FindViewById<ImageView>(Resource.Id.recordsScopeChipChevron);
         recycler = root.FindViewById<RecyclerView>(Resource.Id.recordsRecycler);
         emptyView = root.FindViewById<View>(Resource.Id.recordsEmptyView);
         emptyTitleText = root.FindViewById<TextView>(Resource.Id.recordsEmptyTitle);
@@ -254,13 +260,14 @@ public sealed class RecordsFragment : Fragment
         var dp = Resources.DisplayMetrics!.Density;
         if (searchBox != null)
         {
-            var bg = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+            var bg = LiveNotesViewBuilder.MakeRounded(ColorGround, 12 * dp);
             bg.SetStroke((int)Math.Max(1, dp), new Color(ColorLine));
             searchBox.Background = bg;
         }
-        if (scopeTrack != null)
+        if (groupClearBtn != null)
         {
-            scopeTrack.Background = LiveNotesViewBuilder.MakeRounded(ColorTabTrack, 10 * dp);
+            groupClearBtn.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 15 * dp);
+            groupClearBtn.SetColorFilter(new Color(ColorPrimary));
         }
     }
 
@@ -279,8 +286,7 @@ public sealed class RecordsFragment : Fragment
 
     private void WireEvents()
     {
-        if (importMediaBtn != null) importMediaBtn.Click += (_, _) => OnImportMediaButtonClicked();
-        if (importSessionBtn != null) importSessionBtn.Click += (_, _) => LaunchImportPackagePicker();
+        if (importBtn != null) importBtn.Click += (_, _) => ShowImportMenu(importBtn);
         if (searchClearBtn != null) searchClearBtn.Click += (_, _) => ClearSearch();
 
         if (searchInput != null)
@@ -298,9 +304,9 @@ public sealed class RecordsFragment : Fragment
             };
         }
 
-        if (scopeActiveBtn != null) scopeActiveBtn.Click += (_, _) => SelectScope(ScopeActive);
-        if (scopeAllBtn != null) scopeAllBtn.Click += (_, _) => SelectScope(ScopeAll);
-        if (scopeArchivedBtn != null) scopeArchivedBtn.Click += (_, _) => SelectScope(ScopeArchived);
+        if (groupChip != null) groupChip.Click += (_, _) => ShowGroupBottomSheet();
+        if (groupClearBtn != null) groupClearBtn.Click += (_, _) => SelectGroupFilter(GroupFilterAll);
+        if (scopeChip != null) scopeChip.Click += (_, _) => ShowScopeMenu(scopeChip);
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -367,54 +373,34 @@ public sealed class RecordsFragment : Fragment
         if (!IsAlive()) return;
         lastListRefreshMs = SystemClock.UptimeMillis();
         RenderLocalizedLabels();
-        RenderScopeVisuals();
-        RenderGroupChips();
+        RenderFilterChips();
         RefreshSessionList();
     }
 
     private void RenderLocalizedLabels()
     {
         if (headerTitleText != null) headerTitleText.Text = L.T("会议记录");
-        if (importMediaBtn != null) importMediaBtn.Text = L.T("导入音视频");
-        if (importSessionBtn != null)
+        if (importBtn != null)
         {
-            importSessionBtn.Text = isImportingPackage ? L.T("导入中…") : L.T("导入会话");
-            importSessionBtn.Enabled = !isImportingPackage;
+            importBtn.Text = isImportingPackage ? L.T("导入中…") : L.T("导入");
+            importBtn.Enabled = !isImportingPackage;
         }
         if (searchInput != null) searchInput.Hint = L.T("搜索标题或内容");
         if (searchClearBtn != null) searchClearBtn.ContentDescription = L.T("清除搜索");
-        if (scopeActiveBtn != null) scopeActiveBtn.Text = L.T("未归档");
-        if (scopeAllBtn != null) scopeAllBtn.Text = L.T("全部");
-        if (scopeArchivedBtn != null) scopeArchivedBtn.Text = L.T("已归档");
+        if (groupClearBtn != null) groupClearBtn.ContentDescription = L.T("清除分组筛选");
     }
 
     private void SelectScope(int nextScope)
     {
         if (archiveScope == nextScope) return;
         archiveScope = nextScope;
-        RenderScopeVisuals();
+        RenderFilterChips();
         RefreshSessionList();
     }
 
-    private void RenderScopeVisuals()
+    private void RenderFilterChips()
     {
         var dp = Resources.DisplayMetrics!.Density;
-        ApplySegmentStyle(scopeActiveBtn, archiveScope == ScopeActive, dp);
-        ApplySegmentStyle(scopeAllBtn, archiveScope == ScopeAll, dp);
-        ApplySegmentStyle(scopeArchivedBtn, archiveScope == ScopeArchived, dp);
-    }
-
-    private static void ApplySegmentStyle(TextView? view, bool selected, float dp)
-    {
-        if (view == null) return;
-        view.Background = selected ? LiveNotesViewBuilder.MakeRounded(Color.White, 8 * dp) : null;
-        view.SetTextColor(new Color(selected ? ColorPrimary : ColorMuted));
-    }
-
-    private void RenderGroupChips()
-    {
-        if (groupRow == null) return;
-
         var groups = Model.Store.Groups;
         if (selectedGroupId != GroupFilterAll
             && selectedGroupId != GroupFilterUngrouped
@@ -423,99 +409,400 @@ public sealed class RecordsFragment : Fragment
             selectedGroupId = GroupFilterAll;
         }
 
-        var key = string.Join("|",
-            L.Language,
-            selectedGroupId,
-            string.Join("|", groups.Select(g => $"{g.Id}:{g.Name}")));
-        if (key == groupsRenderKey) return;
-        groupsRenderKey = key;
-
-        groupRow.RemoveAllViews();
-        var ctx = RequireContext();
-        var dp = Resources.DisplayMetrics!.Density;
-
-        AddGroupChip(ctx, dp, L.T("全部"), selectedGroupId == GroupFilterAll, isCreate: false,
-            onClick: () => SelectGroupFilter(GroupFilterAll));
-
-        AddGroupChip(ctx, dp, L.T("未分组"), selectedGroupId == GroupFilterUngrouped, isCreate: false,
-            onClick: () => SelectGroupFilter(GroupFilterUngrouped));
-
-        foreach (var group in groups)
+        var groupFiltered = selectedGroupId != GroupFilterAll;
+        var groupLabel = selectedGroupId switch
         {
-            var captured = group;
-            var chip = AddGroupChip(ctx, dp, captured.Name, selectedGroupId == captured.Id, isCreate: false,
-                onClick: () => SelectGroupFilter(captured.Id));
-            chip.LongClick += (_, e) =>
-            {
-                e.Handled = true;
-                ShowGroupActionsMenu(chip, captured);
-            };
-        }
+            GroupFilterAll => L.T("全部会议"),
+            GroupFilterUngrouped => L.T("未分组"),
+            _ => groups.FirstOrDefault(g => g.Id == selectedGroupId)?.Name ?? L.T("全部会议"),
+        };
 
-        AddGroupChip(ctx, dp, "＋ " + L.T("新建分组"), selected: false, isCreate: true,
-            onClick: () => ShowGroupNameDialog(editGroup: null, moveSessionId: null),
-            isLast: true);
+        if (groupChip != null)
+        {
+            var bg = LiveNotesViewBuilder.MakeRounded(groupFiltered ? ColorPrimarySoft : Color.White, 18 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(groupFiltered ? ColorPrimary : ColorLine));
+            groupChip.Background = bg;
+        }
+        if (groupChipIcon != null) groupChipIcon.SetColorFilter(new Color(groupFiltered ? ColorPrimary : ColorMuted));
+        if (groupChipText != null)
+        {
+            groupChipText.Text = groupLabel;
+            groupChipText.SetTextColor(new Color(groupFiltered ? ColorPrimary : ColorInk));
+        }
+        if (groupChipChevron != null) groupChipChevron.SetColorFilter(new Color(groupFiltered ? ColorPrimary : ColorMuted));
+        if (groupClearBtn != null) groupClearBtn.Visibility = groupFiltered ? ViewStates.Visible : ViewStates.Gone;
+
+        var scopeFiltered = archiveScope != ScopeActive;
+        var scopeLabel = archiveScope switch
+        {
+            ScopeAll => L.T("全部"),
+            ScopeArchived => L.T("已归档"),
+            _ => L.T("未归档"),
+        };
+        if (scopeChip != null)
+        {
+            var bg = LiveNotesViewBuilder.MakeRounded(scopeFiltered ? ColorPrimarySoft : Color.White, 18 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(scopeFiltered ? ColorPrimary : ColorLine));
+            scopeChip.Background = bg;
+        }
+        if (scopeChipIcon != null) scopeChipIcon.SetColorFilter(new Color(scopeFiltered ? ColorPrimary : ColorMuted));
+        if (scopeChipText != null)
+        {
+            scopeChipText.Text = scopeLabel;
+            scopeChipText.SetTextColor(new Color(scopeFiltered ? ColorPrimary : ColorMuted));
+        }
+        if (scopeChipChevron != null) scopeChipChevron.SetColorFilter(new Color(scopeFiltered ? ColorPrimary : ColorMuted));
     }
 
-    private TextView AddGroupChip(
-        Context ctx,
-        float dp,
-        string label,
-        bool selected,
-        bool isCreate,
-        Action onClick,
-        bool isLast = false)
+    private void ShowImportMenu(View anchor)
     {
-        var pill = new TextView(ctx)
+        if (!IsAlive()) return;
+        activePopup?.Dismiss();
+        var menu = new PopupMenu(RequireContext(), anchor);
+        menu.Menu.Add(0, 1, 0, L.T("导入音视频"));
+        menu.Menu.Add(0, 2, 1, L.T("导入会话"));
+        menu.MenuItemClick += (_, args) =>
         {
-            Text = label,
-            TextSize = 12.5f,
+            if (args.Item?.ItemId == 1) OnImportMediaButtonClicked();
+            else if (args.Item?.ItemId == 2) LaunchImportPackagePicker();
+        };
+        activePopup = menu;
+        menu.Show();
+    }
+
+    private void ShowScopeMenu(View anchor)
+    {
+        if (!IsAlive()) return;
+        activePopup?.Dismiss();
+        var menu = new PopupMenu(RequireContext(), anchor);
+        menu.Menu.Add(0, ScopeActive, 0, (archiveScope == ScopeActive ? "✓ " : "") + L.T("未归档"));
+        menu.Menu.Add(0, ScopeAll, 1, (archiveScope == ScopeAll ? "✓ " : "") + L.T("全部"));
+        menu.Menu.Add(0, ScopeArchived, 2, (archiveScope == ScopeArchived ? "✓ " : "") + L.T("已归档"));
+        menu.MenuItemClick += (_, args) =>
+        {
+            if (args.Item != null) SelectScope(args.Item.ItemId);
+        };
+        activePopup = menu;
+        menu.Show();
+    }
+
+    private void ShowGroupBottomSheet()
+    {
+        if (!IsAlive()) return;
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
+
+        activeBottomSheet?.Dismiss();
+        var sheet = new BottomSheetDialog(ctx);
+
+        // Compute session counts under current archive scope so badges stay accurate.
+        var allSessions = Model.Store.All;
+        var scopedTotal = 0;
+        var ungroupedCount = 0;
+        var perGroupCount = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var raw in allSessions)
+        {
+            var archived = Model.Store.IsArchived(raw.Id);
+            if (!MatchesScope(archived)) continue;
+            scopedTotal++;
+            var gid = Model.Store.GroupOf(raw.Id);
+            if (string.IsNullOrEmpty(gid)) ungroupedCount++;
+            else perGroupCount[gid] = perGroupCount.TryGetValue(gid, out var c) ? c + 1 : 1;
+        }
+
+        var root = new LinearLayout(ctx)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        var sheetBg = new GradientDrawable();
+        sheetBg.SetColor(Color.White);
+        sheetBg.SetCornerRadii([20 * dp, 20 * dp, 20 * dp, 20 * dp, 0, 0, 0, 0]);
+        root.Background = sheetBg;
+        root.SetPadding(0, Dp(10), 0, Dp(18));
+
+        // Drag handle pill
+        var handle = new View(ctx)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(Dp(38), Dp(4))
+            {
+                Gravity = GravityFlags.CenterHorizontal,
+                BottomMargin = Dp(12),
+            },
+            Background = LiveNotesViewBuilder.MakeRounded(Color.Rgb(0xD8, 0xDC, 0xE6), 2 * dp),
+        };
+        root.AddView(handle);
+
+        // Sheet Header: Title + New Group button
+        var headerRow = new LinearLayout(ctx)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        headerRow.SetGravity(GravityFlags.CenterVertical);
+        headerRow.SetPadding(Dp(18), Dp(2), Dp(16), Dp(12));
+
+        var sheetTitle = new TextView(ctx)
+        {
+            Text = L.T("会议分组"),
+            TextSize = 17f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        sheetTitle.SetTypeface(null, TypefaceStyle.Bold);
+        sheetTitle.SetTextColor(new Color(ColorInk));
+        headerRow.AddView(sheetTitle);
+
+        var newBtn = new TextView(ctx)
+        {
+            Text = "+ " + L.T("新建分组"),
+            TextSize = 13f,
             Clickable = true,
             Focusable = true,
         };
-        pill.SetSingleLine(true);
-        pill.Ellipsize = TextUtils.TruncateAt.End;
-        pill.SetMaxWidth((int)(180 * dp));
-        pill.Gravity = GravityFlags.Center;
-        pill.SetMinHeight((int)(34 * dp));
-        pill.SetPadding((int)(12 * dp), (int)(6 * dp), (int)(12 * dp), (int)(6 * dp));
-
-        var bgColor = isCreate
-            ? ColorPrimarySoft
-            : selected
-                ? ColorPrimarySoft
-                : Color.White;
-        var strokeColor = isCreate
-            ? ColorPrimaryStroke
-            : selected
-                ? ColorPrimary
-                : ColorLine;
-        var textColor = isCreate || selected ? ColorPrimary : ColorMuted;
-
-        var bg = LiveNotesViewBuilder.MakeRounded(bgColor, 17 * dp);
-        bg.SetStroke((int)Math.Max(1, dp), new Color(strokeColor));
-        pill.Background = bg;
-        pill.SetTextColor(new Color(textColor));
-        if (selected || isCreate) pill.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-
-        pill.LayoutParameters = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent,
-            ViewGroup.LayoutParams.WrapContent)
+        newBtn.SetTypeface(null, TypefaceStyle.Bold);
+        newBtn.SetTextColor(new Color(ColorPrimary));
+        newBtn.SetPadding(Dp(12), Dp(6), Dp(12), Dp(6));
+        newBtn.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 10 * dp);
+        newBtn.Click += (_, _) =>
         {
-            RightMargin = isLast ? 0 : (int)(8 * dp),
+            sheet.Dismiss();
+            ShowGroupNameDialog(editGroup: null, moveSessionId: null);
+        };
+        headerRow.AddView(newBtn);
+        root.AddView(headerRow);
+
+        var topDivider = new View(ctx)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Math.Max(1, Dp(1))),
+        };
+        topDivider.SetBackgroundColor(new Color(ColorLine));
+        root.AddView(topDivider);
+
+        // Scrollable group list capped at 60% screen height
+        var maxScrollHeight = (int)(Resources.DisplayMetrics.HeightPixels * 0.58f);
+        var scroll = new ScrollView(ctx)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        var list = new LinearLayout(ctx)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        list.SetPadding(Dp(12), Dp(10), Dp(12), Dp(6));
+
+        void AddRow(string label, int count, bool selected, SessionGroup? customGroup, Action onPick)
+        {
+            var row = new LinearLayout(ctx)
+            {
+                Orientation = Orientation.Horizontal,
+                Clickable = true,
+                Focusable = true,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    BottomMargin = Dp(4),
+                },
+            };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetMinimumHeight(Dp(48));
+            row.SetPadding(Dp(12), Dp(8), Dp(8), Dp(8));
+            if (selected)
+                row.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 12 * dp);
+            else
+                row.Background = LiveNotesViewBuilder.MakeRounded(Color.Transparent, 12 * dp);
+
+            var icon = new ImageView(ctx)
+            {
+                LayoutParameters = new LinearLayout.LayoutParams(Dp(19), Dp(19)) { RightMargin = Dp(12) },
+            };
+            icon.SetImageResource(Resource.Drawable.ic_records_folder);
+            icon.SetColorFilter(new Color(selected ? ColorPrimary : ColorMuted));
+            row.AddView(icon);
+
+            var nameView = new TextView(ctx)
+            {
+                Text = label,
+                TextSize = 14.5f,
+                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+            };
+            nameView.SetSingleLine(true);
+            nameView.Ellipsize = TextUtils.TruncateAt.End;
+            nameView.SetTextColor(new Color(selected ? ColorPrimary : ColorInk));
+            if (selected) nameView.SetTypeface(null, TypefaceStyle.Bold);
+            row.AddView(nameView);
+
+            var countBadge = new TextView(ctx)
+            {
+                Text = count.ToString(CultureInfo.InvariantCulture),
+                TextSize = 12f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    LeftMargin = Dp(8),
+                    RightMargin = customGroup != null ? Dp(4) : Dp(6),
+                },
+            };
+            countBadge.SetPadding(Dp(8), Dp(2), Dp(8), Dp(2));
+            countBadge.SetTextColor(new Color(selected ? ColorPrimary : ColorMuted));
+            countBadge.Background = LiveNotesViewBuilder.MakeRounded(selected ? Color.White : ColorGround, 10 * dp);
+            row.AddView(countBadge);
+
+            if (selected)
+            {
+                var check = new ImageView(ctx)
+                {
+                    LayoutParameters = new LinearLayout.LayoutParams(Dp(18), Dp(18)) { RightMargin = Dp(4) },
+                };
+                check.SetImageResource(Resource.Drawable.ic_records_check);
+                check.SetColorFilter(new Color(ColorPrimary));
+                row.AddView(check);
+            }
+
+            if (customGroup != null)
+            {
+                var more = new ImageButton(ctx)
+                {
+                    LayoutParameters = new LinearLayout.LayoutParams(Dp(34), Dp(34)),
+                    ContentDescription = L.T("重命名分组"),
+                };
+                more.SetBackgroundColor(Color.Transparent);
+                more.SetImageResource(Resource.Drawable.ic_more_vert);
+                more.SetColorFilter(new Color(ColorMuted));
+                more.SetPadding(Dp(7), Dp(7), Dp(7), Dp(7));
+                more.SetScaleType(ImageView.ScaleType.FitCenter);
+                more.Click += (_, _) =>
+                {
+                    var captured = customGroup;
+                    ShowGroupActionsMenuInSheet(more, captured, sheet);
+                };
+                row.AddView(more);
+            }
+
+            row.Click += (_, _) =>
+            {
+                sheet.Dismiss();
+                onPick();
+            };
+            list.AddView(row);
+        }
+
+        AddRow(L.T("全部会议"), scopedTotal, selectedGroupId == GroupFilterAll, customGroup: null,
+            onPick: () => SelectGroupFilter(GroupFilterAll));
+        AddRow(L.T("未分组"), ungroupedCount, selectedGroupId == GroupFilterUngrouped, customGroup: null,
+            onPick: () => SelectGroupFilter(GroupFilterUngrouped));
+
+        var midDivider = new View(ctx)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Math.Max(1, Dp(1)))
+            {
+                TopMargin = Dp(6),
+                BottomMargin = Dp(10),
+                LeftMargin = Dp(6),
+                RightMargin = Dp(6),
+            },
+        };
+        midDivider.SetBackgroundColor(new Color(ColorLine));
+        list.AddView(midDivider);
+
+        var sectionLabel = new TextView(ctx)
+        {
+            Text = L.T("我的分组"),
+            TextSize = 12f,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                LeftMargin = Dp(10),
+                BottomMargin = Dp(6),
+            },
+        };
+        sectionLabel.SetTypeface(null, TypefaceStyle.Bold);
+        sectionLabel.SetTextColor(new Color(ColorMuted));
+        list.AddView(sectionLabel);
+
+        var groups = Model.Store.Groups;
+        if (groups.Count == 0)
+        {
+            var hint = new TextView(ctx)
+            {
+                Text = L.T("还没有自定义分组，点击右上角「新建分组」整理会议。"),
+                TextSize = 13f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+            };
+            hint.SetTextColor(new Color(ColorFaint));
+            hint.SetPadding(Dp(10), Dp(6), Dp(10), Dp(12));
+            list.AddView(hint);
+        }
+        else
+        {
+            foreach (var group in groups)
+            {
+                var captured = group;
+                var cnt = perGroupCount.TryGetValue(captured.Id, out var c) ? c : 0;
+                AddRow(captured.Name, cnt, selectedGroupId == captured.Id, customGroup: captured,
+                    onPick: () => SelectGroupFilter(captured.Id));
+            }
+        }
+
+        scroll.AddView(list);
+        root.AddView(scroll);
+
+        sheet.SetContentView(root);
+        if (sheet.Behavior != null)
+        {
+            sheet.Behavior.SkipCollapsed = true;
+            sheet.Behavior.State = BottomSheetBehavior.StateExpanded;
+        }
+        root.Post(() =>
+        {
+            if (scroll.Height > maxScrollHeight)
+            {
+                var lp = scroll.LayoutParameters;
+                if (lp != null)
+                {
+                    lp.Height = maxScrollHeight;
+                    scroll.LayoutParameters = lp;
+                }
+            }
+        });
+
+        activeBottomSheet = sheet;
+        sheet.Show();
+        (root.Parent as View)?.SetBackgroundColor(Color.Transparent);
+    }
+
+    private void ShowGroupActionsMenuInSheet(View anchor, SessionGroup group, BottomSheetDialog sheet)
+    {
+        if (!IsAlive()) return;
+        activePopup?.Dismiss();
+        var menu = new PopupMenu(RequireContext(), anchor);
+        menu.Menu.Add(0, 1, 0, L.T("重命名分组"));
+        menu.Menu.Add(0, 2, 1, L.T("删除分组"));
+
+        menu.MenuItemClick += (_, args) =>
+        {
+            sheet.Dismiss();
+            var latestGroup = Model.Store.Groups.FirstOrDefault(g => g.Id == group.Id);
+            if (latestGroup == null)
+            {
+                ShowToast(L.T("会议或分组已变更，请重新选择。"));
+                RefreshAll();
+                return;
+            }
+
+            if (args.Item?.ItemId == 1)
+                ShowGroupNameDialog(editGroup: latestGroup, moveSessionId: null);
+            else if (args.Item?.ItemId == 2)
+                OnDeleteGroupClicked(latestGroup);
         };
 
-        pill.Click += (_, _) => onClick();
-        groupRow!.AddView(pill);
-        return pill;
+        activePopup = menu;
+        menu.Show();
     }
 
     private void SelectGroupFilter(string groupId)
     {
         if (selectedGroupId == groupId) return;
         selectedGroupId = groupId;
-        groupsRenderKey = null;
-        RenderGroupChips();
+        RenderFilterChips();
         RefreshSessionList();
     }
 
@@ -815,35 +1102,6 @@ public sealed class RecordsFragment : Fragment
     }
 
     // MARK: Group Management
-
-    private void ShowGroupActionsMenu(View anchor, SessionGroup group)
-    {
-        if (!IsAlive()) return;
-
-        activePopup?.Dismiss();
-        var menu = new PopupMenu(RequireContext(), anchor);
-        menu.Menu.Add(0, 1, 0, L.T("重命名分组"));
-        menu.Menu.Add(0, 2, 1, L.T("删除分组"));
-
-        menu.MenuItemClick += (_, args) =>
-        {
-            var latestGroup = Model.Store.Groups.FirstOrDefault(g => g.Id == group.Id);
-            if (latestGroup == null)
-            {
-                ShowToast(L.T("会议或分组已变更，请重新选择。"));
-                RefreshAll();
-                return;
-            }
-
-            if (args.Item?.ItemId == 1)
-                ShowGroupNameDialog(editGroup: latestGroup, moveSessionId: null);
-            else if (args.Item?.ItemId == 2)
-                OnDeleteGroupClicked(latestGroup);
-        };
-
-        activePopup = menu;
-        menu.Show();
-    }
 
     private void OnDeleteGroupClicked(SessionGroup group)
     {
@@ -1464,7 +1722,6 @@ public sealed class RecordsFragment : Fragment
             UpdateSearchClearVisibility();
         }
 
-        groupsRenderKey = null;
         RefreshAll();
 
         var index = currentItems.FindIndex(item => item.Id == importedId);
