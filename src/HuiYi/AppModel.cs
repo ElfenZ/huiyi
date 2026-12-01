@@ -1,3 +1,4 @@
+using System.IO;
 using HuiYi.Localization;
 using System.Windows;
 using System.Windows.Threading;
@@ -423,6 +424,43 @@ public sealed class AppModel
             });
         }
         return count;
+    }
+
+    /// Attaches a PNG screenshot to a meeting and optionally runs AI vision extraction in the background.
+    public MeetingSnapshot? AttachSnapshot(string sessionId, double secondsIn, byte[] pngBytes)
+    {
+        var snap = Store.AddSnapshot(sessionId, secondsIn, pngBytes, ".png");
+        if (snap == null) return null;
+        Say(L.T("已保存会议截图"));
+        if (Settings.SnapshotVisionOn && Ai.HasKey)
+            _ = DescribeSnapshotAsync(sessionId, snap.Id, pngBytes);
+        return snap;
+    }
+
+    public async Task<bool> DescribeSnapshotAsync(string sessionId, string snapshotId, byte[]? pngBytes = null)
+    {
+        if (!Ai.HasKey) return false;
+        try
+        {
+            if (pngBytes == null)
+            {
+                var snap = Store.Snapshot(sessionId)?.Snapshots?.FirstOrDefault(x => x.Id == snapshotId);
+                if (snap == null) return false;
+                var path = Path.Combine(Store.SessionFolder(sessionId), "snapshots", snap.FileName);
+                if (!File.Exists(path)) return false;
+                pngBytes = await File.ReadAllBytesAsync(path);
+            }
+            var caption = await Ai.DescribeImageAsync(pngBytes, "image/png");
+            if (string.IsNullOrWhiteSpace(caption)) return false;
+            Store.SetSnapshotCaption(sessionId, snapshotId, caption);
+            Ui(() => NotesChanged?.Invoke());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"snapshot: vision failed ({ex.GetType().Name})");
+            return false;
+        }
     }
 
     /// Whether this speaker has a saved or live voiceprint centroid that can be enrolled in the global library.

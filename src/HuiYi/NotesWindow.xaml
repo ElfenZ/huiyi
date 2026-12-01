@@ -108,6 +108,10 @@
                             <Ellipse x:Name="ScratchpadDot" Width="5" Height="5" Fill="#6C7BFF" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
+                    <Button x:Name="SnipBtn" Style="{StaticResource NightIconBtn}" Margin="4,0,0,0" Width="28" Height="26" Padding="0"
+                            ToolTip="{local:Loc Key='截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要'}" Click="Snip_Click">
+                        <TextBlock Text="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
                 </StackPanel>
             </DockPanel>
 

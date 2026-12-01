@@ -279,6 +279,51 @@ public sealed class AiClient
         throw new AiException(AiFailure.RateLimited);
     }
 
+    /// Multimodal image understanding through the active OpenAI-compatible AI provider (strictly omitting max_tokens
+    /// and respecting platform thinking-off switches). Returns null gracefully when the active model is text-only.
+    public async Task<string?> DescribeImageAsync(byte[] imageBytes, string mimeType = "image/png",
+        string? instruction = null, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        if (Current is not { } p || !HasKey || State == KeyState.Invalid || imageBytes == null || imageBytes.Length == 0)
+            return null;
+
+        var dataUrl = $"data:{mimeType};base64,{Convert.ToBase64String(imageBytes)}";
+        var prompt = string.IsNullOrWhiteSpace(instruction)
+            ? "这是会议中的屏幕截图（可能是 PPT、流程图、数据表或白板）。请用简洁的中文提炼图中的核心标题、关键数据、架构要点或结论（不超过 120 字，不要寒暄）。"
+            : instruction;
+
+        var userContent = new JsonArray(
+            new JsonObject { ["type"] = "text", ["text"] = prompt },
+            new JsonObject
+            {
+                ["type"] = "image_url",
+                ["image_url"] = new JsonObject { ["url"] = dataUrl },
+            });
+        var body = Body(p, new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = "You extract concise factual information from meeting screen captures." },
+            new JsonObject { ["role"] = "user", ["content"] = userContent }), json: false, temperature: 0.1);
+
+        await Acquire(Priority.Notes, p.Info.Spacing, ct);
+        try
+        {
+            var root = await Post(p, "chat/completions", body, timeout ?? TimeSpan.FromSeconds(35), ct);
+            var text = root["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var cleaned = StripThinking(text).Trim();
+            return cleaned.Length == 0 ? null : cleaned;
+        }
+        catch (Exception ex)
+        {
+            // Text-only models return 400/422 for image_url blocks: fail softly without logging image data.
+            Log.Debug($"ai: vision unavailable ({ex.GetType().Name})");
+            return null;
+        }
+        finally
+        {
+            Release();
+        }
+    }
+
     /// Reasoning models that can't be told to skip thinking put it in <think>…</think>: drop it.
     internal static string StripThinking(string text)
     {

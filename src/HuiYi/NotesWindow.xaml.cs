@@ -301,6 +301,20 @@ public partial class NotesWindow : Window
         vm.Starred = model.Store.ToggleLineStar(id, vm.Id);
     }
 
+    private async void Snip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sessionId is not { } id || model.Store.Snapshot(id) is not { } s) return;
+        var wasVisible = IsVisible;
+        if (wasVisible) Hide();
+        await Task.Delay(120);
+        byte[]? png = null;
+        try { png = ScreenSnipWindow.Capture(); }
+        finally { if (wasVisible) Show(); }
+        if (png == null) return;
+        var elapsed = Math.Max(0, (DateTime.UtcNow - s.StartedAt.ToUniversalTime()).TotalSeconds);
+        model.AttachSnapshot(id, elapsed, png);
+    }
+
     private void Scratchpad_Click(object sender, RoutedEventArgs e)
     {
         if (sessionId is not { } id || model.Store.Snapshot(id) is not { } s) return;

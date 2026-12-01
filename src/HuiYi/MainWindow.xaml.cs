@@ -177,6 +177,7 @@ public partial class MainWindow : Window
         {
             LineVM.Sync(lines, snap, displayMode: displayMode);
             RenderSpeakers(snap);
+            RenderSnapshots(snap);
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
@@ -698,6 +699,192 @@ public partial class MainWindow : Window
         model.Store.SetUserNotes(id, next);
         UserNotesSavedHint.Foreground = Theme.OnAir;
         UserNotesSavedHint.Text = L.T("✓ 已保存");
+    }
+
+    private async void CaptureSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is not { } id || model.Store.Snapshot(id) is not { } s) return;
+        var prevState = WindowState;
+        WindowState = WindowState.Minimized;
+        await Task.Delay(180);
+        byte[]? png = null;
+        try { png = ScreenSnipWindow.Capture(); }
+        finally { WindowState = prevState == WindowState.Minimized ? WindowState.Normal : prevState; Activate(); }
+        if (png == null) return;
+        var t = s.Id == model.LiveSessionId
+            ? Math.Max(0, (DateTime.UtcNow - s.StartedAt.ToUniversalTime()).TotalSeconds)
+            : s.Lines.LastOrDefault()?.T ?? 0;
+        model.AttachSnapshot(id, t, png);
+        ShowDetail(id, keepTab: true);
+    }
+
+    private void RenderSnapshots(Session session)
+    {
+        SnapshotsStrip.Children.Clear();
+        var items = session.Snapshots;
+        if (items == null || items.Count == 0)
+        {
+            SnapshotsCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        SnapshotsCard.Visibility = Visibility.Visible;
+        SnapshotsCountText.Text = L.F("{0} 张截图", items.Count);
+        var folder = Path.Combine(model.Store.SessionFolder(session.Id), "snapshots");
+        var localStart = session.StartedAt.ToLocalTime();
+
+        foreach (var snap in items.OrderBy(x => x.T))
+        {
+            var imgPath = Path.Combine(folder, snap.FileName);
+            if (!File.Exists(imgPath)) continue;
+
+            var tile = new Border
+            {
+                Width = 204,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0xF9, 0xFC)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8),
+                Margin = new Thickness(0, 0, 10, 0),
+            };
+            var stack = new StackPanel();
+
+            var bmp = new System.Windows.Media.Imaging.BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 360;
+            bmp.UriSource = new Uri(imgPath);
+            bmp.EndInit();
+            bmp.Freeze();
+
+            var thumbBorder = new Border
+            {
+                Height = 104,
+                CornerRadius = new CornerRadius(7),
+                ClipToBounds = true,
+                Cursor = Cursors.Hand,
+                Background = System.Windows.Media.Brushes.Black,
+                Child = new Image { Source = bmp, Stretch = System.Windows.Media.Stretch.UniformToFill },
+                ToolTip = L.T("点击查看大图"),
+            };
+            var capturedPath = imgPath;
+            var capturedTime = NotesPrompt.ClockAt(localStart, snap.T);
+            thumbBorder.MouseLeftButtonUp += (_, _) => ShowImageLightbox(capturedPath, capturedTime, snap.Caption);
+            stack.Children.Add(thumbBorder);
+
+            var meta = new DockPanel { Margin = new Thickness(0, 7, 0, 0) };
+            var delBtn = new Button
+            {
+                Content = "×",
+                Style = (Style)FindResource("GhostBtn"),
+                FontSize = 12,
+                Padding = new Thickness(5, 0, 5, 0),
+                ToolTip = L.T("删除截图"),
+            };
+            var snapId = snap.Id;
+            var sid = session.Id;
+            delBtn.Click += (_, _) =>
+            {
+                model.Store.RemoveSnapshot(sid, snapId);
+                ShowDetail(sid, keepTab: true);
+            };
+            DockPanel.SetDock(delBtn, Dock.Right);
+            meta.Children.Add(delBtn);
+
+            if (string.IsNullOrWhiteSpace(snap.Caption) && model.Ai.HasKey)
+            {
+                var visionBtn = new Button
+                {
+                    Content = L.T("AI 识图"),
+                    Style = (Style)FindResource("GhostBtn"),
+                    FontSize = 11,
+                    Foreground = Theme.Primary,
+                    Padding = new Thickness(6, 0, 6, 0),
+                    Margin = new Thickness(0, 0, 2, 0),
+                };
+                visionBtn.Click += async (_, _) =>
+                {
+                    visionBtn.IsEnabled = false;
+                    visionBtn.Content = L.T("识图中…");
+                    var ok = await model.DescribeSnapshotAsync(sid, snapId);
+                    if (!ok) model.Say(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
+                    ShowDetail(sid, keepTab: true);
+                };
+                DockPanel.SetDock(visionBtn, Dock.Right);
+                meta.Children.Add(visionBtn);
+            }
+
+            meta.Children.Add(new TextBlock
+            {
+                Text = capturedTime,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Theme.Primary,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            stack.Children.Add(meta);
+
+            if (!string.IsNullOrWhiteSpace(snap.Caption))
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = snap.Caption,
+                    FontSize = 11.5,
+                    Foreground = Theme.Grey,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxHeight = 46,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 4, 0, 0),
+                    ToolTip = snap.Caption,
+                });
+            }
+
+            tile.Child = stack;
+            SnapshotsStrip.Children.Add(tile);
+        }
+    }
+
+    private void ShowImageLightbox(string imagePath, string clock, string? caption)
+    {
+        if (!File.Exists(imagePath)) return;
+        var full = new System.Windows.Media.Imaging.BitmapImage();
+        full.BeginInit();
+        full.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        full.UriSource = new Uri(imagePath);
+        full.EndInit();
+        full.Freeze();
+
+        var win = new Window
+        {
+            Owner = this,
+            Title = $"{L.T("会议截图")} · {clock}",
+            Width = Math.Min(1100, SystemParameters.WorkArea.Width * 0.85),
+            Height = Math.Min(760, SystemParameters.WorkArea.Height * 0.85),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0x18, 0x22)),
+        };
+        var dock = new DockPanel();
+        if (!string.IsNullOrWhiteSpace(caption))
+        {
+            var capBar = new Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0x22, 0x33)),
+                Padding = new Thickness(18, 12, 18, 12),
+                Child = new TextBlock
+                {
+                    Text = caption,
+                    Foreground = System.Windows.Media.Brushes.White,
+                    FontSize = 13,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            };
+            DockPanel.SetDock(capBar, Dock.Bottom);
+            dock.Children.Add(capBar);
+        }
+        dock.Children.Add(new Image { Source = full, Stretch = System.Windows.Media.Stretch.Uniform, Margin = new Thickness(14) });
+        win.Content = dock;
+        win.KeyDown += (_, e) => { if (e.Key == Key.Escape) win.Close(); };
+        win.ShowDialog();
     }
 
     private void ExpandNotes_Click(object sender, RoutedEventArgs e)

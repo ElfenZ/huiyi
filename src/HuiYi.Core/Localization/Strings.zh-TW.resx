@@ -3711,4 +3711,43 @@
   <data name="试试切换上方筛选条件或清空搜索关键词。" xml:space="preserve">
     <value>試試切換上方篩選條件或清空搜尋關鍵字。</value>
   </data>
+  <data name="{0} 张截图" xml:space="preserve">
+    <value>{0} 張截圖</value>
+  </data>
+  <data name="截取画面" xml:space="preserve">
+    <value>截取畫面</value>
+  </data>
+  <data name="识图中…" xml:space="preserve">
+    <value>識圖中…</value>
+  </data>
+  <data name="AI 识图" xml:space="preserve">
+    <value>AI 識圖</value>
+  </data>
+  <data name="拖动框选 PPT 或画面区域 · Enter 截取全屏 · Esc 取消" xml:space="preserve">
+    <value>拖曳框選 PPT 或畫面區域 · Enter 截取全螢幕 · Esc 取消</value>
+  </data>
+  <data name="截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要" xml:space="preserve">
+    <value>截取會議畫面（PPT / 流程圖），可選 AI 識圖融合進紀要</value>
+  </data>
+  <data name="当前模型暂不支持识图，请换用支持视觉的模型" xml:space="preserve">
+    <value>目前模型暫不支援識圖，請換用支援視覺的模型</value>
+  </data>
+  <data name="截取当前屏幕区域作为会议插图，可自动 AI 识图" xml:space="preserve">
+    <value>截取目前螢幕區域作為會議插圖，可自動 AI 識圖</value>
+  </data>
+  <data name="已保存会议截图" xml:space="preserve">
+    <value>已儲存會議截圖</value>
+  </data>
+  <data name="删除截图" xml:space="preserve">
+    <value>刪除截圖</value>
+  </data>
+  <data name="点击查看大图" xml:space="preserve">
+    <value>點擊檢視大圖</value>
+  </data>
+  <data name="截取全屏" xml:space="preserve">
+    <value>截取全螢幕</value>
+  </data>
+  <data name="会议截图" xml:space="preserve">
+    <value>會議截圖</value>
+  </data>
 </root>

@@ -88,6 +88,16 @@ public sealed class AppSettings
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }
+    /// Automatically run AI vision description on captured meeting screenshots when an AI service is configured.
+    public bool SnapshotVisionOn { get; set; } = true;
+    /// Optional local compressed audio retention for click-to-replay transcript verification (off by default, never synced).
+    public bool KeepAudio { get; set; }
+    /// Automatic retention window in days for locally kept meeting audio (0 = keep until deleted).
+    public int AudioRetentionDays { get; set; } = 30;
+    /// Notify when a meeting app activates the microphone while HuiYi is idle (never auto-records without user click).
+    public bool MeetingDetectPrompt { get; set; } = true;
+    /// Android floating bilingual subtitle overlay toggle (requires SYSTEM_ALERT_WINDOW on demand).
+    public bool AndroidFloatingSubtitles { get; set; }
     public bool OnboardingDone { get; set; }
     /// Optional WebDAV cloud sync configuration (passwords and E2EE passphrases live only in AIKey).
     public Sync.SyncSettings Sync { get; set; } = new();

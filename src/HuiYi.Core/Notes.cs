@@ -557,10 +557,24 @@ public sealed class NotesEngine
             var mine = Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), template.Id) ?? [];
             var glossary = mine.Count == 0 ? ""
                 : "\n\nThe user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", mine);
-            var userNotesExtra = string.IsNullOrWhiteSpace(session.UserNotes) ? ""
-                : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{session.UserNotes.Trim()}";
+            var userNotesParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(session.UserNotes))
+                userNotesParts.Add(session.UserNotes.Trim());
+            if (session.Snapshots is { Count: > 0 })
+            {
+                var described = session.Snapshots
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Caption))
+                    .OrderBy(x => x.T)
+                    .Select(x => $"[{TranscriptExport.Clock(x.T)} 画面截图] {x.Caption!.Trim()}")
+                    .ToList();
+                if (described.Count > 0)
+                    userNotesParts.Add("会议截图要点（多模态识图）：\n" + string.Join("\n", described));
+            }
+            var mergedUserNotes = userNotesParts.Count > 0 ? string.Join("\n\n", userNotesParts) : null;
+            var userNotesExtra = mergedUserNotes == null ? ""
+                : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{mergedUserNotes}";
             var prompt = estimate <= NotesBatch.MaxPromptChars
-                ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: session.UserNotes) + glossary : null;
+                ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: mergedUserNotes) + glossary : null;
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {

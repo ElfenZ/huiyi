@@ -3711,4 +3711,43 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="试试切换上方筛选条件或清空搜索关键词。" xml:space="preserve">
     <value>필터를 변경하거나 검색어를 지워보세요.</value>
   </data>
+  <data name="{0} 张截图" xml:space="preserve">
+    <value>{0}장</value>
+  </data>
+  <data name="截取画面" xml:space="preserve">
+    <value>화면 캡처</value>
+  </data>
+  <data name="识图中…" xml:space="preserve">
+    <value>인식 중…</value>
+  </data>
+  <data name="AI 识图" xml:space="preserve">
+    <value>AI 인식</value>
+  </data>
+  <data name="拖动框选 PPT 或画面区域 · Enter 截取全屏 · Esc 取消" xml:space="preserve">
+    <value>드래그하여 영역 선택 · Enter 전체 화면 · Esc 취소</value>
+  </data>
+  <data name="截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要" xml:space="preserve">
+    <value>회의 화면(슬라이드/도표) 캡처 및 선택적 AI 이미지 요약</value>
+  </data>
+  <data name="当前模型暂不支持识图，请换用支持视觉的模型" xml:space="preserve">
+    <value>현재 모델은 이미지 입력을 지원하지 않습니다. 멀티모달 모델을 사용해 보세요.</value>
+  </data>
+  <data name="截取当前屏幕区域作为会议插图，可自动 AI 识图" xml:space="preserve">
+    <value>화면 영역을 캡처해 회의에 첨부합니다 (AI 자동 인식 지원)</value>
+  </data>
+  <data name="已保存会议截图" xml:space="preserve">
+    <value>회의 스크린샷을 저장했습니다</value>
+  </data>
+  <data name="删除截图" xml:space="preserve">
+    <value>스크린샷 삭제</value>
+  </data>
+  <data name="点击查看大图" xml:space="preserve">
+    <value>클릭하여 크게 보기</value>
+  </data>
+  <data name="截取全屏" xml:space="preserve">
+    <value>전체 화면 캡처</value>
+  </data>
+  <data name="会议截图" xml:space="preserve">
+    <value>회의 스크린샷</value>
+  </data>
 </root>

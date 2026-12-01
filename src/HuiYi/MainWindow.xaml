@@ -247,6 +247,8 @@
                                     <DockPanel Margin="0,0,0,6">
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock x:Name="UserNotesSavedHint" Foreground="#9AA1B2" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button Content="{local:Loc Key='截取画面'}" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="8,2" Margin="0,0,4,0"
+                                                    Click="CaptureSnapshot_Click" ToolTip="{local:Loc Key='截取当前屏幕区域作为会议插图，可自动 AI 识图'}"/>
                                             <Button Content="{local:Loc Key='展开编辑'}" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="8,2"
                                                     Click="ExpandNotes_Click" ToolTip="{local:Loc Key='打开完整随手记窗口，支持快捷标签与时间戳'}"/>
                                         </StackPanel>
@@ -270,6 +272,22 @@
                                                  MinHeight="24" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="30,0,4,0" FontSize="13.5"
                                                  TextChanged="UserNotes_TextChanged" GotKeyboardFocus="UserNotes_GotFocus" LostFocus="UserNotes_LostFocus"/>
                                     </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="SnapshotsCard" Background="#FFFFFF" BorderBrush="#E6E9F2" BorderThickness="1.1" CornerRadius="12" Margin="0,0,0,12" Padding="16,12" Visibility="Collapsed">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock x:Name="SnapshotsCountText" DockPanel.Dock="Right" Foreground="#9AA1B2" FontSize="11.5" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="22" Height="22" CornerRadius="6" Background="#ECEEFC" Margin="0,0,8,0">
+                                                <TextBlock Text="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#4F5BD5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="{local:Loc Key='会议截图'}" FontSize="13" FontWeight="SemiBold" Foreground="#1E2235" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="SnapshotsStrip" Orientation="Horizontal"/>
+                                    </ScrollViewer>
                                 </StackPanel>
                             </Border>
                             <ContentControl x:Name="NotesHost"/>

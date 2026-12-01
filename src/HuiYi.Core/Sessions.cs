@@ -49,6 +49,18 @@ public sealed class LineFix
     }
 }
 
+/// One screen capture attached to a meeting (stored locally under the meeting folder's snapshots/).
+public sealed class MeetingSnapshot
+{
+    public string Id { get; set; } = "";
+    /// Seconds since the start of the meeting when the screenshot was taken.
+    public double T { get; set; }
+    public string FileName { get; set; } = "";
+    /// Optional AI vision description or user caption fused into AI meeting notes.
+    public string? Caption { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public sealed class Session
 {
     public string Id { get; set; } = "";
@@ -73,6 +85,8 @@ public sealed class Session
     /// Normalized speaker voiceprint centroids keyed by voice id (embedding vectors only, never audio),
     /// enabling post-meeting enrollment into the global VoiceLibrary.
     public Dictionary<string, float[]>? VoiceVectors { get; set; }
+    /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
+    public List<MeetingSnapshot>? Snapshots { get; set; }
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -307,6 +321,72 @@ public sealed partial class SessionStore
         return nowDone;
     }
 
+    /// Returns the local directory path for meeting `id` (for resolving attached snapshots or local recordings).
+    public string SessionFolder(string id) => Folder(id);
+
+    /// Saves a meeting screenshot image into `<session>/snapshots/<file>` and records metadata immediately.
+    public MeetingSnapshot? AddSnapshot(string id, double t, byte[] imageBytes, string ext = ".png", string? caption = null)
+    {
+        if (imageBytes == null || imageBytes.Length == 0) return null;
+        var cleanExt = string.IsNullOrWhiteSpace(ext) ? ".png" : (ext.StartsWith('.') ? ext : "." + ext);
+        var snapId = Guid.NewGuid().ToString("N")[..10];
+        var fileName = $"{snapId}{cleanExt.ToLowerInvariant()}";
+        var dir = Path.Combine(Folder(id), "snapshots");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, fileName), imageBytes);
+
+        var entry = new MeetingSnapshot
+        {
+            Id = snapId,
+            T = Math.Max(0, Math.Round(t, 2)),
+            FileName = fileName,
+            Caption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim(),
+            CreatedAt = DateTime.UtcNow,
+        };
+        var added = false;
+        Mutate(id, s =>
+        {
+            s.Snapshots ??= [];
+            s.Snapshots.Add(entry);
+            added = true;
+        });
+        if (!added) return null;
+        SaveNow(id);
+        return entry;
+    }
+
+    public void SetSnapshotCaption(string id, string snapshotId, string? caption)
+    {
+        var changed = false;
+        Mutate(id, s =>
+        {
+            var hit = s.Snapshots?.FirstOrDefault(x => x.Id == snapshotId);
+            if (hit == null) return;
+            hit.Caption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+            changed = true;
+        });
+        if (changed) SaveNow(id);
+    }
+
+    public void RemoveSnapshot(string id, string snapshotId)
+    {
+        string? fileName = null;
+        Mutate(id, s =>
+        {
+            if (s.Snapshots == null) return;
+            var hit = s.Snapshots.FirstOrDefault(x => x.Id == snapshotId);
+            if (hit == null) return;
+            fileName = hit.FileName;
+            s.Snapshots.Remove(hit);
+            if (s.Snapshots.Count == 0) s.Snapshots = null;
+        });
+        if (fileName != null)
+        {
+            SaveNow(id);
+            try { File.Delete(Path.Combine(Folder(id), "snapshots", fileName)); } catch { }
+        }
+    }
+
     /// Saves personal scratchpad notes for a meeting (blank clears the field).
     public void SetUserNotes(string id, string? notes)
     {
@@ -365,6 +445,10 @@ public sealed partial class SessionStore
                 SpeakerDisplay = s.SpeakerDisplay,
                 UserNotes = s.UserNotes,
                 VoiceVectors = s.VoiceVectors == null ? null : s.VoiceVectors.ToDictionary(kv => kv.Key, kv => (float[])kv.Value.Clone()),
+                Snapshots = s.Snapshots?.Select(x => new MeetingSnapshot
+                {
+                    Id = x.Id, T = x.T, FileName = x.FileName, Caption = x.Caption, CreatedAt = x.CreatedAt,
+                }).ToList(),
             };
         }
     }
@@ -569,6 +653,19 @@ public static class TranscriptExport
             sb.AppendLine("## 我的笔记");
             sb.AppendLine();
             sb.AppendLine(s.UserNotes.Trim());
+            sb.AppendLine();
+        }
+        if (s.Snapshots is { Count: > 0 })
+        {
+            sb.AppendLine("## 会议截图");
+            sb.AppendLine();
+            foreach (var snap in s.Snapshots.OrderBy(x => x.T))
+            {
+                sb.AppendLine($"- **{At(snap.T)}** `snapshots/{snap.FileName}`");
+                sb.AppendLine($"  ![{At(snap.T)}](snapshots/{snap.FileName})");
+                if (!string.IsNullOrWhiteSpace(snap.Caption))
+                    sb.AppendLine($"  > {snap.Caption.Replace("\n", "\n  > ")}");
+            }
             sb.AppendLine();
         }
         sb.AppendLine("## 逐字稿");
