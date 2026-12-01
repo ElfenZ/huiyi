@@ -14,6 +14,7 @@ using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
 using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.Button;
+using Google.Android.Material.Card;
 using Google.Android.Material.CheckBox;
 using Google.Android.Material.Dialog;
 using Google.Android.Material.ProgressIndicator;
@@ -758,14 +759,14 @@ public sealed class SessionDetailActivity : AppCompatActivity
             Text = snap?.UserNotes ?? "",
             Hint = L.T("输入随手记…"),
             TextSize = 14f,
-            MinLines = 4,
-            MaxLines = 8,
             Gravity = GravityFlags.Top | GravityFlags.Start,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
                 TopMargin = (int)(10 * dp),
             },
         };
+        input.SetMinLines(4);
+        input.SetMaxLines(8);
         input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
         input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
         input.Background = LiveNotesViewBuilder.MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
@@ -780,7 +781,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             {
                 Model.Store.SetUserNotes(sessionId, input.Text);
                 notesRenderKey = null;
-                RefreshAll();
+                RefreshAll(allowSearchJump: false);
             })!
             .Show();
     }
@@ -788,7 +789,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private void OnDetailStarClicked(DetailLineItem item)
     {
         Model.Store.ToggleLineStar(sessionId, item.Id);
-        RefreshAll();
+        RefreshAll(allowSearchJump: false);
     }
 
     private View? CreateTermLearnButton(NoteTerm term)
@@ -1189,6 +1190,23 @@ public sealed class SessionDetailActivity : AppCompatActivity
         };
         body.AddView(helper);
 
+        CheckBox? rememberCheck = null;
+        if (Model.CanEnrollVoice(sessionId, voice))
+        {
+            rememberCheck = new CheckBox(this)
+            {
+                Text = L.T("记住 TA 的声音（下次开会自动识别）"),
+                Checked = !string.IsNullOrEmpty(currentName) && Model.Voices.HasName(currentName),
+                TextSize = 13f,
+            };
+            rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+            rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(10 * dp),
+            };
+            body.AddView(rememberCheck);
+        }
+
         activeDialog?.Dismiss();
         var builder = new MaterialAlertDialogBuilder(this)
             .SetTitle(L.F("给「发言人 {0}」起个名字", number))!
@@ -1197,6 +1215,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
             {
                 var name = input.Text?.Trim() ?? "";
                 Model.RenameVoice(sessionId, voice, name);
+                if (rememberCheck?.Checked == true && name.Length > 0 && Model.EnrollVoice(sessionId, voice, name))
+                    ShowToast(L.F("已记住「{0}」的声纹", name));
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { });
 

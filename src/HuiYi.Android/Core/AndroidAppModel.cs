@@ -26,6 +26,7 @@ public sealed class AndroidAppModel
     public TranslationService Translator { get; }
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
+    public VoiceLibrary Voices { get; }
     public List<NoteTemplate> MyTemplates { get; }
     public SyncEngine Sync { get; }
     public AndroidUpdater Updates { get; }
@@ -84,6 +85,7 @@ public sealed class AndroidAppModel
         Translator = new TranslationService(Ai);
         MyTemplates = NoteTemplates.LoadMine();
         Glossary = new Glossary();
+        Voices = new VoiceLibrary();
         Updates = new AndroidUpdater(global::Android.App.Application.Context, Ui);
         Notes = new NotesEngine(Ai, Store)
         {
@@ -248,7 +250,7 @@ public sealed class AndroidAppModel
                 return finder.Points(samples, heard.SentenceEnds());
             };
             var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
-                tagger, new SpeakerNamer(Ai, Store));
+                tagger, new SpeakerNamer(Ai, Store), Voices);
             meeting.SubtitleChanged += s => Ui(() =>
             {
                 CurrentSubtitle = s.Live ? s : null;
@@ -575,6 +577,28 @@ public sealed class AndroidAppModel
             });
         }
         return count;
+    }
+
+    /// Whether this speaker has a live or saved voiceprint centroid that can be enrolled in the global library.
+    public bool CanEnrollVoice(string sessionId, int voice) => VoiceVectorOf(sessionId, voice) != null;
+
+    /// Enrolls a speaker's voiceprint centroid into the cross-meeting global voice library.
+    public bool EnrollVoice(string sessionId, int voice, string name)
+    {
+        var vec = VoiceVectorOf(sessionId, voice);
+        if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
+        var ok = Voices.Enroll(name, vec) != null;
+        if (ok) Ui(() => StateChanged?.Invoke());
+        return ok;
+    }
+
+    private float[]? VoiceVectorOf(string sessionId, int voice)
+    {
+        MeetingController? meeting;
+        lock (engineGate) meeting = Meeting;
+        if (meeting?.SessionId == sessionId && meeting.VoiceCentroid(voice) is { Length: > 0 } live)
+            return live;
+        return Store.Snapshot(sessionId)?.VoiceVectors?.GetValueOrDefault(voice.ToString());
     }
 
     /// Names a voice in a session and merges voices automatically if another already shares that name.

@@ -400,6 +400,16 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
         lock (gate) clusterer.Merge(from, into);
     }
 
+    /// Returns the unit-normalized voiceprint centroid for `voice` in the active meeting, if available.
+    public float[]? CentroidOf(int voice)
+    {
+        lock (gate)
+        {
+            if (voice < 0 || voice >= clusterer.Sums.Count) return null;
+            return VoiceLibrary.Normalize(clusterer.Sums[voice]);
+        }
+    }
+
     /// Which known voice a stretch of audio sounds like, without counting it (for finding where the
     /// speaker changes inside a line). Null with fewer than two known voices or when unsure.
     public int? Nearest(float[] voiceprint, float minSim, float margin)

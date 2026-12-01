@@ -1959,37 +1959,99 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="删除分组「{0}」？" xml:space="preserve">
     <value>Delete group “{0}”?</value>
   </data>
-  <data name="导入音视频" xml:space="preserve"><value>Import audio/video</value></data>
-  <data name="文件没有可识别的音轨" xml:space="preserve"><value>This file has no readable audio track</value></data>
-  <data name="文件中未识别到语音" xml:space="preserve"><value>No speech was detected in this file</value></data>
-  <data name="请输入有效的视频链接" xml:space="preserve"><value>Enter a valid video URL</value></data>
-  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve"><value>Install FFmpeg and add it to PATH before importing a video URL</value></data>
-  <data name="视频下载失败，请检查链接或网络" xml:space="preserve"><value>Download failed. Check the URL and connection</value></data>
-  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve"><value>Paste a video URL or choose a local file</value></data>
-  <data name="选择本地文件" xml:space="preserve"><value>Choose local file</value></data>
-  <data name="识别链接" xml:space="preserve"><value>Transcribe URL</value></data>
-  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve"><value>Transcribe on-device, then generate meeting notes</value></data>
-  <data name="音视频文件" xml:space="preserve"><value>Audio and video files</value></data>
-  <data name="所有文件" xml:space="preserve"><value>All files</value></data>
-  <data name="正在准备识别模型…" xml:space="preserve"><value>Preparing recognition model…</value></data>
-  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve"><value>Downloading audio. First use also downloads yt-dlp…</value></data>
-  <data name="正在识别音轨…" xml:space="preserve"><value>Transcribing audio…</value></data>
-  <data name="已取消导入" xml:space="preserve"><value>Import cancelled</value></data>
-  <data name="导入失败" xml:space="preserve"><value>Import failed</value></data>
-  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve"><value>The website rejected the download (HTTP {0}). Try again later or import a downloaded file</value></data>
-  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve"><value>Audio conversion failed. Check your FFmpeg installation</value></data>
-  <data name="导出 ▾" xml:space="preserve"><value>Export ▾</value></data>
-  <data name="Word 文档 (.docx)" xml:space="preserve"><value>Word document (.docx)</value></data>
-  <data name="Markdown (.md)" xml:space="preserve"><value>Markdown (.md)</value></data>
-  <data name="文本 (.txt)" xml:space="preserve"><value>Text (.txt)</value></data>
-  <data name="导出失败" xml:space="preserve"><value>Export failed</value></data>
-  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve"><value>Check that the file is not open and the destination is writable.</value></data>
-  <data name="时长" xml:space="preserve"><value>Duration</value></data>
-  <data name="识别成" xml:space="preserve"><value>Recognized as</value></data>
-  <data name="事项" xml:space="preserve"><value>Task</value></data>
-  <data name="截止时间" xml:space="preserve"><value>Due date</value></data>
-  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve"><value>Use Ollama on this PC or your local network. Enter http://localhost:11434 or your server URL. /v1 is added automatically. Fetch the model list to choose a downloaded model.</value></data>
-  <data name="打开服务官网 ↗" xml:space="preserve"><value>Open service website ↗</value></data>
+  <data name="导入音视频" xml:space="preserve">
+    <value>Import audio/video</value>
+  </data>
+  <data name="文件没有可识别的音轨" xml:space="preserve">
+    <value>This file has no readable audio track</value>
+  </data>
+  <data name="文件中未识别到语音" xml:space="preserve">
+    <value>No speech was detected in this file</value>
+  </data>
+  <data name="请输入有效的视频链接" xml:space="preserve">
+    <value>Enter a valid video URL</value>
+  </data>
+  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve">
+    <value>Install FFmpeg and add it to PATH before importing a video URL</value>
+  </data>
+  <data name="视频下载失败，请检查链接或网络" xml:space="preserve">
+    <value>Download failed. Check the URL and connection</value>
+  </data>
+  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve">
+    <value>Paste a video URL or choose a local file</value>
+  </data>
+  <data name="选择本地文件" xml:space="preserve">
+    <value>Choose local file</value>
+  </data>
+  <data name="识别链接" xml:space="preserve">
+    <value>Transcribe URL</value>
+  </data>
+  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve">
+    <value>Transcribe on-device, then generate meeting notes</value>
+  </data>
+  <data name="音视频文件" xml:space="preserve">
+    <value>Audio and video files</value>
+  </data>
+  <data name="所有文件" xml:space="preserve">
+    <value>All files</value>
+  </data>
+  <data name="正在准备识别模型…" xml:space="preserve">
+    <value>Preparing recognition model…</value>
+  </data>
+  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve">
+    <value>Downloading audio. First use also downloads yt-dlp…</value>
+  </data>
+  <data name="正在识别音轨…" xml:space="preserve">
+    <value>Transcribing audio…</value>
+  </data>
+  <data name="已取消导入" xml:space="preserve">
+    <value>Import cancelled</value>
+  </data>
+  <data name="导入失败" xml:space="preserve">
+    <value>Import failed</value>
+  </data>
+  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve">
+    <value>The website rejected the download (HTTP {0}). Try again later or import a downloaded file</value>
+  </data>
+  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve">
+    <value>Audio conversion failed. Check your FFmpeg installation</value>
+  </data>
+  <data name="导出 ▾" xml:space="preserve">
+    <value>Export ▾</value>
+  </data>
+  <data name="Word 文档 (.docx)" xml:space="preserve">
+    <value>Word document (.docx)</value>
+  </data>
+  <data name="Markdown (.md)" xml:space="preserve">
+    <value>Markdown (.md)</value>
+  </data>
+  <data name="文本 (.txt)" xml:space="preserve">
+    <value>Text (.txt)</value>
+  </data>
+  <data name="导出失败" xml:space="preserve">
+    <value>Export failed</value>
+  </data>
+  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve">
+    <value>Check that the file is not open and the destination is writable.</value>
+  </data>
+  <data name="时长" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+  <data name="识别成" xml:space="preserve">
+    <value>Recognized as</value>
+  </data>
+  <data name="事项" xml:space="preserve">
+    <value>Task</value>
+  </data>
+  <data name="截止时间" xml:space="preserve">
+    <value>Due date</value>
+  </data>
+  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve">
+    <value>Use Ollama on this PC or your local network. Enter http://localhost:11434 or your server URL. /v1 is added automatically. Fetch the model list to choose a downloaded model.</value>
+  </data>
+  <data name="打开服务官网 ↗" xml:space="preserve">
+    <value>Open service website ↗</value>
+  </data>
   <data name="词库" xml:space="preserve">
     <value>Glossary</value>
   </data>
@@ -2722,25 +2784,63 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>Download models via China mirror first, falling back to official hosts on failure</value>
   </data>
-  <data name="发言人显示" xml:space="preserve"><value>Speaker display</value></data>
-  <data name="仅姓名" xml:space="preserve"><value>Name only</value></data>
-  <data name="姓名（编号）" xml:space="preserve"><value>Name (Number)</value></data>
-  <data name="仅编号（匿名）" xml:space="preserve"><value>Number only (Anonymous)</value></data>
-  <data name="跟随默认" xml:space="preserve"><value>Follow default</value></data>
-  <data name="跟随默认（{0}）" xml:space="preserve"><value>Default ({0})</value></data>
-  <data name="姓名识别触发词" xml:space="preserve"><value>Name trigger keywords</value></data>
-  <data name="管理触发词" xml:space="preserve"><value>Manage keywords</value></data>
-  <data name="恢复默认" xml:space="preserve"><value>Reset to default</value></data>
-  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>One per line or comma-separated</value></data>
-  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>When these words appear in the conversation, AI speaker name detection triggers earlier and uses them as hints.</value></data>
-  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>Choose how speakers appear in transcripts, notes and exports. You can also override it per meeting.</value></data>
-  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>Speaker display for this meeting (Number only for anonymous notes)</value></data>
-  <data name="{0} 个触发词" xml:space="preserve"><value>{0} keywords</value></data>
-  <data name="已恢复默认触发词" xml:space="preserve"><value>Default keywords restored</value></data>
-  <data name="已保存触发词" xml:space="preserve"><value>Keywords saved</value></data>
-  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>Add keyword (e.g. Over to, Dr.)</value></data>
-  <data name="添加" xml:space="preserve"><value>Add</value></data>
-  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>No keywords yet. Add one above or reset to default.</value></data>
+  <data name="发言人显示" xml:space="preserve">
+    <value>Speaker display</value>
+  </data>
+  <data name="仅姓名" xml:space="preserve">
+    <value>Name only</value>
+  </data>
+  <data name="姓名（编号）" xml:space="preserve">
+    <value>Name (Number)</value>
+  </data>
+  <data name="仅编号（匿名）" xml:space="preserve">
+    <value>Number only (Anonymous)</value>
+  </data>
+  <data name="跟随默认" xml:space="preserve">
+    <value>Follow default</value>
+  </data>
+  <data name="跟随默认（{0}）" xml:space="preserve">
+    <value>Default ({0})</value>
+  </data>
+  <data name="姓名识别触发词" xml:space="preserve">
+    <value>Name trigger keywords</value>
+  </data>
+  <data name="管理触发词" xml:space="preserve">
+    <value>Manage keywords</value>
+  </data>
+  <data name="恢复默认" xml:space="preserve">
+    <value>Reset to default</value>
+  </data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve">
+    <value>One per line or comma-separated</value>
+  </data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve">
+    <value>When these words appear in the conversation, AI speaker name detection triggers earlier and uses them as hints.</value>
+  </data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve">
+    <value>Choose how speakers appear in transcripts, notes and exports. You can also override it per meeting.</value>
+  </data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve">
+    <value>Speaker display for this meeting (Number only for anonymous notes)</value>
+  </data>
+  <data name="{0} 个触发词" xml:space="preserve">
+    <value>{0} keywords</value>
+  </data>
+  <data name="已恢复默认触发词" xml:space="preserve">
+    <value>Default keywords restored</value>
+  </data>
+  <data name="已保存触发词" xml:space="preserve">
+    <value>Keywords saved</value>
+  </data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve">
+    <value>Add keyword (e.g. Over to, Dr.)</value>
+  </data>
+  <data name="添加" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve">
+    <value>No keywords yet. Add one above or reset to default.</value>
+  </data>
   <data name="俄语" xml:space="preserve">
     <value>Russian</value>
   </data>
@@ -3080,7 +3180,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>Off: fill in your sync details below and test the connection to sync across Windows and Android</value>
   </data>
-
   <data name="随时开始记录" xml:space="preserve">
     <value>Ready to record</value>
   </data>
@@ -3251,4 +3350,44 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="回答失败，请稍后再试。" xml:space="preserve">
     <value>Failed to get an answer. Please try again.</value>
-  </data></root>
+  </data>
+  <data name="仅存声纹特征向量，不保留录音；跨会议自动认出老面孔" xml:space="preserve">
+    <value>Stores voiceprint vectors only, never audio; auto-recognizes returning speakers</value>
+  </data>
+  <data name="确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。" xml:space="preserve">
+    <value>Remove saved voiceprint for {0}? They will no longer be auto-recognized in future meetings.</value>
+  </data>
+  <data name="已记住「{0}」的声纹" xml:space="preserve">
+    <value>Voiceprint saved for {0}</value>
+  </data>
+  <data name="已学习 {0} 次发言" xml:space="preserve">
+    <value>{0} sample(s) learned</value>
+  </data>
+  <data name="移除声纹" xml:space="preserve">
+    <value>Remove voiceprint</value>
+  </data>
+  <data name="记住声纹" xml:space="preserve">
+    <value>Remember voice</value>
+  </data>
+  <data name="声纹库（{0}）" xml:space="preserve">
+    <value>Voice Library ({0})</value>
+  </data>
+  <data name="记住 TA 的声音（下次开会自动识别）" xml:space="preserve">
+    <value>Remember this voice for future meetings</value>
+  </data>
+  <data name="✓ 已记声纹" xml:space="preserve">
+    <value>✓ Remembered</value>
+  </data>
+  <data name="移除" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="声纹库管理" xml:space="preserve">
+    <value>Voice Library</value>
+  </data>
+  <data name="{0} 人" xml:space="preserve">
+    <value>{0} saved</value>
+  </data>
+  <data name="还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。" xml:space="preserve">
+    <value>No voiceprints saved yet. Name a speaker in a meeting and click Remember voice to auto-recognize them later.</value>
+  </data>
+</root>

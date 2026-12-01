@@ -921,6 +921,12 @@ public sealed class SyncEngine : IDisposable
             foreach (var (k, v) in secondary.VoiceGuesses)
                 copy.VoiceGuesses.TryAdd(k, v);
         }
+        if (secondary.VoiceVectors != null)
+        {
+            copy.VoiceVectors ??= new();
+            foreach (var (k, v) in secondary.VoiceVectors)
+                copy.VoiceVectors.TryAdd(k, (float[])v.Clone());
+        }
         return copy;
     }
 

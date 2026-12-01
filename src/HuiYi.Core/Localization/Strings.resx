@@ -1959,37 +1959,99 @@
   <data name="删除分组「{0}」？" xml:space="preserve">
     <value>删除分组「{0}」？</value>
   </data>
-  <data name="导入音视频" xml:space="preserve"><value>导入音视频</value></data>
-  <data name="文件没有可识别的音轨" xml:space="preserve"><value>文件没有可识别的音轨</value></data>
-  <data name="文件中未识别到语音" xml:space="preserve"><value>文件中未识别到语音</value></data>
-  <data name="请输入有效的视频链接" xml:space="preserve"><value>请输入有效的视频链接</value></data>
-  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve"><value>请先安装 FFmpeg 并将其加入 PATH，再导入视频链接</value></data>
-  <data name="视频下载失败，请检查链接或网络" xml:space="preserve"><value>视频下载失败，请检查链接或网络</value></data>
-  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve"><value>粘贴视频链接，或选择本地文件</value></data>
-  <data name="选择本地文件" xml:space="preserve"><value>选择本地文件</value></data>
-  <data name="识别链接" xml:space="preserve"><value>识别链接</value></data>
-  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve"><value>使用本地模型识别，完成后可生成会议纪要</value></data>
-  <data name="音视频文件" xml:space="preserve"><value>音视频文件</value></data>
-  <data name="所有文件" xml:space="preserve"><value>所有文件</value></data>
-  <data name="正在准备识别模型…" xml:space="preserve"><value>正在准备识别模型…</value></data>
-  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve"><value>正在下载音轨，首次使用会下载 yt-dlp…</value></data>
-  <data name="正在识别音轨…" xml:space="preserve"><value>正在识别音轨…</value></data>
-  <data name="已取消导入" xml:space="preserve"><value>已取消导入</value></data>
-  <data name="导入失败" xml:space="preserve"><value>导入失败</value></data>
-  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve"><value>网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入</value></data>
-  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve"><value>音轨转换失败，请检查 FFmpeg 是否安装完整</value></data>
-  <data name="导出 ▾" xml:space="preserve"><value>导出 ▾</value></data>
-  <data name="Word 文档 (.docx)" xml:space="preserve"><value>Word 文档 (.docx)</value></data>
-  <data name="Markdown (.md)" xml:space="preserve"><value>Markdown (.md)</value></data>
-  <data name="文本 (.txt)" xml:space="preserve"><value>文本 (.txt)</value></data>
-  <data name="导出失败" xml:space="preserve"><value>导出失败</value></data>
-  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve"><value>请检查文件是否正被占用，以及保存位置是否可写。</value></data>
-  <data name="时长" xml:space="preserve"><value>时长</value></data>
-  <data name="识别成" xml:space="preserve"><value>识别成</value></data>
-  <data name="事项" xml:space="preserve"><value>事项</value></data>
-  <data name="截止时间" xml:space="preserve"><value>截止时间</value></data>
-  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve"><value>支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。</value></data>
-  <data name="打开服务官网 ↗" xml:space="preserve"><value>打开服务官网 ↗</value></data>
+  <data name="导入音视频" xml:space="preserve">
+    <value>导入音视频</value>
+  </data>
+  <data name="文件没有可识别的音轨" xml:space="preserve">
+    <value>文件没有可识别的音轨</value>
+  </data>
+  <data name="文件中未识别到语音" xml:space="preserve">
+    <value>文件中未识别到语音</value>
+  </data>
+  <data name="请输入有效的视频链接" xml:space="preserve">
+    <value>请输入有效的视频链接</value>
+  </data>
+  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve">
+    <value>请先安装 FFmpeg 并将其加入 PATH，再导入视频链接</value>
+  </data>
+  <data name="视频下载失败，请检查链接或网络" xml:space="preserve">
+    <value>视频下载失败，请检查链接或网络</value>
+  </data>
+  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve">
+    <value>粘贴视频链接，或选择本地文件</value>
+  </data>
+  <data name="选择本地文件" xml:space="preserve">
+    <value>选择本地文件</value>
+  </data>
+  <data name="识别链接" xml:space="preserve">
+    <value>识别链接</value>
+  </data>
+  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve">
+    <value>使用本地模型识别，完成后可生成会议纪要</value>
+  </data>
+  <data name="音视频文件" xml:space="preserve">
+    <value>音视频文件</value>
+  </data>
+  <data name="所有文件" xml:space="preserve">
+    <value>所有文件</value>
+  </data>
+  <data name="正在准备识别模型…" xml:space="preserve">
+    <value>正在准备识别模型…</value>
+  </data>
+  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve">
+    <value>正在下载音轨，首次使用会下载 yt-dlp…</value>
+  </data>
+  <data name="正在识别音轨…" xml:space="preserve">
+    <value>正在识别音轨…</value>
+  </data>
+  <data name="已取消导入" xml:space="preserve">
+    <value>已取消导入</value>
+  </data>
+  <data name="导入失败" xml:space="preserve">
+    <value>导入失败</value>
+  </data>
+  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve">
+    <value>网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入</value>
+  </data>
+  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve">
+    <value>音轨转换失败，请检查 FFmpeg 是否安装完整</value>
+  </data>
+  <data name="导出 ▾" xml:space="preserve">
+    <value>导出 ▾</value>
+  </data>
+  <data name="Word 文档 (.docx)" xml:space="preserve">
+    <value>Word 文档 (.docx)</value>
+  </data>
+  <data name="Markdown (.md)" xml:space="preserve">
+    <value>Markdown (.md)</value>
+  </data>
+  <data name="文本 (.txt)" xml:space="preserve">
+    <value>文本 (.txt)</value>
+  </data>
+  <data name="导出失败" xml:space="preserve">
+    <value>导出失败</value>
+  </data>
+  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve">
+    <value>请检查文件是否正被占用，以及保存位置是否可写。</value>
+  </data>
+  <data name="时长" xml:space="preserve">
+    <value>时长</value>
+  </data>
+  <data name="识别成" xml:space="preserve">
+    <value>识别成</value>
+  </data>
+  <data name="事项" xml:space="preserve">
+    <value>事项</value>
+  </data>
+  <data name="截止时间" xml:space="preserve">
+    <value>截止时间</value>
+  </data>
+  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve">
+    <value>支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。</value>
+  </data>
+  <data name="打开服务官网 ↗" xml:space="preserve">
+    <value>打开服务官网 ↗</value>
+  </data>
   <data name="词库" xml:space="preserve">
     <value>词库</value>
   </data>
@@ -2722,25 +2784,63 @@
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>优先通过国内镜像高速下载模型，失败时自动回退官方源</value>
   </data>
-  <data name="发言人显示" xml:space="preserve"><value>发言人显示</value></data>
-  <data name="仅姓名" xml:space="preserve"><value>仅姓名</value></data>
-  <data name="姓名（编号）" xml:space="preserve"><value>姓名（编号）</value></data>
-  <data name="仅编号（匿名）" xml:space="preserve"><value>仅编号（匿名）</value></data>
-  <data name="跟随默认" xml:space="preserve"><value>跟随默认</value></data>
-  <data name="跟随默认（{0}）" xml:space="preserve"><value>跟随默认（{0}）</value></data>
-  <data name="姓名识别触发词" xml:space="preserve"><value>姓名识别触发词</value></data>
-  <data name="管理触发词" xml:space="preserve"><value>管理触发词</value></data>
-  <data name="恢复默认" xml:space="preserve"><value>恢复默认</value></data>
-  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>每行一个，或用逗号分隔</value></data>
-  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。</value></data>
-  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。</value></data>
-  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>这场会议的发言人显示方式（仅编号可用于匿名纪要）</value></data>
-  <data name="{0} 个触发词" xml:space="preserve"><value>{0} 个触发词</value></data>
-  <data name="已恢复默认触发词" xml:space="preserve"><value>已恢复默认触发词</value></data>
-  <data name="已保存触发词" xml:space="preserve"><value>已保存触发词</value></data>
-  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>输入触发词，如：有请、总、老师</value></data>
-  <data name="添加" xml:space="preserve"><value>添加</value></data>
-  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>暂无触发词，可在上方添加或点恢复默认</value></data>
+  <data name="发言人显示" xml:space="preserve">
+    <value>发言人显示</value>
+  </data>
+  <data name="仅姓名" xml:space="preserve">
+    <value>仅姓名</value>
+  </data>
+  <data name="姓名（编号）" xml:space="preserve">
+    <value>姓名（编号）</value>
+  </data>
+  <data name="仅编号（匿名）" xml:space="preserve">
+    <value>仅编号（匿名）</value>
+  </data>
+  <data name="跟随默认" xml:space="preserve">
+    <value>跟随默认</value>
+  </data>
+  <data name="跟随默认（{0}）" xml:space="preserve">
+    <value>跟随默认（{0}）</value>
+  </data>
+  <data name="姓名识别触发词" xml:space="preserve">
+    <value>姓名识别触发词</value>
+  </data>
+  <data name="管理触发词" xml:space="preserve">
+    <value>管理触发词</value>
+  </data>
+  <data name="恢复默认" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve">
+    <value>每行一个，或用逗号分隔</value>
+  </data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve">
+    <value>对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。</value>
+  </data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve">
+    <value>选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。</value>
+  </data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve">
+    <value>这场会议的发言人显示方式（仅编号可用于匿名纪要）</value>
+  </data>
+  <data name="{0} 个触发词" xml:space="preserve">
+    <value>{0} 个触发词</value>
+  </data>
+  <data name="已恢复默认触发词" xml:space="preserve">
+    <value>已恢复默认触发词</value>
+  </data>
+  <data name="已保存触发词" xml:space="preserve">
+    <value>已保存触发词</value>
+  </data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve">
+    <value>输入触发词，如：有请、总、老师</value>
+  </data>
+  <data name="添加" xml:space="preserve">
+    <value>添加</value>
+  </data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve">
+    <value>暂无触发词，可在上方添加或点恢复默认</value>
+  </data>
   <data name="俄语" xml:space="preserve">
     <value>俄语</value>
   </data>
@@ -3080,7 +3180,6 @@
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步</value>
   </data>
-
   <data name="随时开始记录" xml:space="preserve">
     <value>随时开始记录</value>
   </data>
@@ -3251,4 +3350,44 @@
   </data>
   <data name="回答失败，请稍后再试。" xml:space="preserve">
     <value>回答失败，请稍后再试。</value>
-  </data></root>
+  </data>
+  <data name="仅存声纹特征向量，不保留录音；跨会议自动认出老面孔" xml:space="preserve">
+    <value>仅存声纹特征向量，不保留录音；跨会议自动认出老面孔</value>
+  </data>
+  <data name="确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。" xml:space="preserve">
+    <value>确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。</value>
+  </data>
+  <data name="已记住「{0}」的声纹" xml:space="preserve">
+    <value>已记住「{0}」的声纹</value>
+  </data>
+  <data name="已学习 {0} 次发言" xml:space="preserve">
+    <value>已学习 {0} 次发言</value>
+  </data>
+  <data name="移除声纹" xml:space="preserve">
+    <value>移除声纹</value>
+  </data>
+  <data name="记住声纹" xml:space="preserve">
+    <value>记住声纹</value>
+  </data>
+  <data name="声纹库（{0}）" xml:space="preserve">
+    <value>声纹库（{0}）</value>
+  </data>
+  <data name="记住 TA 的声音（下次开会自动识别）" xml:space="preserve">
+    <value>记住 TA 的声音（下次开会自动识别）</value>
+  </data>
+  <data name="✓ 已记声纹" xml:space="preserve">
+    <value>✓ 已记声纹</value>
+  </data>
+  <data name="移除" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="声纹库管理" xml:space="preserve">
+    <value>声纹库管理</value>
+  </data>
+  <data name="{0} 人" xml:space="preserve">
+    <value>{0} 人</value>
+  </data>
+  <data name="还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。" xml:space="preserve">
+    <value>还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。</value>
+  </data>
+</root>

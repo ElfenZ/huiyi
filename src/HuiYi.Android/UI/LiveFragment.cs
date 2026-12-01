@@ -1260,14 +1260,14 @@ public sealed class LiveFragment : Fragment
             Text = snap?.UserNotes ?? "",
             Hint = L.T("输入随手记…"),
             TextSize = 14f,
-            MinLines = 4,
-            MaxLines = 8,
             Gravity = GravityFlags.Top | GravityFlags.Start,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
                 TopMargin = (int)(10 * dp),
             },
         };
+        input.SetMinLines(4);
+        input.SetMaxLines(8);
         input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
         input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
         input.Background = MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);

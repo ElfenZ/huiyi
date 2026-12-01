@@ -70,6 +70,9 @@ public sealed class Session
     public SpeakerDisplayMode? SpeakerDisplay { get; set; }
     /// Personal scratchpad notes jotted by the user during or after the meeting; prioritized by AI notes.
     public string? UserNotes { get; set; }
+    /// Normalized speaker voiceprint centroids keyed by voice id (embedding vectors only, never audio),
+    /// enabling post-meeting enrollment into the global VoiceLibrary.
+    public Dictionary<string, float[]>? VoiceVectors { get; set; }
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -294,6 +297,25 @@ public sealed partial class SessionStore
         s.VoiceNames[voice.ToString()] = name.Trim();
     });
 
+    /// Stores a guessed speaker name (e.g. from the global voiceprint library) unless overridden by user.
+    public void SetVoiceGuess(string id, int voice, VoiceGuess guess) => Mutate(id, s =>
+    {
+        s.VoiceGuesses ??= new();
+        s.VoiceGuesses[voice.ToString()] = guess;
+    });
+
+    /// Stores the latest normalized voiceprint centroid for `voice` (never raw audio).
+    public void SetVoiceVector(string id, int voice, float[] vector)
+    {
+        var norm = VoiceLibrary.Normalize(vector);
+        if (norm == null) return;
+        Mutate(id, s =>
+        {
+            s.VoiceVectors ??= new();
+            s.VoiceVectors[voice.ToString()] = norm;
+        });
+    }
+
     /// A snapshot of a meeting safe to read on any thread (lines copied).
     public Session? Snapshot(string id)
     {
@@ -308,6 +330,7 @@ public sealed partial class SessionStore
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,
                 UserNotes = s.UserNotes,
+                VoiceVectors = s.VoiceVectors == null ? null : s.VoiceVectors.ToDictionary(kv => kv.Key, kv => (float[])kv.Value.Clone()),
             };
         }
     }

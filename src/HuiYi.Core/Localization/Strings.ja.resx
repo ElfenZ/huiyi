@@ -1959,37 +1959,99 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="删除分组「{0}」？" xml:space="preserve">
     <value>グループ「{0}」を削除しますか？</value>
   </data>
-  <data name="导入音视频" xml:space="preserve"><value>音声・動画をインポート</value></data>
-  <data name="文件没有可识别的音轨" xml:space="preserve"><value>読み取れる音声トラックがありません</value></data>
-  <data name="文件中未识别到语音" xml:space="preserve"><value>音声が検出されませんでした</value></data>
-  <data name="请输入有效的视频链接" xml:space="preserve"><value>有効な動画URLを入力してください</value></data>
-  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve"><value>動画URLの読み込みには FFmpeg をインストールし PATH に追加してください</value></data>
-  <data name="视频下载失败，请检查链接或网络" xml:space="preserve"><value>ダウンロードに失敗しました。URLと接続を確認してください</value></data>
-  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve"><value>動画URLを貼り付けるかファイルを選択</value></data>
-  <data name="选择本地文件" xml:space="preserve"><value>ファイルを選択</value></data>
-  <data name="识别链接" xml:space="preserve"><value>URLから文字起こし</value></data>
-  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve"><value>ローカルモデルで文字起こし後、議事録を作成できます</value></data>
-  <data name="音视频文件" xml:space="preserve"><value>音声・動画ファイル</value></data>
-  <data name="所有文件" xml:space="preserve"><value>すべてのファイル</value></data>
-  <data name="正在准备识别模型…" xml:space="preserve"><value>認識モデルを準備中…</value></data>
-  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve"><value>音声をダウンロード中。初回は yt-dlp も取得します…</value></data>
-  <data name="正在识别音轨…" xml:space="preserve"><value>音声を文字起こし中…</value></data>
-  <data name="已取消导入" xml:space="preserve"><value>インポートをキャンセルしました</value></data>
-  <data name="导入失败" xml:space="preserve"><value>インポートに失敗しました</value></data>
-  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve"><value>サイトのダウンロードに失敗しました（HTTP {0}）。後で再試行するか、保存したファイルをインポートしてください</value></data>
-  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve"><value>音声変換に失敗しました。FFmpeg のインストールを確認してください</value></data>
-  <data name="导出 ▾" xml:space="preserve"><value>エクスポート ▾</value></data>
-  <data name="Word 文档 (.docx)" xml:space="preserve"><value>Word 文書 (.docx)</value></data>
-  <data name="Markdown (.md)" xml:space="preserve"><value>Markdown (.md)</value></data>
-  <data name="文本 (.txt)" xml:space="preserve"><value>テキスト (.txt)</value></data>
-  <data name="导出失败" xml:space="preserve"><value>エクスポートに失敗しました</value></data>
-  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve"><value>ファイルが開かれていないか、保存先に書き込めるか確認してください。</value></data>
-  <data name="时长" xml:space="preserve"><value>所要時間</value></data>
-  <data name="识别成" xml:space="preserve"><value>認識結果</value></data>
-  <data name="事项" xml:space="preserve"><value>タスク</value></data>
-  <data name="截止时间" xml:space="preserve"><value>期限</value></data>
-  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve"><value>このPCまたはLAN上の Ollama を使用できます。http://localhost:11434 またはサーバーURLを入力すると /v1 が自動補完されます。モデル一覧からダウンロード済みモデルを選択してください。</value></data>
-  <data name="打开服务官网 ↗" xml:space="preserve"><value>公式サイトを開く ↗</value></data>
+  <data name="导入音视频" xml:space="preserve">
+    <value>音声・動画をインポート</value>
+  </data>
+  <data name="文件没有可识别的音轨" xml:space="preserve">
+    <value>読み取れる音声トラックがありません</value>
+  </data>
+  <data name="文件中未识别到语音" xml:space="preserve">
+    <value>音声が検出されませんでした</value>
+  </data>
+  <data name="请输入有效的视频链接" xml:space="preserve">
+    <value>有効な動画URLを入力してください</value>
+  </data>
+  <data name="请先安装 FFmpeg 并将其加入 PATH，再导入视频链接" xml:space="preserve">
+    <value>動画URLの読み込みには FFmpeg をインストールし PATH に追加してください</value>
+  </data>
+  <data name="视频下载失败，请检查链接或网络" xml:space="preserve">
+    <value>ダウンロードに失敗しました。URLと接続を確認してください</value>
+  </data>
+  <data name="粘贴视频链接，或选择本地文件" xml:space="preserve">
+    <value>動画URLを貼り付けるかファイルを選択</value>
+  </data>
+  <data name="选择本地文件" xml:space="preserve">
+    <value>ファイルを選択</value>
+  </data>
+  <data name="识别链接" xml:space="preserve">
+    <value>URLから文字起こし</value>
+  </data>
+  <data name="使用本地模型识别，完成后可生成会议纪要" xml:space="preserve">
+    <value>ローカルモデルで文字起こし後、議事録を作成できます</value>
+  </data>
+  <data name="音视频文件" xml:space="preserve">
+    <value>音声・動画ファイル</value>
+  </data>
+  <data name="所有文件" xml:space="preserve">
+    <value>すべてのファイル</value>
+  </data>
+  <data name="正在准备识别模型…" xml:space="preserve">
+    <value>認識モデルを準備中…</value>
+  </data>
+  <data name="正在下载音轨，首次使用会下载 yt-dlp…" xml:space="preserve">
+    <value>音声をダウンロード中。初回は yt-dlp も取得します…</value>
+  </data>
+  <data name="正在识别音轨…" xml:space="preserve">
+    <value>音声を文字起こし中…</value>
+  </data>
+  <data name="已取消导入" xml:space="preserve">
+    <value>インポートをキャンセルしました</value>
+  </data>
+  <data name="导入失败" xml:space="preserve">
+    <value>インポートに失敗しました</value>
+  </data>
+  <data name="网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入" xml:space="preserve">
+    <value>サイトのダウンロードに失敗しました（HTTP {0}）。後で再試行するか、保存したファイルをインポートしてください</value>
+  </data>
+  <data name="音轨转换失败，请检查 FFmpeg 是否安装完整" xml:space="preserve">
+    <value>音声変換に失敗しました。FFmpeg のインストールを確認してください</value>
+  </data>
+  <data name="导出 ▾" xml:space="preserve">
+    <value>エクスポート ▾</value>
+  </data>
+  <data name="Word 文档 (.docx)" xml:space="preserve">
+    <value>Word 文書 (.docx)</value>
+  </data>
+  <data name="Markdown (.md)" xml:space="preserve">
+    <value>Markdown (.md)</value>
+  </data>
+  <data name="文本 (.txt)" xml:space="preserve">
+    <value>テキスト (.txt)</value>
+  </data>
+  <data name="导出失败" xml:space="preserve">
+    <value>エクスポートに失敗しました</value>
+  </data>
+  <data name="请检查文件是否正被占用，以及保存位置是否可写。" xml:space="preserve">
+    <value>ファイルが開かれていないか、保存先に書き込めるか確認してください。</value>
+  </data>
+  <data name="时长" xml:space="preserve">
+    <value>所要時間</value>
+  </data>
+  <data name="识别成" xml:space="preserve">
+    <value>認識結果</value>
+  </data>
+  <data name="事项" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+  <data name="截止时间" xml:space="preserve">
+    <value>期限</value>
+  </data>
+  <data name="支持本机或局域网 Ollama。填写 http://localhost:11434 或自己的服务 URL，自动补全 /v1；点「获取模型列表」选择已下载的模型。" xml:space="preserve">
+    <value>このPCまたはLAN上の Ollama を使用できます。http://localhost:11434 またはサーバーURLを入力すると /v1 が自動補完されます。モデル一覧からダウンロード済みモデルを選択してください。</value>
+  </data>
+  <data name="打开服务官网 ↗" xml:space="preserve">
+    <value>公式サイトを開く ↗</value>
+  </data>
   <data name="词库" xml:space="preserve">
     <value>用語集</value>
   </data>
@@ -2722,25 +2784,63 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="优先通过国内镜像高速下载模型，失败时自动回退官方源" xml:space="preserve">
     <value>中国国内ミラーを優先してモデルをダウンロードし、失敗時は公式ホストに自動切替します</value>
   </data>
-  <data name="发言人显示" xml:space="preserve"><value>発言者の表示</value></data>
-  <data name="仅姓名" xml:space="preserve"><value>名前のみ</value></data>
-  <data name="姓名（编号）" xml:space="preserve"><value>名前（番号）</value></data>
-  <data name="仅编号（匿名）" xml:space="preserve"><value>番号のみ（匿名）</value></data>
-  <data name="跟随默认" xml:space="preserve"><value>既定に従う</value></data>
-  <data name="跟随默认（{0}）" xml:space="preserve"><value>既定（{0}）</value></data>
-  <data name="姓名识别触发词" xml:space="preserve"><value>名前認識トリガー語</value></data>
-  <data name="管理触发词" xml:space="preserve"><value>トリガー語を管理</value></data>
-  <data name="恢复默认" xml:space="preserve"><value>既定に戻す</value></data>
-  <data name="每行一个，或用逗号分隔" xml:space="preserve"><value>1 行に 1 つ、またはカンマ区切り</value></data>
-  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve"><value>会話にこれらの語句が出ると、AI による発言者名の認識を早めに実行し手がかりとして使います。</value></data>
-  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve"><value>文字起こし・議事録・書き出しでの発言者表示を選びます。会議ごとに個別変更もできます。</value></data>
-  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve"><value>この会議の発言者表示（番号のみで匿名議事録にできます）</value></data>
-  <data name="{0} 个触发词" xml:space="preserve"><value>{0} 件のトリガー語</value></data>
-  <data name="已恢复默认触发词" xml:space="preserve"><value>既定のトリガー語に戻しました</value></data>
-  <data name="已保存触发词" xml:space="preserve"><value>トリガー語を保存しました</value></data>
-  <data name="输入触发词，如：有请、总、老师" xml:space="preserve"><value>トリガー語を入力（例：ご紹介、先生）</value></data>
-  <data name="添加" xml:space="preserve"><value>追加</value></data>
-  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve"><value>トリガー語がありません。上から追加するか既定に戻せます。</value></data>
+  <data name="发言人显示" xml:space="preserve">
+    <value>発言者の表示</value>
+  </data>
+  <data name="仅姓名" xml:space="preserve">
+    <value>名前のみ</value>
+  </data>
+  <data name="姓名（编号）" xml:space="preserve">
+    <value>名前（番号）</value>
+  </data>
+  <data name="仅编号（匿名）" xml:space="preserve">
+    <value>番号のみ（匿名）</value>
+  </data>
+  <data name="跟随默认" xml:space="preserve">
+    <value>既定に従う</value>
+  </data>
+  <data name="跟随默认（{0}）" xml:space="preserve">
+    <value>既定（{0}）</value>
+  </data>
+  <data name="姓名识别触发词" xml:space="preserve">
+    <value>名前認識トリガー語</value>
+  </data>
+  <data name="管理触发词" xml:space="preserve">
+    <value>トリガー語を管理</value>
+  </data>
+  <data name="恢复默认" xml:space="preserve">
+    <value>既定に戻す</value>
+  </data>
+  <data name="每行一个，或用逗号分隔" xml:space="preserve">
+    <value>1 行に 1 つ、またはカンマ区切り</value>
+  </data>
+  <data name="对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。" xml:space="preserve">
+    <value>会話にこれらの語句が出ると、AI による発言者名の認識を早めに実行し手がかりとして使います。</value>
+  </data>
+  <data name="选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。" xml:space="preserve">
+    <value>文字起こし・議事録・書き出しでの発言者表示を選びます。会議ごとに個別変更もできます。</value>
+  </data>
+  <data name="这场会议的发言人显示方式（仅编号可用于匿名纪要）" xml:space="preserve">
+    <value>この会議の発言者表示（番号のみで匿名議事録にできます）</value>
+  </data>
+  <data name="{0} 个触发词" xml:space="preserve">
+    <value>{0} 件のトリガー語</value>
+  </data>
+  <data name="已恢复默认触发词" xml:space="preserve">
+    <value>既定のトリガー語に戻しました</value>
+  </data>
+  <data name="已保存触发词" xml:space="preserve">
+    <value>トリガー語を保存しました</value>
+  </data>
+  <data name="输入触发词，如：有请、总、老师" xml:space="preserve">
+    <value>トリガー語を入力（例：ご紹介、先生）</value>
+  </data>
+  <data name="添加" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="暂无触发词，可在上方添加或点恢复默认" xml:space="preserve">
+    <value>トリガー語がありません。上から追加するか既定に戻せます。</value>
+  </data>
   <data name="俄语" xml:space="preserve">
     <value>ロシア語</value>
   </data>
@@ -3080,7 +3180,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="未开启：填写下方同步信息并测试连接后即可在电脑与手机间同步" xml:space="preserve">
     <value>オフ：下の同期情報を入力して接続テストを行うと端末間同期を開始できます</value>
   </data>
-
   <data name="随时开始记录" xml:space="preserve">
     <value>いつでも記録開始</value>
   </data>
@@ -3251,4 +3350,44 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="回答失败，请稍后再试。" xml:space="preserve">
     <value>回答の取得に失敗しました。再試行してください。</value>
-  </data></root>
+  </data>
+  <data name="仅存声纹特征向量，不保留录音；跨会议自动认出老面孔" xml:space="preserve">
+    <value>声紋ベクトルのみ保存（音声は保存しません）。次回以降の会議で自動認識します</value>
+  </data>
+  <data name="确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。" xml:space="preserve">
+    <value>「{0}」の声紋を削除しますか？次回の会議から自動認識されなくなります。</value>
+  </data>
+  <data name="已记住「{0}」的声纹" xml:space="preserve">
+    <value>「{0}」の声紋を記憶しました</value>
+  </data>
+  <data name="已学习 {0} 次发言" xml:space="preserve">
+    <value>{0} 回の発話を学習</value>
+  </data>
+  <data name="移除声纹" xml:space="preserve">
+    <value>声紋を削除</value>
+  </data>
+  <data name="记住声纹" xml:space="preserve">
+    <value>声紋を記憶</value>
+  </data>
+  <data name="声纹库（{0}）" xml:space="preserve">
+    <value>声紋ライブラリ（{0}）</value>
+  </data>
+  <data name="记住 TA 的声音（下次开会自动识别）" xml:space="preserve">
+    <value>この声を記憶する（次回の会議で自動認識）</value>
+  </data>
+  <data name="✓ 已记声纹" xml:space="preserve">
+    <value>✓ 記憶済み</value>
+  </data>
+  <data name="移除" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="声纹库管理" xml:space="preserve">
+    <value>声紋ライブラリ管理</value>
+  </data>
+  <data name="{0} 人" xml:space="preserve">
+    <value>{0} 名</value>
+  </data>
+  <data name="还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。" xml:space="preserve">
+    <value>声紋がまだ登録されていません。会議で発言者に名前を付けて「声紋を記憶」を押すと次回から自動認識されます。</value>
+  </data>
+</root>

@@ -18,7 +18,7 @@ using Orientation = Android.Widget.Orientation;
 
 namespace HuiYi.App.UI;
 
-/// Interactive AI Q&A screen over a single meeting or across all meetings in the same group.
+/// Interactive AI Q&amp;A screen over a single meeting or across all meetings in the same group.
 [Activity(
     Name = "io.github.lingyichen.huiyi.UI.AskMeetingActivity",
     Exported = false,
@@ -224,9 +224,9 @@ public sealed class AskMeetingActivity : AppCompatActivity
         {
             Hint = L.T("输入想追问的问题…"),
             TextSize = 14f,
-            MaxLines = 4,
             LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
         };
+        inputBox.SetMaxLines(4);
         inputBox.SetTextColor(new Color(ColorInk));
         inputBox.SetHintTextColor(new Color(ColorMuted));
         inputBox.SetPadding(Dp(12), Dp(9), Dp(12), Dp(9));
@@ -417,7 +417,7 @@ public sealed class AskMeetingActivity : AppCompatActivity
         card.AddView(tv);
         card.Click += (_, _) =>
         {
-            var cm = GetSystemService(ClipboardService) as ClipboardManager;
+            var cm = GetSystemService(ClipboardService) as Android.Content.ClipboardManager;
             if (cm != null)
             {
                 cm.PrimaryClip = ClipData.NewPlainText("HuiYi QA", answer);

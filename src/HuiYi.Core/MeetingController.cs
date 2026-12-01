@@ -58,6 +58,8 @@ public sealed class MeetingController
     private readonly Func<IReadOnlyList<string>> systemLanguages;
     private readonly SpeakerTagger? speakers;
     private readonly SpeakerNamer? namer;
+    private readonly VoiceLibrary? voiceLibrary;
+    private readonly Dictionary<int, int> voiceSampleCounts = [];
     private readonly object gate = new();
     private readonly object lifecycleGate = new();
     private readonly object postProcessGate = new();
@@ -114,10 +116,12 @@ public sealed class MeetingController
     private Timer? endTimer;
 
     public MeetingController(AppSettings settings, SessionStore store, TranslationService translator, NotesEngine notes,
-        ListenEngine listen, Func<IReadOnlyList<string>> systemLanguages, SpeakerTagger? speakers = null, SpeakerNamer? namer = null)
+        ListenEngine listen, Func<IReadOnlyList<string>> systemLanguages, SpeakerTagger? speakers = null, SpeakerNamer? namer = null,
+        VoiceLibrary? voiceLibrary = null)
     {
         this.speakers = speakers;
         this.namer = namer;
+        this.voiceLibrary = voiceLibrary;
         if (namer != null)
         {
             namer.Keywords = () => settings.SpeakerNameKeywords;
@@ -149,6 +153,9 @@ public sealed class MeetingController
         Languages.EnglishName(settings.NotesLanguage != "auto" ? settings.NotesLanguage
             : settings.Target != "auto" ? settings.Target : Languages.MyLanguage(systemLanguages()));
 
+    /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
+    public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
+
     public void Start(IAudioSource source)
     {
         lock (lifecycleGate)
@@ -164,6 +171,7 @@ public sealed class MeetingController
                 micLines.Clear();
                 standIns.Clear();
                 settled.Clear();
+                voiceSampleCounts.Clear();
                 partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
             }
             speakers?.Reset();
@@ -199,6 +207,16 @@ public sealed class MeetingController
                 endWatch = null;
                 listen.Stop();
                 var id = SessionId;
+                if (id != null && speakers != null)
+                {
+                    int[] seenVoices;
+                    lock (gate) seenVoices = [.. voiceSampleCounts.Keys];
+                    foreach (var v in seenVoices)
+                    {
+                        if (speakers.CentroidOf(v) is { } vec)
+                            store.SetVoiceVector(id, v, vec);
+                    }
+                }
                 lock (gate) SessionId = null;
                 store.End(at);
                 var audio = StopRecording();
@@ -640,11 +658,46 @@ public sealed class MeetingController
         }
         LineChanged?.Invoke(lineId);
         Render();
+        if (voice is { } v && speakers?.CentroidOf(v) is { } centroid)
+            UpdateVoiceProfile(id, v, centroid);
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
         if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
         namer?.OnLine(id, seg.Text, voice != null);
+    }
+
+    private void UpdateVoiceProfile(string sessionId, int voice, float[] centroid)
+    {
+        int count;
+        lock (gate)
+        {
+            voiceSampleCounts.TryGetValue(voice, out count);
+            count++;
+            voiceSampleCounts[voice] = count;
+        }
+        // Persist updated voiceprint centroid at powers of two so post-meeting enrollment has a clean centroid without disk churn.
+        if ((count & (count - 1)) == 0)
+            store.SetVoiceVector(sessionId, voice, centroid);
+
+        if (voiceLibrary == null || voiceLibrary.Count == 0) return;
+        // Require at least 2 utterances for stable recognition against the global voiceprint library.
+        if (count < 2) return;
+        var snap = store.Snapshot(sessionId);
+        if (snap == null) return;
+        var key = voice.ToString();
+        if (snap.VoiceNames?.ContainsKey(key) == true || snap.VoiceGuesses?.ContainsKey(key) == true) return;
+        if (voiceLibrary.Match(centroid) is not { } hit) return;
+
+        // Avoid assigning the same person to two distinct voices automatically.
+        var taken = (snap.VoiceNames?.Values ?? Enumerable.Empty<string>())
+            .Concat(snap.VoiceGuesses?.Values.Select(g => g.Name) ?? Enumerable.Empty<string>())
+            .Any(n => string.Equals(n, hit.Name, StringComparison.CurrentCultureIgnoreCase));
+        if (taken) return;
+
+        store.SetVoiceGuess(sessionId, voice, new VoiceGuess(hit.Name, "声纹库自动识别"));
+        Log.Debug($"voices: auto-matched voice {voice} from global library");
+        LineChanged?.Invoke("");
     }
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the

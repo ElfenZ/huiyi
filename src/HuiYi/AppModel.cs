@@ -35,6 +35,8 @@ public sealed class AppModel
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
     public Glossary Glossary { get; } = new();
+    /// Cross-meeting voiceprint library (stores normalized embeddings only, never raw audio).
+    public VoiceLibrary Voices { get; } = new();
     /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
     public SyncEngine Sync { get; }
 
@@ -202,7 +204,7 @@ public sealed class AppModel
             return finder.Points(samples, heard.SentenceEnds());
         };
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
-            tagger, new SpeakerNamer(Ai, Store));
+            tagger, new SpeakerNamer(Ai, Store), Voices);
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai);
         meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
@@ -421,6 +423,24 @@ public sealed class AppModel
             });
         }
         return count;
+    }
+
+    /// Whether this speaker has a saved or live voiceprint centroid that can be enrolled in the global library.
+    public bool CanEnrollVoice(string sessionId, int voice) => VoiceVectorOf(sessionId, voice) != null;
+
+    /// Enrolls a speaker's voiceprint centroid into the cross-meeting global voice library.
+    public bool EnrollVoice(string sessionId, int voice, string name)
+    {
+        var vec = VoiceVectorOf(sessionId, voice);
+        if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
+        return Voices.Enroll(name, vec) != null;
+    }
+
+    private float[]? VoiceVectorOf(string sessionId, int voice)
+    {
+        if (Meeting?.SessionId == sessionId && Meeting.VoiceCentroid(voice) is { Length: > 0 } live)
+            return live;
+        return Store.Snapshot(sessionId)?.VoiceVectors?.GetValueOrDefault(voice.ToString());
     }
 
     /// Names a voice in a meeting; every view of its notes redraws with the name.

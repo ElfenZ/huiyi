@@ -49,6 +49,7 @@ public sealed class SettingsFragment : Fragment
     private View? rowSilenceEnd;
     private View? rowSpeakerDisplay;
     private View? rowSpeakerKeywords;
+    private View? rowVoiceLibrary;
     private View? rowSilenceMinutes;
     private View? rowModels;
     private View? rowBattery;
@@ -96,6 +97,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? speakerKeywordsTitle;
     private TextView? speakerKeywordsSub;
     private TextView? speakerKeywordsValue;
+    private TextView? voiceLibraryTitle;
+    private TextView? voiceLibrarySub;
+    private TextView? voiceLibraryValue;
     private TextView? silenceEndTitle;
     private TextView? silenceEndValue;
     private TextView? silenceMinutesTitle;
@@ -169,6 +173,7 @@ public sealed class SettingsFragment : Fragment
         rowSilenceEnd = null;
         rowSpeakerDisplay = null;
         rowSpeakerKeywords = null;
+        rowVoiceLibrary = null;
         rowSilenceMinutes = null;
         rowModels = null;
         rowBattery = null;
@@ -216,6 +221,9 @@ public sealed class SettingsFragment : Fragment
         speakerKeywordsTitle = null;
         speakerKeywordsSub = null;
         speakerKeywordsValue = null;
+        voiceLibraryTitle = null;
+        voiceLibrarySub = null;
+        voiceLibraryValue = null;
         silenceEndTitle = null;
         silenceEndValue = null;
         silenceMinutesTitle = null;
@@ -258,6 +266,7 @@ public sealed class SettingsFragment : Fragment
         rowSilenceEnd = root.FindViewById<View>(Resource.Id.settingsRowSilenceEnd);
         rowSpeakerDisplay = root.FindViewById<View>(Resource.Id.settingsRowSpeakerDisplay);
         rowSpeakerKeywords = root.FindViewById<View>(Resource.Id.settingsRowSpeakerKeywords);
+        rowVoiceLibrary = root.FindViewById<View>(Resource.Id.settingsRowVoiceLibrary);
         rowSilenceMinutes = root.FindViewById<View>(Resource.Id.settingsRowSilenceMinutes);
         rowModels = root.FindViewById<View>(Resource.Id.settingsRowModels);
         rowBattery = root.FindViewById<View>(Resource.Id.settingsRowBattery);
@@ -305,6 +314,9 @@ public sealed class SettingsFragment : Fragment
         speakerKeywordsTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsTitle);
         speakerKeywordsSub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsSub);
         speakerKeywordsValue = root.FindViewById<TextView>(Resource.Id.settingsSpeakerKeywordsValue);
+        voiceLibraryTitle = root.FindViewById<TextView>(Resource.Id.settingsVoiceLibraryTitle);
+        voiceLibrarySub = root.FindViewById<TextView>(Resource.Id.settingsVoiceLibrarySub);
+        voiceLibraryValue = root.FindViewById<TextView>(Resource.Id.settingsVoiceLibraryValue);
         silenceEndTitle = root.FindViewById<TextView>(Resource.Id.settingsSilenceEndTitle);
         silenceEndValue = root.FindViewById<TextView>(Resource.Id.settingsSilenceEndValue);
         silenceMinutesTitle = root.FindViewById<TextView>(Resource.Id.settingsSilenceMinutesTitle);
@@ -376,6 +388,7 @@ public sealed class SettingsFragment : Fragment
 
         if (rowSpeakerDisplay != null) rowSpeakerDisplay.Click += (_, _) => ShowSpeakerDisplayPicker();
         if (rowSpeakerKeywords != null) rowSpeakerKeywords.Click += (_, _) => ShowSpeakerKeywordsDialog();
+        if (rowVoiceLibrary != null) rowVoiceLibrary.Click += (_, _) => ShowVoiceLibraryDialog();
         if (rowSilenceEnd != null) rowSilenceEnd.Click += (_, _) => ShowSilenceEndPicker();
         if (rowSilenceMinutes != null) rowSilenceMinutes.Click += (_, _) => ShowSilenceMinutesPicker();
 
@@ -401,6 +414,7 @@ public sealed class SettingsFragment : Fragment
             L.Changed += OnLanguageChanged;
             Model.StateChanged += OnModelStateChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
+            Model.Voices.Changed += OnVoicesChanged;
             Model.Updates.Changed += OnUpdatesChanged;
         }
         else
@@ -408,9 +422,15 @@ public sealed class SettingsFragment : Fragment
             L.Changed -= OnLanguageChanged;
             Model.StateChanged -= OnModelStateChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
+            Model.Voices.Changed -= OnVoicesChanged;
             Model.Updates.Changed -= OnUpdatesChanged;
         }
     }
+
+    private void OnVoicesChanged() => Model.Ui(() =>
+    {
+        if (IsAlive()) RefreshAll();
+    });
 
     private void OnLanguageChanged() => Model.Ui(() =>
     {
@@ -522,6 +542,12 @@ public sealed class SettingsFragment : Fragment
         if (speakerKeywordsValue != null)
             speakerKeywordsValue.Text = L.F("{0} 个触发词", SpeakerNameGuess.EffectiveKeywords(s.SpeakerNameKeywords).Count);
 
+        if (voiceLibraryTitle != null) voiceLibraryTitle.Text = L.T("声纹库管理");
+        if (voiceLibrarySub != null)
+            voiceLibrarySub.Text = L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔");
+        if (voiceLibraryValue != null)
+            voiceLibraryValue.Text = L.F("{0} 人", Model.Voices.Count);
+
         suppressEvents = true;
         if (liveNotesSwitch != null) liveNotesSwitch.Checked = s.LiveNotes;
         if (speakerVoicesSwitch != null) speakerVoicesSwitch.Checked = s.SpeakerVoices;
@@ -627,6 +653,47 @@ public sealed class SettingsFragment : Fragment
     {
         if (!IsAlive()) return;
         StartActivity(GlossaryActivity.CreateIntent(RequireContext()));
+    }
+
+    private void ShowVoiceLibraryDialog()
+    {
+        if (!IsAlive()) return;
+        var ctx = RequireContext();
+        var profiles = Model.Voices.Profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        activeDialog?.Dismiss();
+
+        if (profiles.Count == 0)
+        {
+            activeDialog = new MaterialAlertDialogBuilder(ctx)
+                .SetTitle(L.T("声纹库管理"))!
+                .SetMessage(L.T("还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。"))!
+                .SetPositiveButton(L.T("知道了"), (_, _) => { })!
+                .Create();
+            activeDialog.Show();
+            return;
+        }
+
+        var items = profiles.Select(p => $"{p.Name}  ·  {L.F("已学习 {0} 次发言", p.Samples)}").ToArray();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.F("声纹库（{0}）", profiles.Count))!
+            .SetItems(items, (_, args) =>
+            {
+                if (args.Which < 0 || args.Which >= profiles.Count) return;
+                var picked = profiles[args.Which];
+                new MaterialAlertDialogBuilder(ctx)
+                    .SetTitle(L.T("移除声纹"))!
+                    .SetMessage(L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", picked.Name))!
+                    .SetPositiveButton(L.T("移除"), (_, _) =>
+                    {
+                        Model.Voices.Remove(picked.Id);
+                        RefreshAll();
+                    })!
+                    .SetNegativeButton(L.T("取消"), (_, _) => { })!
+                    .Show();
+            })!
+            .SetNegativeButton(L.T("关闭"), (_, _) => { })!
+            .Create();
+        activeDialog.Show();
     }
 
     private void ShowUiLanguagePicker()
