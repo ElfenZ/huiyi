@@ -3486,4 +3486,13 @@
   <data name="✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码" xml:space="preserve">
     <value>✓ 已複製到剪貼簿，請在手機端貼上並輸入上方 6 位解鎖碼</value>
   </data>
+  <data name="正在生成加密二维码…" xml:space="preserve">
+    <value>正在產生加密 QR 碼…</value>
+  </data>
+  <data name="剪贴板暂时被占用，请再点一次复制" xml:space="preserve">
+    <value>剪貼簿暫時被佔用，請再點一次複製</value>
+  </data>
+  <data name="正在解密配对配置…" xml:space="preserve">
+    <value>正在解密配對設定…</value>
+  </data>
 </root>

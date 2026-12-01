@@ -3486,4 +3486,13 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码" xml:space="preserve">
     <value>✓ Copied to clipboard. Paste it on your phone and enter the 6-digit PIN above.</value>
   </data>
+  <data name="正在生成加密二维码…" xml:space="preserve">
+    <value>Generating encrypted QR code…</value>
+  </data>
+  <data name="剪贴板暂时被占用，请再点一次复制" xml:space="preserve">
+    <value>Clipboard is busy. Please click copy again.</value>
+  </data>
+  <data name="正在解密配对配置…" xml:space="preserve">
+    <value>Decrypting pairing configuration…</value>
+  </data>
 </root>

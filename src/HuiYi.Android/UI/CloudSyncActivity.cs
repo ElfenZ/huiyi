@@ -941,7 +941,7 @@ public sealed class CloudSyncActivity : AppCompatActivity
             .SetTitle(L.T("输入配对解锁码"))!
             .SetView(wrap)!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
-            .SetPositiveButton(L.T("解密并导入"), (_, _) => TryImportPairing(code, pinBox.Text ?? ""))!
+            .SetPositiveButton(L.T("解密并导入"), (_, _) => _ = TryImportPairingAsync(code, pinBox.Text ?? ""))!
             .Show();
     }
 
@@ -988,18 +988,21 @@ public sealed class CloudSyncActivity : AppCompatActivity
             .SetTitle(L.T("粘贴加密配对码"))!
             .SetView(wrap)!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
-            .SetPositiveButton(L.T("解密并导入"), (_, _) => TryImportPairing(codeBox.Text ?? "", pinBox.Text ?? ""))!
+            .SetPositiveButton(L.T("解密并导入"), (_, _) => _ = TryImportPairingAsync(codeBox.Text ?? "", pinBox.Text ?? ""))!
             .Show();
 
         if (!string.IsNullOrEmpty(prefill)) pinBox.RequestFocus();
     }
 
-    private void TryImportPairing(string code, string pin)
+    private async Task TryImportPairingAsync(string code, string pin)
     {
         var cleanPin = new string((pin ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
-        var payload = ConfigPairing.Decode(code, cleanPin);
+        ShowFeedback(L.T("正在解密配对配置…"), ColorMuted);
+        var payload = await Task.Run(() => ConfigPairing.Decode(code, cleanPin));
+        if (IsFinishing || IsDestroyed) return;
         if (payload == null)
         {
+            ShowFeedback(L.T("配对码或 6 位解锁码不正确，请检查后重试"), ColorWarn);
             Toast.MakeText(this, L.T("配对码或 6 位解锁码不正确，请检查后重试"), ToastLength.Long)?.Show();
             return;
         }

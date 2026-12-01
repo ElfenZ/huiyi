@@ -19,10 +19,11 @@ public sealed class PairingWindow : Window
     private readonly TextBlock pinText;
     private readonly TextBlock copyStatus;
     private readonly Button copyBtn;
-    private int copyEpoch;
 
     private string currentPin = ConfigPairing.GeneratePin();
     private string? currentCode;
+    private int copyEpoch;
+    private int rebuildEpoch;
 
     public PairingWindow(AppModel model)
     {
@@ -54,8 +55,14 @@ public sealed class PairingWindow : Window
             Margin = new Thickness(0, 6, 0, 14),
         });
 
-        var hasSync = ConfigPairing.BuildPayload(model.Settings, includeSync: true, includeAi: false).Sync != null;
-        var hasAi = ConfigPairing.BuildPayload(model.Settings, includeSync: false, includeAi: true).Ai != null;
+        var hasSync = !string.IsNullOrWhiteSpace(model.Settings.Sync.ServerUrl)
+            && !string.IsNullOrWhiteSpace(model.Settings.Sync.Username)
+            && !string.IsNullOrWhiteSpace(Sync.SyncSecrets.ReadPassword());
+        var activeAi = model.Settings.ActiveProvider();
+        var hasAi = activeAi != null
+            && !string.IsNullOrWhiteSpace(activeAi.BaseUrl)
+            && !string.IsNullOrWhiteSpace(activeAi.Model)
+            && (activeAi.Info.KeyOptional || !string.IsNullOrWhiteSpace(AIKey.Read(activeAi.Id)));
 
         includeSyncBox = new CheckBox
         {
@@ -191,13 +198,22 @@ public sealed class PairingWindow : Window
         };
         copyBtn.Click += async (_, _) =>
         {
-            if (string.IsNullOrEmpty(currentCode)) return;
-            Clipboard.SetText(currentCode);
+            var code = currentCode;
+            if (string.IsNullOrEmpty(code)) return;
             var epoch = ++copyEpoch;
+            // Paint the green confirmation first so click feedback is instant even if Win32 clipboard contends with an emulator bridge.
             copyBtn.Content = L.T("✓ 已复制配对码");
             copyBtn.Background = Theme.OnAir;
             copyStatus.Text = L.T("✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码");
             copyStatus.Visibility = Visibility.Visible;
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+            if (!TryCopyClipboard(code))
+            {
+                copyStatus.Text = L.T("剪贴板暂时被占用，请再点一次复制");
+                copyBtn.Content = L.T("复制加密配对码");
+                copyBtn.ClearValue(BackgroundProperty);
+                return;
+            }
             await Task.Delay(2500);
             if (epoch == copyEpoch && IsLoaded)
             {
@@ -210,34 +226,82 @@ public sealed class PairingWindow : Window
 
         Content = root;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        Rebuild();
+        Loaded += (_, _) => Rebuild();
     }
 
-    private void Rebuild()
+    private static bool TryCopyClipboard(string text)
     {
+        for (var i = 0; i < 3; i++)
+        {
+            try
+            {
+                Clipboard.SetDataObject(text, true);
+                return true;
+            }
+            catch
+            {
+                Thread.Sleep(25);
+            }
+        }
+        return false;
+    }
+
+    private async void Rebuild()
+    {
+        var epoch = ++rebuildEpoch;
         copyEpoch++;
         copyBtn.Content = L.T("复制加密配对码");
         copyBtn.ClearValue(BackgroundProperty);
         copyStatus.Visibility = Visibility.Collapsed;
         pinText.Text = $"{currentPin[..3]} {currentPin[3..]}";
-        var payload = ConfigPairing.BuildPayload(
-            model.Settings,
-            includeSync: includeSyncBox.IsChecked == true,
-            includeAi: includeAiBox.IsChecked == true);
 
-        if (payload.Sync == null && payload.Ai == null)
+        var includeSync = includeSyncBox.IsChecked == true;
+        var includeAi = includeAiBox.IsChecked == true;
+        var pin = currentPin;
+
+        if (!includeSync && !includeAi)
         {
             currentCode = null;
             qrImage.Source = null;
             qrImage.Visibility = Visibility.Collapsed;
+            emptyNote.Text = L.T("请先勾选至少一项已保存的配置（云同步或 AI 服务）。");
             emptyNote.Visibility = Visibility.Visible;
             copyBtn.IsEnabled = false;
             return;
         }
 
-        currentCode = ConfigPairing.Encode(payload, currentPin);
-        var matrix = ConfigPairing.EncodeQrMatrix(currentCode, quietZone: 2);
-        qrImage.Source = RenderMatrix(matrix);
+        copyBtn.IsEnabled = false;
+        if (qrImage.Source == null)
+        {
+            qrImage.Visibility = Visibility.Collapsed;
+            emptyNote.Text = L.T("正在生成加密二维码…");
+            emptyNote.Visibility = Visibility.Visible;
+        }
+
+        var result = await Task.Run<(string? Code, BitmapSource? Image)>(() =>
+        {
+            var payload = ConfigPairing.BuildPayload(model.Settings, includeSync, includeAi);
+            if (payload.Sync == null && payload.Ai == null) return (null, null);
+            var code = ConfigPairing.Encode(payload, pin);
+            var matrix = ConfigPairing.EncodeQrMatrix(code, quietZone: 2);
+            return (code, RenderMatrix(matrix));
+        });
+
+        if (epoch != rebuildEpoch || !IsLoaded) return;
+
+        if (result.Code == null || result.Image == null)
+        {
+            currentCode = null;
+            qrImage.Source = null;
+            qrImage.Visibility = Visibility.Collapsed;
+            emptyNote.Text = L.T("请先勾选至少一项已保存的配置（云同步或 AI 服务）。");
+            emptyNote.Visibility = Visibility.Visible;
+            copyBtn.IsEnabled = false;
+            return;
+        }
+
+        currentCode = result.Code;
+        qrImage.Source = result.Image;
         qrImage.Visibility = Visibility.Visible;
         emptyNote.Visibility = Visibility.Collapsed;
         copyBtn.IsEnabled = true;

@@ -3486,4 +3486,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="✓ 已复制到剪贴板，请在手机端粘贴并输入上方 6 位解锁码" xml:space="preserve">
     <value>✓ クリップボードにコピーしました。スマホで貼り付けて上の6桁のPINを入力してください。</value>
   </data>
+  <data name="正在生成加密二维码…" xml:space="preserve">
+    <value>暗号化QRコードを生成中…</value>
+  </data>
+  <data name="剪贴板暂时被占用，请再点一次复制" xml:space="preserve">
+    <value>クリップボードが使用中です。もう一度押してください。</value>
+  </data>
+  <data name="正在解密配对配置…" xml:space="preserve">
+    <value>ペアリング設定を復号中…</value>
+  </data>
 </root>
