@@ -3816,4 +3816,31 @@
   <data name="暂不需要" xml:space="preserve">
     <value>暂不需要</value>
   </data>
+  <data name="会后保留本机录音" xml:space="preserve">
+    <value>会后保留本机录音</value>
+  </data>
+  <data name="开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）" xml:space="preserve">
+    <value>开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）</value>
+  </data>
+  <data name="去授权" xml:space="preserve">
+    <value>去授权</value>
+  </data>
+  <data name="默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。" xml:space="preserve">
+    <value>默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。</value>
+  </data>
+  <data name="请在系统设置里手动开启悬浮窗权限" xml:space="preserve">
+    <value>请在系统设置里手动开启悬浮窗权限</value>
+  </data>
+  <data name="悬浮双语字幕条" xml:space="preserve">
+    <value>悬浮双语字幕条</value>
+  </data>
+  <data name="开启悬浮双语字幕条需要允许「会译」显示在其他应用上层。授权后返回再打开此开关即可。" xml:space="preserve">
+    <value>开启悬浮双语字幕条需要允许「会译」显示在其他应用上层。授权后返回再打开此开关即可。</value>
+  </data>
+  <data name="需要悬浮窗权限" xml:space="preserve">
+    <value>需要悬浮窗权限</value>
+  </data>
+  <data name="正在收听…" xml:space="preserve">
+    <value>正在收听…</value>
+  </data>
 </root>

@@ -3816,4 +3816,31 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="暂不需要" xml:space="preserve">
     <value>今は不要</value>
   </data>
+  <data name="会后保留本机录音" xml:space="preserve">
+    <value>会議後にローカル録音を保存</value>
+  </data>
+  <data name="开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）" xml:space="preserve">
+    <value>会議や動画視聴中に画面最前面へドラッグ可能な二言語字幕を表示します（オーバーレイ権限が必要）</value>
+  </data>
+  <data name="去授权" xml:space="preserve">
+    <value>許可する</value>
+  </data>
+  <data name="默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。" xml:space="preserve">
+    <value>初期値オフ。本機のみに保存され自動削除されます。クラウド同期には含まれません。</value>
+  </data>
+  <data name="请在系统设置里手动开启悬浮窗权限" xml:space="preserve">
+    <value>システム設定から他のアプリの上に重ねて表示権限を有効にしてください。</value>
+  </data>
+  <data name="悬浮双语字幕条" xml:space="preserve">
+    <value>フローティング二言語字幕</value>
+  </data>
+  <data name="开启悬浮双语字幕条需要允许「会译」显示在其他应用上层。授权后返回再打开此开关即可。" xml:space="preserve">
+    <value>フローティング字幕を使うには「他のアプリの上に重ねて表示」を許可してください。許可後に戻って再度オンにしてください。</value>
+  </data>
+  <data name="需要悬浮窗权限" xml:space="preserve">
+    <value>オーバーレイ権限が必要です</value>
+  </data>
+  <data name="正在收听…" xml:space="preserve">
+    <value>聞き取り中…</value>
+  </data>
 </root>

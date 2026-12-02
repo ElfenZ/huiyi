@@ -80,6 +80,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? translatorTitle;
     private TextView? translatorSub;
     private TextView? translatorValue;
+    private TextView? floatingSubTitle;
+    private TextView? floatingSubSub;
+    private MaterialSwitch? floatingSubSwitch;
 
     private TextView? meetingHeader;
     private TextView? liveNotesTitle;
@@ -91,6 +94,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? redoSpeakersTitle;
     private TextView? redoSpeakersSub;
     private MaterialSwitch? redoSpeakersSwitch;
+    private TextView? keepAudioTitle;
+    private TextView? keepAudioSub;
+    private MaterialSwitch? keepAudioSwitch;
     private TextView? speakerDisplayTitle;
     private TextView? speakerDisplaySub;
     private TextView? speakerDisplayValue;
@@ -204,6 +210,9 @@ public sealed class SettingsFragment : Fragment
         translatorTitle = null;
         translatorSub = null;
         translatorValue = null;
+        floatingSubTitle = null;
+        floatingSubSub = null;
+        floatingSubSwitch = null;
 
         meetingHeader = null;
         liveNotesTitle = null;
@@ -215,6 +224,9 @@ public sealed class SettingsFragment : Fragment
         redoSpeakersTitle = null;
         redoSpeakersSub = null;
         redoSpeakersSwitch = null;
+        keepAudioTitle = null;
+        keepAudioSub = null;
+        keepAudioSwitch = null;
         speakerDisplayTitle = null;
         speakerDisplaySub = null;
         speakerDisplayValue = null;
@@ -297,6 +309,9 @@ public sealed class SettingsFragment : Fragment
         translatorTitle = root.FindViewById<TextView>(Resource.Id.settingsTranslatorTitle);
         translatorSub = root.FindViewById<TextView>(Resource.Id.settingsTranslatorSub);
         translatorValue = root.FindViewById<TextView>(Resource.Id.settingsTranslatorValue);
+        floatingSubTitle = root.FindViewById<TextView>(Resource.Id.settingsFloatingSubTitle);
+        floatingSubSub = root.FindViewById<TextView>(Resource.Id.settingsFloatingSubSub);
+        floatingSubSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsFloatingSubSwitch);
 
         meetingHeader = root.FindViewById<TextView>(Resource.Id.settingsMeetingHeader);
         liveNotesTitle = root.FindViewById<TextView>(Resource.Id.settingsLiveNotesTitle);
@@ -308,6 +323,9 @@ public sealed class SettingsFragment : Fragment
         redoSpeakersTitle = root.FindViewById<TextView>(Resource.Id.settingsRedoSpeakersTitle);
         redoSpeakersSub = root.FindViewById<TextView>(Resource.Id.settingsRedoSpeakersSub);
         redoSpeakersSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsRedoSpeakersSwitch);
+        keepAudioTitle = root.FindViewById<TextView>(Resource.Id.settingsKeepAudioTitle);
+        keepAudioSub = root.FindViewById<TextView>(Resource.Id.settingsKeepAudioSub);
+        keepAudioSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsKeepAudioSwitch);
         speakerDisplayTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayTitle);
         speakerDisplaySub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplaySub);
         speakerDisplayValue = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayValue);
@@ -383,6 +401,33 @@ public sealed class SettingsFragment : Fragment
                 if (suppressEvents) return;
                 Model.Settings.RedoSpeakers = args.IsChecked;
                 Model.SaveSettings();
+            };
+        }
+        if (keepAudioSwitch != null)
+        {
+            keepAudioSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressEvents) return;
+                Model.Settings.KeepAudio = args.IsChecked;
+                Model.SaveSettings();
+            };
+        }
+        if (floatingSubSwitch != null)
+        {
+            floatingSubSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressEvents) return;
+                if (args.IsChecked && !FloatingSubtitleOverlay.HasOverlayPermission(RequireContext()))
+                {
+                    suppressEvents = true;
+                    floatingSubSwitch.Checked = false;
+                    suppressEvents = false;
+                    PromptOverlayPermission();
+                    return;
+                }
+                Model.Settings.AndroidFloatingSubtitles = args.IsChecked;
+                Model.SaveSettings();
+                FloatingSubtitleOverlay.Refresh();
             };
         }
 
@@ -518,6 +563,9 @@ public sealed class SettingsFragment : Fragment
         if (translatorSub != null)
             translatorSub.Text = L.T("正在说的话用它即时翻译。免费翻译不用注册，选「自动」时哪个能连上用哪个；选「AI 大模型」更准但更耗额度，没接入时改用免费翻译。说完的整句，接入了大模型就由大模型翻译。");
         if (translatorValue != null) translatorValue.Text = MachineTranslatorLabel(s.MachineTranslator);
+        if (floatingSubTitle != null) floatingSubTitle.Text = L.T("悬浮双语字幕条");
+        if (floatingSubSub != null)
+            floatingSubSub.Text = L.T("开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）");
 
         // Card 3: 会议与纪要
         if (meetingHeader != null) meetingHeader.Text = L.T("会议与纪要");
@@ -530,6 +578,9 @@ public sealed class SettingsFragment : Fragment
         if (redoSpeakersTitle != null) redoSpeakersTitle.Text = L.T("会议结束后，用整场录音重新校对发言人");
         if (redoSpeakersSub != null)
             redoSpeakersSub.Text = L.T("开会时只能根据已经听到的声音判断，开头几分钟和抢话容易分错；会后会拿整场的声音重新核对一遍，并更新纪要。录音只临时存在本机，校对完立即删除。");
+        if (keepAudioTitle != null) keepAudioTitle.Text = L.T("会后保留本机录音");
+        if (keepAudioSub != null)
+            keepAudioSub.Text = L.T("默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。");
 
         if (speakerDisplayTitle != null) speakerDisplayTitle.Text = L.T("发言人显示");
         if (speakerDisplaySub != null)
@@ -552,6 +603,8 @@ public sealed class SettingsFragment : Fragment
         if (liveNotesSwitch != null) liveNotesSwitch.Checked = s.LiveNotes;
         if (speakerVoicesSwitch != null) speakerVoicesSwitch.Checked = s.SpeakerVoices;
         if (redoSpeakersSwitch != null) redoSpeakersSwitch.Checked = s.RedoSpeakers;
+        if (keepAudioSwitch != null) keepAudioSwitch.Checked = s.KeepAudio;
+        if (floatingSubSwitch != null) floatingSubSwitch.Checked = s.AndroidFloatingSubtitles && FloatingSubtitleOverlay.HasOverlayPermission(ctx);
         if (mirrorSwitch != null) mirrorSwitch.Checked = s.ChinaMirror;
         suppressEvents = false;
 
@@ -653,6 +706,33 @@ public sealed class SettingsFragment : Fragment
     {
         if (!IsAlive()) return;
         StartActivity(GlossaryActivity.CreateIntent(RequireContext()));
+    }
+
+    private void PromptOverlayPermission()
+    {
+        if (!IsAlive()) return;
+        var ctx = RequireContext();
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("需要悬浮窗权限"))!
+            .SetMessage(L.T("开启悬浮双语字幕条需要允许「会译」显示在其他应用上层。授权后返回再打开此开关即可。"))!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("去授权"), (_, _) =>
+            {
+                try
+                {
+                    var intent = new Intent(
+                        global::Android.Provider.Settings.ActionManageOverlayPermission,
+                        global::Android.Net.Uri.Parse($"package:{ctx.PackageName}"));
+                    StartActivity(intent);
+                }
+                catch
+                {
+                    Toast.MakeText(ctx, L.T("请在系统设置里手动开启悬浮窗权限"), ToastLength.Long)?.Show();
+                }
+            })!
+            .Create();
+        activeDialog.Show();
     }
 
     private void ShowVoiceLibraryDialog()

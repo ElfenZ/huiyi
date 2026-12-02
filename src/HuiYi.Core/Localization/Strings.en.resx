@@ -3816,4 +3816,31 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="暂不需要" xml:space="preserve">
     <value>Not now</value>
   </data>
+  <data name="会后保留本机录音" xml:space="preserve">
+    <value>Keep local meeting audio</value>
+  </data>
+  <data name="开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）" xml:space="preserve">
+    <value>Show a draggable bilingual subtitle overlay on top of meetings or videos (requires overlay permission)</value>
+  </data>
+  <data name="去授权" xml:space="preserve">
+    <value>Grant Permission</value>
+  </data>
+  <data name="默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。" xml:space="preserve">
+    <value>Off by default. Stored strictly on this device with auto-cleanup; never uploaded to cloud sync.</value>
+  </data>
+  <data name="请在系统设置里手动开启悬浮窗权限" xml:space="preserve">
+    <value>Please enable Draw Over Other Apps permission in system settings.</value>
+  </data>
+  <data name="悬浮双语字幕条" xml:space="preserve">
+    <value>Floating Bilingual Subtitles</value>
+  </data>
+  <data name="开启悬浮双语字幕条需要允许「会译」显示在其他应用上层。授权后返回再打开此开关即可。" xml:space="preserve">
+    <value>Allow HuiYi to display over other apps to use floating subtitles, then return and toggle this switch on.</value>
+  </data>
+  <data name="需要悬浮窗权限" xml:space="preserve">
+    <value>Overlay Permission Required</value>
+  </data>
+  <data name="正在收听…" xml:space="preserve">
+    <value>Listening…</value>
+  </data>
 </root>

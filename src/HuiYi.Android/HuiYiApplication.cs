@@ -46,6 +46,7 @@ public sealed class HuiYiApplication : Application
             return Task.CompletedTask;
         };
         CurrentModel.OnStopMeetingRequested = MeetingForegroundService.RequestStopRecording;
+        FloatingSubtitleOverlay.Attach(this, CurrentModel);
         Log.Debug("app: android started");
     }
 
