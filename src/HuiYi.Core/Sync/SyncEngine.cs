@@ -13,6 +13,7 @@ public sealed class SyncEngine : IDisposable
     private const string GlossaryPath = "meta/glossary.dat";
     private const string TemplatesPath = "meta/templates.dat";
     private const string OrgPath = "meta/organization.dat";
+    private const string VoicesPath = "meta/voices.dat";
     private const int MaxConflictRetries = 3;
     private static readonly TimeSpan TombstoneRetention = TimeSpan.FromDays(90);
 
@@ -21,6 +22,7 @@ public sealed class SyncEngine : IDisposable
     private readonly Glossary glossary;
     private readonly Func<List<NoteTemplate>> getTemplates;
     private readonly Action<List<NoteTemplate>> applyTemplates;
+    private readonly VoiceLibrary? voices;
     private readonly Func<SyncSettings, ISyncTransport> transportFactory;
     private readonly Func<string?> readPassword;
     private readonly Func<string?> readPassphrase;
@@ -48,13 +50,15 @@ public sealed class SyncEngine : IDisposable
         Func<SyncSettings, ISyncTransport>? transportFactory = null,
         Func<string?>? readPassword = null,
         Func<string?>? readPassphrase = null,
-        string? stateFilePath = null)
+        string? stateFilePath = null,
+        VoiceLibrary? voices = null)
     {
         this.getSettings = getSettings;
         this.store = store;
         this.glossary = glossary;
         this.getTemplates = getTemplates;
         this.applyTemplates = applyTemplates;
+        this.voices = voices;
         this.readPassword = readPassword ?? SyncSecrets.ReadPassword;
         this.readPassphrase = readPassphrase ?? SyncSecrets.ReadPassphrase;
         this.transportFactory = transportFactory ?? CreateWebDavTransport;
@@ -275,6 +279,7 @@ public sealed class SyncEngine : IDisposable
                 Glossary = remoteManifest.Glossary,
                 Templates = remoteManifest.Templates,
                 Organization = remoteManifest.Organization,
+                Voices = remoteManifest.Voices,
             };
 
             var uploadedSessions = 0;
@@ -498,6 +503,12 @@ public sealed class SyncEngine : IDisposable
             if (orgChanged) { nextManifest.Organization = orgRef; manifestChanged = true; metaUpdated = true; }
             else if (orgRef != null) nextManifest.Organization = orgRef;
 
+            var (voicesChanged, voicesRef, voicesHash, voiceIds, deletedVoiceIds) = voices != null
+                ? await SyncVoicesAsync(transport, key, local, remoteManifest.Voices, state, now, forceReencrypt, ct).ConfigureAwait(false)
+                : (false, remoteManifest.Voices, state.KnownVoicesHash ?? "", state.KnownVoiceIds, state.DeletedVoiceIds);
+            if (voicesChanged) { nextManifest.Voices = voicesRef; manifestChanged = true; metaUpdated = true; }
+            else if (voicesRef != null) nextManifest.Voices = voicesRef;
+
             // 5. Commit updated manifest with optimistic lock (If-Match).
             string? finalETag = remoteManifestETag;
             if (manifestChanged)
@@ -539,6 +550,13 @@ public sealed class SyncEngine : IDisposable
             state.KnownOrgHash = orgHash;
             state.KnownGroupIds = orgGroupIds;
             state.DeletedGroupIds = PruneTombstones(orgDeletedGroups, now);
+
+            if (voices != null)
+            {
+                state.KnownVoicesHash = voicesHash;
+                state.KnownVoiceIds = voiceIds;
+                state.DeletedVoiceIds = PruneTombstones(deletedVoiceIds, now);
+            }
 
             SaveState(state);
             return new(true, Summary: new(uploadedSessions, downloadedSessions, deletedSessions, metaUpdated, false));
@@ -878,6 +896,101 @@ public sealed class SyncEngine : IDisposable
         };
     }
 
+    private async Task<(bool Changed, SyncBlobRef? Ref, string Hash, HashSet<string> Ids, Dictionary<string, DateTime> Deleted)> SyncVoicesAsync(
+        ISyncTransport transport,
+        byte[]? key,
+        LocalSnapshot local,
+        SyncBlobRef? remoteRef,
+        LocalSyncState state,
+        DateTime now,
+        bool forceReencrypt,
+        CancellationToken ct)
+    {
+        var localModified = !string.Equals(local.VoicesHash, state.KnownVoicesHash, StringComparison.Ordinal);
+        var remoteExists = remoteRef != null && !string.IsNullOrEmpty(remoteRef.Path);
+        var remoteModified = remoteExists && !string.Equals(remoteRef!.Sha256, state.KnownVoicesHash, StringComparison.Ordinal);
+
+        if (!localModified && !remoteModified && remoteExists && !forceReencrypt)
+            return (false, remoteRef, local.VoicesHash, local.VoiceIds, local.DeletedVoiceIds);
+
+        SyncVoicesPayload? remotePayload = null;
+        if (remoteExists)
+        {
+            var blob = await transport.GetAsync(remoteRef!.Path, null, ct).ConfigureAwait(false);
+            if (blob.Status == SyncBlobStatus.Ok && blob.Data is { Length: > 0 })
+                remotePayload = Deserialize<SyncVoicesPayload>(SyncCodec.Decode(blob.Data, key));
+        }
+
+        var merged = MergeVoices(local.Voices, remotePayload, localModified, remoteModified);
+        var mergedBytes = JsonSerializer.SerializeToUtf8Bytes(merged, Json.Options);
+        var mergedHash = SyncCodec.Sha256Hex(mergedBytes);
+
+        if (remotePayload != null && !string.Equals(mergedHash, local.VoicesHash, StringComparison.Ordinal))
+            voices!.ApplySynced(merged.Profiles);
+
+        var needsUpload = forceReencrypt || !remoteExists || !string.Equals(mergedHash, remoteRef!.Sha256, StringComparison.Ordinal);
+        SyncBlobRef? finalRef = remoteRef;
+        if (needsUpload)
+        {
+            await UploadBytesAsync(transport, VoicesPath, mergedBytes, key, ct).ConfigureAwait(false);
+            finalRef = new SyncBlobRef { Path = VoicesPath, UpdatedAt = now, Sha256 = mergedHash };
+        }
+
+        var finalIds = merged.Profiles.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        return (needsUpload || remoteModified, finalRef, mergedHash, finalIds, merged.DeletedIds);
+    }
+
+    internal static SyncVoicesPayload MergeVoices(
+        SyncVoicesPayload local,
+        SyncVoicesPayload? remote,
+        bool localModified,
+        bool remoteModified)
+    {
+        if (remote == null) return local;
+
+        var deleted = new Dictionary<string, DateTime>(local.DeletedIds, StringComparer.Ordinal);
+        foreach (var (id, at) in remote.DeletedIds)
+            if (!deleted.TryGetValue(id, out var existing) || at > existing) deleted[id] = at;
+
+        var localMap = local.Profiles.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var remoteMap = remote.Profiles.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var byId = new List<VoiceProfile>();
+
+        foreach (var id in localMap.Keys.Concat(remoteMap.Keys).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
+        {
+            if (deleted.ContainsKey(id)) continue;
+            var hasL = localMap.TryGetValue(id, out var l);
+            var hasR = remoteMap.TryGetValue(id, out var r);
+            if (hasL && !hasR) byId.Add(l!);
+            else if (!hasL && hasR) byId.Add(r!);
+            else if (hasL && hasR)
+            {
+                if (l!.UpdatedAt > r!.UpdatedAt) byId.Add(l);
+                else if (r.UpdatedAt > l.UpdatedAt) byId.Add(r);
+                else byId.Add(localModified && !remoteModified ? l : r);
+            }
+        }
+
+        // Deduplicate profiles sharing the same name across devices, keeping the newer / more-sampled one.
+        var deduped = new Dictionary<string, VoiceProfile>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var p in byId)
+        {
+            var key = p.Name.Trim();
+            if (!deduped.TryGetValue(key, out var existing)
+                || p.UpdatedAt > existing.UpdatedAt
+                || (p.UpdatedAt == existing.UpdatedAt && p.Samples > existing.Samples))
+            {
+                deduped[key] = p;
+            }
+        }
+
+        return new SyncVoicesPayload
+        {
+            Profiles = deduped.Values.OrderBy(p => p.Id, StringComparer.Ordinal).ToList(),
+            DeletedIds = deleted,
+        };
+    }
+
     internal static Session MergeSessions(Session local, Session remote, bool preferLocal)
     {
         var primary = preferLocal ? local : remote;
@@ -969,6 +1082,10 @@ public sealed class SyncEngine : IDisposable
         public string OrgHash { get; init; } = "";
         public HashSet<string> GroupIds { get; init; } = new(StringComparer.Ordinal);
         public Dictionary<string, DateTime> DeletedGroupIds { get; init; } = new(StringComparer.Ordinal);
+        public SyncVoicesPayload Voices { get; init; } = new();
+        public string VoicesHash { get; init; } = "";
+        public HashSet<string> VoiceIds { get; init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, DateTime> DeletedVoiceIds { get; init; } = new(StringComparer.Ordinal);
     }
 
     private LocalSnapshot CaptureLocalSnapshot(LocalSyncState state, DateTime now)
@@ -1027,6 +1144,21 @@ public sealed class SyncEngine : IDisposable
         };
         var orgHash = SyncCodec.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(orgPayload, Json.Options));
 
+        var voiceProfiles = voices?.ExportSnapshot() ?? [];
+        var voiceIds = voiceProfiles.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var voiceDeleted = new Dictionary<string, DateTime>(state.DeletedVoiceIds, StringComparer.Ordinal);
+        foreach (var oldId in state.KnownVoiceIds)
+            if (!voiceIds.Contains(oldId) && !voiceDeleted.ContainsKey(oldId)) voiceDeleted[oldId] = now;
+        foreach (var id in voiceIds) voiceDeleted.Remove(id);
+        var voicesPayload = new SyncVoicesPayload
+        {
+            Profiles = voiceProfiles.OrderBy(p => p.Id, StringComparer.Ordinal).ToList(),
+            DeletedIds = voiceDeleted,
+        };
+        var voicesHash = voices != null
+            ? SyncCodec.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(voicesPayload, Json.Options))
+            : (state.KnownVoicesHash ?? "");
+
         return new LocalSnapshot
         {
             Sessions = sessions,
@@ -1043,10 +1175,14 @@ public sealed class SyncEngine : IDisposable
             OrgHash = orgHash,
             GroupIds = groupIds,
             DeletedGroupIds = groupDeleted,
+            Voices = voicesPayload,
+            VoicesHash = voicesHash,
+            VoiceIds = voiceIds,
+            DeletedVoiceIds = voiceDeleted,
         };
     }
 
-    private static bool HasLocalChanges(LocalSnapshot local, LocalSyncState state)
+    private bool HasLocalChanges(LocalSnapshot local, LocalSyncState state)
     {
         if (local.Sessions.Count != state.KnownSessions.Count) return true;
         foreach (var (id, item) in local.Sessions)
@@ -1055,6 +1191,7 @@ public sealed class SyncEngine : IDisposable
         if (!string.Equals(local.GlossaryHash, state.KnownGlossaryHash, StringComparison.Ordinal)) return true;
         if (!string.Equals(local.TemplatesHash, state.KnownTemplatesHash, StringComparison.Ordinal)) return true;
         if (!string.Equals(local.OrgHash, state.KnownOrgHash, StringComparison.Ordinal)) return true;
+        if (voices != null && !string.Equals(local.VoicesHash, state.KnownVoicesHash, StringComparison.Ordinal)) return true;
         return false;
     }
 

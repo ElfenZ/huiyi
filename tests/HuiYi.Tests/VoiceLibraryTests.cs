@@ -97,4 +97,49 @@ public sealed class VoiceLibraryTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void SyncMergeVoices_MergesTwoDevices_AndRespectsTombstones()
+    {
+        var path = TempPath();
+        try
+        {
+            var t1 = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+            var t2 = t1.AddMinutes(5);
+            var local = new HuiYi.Sync.SyncVoicesPayload
+            {
+                Profiles =
+                [
+                    new VoiceProfile { Id = "v1", Name = "Alice", Embedding = [1f, 0f], Samples = 1, UpdatedAt = t1 },
+                    new VoiceProfile { Id = "v2", Name = "Bob", Embedding = [0f, 1f], Samples = 2, UpdatedAt = t2 },
+                ],
+                DeletedIds = new Dictionary<string, DateTime>(StringComparer.Ordinal) { ["v3"] = t2 },
+            };
+            var remote = new HuiYi.Sync.SyncVoicesPayload
+            {
+                Profiles =
+                [
+                    new VoiceProfile { Id = "v1", Name = "Alice", Embedding = [0.9f, 0.1f], Samples = 3, UpdatedAt = t2 },
+                    new VoiceProfile { Id = "v3", Name = "DeletedUser", Embedding = [1f, 0f], Samples = 1, UpdatedAt = t1 },
+                    new VoiceProfile { Id = "v4", Name = "Carol", Embedding = [0.5f, 0.5f], Samples = 1, UpdatedAt = t2 },
+                ],
+            };
+
+            var merged = HuiYi.Sync.SyncEngine.MergeVoices(local, remote, true, true);
+            Assert.Equal(3, merged.Profiles.Count);
+            Assert.DoesNotContain(merged.Profiles, p => p.Id == "v3");
+            Assert.Equal(3, merged.Profiles.Single(p => p.Id == "v1").Samples);
+            Assert.Contains(merged.Profiles, p => p.Name == "Bob");
+            Assert.Contains(merged.Profiles, p => p.Name == "Carol");
+
+            var lib = new VoiceLibrary(path);
+            lib.ApplySynced(merged.Profiles);
+            Assert.Equal(3, lib.Count);
+            Assert.Equal(3, lib.ExportSnapshot().Count);
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
 }

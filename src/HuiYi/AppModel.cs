@@ -125,7 +125,7 @@ public sealed class AppModel
         // else (imports, the try-it box) the default template.
         Glossary.CurrentTemplate = () => LiveSessionId is { } live ? TemplateFor(Store.Get(live)).Id : Settings.DefaultTemplateId;
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
-        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates);
+        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates, voices: Voices);
         Sync.Changed += () => Ui(() => StateChanged?.Invoke());
         Notes.Changed += () => Ui(() =>
         {
@@ -137,6 +137,10 @@ public sealed class AppModel
             if (!IsListening) Sync.RequestAutoSync(6000);
         };
         Glossary.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
+        Voices.Changed += () =>
         {
             if (!IsListening) Sync.RequestAutoSync(6000);
         };

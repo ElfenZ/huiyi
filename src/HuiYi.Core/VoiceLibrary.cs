@@ -122,6 +122,24 @@ public sealed class VoiceLibrary
         return removed;
     }
 
+    public List<VoiceProfile> ExportSnapshot()
+    {
+        lock (gate) return profiles.Select(Clone).ToList();
+    }
+
+    public void ApplySynced(IReadOnlyList<VoiceProfile> synced)
+    {
+        lock (gate)
+        {
+            profiles = synced
+                .Where(p => !string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Name) && p.Embedding is { Length: > 0 })
+                .Select(Clone)
+                .ToList();
+            SaveLocked();
+        }
+        Changed?.Invoke();
+    }
+
     /// Finds the best matching enrolled profile when clearly above `minSim` and ahead of the runner-up by `margin`.
     public VoiceProfile? Match(float[] embedding, float minSim = DefaultMinSim, float margin = DefaultMargin)
     {

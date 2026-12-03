@@ -16,6 +16,7 @@ public sealed class SyncManifest
     public SyncBlobRef? Glossary { get; set; }
     public SyncBlobRef? Templates { get; set; }
     public SyncBlobRef? Organization { get; set; }
+    public SyncBlobRef? Voices { get; set; }
 }
 
 public sealed class SyncSessionEntry
@@ -60,6 +61,12 @@ public sealed class SyncOrganizationPayload
     public Dictionary<string, DateTime> DeletedGroupIds { get; set; } = new(StringComparer.Ordinal);
 }
 
+public sealed class SyncVoicesPayload
+{
+    public List<VoiceProfile> Profiles { get; set; } = [];
+    public Dictionary<string, DateTime> DeletedIds { get; set; } = new(StringComparer.Ordinal);
+}
+
 /// Local tracking file persisted at Paths.Roaming/sync-state.json so we can detect local edits and deletions
 /// without modifying Cicada-compatible session.json files.
 public sealed class LocalSyncState
@@ -81,6 +88,10 @@ public sealed class LocalSyncState
     public string? KnownOrgHash { get; set; }
     public HashSet<string> KnownGroupIds { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, DateTime> DeletedGroupIds { get; set; } = new(StringComparer.Ordinal);
+
+    public string? KnownVoicesHash { get; set; }
+    public HashSet<string> KnownVoiceIds { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DateTime> DeletedVoiceIds { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class LocalSyncItem
