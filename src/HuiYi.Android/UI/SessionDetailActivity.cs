@@ -88,7 +88,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private TextView? metaText;
     private MaterialButton? askBtn;
     private MaterialButton? exportBtn;
-    private HorizontalScrollView? speakerScroll;
+    private View? speakerScroll;
     private LinearLayout? speakerRow;
     private LinearLayout? templatePicker;
     private TextView? templatePrefix;
@@ -238,7 +238,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         metaText = FindViewById<TextView>(Resource.Id.detailMetaText);
         askBtn = FindViewById<MaterialButton>(Resource.Id.detailAskBtn);
         exportBtn = FindViewById<MaterialButton>(Resource.Id.detailExportBtn);
-        speakerScroll = FindViewById<HorizontalScrollView>(Resource.Id.detailSpeakerScroll);
+        speakerScroll = FindViewById<View>(Resource.Id.detailSpeakerScroll);
         speakerRow = FindViewById<LinearLayout>(Resource.Id.detailSpeakerRow);
         templatePicker = FindViewById<LinearLayout>(Resource.Id.detailTemplatePicker);
         templatePrefix = FindViewById<TextView>(Resource.Id.detailTemplatePrefix);
@@ -489,94 +489,292 @@ public sealed class SessionDetailActivity : AppCompatActivity
         var names = SpeakerLabels.Names(session);
         var displayMode = Model.SpeakerDisplayFor(session);
         var dp = Resources!.DisplayMetrics!.Density;
-
         var ordered = voices.OrderBy(kv => kv.Value).ToList();
-        for (var i = 0; i < ordered.Count; i++)
+
+        // Compact single-row summary pill (matches templatePicker below, zero horizontal clipping for 4+ speakers).
+        var summaryPill = new LinearLayout(this)
         {
-            var (voice, number) = ordered[i];
-            var fgInt = LiveNotesViewBuilder.SpeakerColor(number);
-            var fg = new Color(fgInt);
-            var bgWash = Color.Argb(0x1E, fg.R, fg.G, fg.B);
-            var stroke = Color.Argb(0x52, fg.R, fg.G, fg.B);
-
-            var customName = names.TryGetValue(number, out var nm) ? nm : null;
-            var label = SpeakerLabels.Format(number, customName, displayMode, num => L.F("发言人 {0}", num));
-
-            var chip = new LinearLayout(this)
-            {
-                Orientation = Orientation.Horizontal,
-                Clickable = true,
-                Focusable = true,
-            };
-            chip.SetGravity(GravityFlags.CenterVertical);
-            var chipBg = LiveNotesViewBuilder.MakeRounded(bgWash, 14 * dp);
-            chipBg.SetStroke((int)Math.Max(1, dp), new Color(stroke));
-            chip.Background = chipBg;
-            chip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
-            chip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            Orientation = Orientation.Horizontal,
+            Clickable = ordered.Count > 0,
+            Focusable = ordered.Count > 0,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
             {
                 RightMargin = (int)(8 * dp),
-            };
+            },
+        };
+        summaryPill.SetGravity(GravityFlags.CenterVertical);
+        summaryPill.SetMinimumHeight((int)(36 * dp));
+        var pillBg = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+        pillBg.SetStroke((int)Math.Max(1, dp), new Color(ColorLine));
+        summaryPill.Background = pillBg;
+        summaryPill.SetPadding((int)(10 * dp), (int)(6 * dp), (int)(10 * dp), (int)(6 * dp));
 
-            var dot = new View(this)
+        // Overlapping mini speaker color avatars (up to 4 dots) with crisp white rings.
+        if (ordered.Count > 0)
+        {
+            var dotsWrap = new LinearLayout(this)
             {
-                Background = LiveNotesViewBuilder.MakeCircle(fgInt),
-                LayoutParameters = new LinearLayout.LayoutParams((int)(7 * dp), (int)(7 * dp))
+                Orientation = Orientation.Horizontal,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
                 {
-                    RightMargin = (int)(6 * dp),
+                    RightMargin = (int)(8 * dp),
                 },
             };
-            chip.AddView(dot);
-
-            var textView = new TextView(this)
+            dotsWrap.SetGravity(GravityFlags.CenterVertical);
+            var dotCount = Math.Min(ordered.Count, 4);
+            var dotSize = (int)(11 * dp);
+            for (var i = 0; i < dotCount; i++)
             {
-                Text = label,
-                TextSize = 12.5f,
-            };
-            textView.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-            textView.SetTextColor(fg);
-            textView.SetSingleLine(true);
-            chip.AddView(textView);
-
-            var editMark = new TextView(this)
-            {
-                Text = "✎",
-                TextSize = 10.5f,
-            };
-            editMark.SetTextColor(fg);
-            editMark.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
-            {
-                LeftMargin = (int)(5 * dp),
-            };
-            chip.AddView(editMark);
-
-            chip.Click += (_, _) => ShowRenameSpeakerDialog(voice, number);
-            speakerRow.AddView(chip);
+                var fgInt = LiveNotesViewBuilder.SpeakerColor(ordered[i].Value);
+                var dotBg = LiveNotesViewBuilder.MakeCircle(fgInt);
+                dotBg.SetStroke((int)Math.Max(1, Math.Round(1.5f * dp)), Color.White);
+                var dot = new View(this)
+                {
+                    Background = dotBg,
+                    LayoutParameters = new LinearLayout.LayoutParams(dotSize, dotSize)
+                    {
+                        LeftMargin = i == 0 ? 0 : -(int)(3 * dp),
+                    },
+                };
+                dotsWrap.AddView(dot);
+            }
+            summaryPill.AddView(dotsWrap);
         }
 
-        // Per-meeting speaker display override pill (Name / NameWithNumber / NumberOnly / Follow default).
+        string primaryLabel;
+        string? secondaryPreview = null;
+        if (ordered.Count == 0)
+        {
+            primaryLabel = L.T("发言人");
+        }
+        else if (ordered.Count <= 2)
+        {
+            primaryLabel = string.Join(" · ", ordered.Select(kv =>
+            {
+                var customName = names.TryGetValue(kv.Value, out var nm) ? nm : null;
+                return SpeakerLabels.Format(kv.Value, customName, displayMode, num => L.F("发言人 {0}", num));
+            }));
+        }
+        else
+        {
+            primaryLabel = L.F("发言人 · {0} 人", ordered.Count);
+            var named = ordered
+                .Select(kv => names.TryGetValue(kv.Value, out var nm) ? nm : null)
+                .Where(nm => !string.IsNullOrWhiteSpace(nm))
+                .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                .Take(3)
+                .ToList();
+            if (named.Count > 0)
+                secondaryPreview = string.Join("、", named);
+        }
+
+        var primaryTv = new TextView(this)
+        {
+            Text = primaryLabel,
+            TextSize = 12.5f,
+            Ellipsize = TextUtils.TruncateAt.End,
+            LayoutParameters = secondaryPreview == null
+                ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent),
+        };
+        primaryTv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        primaryTv.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        primaryTv.SetSingleLine(true);
+        summaryPill.AddView(primaryTv);
+
+        if (secondaryPreview != null)
+        {
+            var subTv = new TextView(this)
+            {
+                Text = $"  {secondaryPreview}",
+                TextSize = 12f,
+                Ellipsize = TextUtils.TruncateAt.End,
+                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+            };
+            subTv.SetTextColor(new Color(ColorMuted));
+            subTv.SetSingleLine(true);
+            summaryPill.AddView(subTv);
+        }
+
+        if (ordered.Count > 0)
+        {
+            var chevron = new TextView(this)
+            {
+                Text = "›",
+                TextSize = 15f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    LeftMargin = (int)(4 * dp),
+                },
+            };
+            chevron.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            summaryPill.AddView(chevron);
+
+            summaryPill.Click += (_, _) =>
+            {
+                if (ordered.Count == 1)
+                    ShowRenameSpeakerDialog(ordered[0].Key, ordered[0].Value);
+                else
+                    ShowSpeakersManagerDialog();
+            };
+        }
+
+        speakerRow.AddView(summaryPill);
+
+        // Pinned per-meeting speaker display override pill on the right (always visible, never pushed off-screen).
         var modeChip = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
             Clickable = true,
             Focusable = true,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent),
         };
         modeChip.SetGravity(GravityFlags.CenterVertical);
+        modeChip.SetMinimumHeight((int)(36 * dp));
         var isOverride = session.SpeakerDisplay != null;
-        var modeBg = LiveNotesViewBuilder.MakeRounded(isOverride ? Color.Rgb(0xEC, 0xEE, 0xFC) : ColorGround, 14 * dp);
+        var modeBg = LiveNotesViewBuilder.MakeRounded(isOverride ? Color.Rgb(0xEC, 0xEE, 0xFC) : ColorGround, 10 * dp);
         modeBg.SetStroke((int)Math.Max(1, dp), new Color(isOverride ? Color.Rgb(0xC5, 0xCA, 0xF5) : ColorLine));
         modeChip.Background = modeBg;
-        modeChip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
+        modeChip.SetPadding((int)(10 * dp), (int)(6 * dp), (int)(10 * dp), (int)(6 * dp));
         var modeText = new TextView(this)
         {
-            Text = $"{L.T("发言人显示")}：{SpeakerDisplayShortLabel(displayMode)} ▾",
+            Text = $"{SpeakerDisplayShortLabel(displayMode)} ▾",
             TextSize = 12f,
         };
+        modeText.SetTypeface(isOverride ? Typeface.DefaultBold : null, isOverride ? TypefaceStyle.Bold : TypefaceStyle.Normal);
         modeText.SetTextColor(new Color(isOverride ? ColorPrimary : ColorMuted));
         modeText.SetSingleLine(true);
         modeChip.AddView(modeText);
         modeChip.Click += (_, _) => ShowSpeakerDisplayPicker(session);
         speakerRow.AddView(modeChip);
+    }
+
+    private void ShowSpeakersManagerDialog()
+    {
+        if (!IsAlive() || Model.Store.Snapshot(sessionId) is not { } session) return;
+        var voices = SpeakerLabels.VoiceNumbers(session.Lines);
+        var ordered = voices.OrderBy(kv => kv.Value).ToList();
+        if (ordered.Count == 0) return;
+
+        var names = SpeakerLabels.Names(session);
+        var dp = Resources!.DisplayMetrics!.Density;
+        var lineCounts = session.Lines
+            .Where(l => l.Voice != null && l.Speaker != "me")
+            .GroupBy(l => l.Voice!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var scroll = new ScrollView(this);
+        var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        list.SetPadding((int)(16 * dp), (int)(10 * dp), (int)(16 * dp), (int)(4 * dp));
+        scroll.AddView(list);
+
+        foreach (var (voice, number) in ordered)
+        {
+            var capturedVoice = voice;
+            var capturedNumber = number;
+            var fgInt = LiveNotesViewBuilder.SpeakerColor(number);
+            var customName = names.TryGetValue(number, out var nm) ? nm : null;
+            var hasCustom = !string.IsNullOrWhiteSpace(customName);
+            var isEnrolled = hasCustom && Model.Voices.HasName(customName!);
+            var count = lineCounts.GetValueOrDefault(voice, 0);
+
+            var row = new LinearLayout(this)
+            {
+                Orientation = Orientation.Horizontal,
+                Clickable = true,
+                Focusable = true,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    BottomMargin = (int)(8 * dp),
+                },
+            };
+            row.SetGravity(GravityFlags.CenterVertical);
+            var rowBg = LiveNotesViewBuilder.MakeRounded(ColorGround, 12 * dp);
+            rowBg.SetStroke((int)Math.Max(1, dp), new Color(ColorLine));
+            row.Background = rowBg;
+            row.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+
+            var badge = new TextView(this)
+            {
+                Text = number.ToString(CultureInfo.InvariantCulture),
+                TextSize = 12f,
+                Gravity = GravityFlags.Center,
+                Background = LiveNotesViewBuilder.MakeCircle(fgInt),
+                LayoutParameters = new LinearLayout.LayoutParams((int)(28 * dp), (int)(28 * dp))
+                {
+                    RightMargin = (int)(10 * dp),
+                },
+            };
+            badge.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+            badge.SetTextColor(Color.White);
+            row.AddView(badge);
+
+            var textCol = new LinearLayout(this)
+            {
+                Orientation = Orientation.Vertical,
+                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
+                {
+                    RightMargin = (int)(8 * dp),
+                },
+            };
+
+            var nameTv = new TextView(this)
+            {
+                Text = hasCustom ? customName! : L.F("发言人 {0}", number),
+                TextSize = 14f,
+                Ellipsize = TextUtils.TruncateAt.End,
+            };
+            nameTv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+            nameTv.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+            nameTv.SetSingleLine(true);
+            textCol.AddView(nameTv);
+
+            var metaRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            metaRow.SetGravity(GravityFlags.CenterVertical);
+            var countTv = new TextView(this)
+            {
+                Text = hasCustom
+                    ? $"{L.F("发言人 {0}", number)} · {L.F("{0} 句", count)}"
+                    : L.F("{0} 句", count),
+                TextSize = 11.5f,
+            };
+            countTv.SetTextColor(new Color(ColorMuted));
+            metaRow.AddView(countTv);
+
+            if (isEnrolled)
+            {
+                var voiceTag = new TextView(this)
+                {
+                    Text = $" · {L.T("✓ 已记声纹")}",
+                    TextSize = 11.5f,
+                };
+                voiceTag.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+                voiceTag.SetTextColor(new Color(ColorOnAir));
+                metaRow.AddView(voiceTag);
+            }
+            textCol.AddView(metaRow);
+            row.AddView(textCol);
+
+            var editBtn = new TextView(this)
+            {
+                Text = "✎",
+                TextSize = 13f,
+                Gravity = GravityFlags.Center,
+            };
+            editBtn.SetTextColor(new Color(ColorPrimary));
+            editBtn.SetPadding((int)(8 * dp), (int)(4 * dp), (int)(4 * dp), (int)(4 * dp));
+            row.AddView(editBtn);
+
+            row.Click += (_, _) => ShowRenameSpeakerDialog(capturedVoice, capturedNumber, reopenManager: true);
+            list.AddView(row);
+        }
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.F("发言人 · {0} 人", ordered.Count))!
+            .SetView(scroll)!
+            .SetNegativeButton(L.T("关闭"), (_, _) => { })!
+            .Show();
     }
 
     private static string SpeakerDisplayShortLabel(SpeakerDisplayMode mode) => mode switch
@@ -1675,7 +1873,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         ShowRenameSpeakerDialog(voice, number);
     }
 
-    private void ShowRenameSpeakerDialog(int voice, int number)
+    private void ShowRenameSpeakerDialog(int voice, int number, bool reopenManager = false)
     {
         if (Model.Store.Snapshot(sessionId) is not { } session) return;
 
@@ -1779,13 +1977,20 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Model.RenameVoice(sessionId, voice, name);
                 if (canEnroll && rememberCheck.Checked && name.Length > 0 && Model.EnrollVoice(sessionId, voice, name))
                     ShowToast(L.F("已记住「{0}」的声纹", name));
+                if (reopenManager) ShowSpeakersManagerDialog();
             })!
-            .SetNegativeButton(L.T("取消"), (_, _) => { });
+            .SetNegativeButton(L.T("取消"), (_, _) =>
+            {
+                if (reopenManager) ShowSpeakersManagerDialog();
+            });
 
         if (!string.IsNullOrEmpty(currentName))
         {
             builder.SetNeutralButton(L.F("恢复为发言人 {0}", number), (_, _) =>
-                Model.RenameVoice(sessionId, voice, ""));
+            {
+                Model.RenameVoice(sessionId, voice, "");
+                if (reopenManager) ShowSpeakersManagerDialog();
+            });
         }
 
         activeDialog = builder.Show();

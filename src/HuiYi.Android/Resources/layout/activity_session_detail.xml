@@ -124,24 +124,24 @@
       android:background="@color/huiyi_surface"
       android:orientation="vertical">
 
-    <HorizontalScrollView
+    <LinearLayout
         android:id="@+id/detailSpeakerScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:paddingTop="4dp"
         android:paddingBottom="4dp"
-        android:scrollbars="none"
         android:visibility="gone">
 
       <LinearLayout
           android:id="@+id/detailSpeakerRow"
-          android:layout_width="wrap_content"
+          android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:gravity="center_vertical"
           android:orientation="horizontal" />
-    </HorizontalScrollView>
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/detailNotesToolsBar"
