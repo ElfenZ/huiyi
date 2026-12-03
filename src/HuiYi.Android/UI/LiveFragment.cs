@@ -60,6 +60,7 @@ public sealed class LiveFragment : Fragment
     private Java.Lang.Runnable? tickRunnable;
     private ObjectAnimator? dotAnimator;
     private ActivityResultLauncher? permissionLauncher;
+    private ActivityResultLauncher? snapshotPickerLauncher;
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
 
     // Ready state views
@@ -130,6 +131,7 @@ public sealed class LiveFragment : Fragment
     private TextView? liveTabLines;
     private TextView? liveTabNotes;
     private TextView? liveScratchpadBtn;
+    private TextView? liveSnapshotBtn;
     private TextView? liveNotesStateText;
     private View? liveLinesPane;
     private RecyclerView? liveLinesRecycler;
@@ -163,6 +165,9 @@ public sealed class LiveFragment : Fragment
         permissionLauncher = RegisterForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
             new PermissionResultCallback(this));
+        snapshotPickerLauncher = RegisterForActivityResult(
+            new ActivityResultContracts.GetContent(),
+            new SnapshotPickerCallback(this));
     }
 
     public override View? OnCreateView(LayoutInflater inflater, ViewGroup? container, Bundle? savedInstanceState) =>
@@ -277,6 +282,7 @@ public sealed class LiveFragment : Fragment
         liveTabLines = null;
         liveTabNotes = null;
         liveScratchpadBtn = null;
+        liveSnapshotBtn = null;
         liveNotesStateText = null;
         liveLinesPane = null;
         liveLinesRecycler = null;
@@ -367,6 +373,7 @@ public sealed class LiveFragment : Fragment
         liveTabLines = root.FindViewById<TextView>(Resource.Id.liveTabLines);
         liveTabNotes = root.FindViewById<TextView>(Resource.Id.liveTabNotes);
         liveScratchpadBtn = root.FindViewById<TextView>(Resource.Id.liveScratchpadBtn);
+        liveSnapshotBtn = root.FindViewById<TextView>(Resource.Id.liveSnapshotBtn);
         liveNotesStateText = root.FindViewById<TextView>(Resource.Id.liveNotesStateText);
         liveLinesPane = root.FindViewById<View>(Resource.Id.liveLinesPane);
         liveLinesRecycler = root.FindViewById<RecyclerView>(Resource.Id.liveLinesRecycler);
@@ -410,6 +417,12 @@ public sealed class LiveFragment : Fragment
             var bg = MakeRounded(ColorNightRaised, 9 * dp);
             bg.SetStroke((int)Math.Max(1, dp), new Color(ColorNightBorder));
             liveScratchpadBtn.Background = bg;
+        }
+        if (liveSnapshotBtn != null)
+        {
+            var bg = MakeRounded(ColorNightRaised, 9 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(ColorNightBorder));
+            liveSnapshotBtn.Background = bg;
         }
         if (liveDraftBar != null)
         {
@@ -545,6 +558,9 @@ public sealed class LiveFragment : Fragment
 
         if (liveScratchpadBtn != null)
             liveScratchpadBtn.Click += (_, _) => ShowLiveScratchpadDialog();
+
+        if (liveSnapshotBtn != null)
+            liveSnapshotBtn.Click += (_, _) => PickLiveSnapshot();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -1036,7 +1052,7 @@ public sealed class LiveFragment : Fragment
         if (liveEndNowBtn != null) liveEndNowBtn.Text = L.T("立即结束");
         if (liveTabLines != null) liveTabLines.Text = L.T("逐字稿");
         if (liveTabNotes != null) liveTabNotes.Text = L.T("纪要");
-        if (liveScratchpadBtn != null) liveScratchpadBtn.Text = L.T("随手记");
+        RenderLiveActionButtons();
         if (liveLinesEmptyHint != null) liveLinesEmptyHint.Text = L.T("会议开始后，听到的对话会一句句出现在这里。");
         if (liveDraftWho != null) liveDraftWho.Text = L.T("正在说…");
 
@@ -1238,6 +1254,61 @@ public sealed class LiveFragment : Fragment
         SyncLines(scrollIfNearBottom: false);
     }
 
+    private void RenderLiveActionButtons()
+    {
+        if (!IsAdded) return;
+        var snap = Model.LiveSessionId is { } sid ? Model.Store.Snapshot(sid) : null;
+        var hasNotes = !string.IsNullOrWhiteSpace(snap?.UserNotes);
+        var snapCount = snap?.Snapshots?.Count ?? 0;
+
+        if (liveScratchpadBtn != null)
+        {
+            liveScratchpadBtn.Text = hasNotes ? "✎•" : "✎";
+            liveScratchpadBtn.ContentDescription = L.T("随手记");
+            liveScratchpadBtn.SetTextColor(new Color(hasNotes ? ColorOnAir : ColorNightText));
+        }
+        if (liveSnapshotBtn != null)
+        {
+            liveSnapshotBtn.Text = snapCount > 0 ? $"📷 {snapCount}" : "📷";
+            liveSnapshotBtn.ContentDescription = L.T("会议截图");
+            liveSnapshotBtn.SetTextColor(new Color(snapCount > 0 ? Color.Rgb(0x8D, 0x99, 0xFF) : ColorNightText));
+        }
+    }
+
+    private void PickLiveSnapshot()
+    {
+        if (!IsAdded || Model.LiveSessionId == null || snapshotPickerLauncher == null) return;
+        try
+        {
+            snapshotPickerLauncher.Launch("image/*");
+        }
+        catch
+        {
+            Model.Say(L.T("无法打开相册"));
+        }
+    }
+
+    private void HandleSnapshotPicked(Uri? uri)
+    {
+        if (uri == null || !IsAdded || Context == null || Model.LiveSessionId is not { } sid) return;
+        var ctx = Context.ApplicationContext ?? Context;
+        var session = Model.Store.Snapshot(sid);
+        var secondsIn = session != null
+            ? Math.Max(0, (DateTime.UtcNow - session.StartedAt.ToUniversalTime()).TotalSeconds)
+            : 0;
+        _ = Task.Run(() =>
+        {
+            var bytes = AndroidAppModel.CompressUriToJpeg(ctx, uri);
+            if (bytes is not { Length: > 0 })
+            {
+                Model.Say(L.T("无法打开相册"));
+                return;
+            }
+            Model.AttachSnapshot(sid, secondsIn, bytes, ".jpg");
+            Model.Ui(() => { if (IsAdded) RenderLiveActionButtons(); });
+        });
+    }
+
     private void ShowLiveScratchpadDialog()
     {
         if (!IsAdded || Model.LiveSessionId is not { } sid) return;
@@ -1255,6 +1326,16 @@ public sealed class LiveFragment : Fragment
         hint.SetTextColor(new Color(ColorMuted));
         wrap.AddView(hint);
 
+        // Quick-tag strip matching desktop ScratchpadWindow.
+        var tagsRow = new LinearLayout(ctx)
+        {
+            Orientation = Android.Widget.Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(10 * dp),
+            },
+        };
+
         var input = new EditText(ctx)
         {
             Text = snap?.UserNotes ?? "",
@@ -1271,6 +1352,46 @@ public sealed class LiveFragment : Fragment
         input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
         input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
         input.Background = MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
+
+        void AppendTag(string prefix)
+        {
+            var cur = input.Text ?? "";
+            var sep = cur.Length == 0 || cur.EndsWith('\n') ? "" : "\n";
+            var next = cur + sep + prefix + " ";
+            input.Text = next;
+            input.SetSelection(next.Length);
+        }
+
+        foreach (var (label, prefix) in new[]
+        {
+            (L.T("+ 待办"), L.T("- 【待办】")),
+            (L.T("+ 风险"), L.T("- 【风险】")),
+            (L.T("+ 待确认"), L.T("- 【待确认】")),
+        })
+        {
+            var chip = new TextView(ctx)
+            {
+                Text = label,
+                TextSize = 12f,
+                Clickable = true,
+                Focusable = true,
+            };
+            chip.SetTypeface(null, TypefaceStyle.Bold);
+            chip.SetTextColor(new Color(ColorPrimary));
+            var chipBg = MakeRounded(ColorPrimarySoft, 12 * dp);
+            chipBg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0xD5, 0xDA, 0xFA));
+            chip.Background = chipBg;
+            chip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
+            chip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                RightMargin = (int)(8 * dp),
+            };
+            var p = prefix;
+            chip.Click += (_, _) => AppendTag(p);
+            tagsRow.AddView(chip);
+        }
+
+        wrap.AddView(tagsRow);
         wrap.AddView(input);
 
         activeDialog?.Dismiss();
@@ -1281,6 +1402,7 @@ public sealed class LiveFragment : Fragment
             .SetPositiveButton(L.T("保存"), (_, _) =>
             {
                 Model.Store.SetUserNotes(sid, input.Text);
+                RenderLiveActionButtons();
             })!
             .Show();
     }
@@ -1378,6 +1500,38 @@ public sealed class LiveFragment : Fragment
         };
         body.AddView(helper);
 
+        var canEnroll = Model.CanEnrollVoice(sessionId, voice);
+        var rememberCheck = new CheckBox(ctx)
+        {
+            Text = L.T("记住 TA 的声音（下次开会自动识别）"),
+            Checked = canEnroll && !string.IsNullOrEmpty(currentName) && Model.Voices.HasName(currentName),
+            Enabled = canEnroll,
+            TextSize = 13f,
+            Alpha = canEnroll ? 1f : 0.55f,
+        };
+        rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(10 * dp),
+        };
+        body.AddView(rememberCheck);
+
+        if (!canEnroll)
+        {
+            var enrollHint = new TextView(ctx)
+            {
+                Text = L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹"),
+                TextSize = 11.5f,
+            };
+            enrollHint.SetTextColor(Color.ParseColor("#9AA1B2"));
+            enrollHint.SetLineSpacing(0f, 1.25f);
+            enrollHint.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(2 * dp),
+            };
+            body.AddView(enrollHint);
+        }
+
         activeDialog?.Dismiss();
         var builder = new MaterialAlertDialogBuilder(ctx)
             .SetTitle(L.F("给「发言人 {0}」起个名字", number))!
@@ -1386,6 +1540,8 @@ public sealed class LiveFragment : Fragment
             {
                 var name = input.Text?.Trim() ?? "";
                 Model.RenameVoice(sessionId, voice, name);
+                if (canEnroll && rememberCheck.Checked && name.Length > 0 && Model.EnrollVoice(sessionId, voice, name))
+                    Model.Say(L.F("已记住「{0}」的声纹", name));
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!;
 
@@ -1655,5 +1811,11 @@ public sealed class LiveFragment : Fragment
         : Java.Lang.Object, IActivityResultCallback
     {
         public void OnActivityResult(Java.Lang.Object? result) => owner.HandlePermissionResult();
+    }
+
+    private sealed class SnapshotPickerCallback(LiveFragment owner)
+        : Java.Lang.Object, IActivityResultCallback
+    {
+        public void OnActivityResult(Java.Lang.Object? result) => owner.HandleSnapshotPicked(result as Uri);
     }
 }

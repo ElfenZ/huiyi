@@ -72,6 +72,19 @@
             android:textSize="11.5sp" />
 
         <TextView
+            android:id="@+id/detailLinePlayBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:text="▶"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/detailLineStarBtn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

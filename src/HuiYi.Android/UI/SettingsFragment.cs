@@ -759,7 +759,55 @@ public sealed class SettingsFragment : Fragment
             .SetItems(items, (_, args) =>
             {
                 if (args.Which < 0 || args.Which >= profiles.Count) return;
-                var picked = profiles[args.Which];
+                ShowVoiceProfileActionsDialog(profiles[args.Which]);
+            })!
+            .SetNegativeButton(L.T("关闭"), (_, _) => { })!
+            .Create();
+        activeDialog.Show();
+    }
+
+    private void ShowVoiceProfileActionsDialog(VoiceProfile picked)
+    {
+        if (!IsAlive()) return;
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        var body = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Vertical };
+        body.SetPadding((int)(20 * dp), (int)(10 * dp), (int)(20 * dp), (int)(4 * dp));
+
+        var input = new EditText(ctx)
+        {
+            Text = picked.Name,
+            Hint = L.T("例如：张三、Daniel"),
+            TextSize = 14.5f,
+        };
+        input.SetSingleLine(true);
+        input.SetSelectAllOnFocus(true);
+        body.AddView(input);
+
+        var meta = new TextView(ctx)
+        {
+            Text = L.F("已学习 {0} 次发言", picked.Samples),
+            TextSize = 12f,
+        };
+        meta.SetTextColor(new Color(ColorMuted));
+        meta.SetPadding(0, (int)(6 * dp), 0, 0);
+        body.AddView(meta);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(picked.Name)!
+            .SetView(body)!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                var next = input.Text?.Trim() ?? "";
+                if (next.Length > 0 && next != picked.Name)
+                {
+                    Model.Voices.Rename(picked.Id, next);
+                    RefreshAll();
+                }
+            })!
+            .SetNeutralButton(L.T("移除声纹"), (_, _) =>
+            {
                 new MaterialAlertDialogBuilder(ctx)
                     .SetTitle(L.T("移除声纹"))!
                     .SetMessage(L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", picked.Name))!
@@ -771,7 +819,7 @@ public sealed class SettingsFragment : Fragment
                     .SetNegativeButton(L.T("取消"), (_, _) => { })!
                     .Show();
             })!
-            .SetNegativeButton(L.T("关闭"), (_, _) => { })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .Create();
         activeDialog.Show();
     }

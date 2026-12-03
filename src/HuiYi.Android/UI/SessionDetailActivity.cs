@@ -5,11 +5,14 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
+using Android.Media;
 using Android.OS;
 using Android.Runtime;
 using Android.Text;
 using Android.Views;
 using Android.Widget;
+using AndroidX.Activity.Result;
+using AndroidX.Activity.Result.Contract;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
 using AndroidX.RecyclerView.Widget;
@@ -24,8 +27,10 @@ using HuiYi.App.Platform;
 using HuiYi.Localization;
 using ClipboardManager = Android.Content.ClipboardManager;
 using ColorStateList = Android.Content.Res.ColorStateList;
+using Encoding = System.Text.Encoding;
 using Orientation = Android.Widget.Orientation;
 using PopupMenu = AndroidX.AppCompat.Widget.PopupMenu;
+using Uri = Android.Net.Uri;
 
 namespace HuiYi.App.UI;
 
@@ -105,10 +110,23 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private ScrollView? notesScroll;
     private LinearLayout? notesContainer;
     private View? linesPane;
+    private LinearLayout? audioBar;
+    private View? audioDivider;
+    private TextView? audioPlayBtn;
+    private SeekBar? audioSeekBar;
+    private TextView? audioTimeText;
+    private TextView? audioDeleteBtn;
     private RecyclerView? linesRecycler;
     private LinearLayoutManager? linesLayoutManager;
     private DetailLineAdapter? linesAdapter;
     private TextView? linesEmptyText;
+
+    private ActivityResultLauncher? snapshotPickerLauncher;
+    private readonly Handler audioHandler = new(Looper.MainLooper!);
+    private Java.Lang.Runnable? audioTickRunnable;
+    private MediaPlayer? audioPlayer;
+    private string? loadedAudioPath;
+    private bool audioSeeking;
 
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
     private PopupMenu? activePopup;
@@ -157,6 +175,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         }
 
         BindViews();
+        snapshotPickerLauncher = RegisterForActivityResult(
+            new ActivityResultContracts.GetContent(),
+            new DetailSnapshotPickerCallback(this));
         StyleControls();
         SetupInsets();
         SetupRecycler();
@@ -183,6 +204,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         isStarted = false;
         SubscribeEvents(false);
+        PauseAudioPlayback();
         base.OnStop();
     }
 
@@ -200,6 +222,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     protected override void OnDestroy()
     {
         SubscribeEvents(false);
+        ReleaseAudioPlayer();
         activePopup?.Dismiss();
         activePopup = null;
         activeDialog?.Dismiss();
@@ -237,6 +260,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
         notesScroll = FindViewById<ScrollView>(Resource.Id.detailNotesScroll);
         notesContainer = FindViewById<LinearLayout>(Resource.Id.detailNotesContainer);
         linesPane = FindViewById<View>(Resource.Id.detailLinesPane);
+        audioBar = FindViewById<LinearLayout>(Resource.Id.detailAudioBar);
+        audioDivider = FindViewById<View>(Resource.Id.detailAudioDivider);
+        audioPlayBtn = FindViewById<TextView>(Resource.Id.detailAudioPlayBtn);
+        audioSeekBar = FindViewById<SeekBar>(Resource.Id.detailAudioSeekBar);
+        audioTimeText = FindViewById<TextView>(Resource.Id.detailAudioTimeText);
+        audioDeleteBtn = FindViewById<TextView>(Resource.Id.detailAudioDeleteBtn);
         linesRecycler = FindViewById<RecyclerView>(Resource.Id.detailLinesRecycler);
         linesEmptyText = FindViewById<TextView>(Resource.Id.detailLinesEmptyText);
     }
@@ -253,6 +282,10 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (tabGroup != null)
         {
             tabGroup.Background = LiveNotesViewBuilder.MakeRounded(ColorTabTrack, 10 * dp);
+        }
+        if (audioPlayBtn != null)
+        {
+            audioPlayBtn.Background = LiveNotesViewBuilder.MakeCircle(ColorPrimary);
         }
     }
 
@@ -285,7 +318,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (linesRecycler == null) return;
         linesLayoutManager = new LinearLayoutManager(this);
-        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked);
+        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked, OnDetailPlayClicked);
         linesRecycler.SetLayoutManager(linesLayoutManager);
         linesRecycler.SetAdapter(linesAdapter);
         if (linesRecycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -307,6 +340,22 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (searchPrevBtn != null) searchPrevBtn.Click += (_, _) => MoveSearch(-1);
         if (searchNextBtn != null) searchNextBtn.Click += (_, _) => MoveSearch(1);
         if (searchClearBtn != null) searchClearBtn.Click += (_, _) => ClearSearch();
+        if (audioPlayBtn != null) audioPlayBtn.Click += (_, _) => ToggleAudioPlayback();
+        if (audioDeleteBtn != null) audioDeleteBtn.Click += (_, _) => ConfirmDeleteLocalAudio();
+        if (audioSeekBar != null)
+        {
+            audioSeekBar.StartTrackingTouch += (_, _) => audioSeeking = true;
+            audioSeekBar.StopTrackingTouch += (_, args) =>
+            {
+                audioSeeking = false;
+                if (audioPlayer != null && audioPlayer.Duration > 0 && args.SeekBar != null)
+                {
+                    var targetMs = (int)((long)audioPlayer.Duration * args.SeekBar.Progress / 1000L);
+                    try { audioPlayer.SeekTo(targetMs); } catch { }
+                    UpdateAudioBarUi();
+                }
+            };
+        }
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -641,6 +690,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         var builtIn = Model.TemplateFor(session).BuiltIn;
         var isBusy = IsNotesBusyForSession();
         var serializedNotes = session.Notes is { IsEmpty: false } ? JsonSerializer.Serialize(session.Notes, Json.Options) : "";
+        var snapshotsKey = session.Snapshots is { Count: > 0 }
+            ? string.Join(";", session.Snapshots.Select(s => $"{s.Id}:{s.FileName}:{s.Caption}"))
+            : "";
         var key = string.Join("|",
             session.Id,
             L.Language,
@@ -652,6 +704,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             displayMode,
             searchQuery,
             session.UserNotes ?? "",
+            snapshotsKey,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             serializedNotes);
 
@@ -676,8 +729,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
             searchQuery,
             displayMode);
 
-        // Prepend personal scratchpad card at the top of Notes pane so user highlights are always 1 tap away.
+        // Prepend personal scratchpad and meeting snapshots cards at the top of Notes pane.
         notesContainer.AddView(CreateUserNotesCard(session.UserNotes), 0);
+        notesContainer.AddView(CreateSnapshotsCard(session), 1);
     }
 
     private View CreateUserNotesCard(string? userNotes)
@@ -740,6 +794,313 @@ public sealed class SessionDetailActivity : AppCompatActivity
         return card;
     }
 
+    private View CreateSnapshotsCard(Session session)
+    {
+        var dp = Resources!.DisplayMetrics!.Density;
+        var snaps = session.Snapshots ?? [];
+        var card = new MaterialCardView(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = (int)(12 * dp),
+            },
+            Radius = 14 * dp,
+            CardElevation = 0,
+            StrokeWidth = (int)Math.Max(1, dp),
+            StrokeColor = Color.Rgb(0xE3, 0xE6, 0xEE),
+        };
+        card.SetCardBackgroundColor(Color.White);
+
+        var box = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        box.SetPadding((int)(16 * dp), (int)(12 * dp), (int)(16 * dp), (int)(12 * dp));
+
+        var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        head.SetGravity(GravityFlags.CenterVertical);
+        var title = new TextView(this)
+        {
+            Text = snaps.Count > 0 ? $"{L.T("会议截图")}  ·  {L.F("{0} 张截图", snaps.Count)}" : L.T("会议截图"),
+            TextSize = 12.5f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        title.SetTypeface(null, TypefaceStyle.Bold);
+        title.SetTextColor(new Color(ColorPrimary));
+
+        var addBtn = new TextView(this)
+        {
+            Text = $"＋ {L.T("添加")}",
+            TextSize = 12f,
+            Clickable = true,
+            Focusable = true,
+        };
+        addBtn.SetTypeface(null, TypefaceStyle.Bold);
+        addBtn.SetTextColor(new Color(ColorPrimary));
+        addBtn.SetPadding((int)(8 * dp), (int)(2 * dp), 0, (int)(2 * dp));
+        addBtn.Click += (_, _) => PickSnapshotImage();
+
+        head.AddView(title);
+        head.AddView(addBtn);
+        box.AddView(head);
+
+        if (snaps.Count == 0)
+        {
+            var hint = new TextView(this)
+            {
+                Text = L.T("截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要"),
+                TextSize = 12.5f,
+                Clickable = true,
+                Focusable = true,
+            };
+            hint.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            hint.SetPadding(0, (int)(6 * dp), 0, 0);
+            hint.Click += (_, _) => PickSnapshotImage();
+            box.AddView(hint);
+        }
+        else
+        {
+            var scroll = new HorizontalScrollView(this)
+            {
+                HorizontalScrollBarEnabled = false,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    TopMargin = (int)(10 * dp),
+                },
+            };
+            var strip = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            var folder = System.IO.Path.Combine(Model.Store.SessionFolder(session.Id), "snapshots");
+
+            foreach (var snap in snaps)
+            {
+                var captured = snap;
+                var tile = new FrameLayout(this)
+                {
+                    Clickable = true,
+                    Focusable = true,
+                    LayoutParameters = new LinearLayout.LayoutParams((int)(120 * dp), (int)(86 * dp))
+                    {
+                        RightMargin = (int)(8 * dp),
+                    },
+                };
+                tile.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+                tile.ClipToOutline = true;
+
+                var img = new ImageView(this)
+                {
+                    LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent),
+                };
+                img.SetScaleType(ImageView.ScaleType.CenterCrop);
+                var filePath = System.IO.Path.Combine(folder, snap.FileName);
+                var bmp = AndroidAppModel.DecodeSampledBitmap(filePath, (int)(240 * dp));
+                if (bmp != null) img.SetImageBitmap(bmp);
+                tile.AddView(img);
+
+                var badgeRow = new LinearLayout(this)
+                {
+                    Orientation = Orientation.Horizontal,
+                    LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Start)
+                    {
+                        LeftMargin = (int)(5 * dp),
+                        BottomMargin = (int)(5 * dp),
+                    },
+                };
+                var timeBadge = new TextView(this)
+                {
+                    Text = TranscriptExport.Clock(snap.T),
+                    TextSize = 10f,
+                };
+                timeBadge.SetTextColor(Color.White);
+                timeBadge.SetPadding((int)(5 * dp), (int)(1 * dp), (int)(5 * dp), (int)(1 * dp));
+                timeBadge.Background = LiveNotesViewBuilder.MakeRounded(Color.Argb(0xB8, 0x1B, 0x1E, 0x2B), 6 * dp);
+                badgeRow.AddView(timeBadge);
+
+                if (!string.IsNullOrWhiteSpace(snap.Caption))
+                {
+                    var aiBadge = new TextView(this)
+                    {
+                        Text = "AI",
+                        TextSize = 9.5f,
+                        LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                        {
+                            LeftMargin = (int)(4 * dp),
+                        },
+                    };
+                    aiBadge.SetTypeface(null, TypefaceStyle.Bold);
+                    aiBadge.SetTextColor(Color.White);
+                    aiBadge.SetPadding((int)(5 * dp), (int)(1 * dp), (int)(5 * dp), (int)(1 * dp));
+                    aiBadge.Background = LiveNotesViewBuilder.MakeRounded(ColorOnAir, 6 * dp);
+                    badgeRow.AddView(aiBadge);
+                }
+
+                tile.AddView(badgeRow);
+                tile.Click += (_, _) => ShowSnapshotDetailDialog(session, captured);
+                strip.AddView(tile);
+            }
+
+            scroll.AddView(strip);
+            box.AddView(scroll);
+        }
+
+        card.AddView(box);
+        return card;
+    }
+
+    private void PickSnapshotImage()
+    {
+        if (IsFinishing || IsDestroyed || snapshotPickerLauncher == null) return;
+        try
+        {
+            snapshotPickerLauncher.Launch("image/*");
+        }
+        catch
+        {
+            ShowToast(L.T("无法打开相册"));
+        }
+    }
+
+    private void HandleSnapshotPicked(Uri? uri)
+    {
+        if (uri == null || IsFinishing || IsDestroyed) return;
+        var ctx = ApplicationContext ?? this;
+        var snap = Model.Store.Snapshot(sessionId);
+        var t = snap?.Lines.LastOrDefault()?.T ?? 0;
+        _ = Task.Run(() =>
+        {
+            var bytes = AndroidAppModel.CompressUriToJpeg(ctx, uri);
+            if (bytes is not { Length: > 0 })
+            {
+                Model.Ui(() => ShowToast(L.T("无法打开相册")));
+                return;
+            }
+            Model.AttachSnapshot(sessionId, t, bytes, ".jpg");
+            Model.Ui(() =>
+            {
+                if (!IsAlive()) return;
+                notesRenderKey = null;
+                RefreshAll(allowSearchJump: false);
+            });
+        });
+    }
+
+    private void ShowSnapshotDetailDialog(Session session, MeetingSnapshot snap)
+    {
+        if (!IsAlive()) return;
+        var dp = Resources!.DisplayMetrics!.Density;
+        var filePath = System.IO.Path.Combine(Model.Store.SessionFolder(session.Id), "snapshots", snap.FileName);
+
+        var scroll = new ScrollView(this);
+        var wrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        wrap.SetPadding((int)(18 * dp), (int)(12 * dp), (int)(18 * dp), (int)(4 * dp));
+        scroll.AddView(wrap);
+
+        var img = new ImageView(this)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(220 * dp)),
+        };
+        img.SetScaleType(ImageView.ScaleType.FitCenter);
+        img.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+        var bmp = AndroidAppModel.DecodeSampledBitmap(filePath, (int)(720 * dp));
+        if (bmp != null) img.SetImageBitmap(bmp);
+        wrap.AddView(img);
+
+        var toolsRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(10 * dp),
+            },
+        };
+        toolsRow.SetGravity(GravityFlags.CenterVertical);
+
+        var timeLabel = new TextView(this)
+        {
+            Text = TranscriptExport.Clock(snap.T),
+            TextSize = 12f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+        };
+        timeLabel.SetTextColor(new Color(ColorMuted));
+        toolsRow.AddView(timeLabel);
+
+        var captionInput = new EditText(this)
+        {
+            Text = snap.Caption ?? "",
+            Hint = L.T("截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要"),
+            TextSize = 13.5f,
+            Gravity = GravityFlags.Top | GravityFlags.Start,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(8 * dp),
+            },
+        };
+        captionInput.SetMinLines(3);
+        captionInput.SetMaxLines(7);
+        captionInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        captionInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+        captionInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+
+        if (Model.Ai.HasKey)
+        {
+            var aiBtn = new MaterialButton(this)
+            {
+                Text = L.T("AI 识图"),
+                TextSize = 12f,
+                InsetTop = 0,
+                InsetBottom = 0,
+            };
+            aiBtn.SetMinHeight((int)(32 * dp));
+            aiBtn.SetMinimumHeight((int)(32 * dp));
+            aiBtn.CornerRadius = (int)(8 * dp);
+            aiBtn.BackgroundTintList = ColorStateList.ValueOf(Color.Rgb(0xEC, 0xEE, 0xFC));
+            aiBtn.SetTextColor(new Color(ColorPrimary));
+            aiBtn.Click += async (_, _) =>
+            {
+                aiBtn.Enabled = false;
+                aiBtn.Text = L.T("识图中…");
+                var ok = await Model.DescribeSnapshotAsync(session.Id, snap.Id);
+                if (!IsAlive()) return;
+                aiBtn.Enabled = true;
+                aiBtn.Text = L.T("AI 识图");
+                if (ok)
+                {
+                    var fresh = Model.Store.Snapshot(session.Id)?.Snapshots?.FirstOrDefault(x => x.Id == snap.Id);
+                    if (fresh?.Caption != null) captionInput.Text = fresh.Caption;
+                    notesRenderKey = null;
+                    RefreshAll(allowSearchJump: false);
+                }
+                else
+                {
+                    ShowToast(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
+                }
+            };
+            toolsRow.AddView(aiBtn);
+        }
+
+        wrap.AddView(toolsRow);
+        wrap.AddView(captionInput);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("会议截图"))!
+            .SetView(scroll)!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                Model.Store.SetSnapshotCaption(session.Id, snap.Id, captionInput.Text?.Trim() ?? "");
+                notesRenderKey = null;
+                RefreshAll(allowSearchJump: false);
+            })!
+            .SetNeutralButton(L.T("删除截图"), (_, _) =>
+            {
+                Model.Store.RemoveSnapshot(session.Id, snap.Id);
+                notesRenderKey = null;
+                RefreshAll(allowSearchJump: false);
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show();
+    }
+
     private void ShowUserNotesDialog()
     {
         var dp = Resources!.DisplayMetrics!.Density;
@@ -792,6 +1153,188 @@ public sealed class SessionDetailActivity : AppCompatActivity
         RefreshAll(allowSearchJump: false);
     }
 
+    private void OnDetailPlayClicked(DetailLineItem item)
+    {
+        if (!item.CanReplay) return;
+        PlayAudioFrom(item.Seconds);
+    }
+
+    private void RefreshAudioBar()
+    {
+        if (audioBar == null || audioDivider == null) return;
+        var path = AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
+        var hasAudio = !string.IsNullOrEmpty(path);
+        audioBar.Visibility = hasAudio ? ViewStates.Visible : ViewStates.Gone;
+        audioDivider.Visibility = hasAudio ? ViewStates.Visible : ViewStates.Gone;
+        if (!hasAudio)
+        {
+            ReleaseAudioPlayer();
+            return;
+        }
+        if (!string.Equals(loadedAudioPath, path, StringComparison.Ordinal))
+        {
+            ReleaseAudioPlayer();
+            loadedAudioPath = path;
+        }
+        UpdateAudioBarUi();
+    }
+
+    private bool EnsureAudioPlayerReady()
+    {
+        if (audioPlayer != null) return true;
+        var path = AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            var mp = new MediaPlayer();
+            mp.SetDataSource(path);
+            mp.Prepare();
+            mp.Completion += (_, _) =>
+            {
+                StopAudioTicker();
+                UpdateAudioBarUi();
+            };
+            audioPlayer = mp;
+            loadedAudioPath = path;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"audio: prepare failed ({ex.GetType().Name})");
+            ReleaseAudioPlayer();
+            return false;
+        }
+    }
+
+    private void ToggleAudioPlayback()
+    {
+        if (!EnsureAudioPlayerReady() || audioPlayer == null) return;
+        try
+        {
+            if (audioPlayer.IsPlaying)
+            {
+                audioPlayer.Pause();
+                StopAudioTicker();
+            }
+            else
+            {
+                audioPlayer.Start();
+                StartAudioTicker();
+            }
+            UpdateAudioBarUi();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"audio: toggle failed ({ex.GetType().Name})");
+        }
+    }
+
+    private void PlayAudioFrom(double seconds)
+    {
+        if (!EnsureAudioPlayerReady() || audioPlayer == null) return;
+        try
+        {
+            var targetMs = (int)Math.Clamp(seconds * 1000.0, 0, Math.Max(0, audioPlayer.Duration - 200));
+            audioPlayer.SeekTo(targetMs);
+            if (!audioPlayer.IsPlaying) audioPlayer.Start();
+            StartAudioTicker();
+            UpdateAudioBarUi();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"audio: seek failed ({ex.GetType().Name})");
+        }
+    }
+
+    private void PauseAudioPlayback()
+    {
+        StopAudioTicker();
+        if (audioPlayer is { IsPlaying: true })
+        {
+            try { audioPlayer.Pause(); } catch { }
+        }
+        UpdateAudioBarUi();
+    }
+
+    private void ReleaseAudioPlayer()
+    {
+        StopAudioTicker();
+        if (audioPlayer != null)
+        {
+            try { if (audioPlayer.IsPlaying) audioPlayer.Stop(); } catch { }
+            try { audioPlayer.Release(); } catch { }
+            try { audioPlayer.Dispose(); } catch { }
+            audioPlayer = null;
+        }
+        loadedAudioPath = null;
+    }
+
+    private void StartAudioTicker()
+    {
+        StopAudioTicker();
+        audioTickRunnable = new Java.Lang.Runnable(() =>
+        {
+            if (!IsAlive() || audioPlayer is not { IsPlaying: true })
+            {
+                UpdateAudioBarUi();
+                return;
+            }
+            UpdateAudioBarUi();
+            if (audioTickRunnable != null) audioHandler.PostDelayed(audioTickRunnable, 250);
+        });
+        audioHandler.PostDelayed(audioTickRunnable, 250);
+    }
+
+    private void StopAudioTicker()
+    {
+        if (audioTickRunnable != null)
+        {
+            audioHandler.RemoveCallbacks(audioTickRunnable);
+            audioTickRunnable = null;
+        }
+    }
+
+    private void UpdateAudioBarUi()
+    {
+        if (audioPlayBtn == null || audioSeekBar == null || audioTimeText == null) return;
+        var playing = audioPlayer is { IsPlaying: true };
+        audioPlayBtn.Text = playing ? "❚❚" : "▶";
+        audioPlayBtn.ContentDescription = L.T("播放 / 暂停本场录音");
+        if (audioDeleteBtn != null) audioDeleteBtn.ContentDescription = L.T("删除录音");
+
+        if (audioPlayer != null && audioPlayer.Duration > 0)
+        {
+            var pos = Math.Max(0, audioPlayer.CurrentPosition);
+            var dur = audioPlayer.Duration;
+            if (!audioSeeking)
+                audioSeekBar.Progress = (int)Math.Clamp(pos * 1000L / dur, 0, 1000);
+            audioTimeText.Text = $"{TranscriptExport.Clock(pos / 1000.0)} / {TranscriptExport.Clock(dur / 1000.0)}";
+        }
+        else
+        {
+            if (!audioSeeking) audioSeekBar.Progress = 0;
+            audioTimeText.Text = "00:00 / 00:00";
+        }
+    }
+
+    private void ConfirmDeleteLocalAudio()
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("删除本场本地录音？"))!
+            .SetMessage(L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"))!
+            .SetPositiveButton(L.T("删除录音"), (_, _) =>
+            {
+                ReleaseAudioPlayer();
+                AudioArchive.DeleteAudioFiles(Model.Store.SessionFolder(sessionId));
+                Model.Store.SetHasAudio(sessionId, false);
+                RefreshAll(allowSearchJump: false);
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show();
+    }
+
     private View? CreateTermLearnButton(NoteTerm term)
     {
         if (string.IsNullOrWhiteSpace(term.Name)) return null;
@@ -841,6 +1384,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (linesAdapter == null) return;
 
+        RefreshAudioBar();
         var items = BuildLineItems(session);
         currentLineItems = items;
         linesAdapter.Submit(items);
@@ -855,6 +1399,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (session.Lines.Count == 0) return [];
 
+        var hasAudio = !string.IsNullOrEmpty(AudioArchive.FindAudioFile(Model.Store.SessionFolder(session.Id)));
         var numbers = SpeakerLabels.Numbers(session.Lines);
         var names = SpeakerLabels.Names(session);
         var displayMode = Model.SpeakerDisplayFor(session);
@@ -885,6 +1430,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
             items.Add(new DetailLineItem(
                 line.Id,
                 NotesPrompt.ClockAt(localStart, line.T),
+                line.T,
+                hasAudio,
                 who,
                 color,
                 isMe,
@@ -1190,21 +1737,36 @@ public sealed class SessionDetailActivity : AppCompatActivity
         };
         body.AddView(helper);
 
-        CheckBox? rememberCheck = null;
-        if (Model.CanEnrollVoice(sessionId, voice))
+        var canEnroll = Model.CanEnrollVoice(sessionId, voice);
+        var rememberCheck = new CheckBox(this)
         {
-            rememberCheck = new CheckBox(this)
+            Text = L.T("记住 TA 的声音（下次开会自动识别）"),
+            Checked = canEnroll && !string.IsNullOrEmpty(currentName) && Model.Voices.HasName(currentName),
+            Enabled = canEnroll,
+            TextSize = 13f,
+            Alpha = canEnroll ? 1f : 0.55f,
+        };
+        rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(10 * dp),
+        };
+        body.AddView(rememberCheck);
+
+        if (!canEnroll)
+        {
+            var enrollHint = new TextView(this)
             {
-                Text = L.T("记住 TA 的声音（下次开会自动识别）"),
-                Checked = !string.IsNullOrEmpty(currentName) && Model.Voices.HasName(currentName),
-                TextSize = 13f,
+                Text = L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹"),
+                TextSize = 11.5f,
             };
-            rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
-            rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            enrollHint.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            enrollHint.SetLineSpacing(0f, 1.25f);
+            enrollHint.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
-                TopMargin = (int)(10 * dp),
+                TopMargin = (int)(2 * dp),
             };
-            body.AddView(rememberCheck);
+            body.AddView(enrollHint);
         }
 
         activeDialog?.Dismiss();
@@ -1215,7 +1777,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             {
                 var name = input.Text?.Trim() ?? "";
                 Model.RenameVoice(sessionId, voice, name);
-                if (rememberCheck?.Checked == true && name.Length > 0 && Model.EnrollVoice(sessionId, voice, name))
+                if (canEnroll && rememberCheck.Checked && name.Length > 0 && Model.EnrollVoice(sessionId, voice, name))
                     ShowToast(L.F("已记住「{0}」的声纹", name));
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { });
@@ -1614,6 +2176,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private sealed record DetailLineItem(
         string Id,
         string Time,
+        double Seconds,
+        bool CanReplay,
         string Who,
         int SpeakerColor,
         bool IsMe,
@@ -1632,6 +2196,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
             if (other is null) return false;
             return Id == other.Id
                 && Time == other.Time
+                && Math.Abs(Seconds - other.Seconds) < 0.01
+                && CanReplay == other.CanReplay
                 && Who == other.Who
                 && SpeakerColor == other.SpeakerColor
                 && IsMe == other.IsMe
@@ -1645,14 +2211,15 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 && Starred == other.Starred;
         }
 
-        public override int GetHashCode() => HashCode.Combine(Id, Time, Who, SpeakerColor, Src, FixesKey, Dst, Starred);
+        public override int GetHashCode() => HashCode.Combine(Id, Time, CanReplay, Who, SpeakerColor, Src, Dst, Starred);
     }
 
     private sealed class DetailLineAdapter(
         Action<DetailLineItem> onSpeakerClick,
         Action<string> onGlossaryClick,
         Action<DetailLineItem> onLongClick,
-        Action<DetailLineItem> onStarClick) : RecyclerView.Adapter
+        Action<DetailLineItem> onStarClick,
+        Action<DetailLineItem> onPlayClick) : RecyclerView.Adapter
     {
         private List<DetailLineItem> items = [];
         private string? searchQuery;
@@ -1698,7 +2265,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 pos => { if (pos >= 0 && pos < items.Count) onSpeakerClick(items[pos]); },
                 onGlossaryClick,
                 pos => { if (pos >= 0 && pos < items.Count) onLongClick(items[pos]); },
-                pos => { if (pos >= 0 && pos < items.Count) onStarClick(items[pos]); });
+                pos => { if (pos >= 0 && pos < items.Count) onStarClick(items[pos]); },
+                pos => { if (pos >= 0 && pos < items.Count) onPlayClick(items[pos]); });
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -1721,6 +2289,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             private readonly TextView speakerText;
             private readonly TextView speakerEditMark;
             private readonly TextView timeText;
+            private readonly TextView playBtn;
             private readonly TextView starBtn;
             private readonly GlossaryTextView srcText;
             private readonly TextView dstText;
@@ -1730,7 +2299,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Action<int> onSpeakerPosClick,
                 Action<string> onGlossaryClick,
                 Action<int> onLongPosClick,
-                Action<int> onStarPosClick)
+                Action<int> onStarPosClick,
+                Action<int> onPlayPosClick)
                 : base(itemView)
             {
                 accentBar = itemView.FindViewById<View>(Resource.Id.detailLineAccentBar)!;
@@ -1738,6 +2308,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 speakerText = itemView.FindViewById<TextView>(Resource.Id.detailLineSpeakerText)!;
                 speakerEditMark = itemView.FindViewById<TextView>(Resource.Id.detailLineSpeakerEditMark)!;
                 timeText = itemView.FindViewById<TextView>(Resource.Id.detailLineTimeText)!;
+                playBtn = itemView.FindViewById<TextView>(Resource.Id.detailLinePlayBtn)!;
                 starBtn = itemView.FindViewById<TextView>(Resource.Id.detailLineStarBtn)!;
                 srcText = itemView.FindViewById<GlossaryTextView>(Resource.Id.detailLineSrcText)!;
                 dstText = itemView.FindViewById<TextView>(Resource.Id.detailLineDstText)!;
@@ -1746,6 +2317,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 {
                     var pos = BindingAdapterPosition;
                     if (pos != RecyclerView.NoPosition) onSpeakerPosClick(pos);
+                };
+
+                playBtn.Click += (_, _) =>
+                {
+                    var pos = BindingAdapterPosition;
+                    if (pos != RecyclerView.NoPosition) onPlayPosClick(pos);
                 };
 
                 starBtn.Click += (_, _) =>
@@ -1790,6 +2367,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 speakerEditMark.SetTextColor(speakerColor);
 
                 timeText.Text = item.Time;
+                playBtn.Visibility = item.CanReplay ? ViewStates.Visible : ViewStates.Gone;
                 starBtn.Text = item.Starred ? "★" : "☆";
                 starBtn.SetTextColor(item.Starred ? Color.Rgb(0xD9, 0x82, 0x2B) : Color.Rgb(0x9A, 0xA1, 0xB2));
 
@@ -1878,5 +2456,11 @@ public sealed class SessionDetailActivity : AppCompatActivity
             linesRecycler?.SetPadding(linesPadLeft + bars.Left, linesPadTop, linesPadRight + bars.Right, linesPadBottom + bars.Bottom);
             return insets;
         }
+    }
+
+    private sealed class DetailSnapshotPickerCallback(SessionDetailActivity owner)
+        : Java.Lang.Object, IActivityResultCallback
+    {
+        public void OnActivityResult(Java.Lang.Object? result) => owner.HandleSnapshotPicked(result as Uri);
     }
 }

@@ -105,7 +105,7 @@ public sealed class AndroidAppModel
             : Settings.DefaultTemplateId;
 
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
-        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates);
+        Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates, voices: Voices);
         Sync.Changed += () => Ui(() => StateChanged?.Invoke());
         Notes.Changed += () => Ui(() =>
         {
@@ -117,6 +117,10 @@ public sealed class AndroidAppModel
             if (!IsListening) Sync.RequestAutoSync(6000);
         };
         Glossary.Changed += () =>
+        {
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        };
+        Voices.Changed += () =>
         {
             if (!IsListening) Sync.RequestAutoSync(6000);
         };
@@ -587,6 +591,123 @@ public sealed class AndroidAppModel
 
     /// Whether this speaker has a live or saved voiceprint centroid that can be enrolled in the global library.
     public bool CanEnrollVoice(string sessionId, int voice) => VoiceVectorOf(sessionId, voice) != null;
+
+    /// Attaches a photo/screenshot to a meeting and optionally runs AI vision extraction in the background.
+    public MeetingSnapshot? AttachSnapshot(string sessionId, double secondsIn, byte[] imageBytes, string ext = ".jpg")
+    {
+        var snap = Store.AddSnapshot(sessionId, secondsIn, imageBytes, ext);
+        if (snap == null) return null;
+        Ui(() => NotesChanged?.Invoke());
+        Say(L.T("已保存会议截图"));
+        if (Settings.SnapshotVisionOn && Ai.HasKey)
+        {
+            var mime = ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+            _ = DescribeSnapshotAsync(sessionId, snap.Id, imageBytes, mime);
+        }
+        return snap;
+    }
+
+    public async Task<bool> DescribeSnapshotAsync(string sessionId, string snapshotId, byte[]? imageBytes = null, string? mimeType = null)
+    {
+        if (!Ai.HasKey) return false;
+        try
+        {
+            var mime = mimeType ?? "image/jpeg";
+            if (imageBytes == null)
+            {
+                var snap = Store.Snapshot(sessionId)?.Snapshots?.FirstOrDefault(x => x.Id == snapshotId);
+                if (snap == null) return false;
+                var path = Path.Combine(Store.SessionFolder(sessionId), "snapshots", snap.FileName);
+                if (!File.Exists(path)) return false;
+                imageBytes = await File.ReadAllBytesAsync(path);
+                mime = snap.FileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+            }
+            var caption = await Ai.DescribeImageAsync(imageBytes, mime);
+            if (string.IsNullOrWhiteSpace(caption)) return false;
+            Store.SetSnapshotCaption(sessionId, snapshotId, caption);
+            Ui(() => NotesChanged?.Invoke());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"snapshot: vision failed ({ex.GetType().Name})");
+            return false;
+        }
+    }
+
+    /// Downscales an Android content URI into a compact JPEG byte array suitable for local archival and AI vision.
+    public static byte[]? CompressUriToJpeg(Context context, Android.Net.Uri uri, int maxDim = 1600)
+    {
+        try
+        {
+            var bounds = new Android.Graphics.BitmapFactory.Options { InJustDecodeBounds = true };
+            using (var s1 = context.ContentResolver?.OpenInputStream(uri))
+            {
+                if (s1 == null) return null;
+                Android.Graphics.BitmapFactory.DecodeStream(s1, null, bounds);
+            }
+            if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0) return null;
+
+            var sample = 1;
+            while (Math.Max(bounds.OutWidth, bounds.OutHeight) / sample > maxDim * 2) sample *= 2;
+            var opts = new Android.Graphics.BitmapFactory.Options { InSampleSize = sample };
+            Android.Graphics.Bitmap? bmp;
+            using (var s2 = context.ContentResolver?.OpenInputStream(uri))
+            {
+                if (s2 == null) return null;
+                bmp = Android.Graphics.BitmapFactory.DecodeStream(s2, null, opts);
+            }
+            if (bmp == null) return null;
+            try
+            {
+                var maxSide = Math.Max(bmp.Width, bmp.Height);
+                if (maxSide > maxDim)
+                {
+                    var scale = (float)maxDim / maxSide;
+                    var w = Math.Max(1, (int)Math.Round(bmp.Width * scale));
+                    var h = Math.Max(1, (int)Math.Round(bmp.Height * scale));
+                    var scaled = Android.Graphics.Bitmap.CreateScaledBitmap(bmp, w, h, true);
+                    if (scaled != null && !ReferenceEquals(scaled, bmp))
+                    {
+                        bmp.Recycle();
+                        bmp.Dispose();
+                        bmp = scaled;
+                    }
+                }
+                using var ms = new MemoryStream();
+                bmp.Compress(Android.Graphics.Bitmap.CompressFormat.Jpeg!, 85, ms);
+                return ms.ToArray();
+            }
+            finally
+            {
+                bmp.Recycle();
+                bmp.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"snapshot: compress failed ({ex.GetType().Name})");
+            return null;
+        }
+    }
+
+    public static Android.Graphics.Bitmap? DecodeSampledBitmap(string filePath, int maxDim)
+    {
+        try
+        {
+            if (!File.Exists(filePath)) return null;
+            var bounds = new Android.Graphics.BitmapFactory.Options { InJustDecodeBounds = true };
+            Android.Graphics.BitmapFactory.DecodeFile(filePath, bounds);
+            if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0) return null;
+            var sample = 1;
+            while (Math.Max(bounds.OutWidth, bounds.OutHeight) / sample > maxDim * 2) sample *= 2;
+            return Android.Graphics.BitmapFactory.DecodeFile(filePath, new Android.Graphics.BitmapFactory.Options { InSampleSize = sample });
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     /// Enrolls a speaker's voiceprint centroid into the cross-meeting global voice library.
     public bool EnrollVoice(string sessionId, int voice, string name)
