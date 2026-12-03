@@ -137,7 +137,7 @@ public sealed class ConfigPairingTests
                 },
             };
 
-            var (syncApplied, aiApplied) = ConfigPairing.Apply(payload, settings, ai);
+            var (syncApplied, aiApplied) = ConfigPairing.Apply(payload, settings, ai, persist: false);
             Assert.True(syncApplied);
             Assert.True(aiApplied);
             Assert.True(settings.Sync.Enabled);

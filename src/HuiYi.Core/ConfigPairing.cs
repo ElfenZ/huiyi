@@ -170,7 +170,7 @@ public static class ConfigPairing
     }
 
     /// Applies a decrypted pairing payload into settings and OS-protected secret storage (`AIKey` / `SyncSecrets`).
-    public static (bool SyncApplied, bool AiApplied) Apply(PairingPayload payload, AppSettings settings, AiClient ai)
+    public static (bool SyncApplied, bool AiApplied) Apply(PairingPayload payload, AppSettings settings, AiClient ai, bool persist = true)
     {
         var syncApplied = false;
         var aiApplied = false;
@@ -228,7 +228,7 @@ public static class ConfigPairing
 
         if (syncApplied || aiApplied)
         {
-            settings.Save();
+            if (persist) settings.Save();
             if (aiApplied) ai.Refresh();
         }
         return (syncApplied, aiApplied);
