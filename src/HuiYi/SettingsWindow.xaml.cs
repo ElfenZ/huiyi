@@ -85,8 +85,13 @@ public partial class SettingsWindow : Window
             RenderModels();
             RenderSyncStatus();
         };
-        Closed += (_, _) => modelDownloadCts?.Cancel();
-        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderModels(); RenderSyncStatus(); };
+        model.Voices.Changed += OnVoicesChanged;
+        Closed += (_, _) =>
+        {
+            model.Voices.Changed -= OnVoicesChanged;
+            modelDownloadCts?.Cancel();
+        };
+        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderVoiceLibraryCount(); RenderModels(); RenderSyncStatus(); };
         RenderProviders();
         RenderKey();
         RenderCable();
@@ -120,6 +125,8 @@ public partial class SettingsWindow : Window
 
     private void RenderSpeakerKeywordsCount() =>
         UiText.Set(SpeakerKeywordsCount, "Text", () => L.F("{0} 个触发词", SpeakerNameGuess.EffectiveKeywords(model.Settings.SpeakerNameKeywords).Count));
+
+    private void OnVoicesChanged() => Dispatcher.BeginInvoke(RenderVoiceLibraryCount);
 
     private void RenderVoiceLibraryCount() =>
         UiText.Set(VoiceLibraryCount, "Text", () => L.F("已记住 {0} 人", model.Voices.Count));
