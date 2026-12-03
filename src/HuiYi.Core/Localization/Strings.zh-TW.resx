@@ -3843,4 +3843,25 @@
   <data name="正在收听…" xml:space="preserve">
     <value>正在收聽…</value>
   </data>
+  <data name="开完会后在会议右上角点「发言人」，给常客起好名字并点「记住声纹」，以后开会就能自动认出。" xml:space="preserve">
+    <value>開完會後在會議右上角點「發言人」，給熟客起好名字並點「記住聲紋」，以後開會就能自動認出。</value>
+  </data>
+  <data name="历史会议未保存声纹特征，新版录制的会议可一键记住声纹" xml:space="preserve">
+    <value>歷史會議未儲存聲紋特徵，新版錄製的會議可一鍵記住聲紋</value>
+  </data>
+  <data name="已记住 {0} 人" xml:space="preserve">
+    <value>已記住 {0} 人</value>
+  </data>
+  <data name="管理声纹库" xml:space="preserve">
+    <value>管理聲紋庫</value>
+  </data>
+  <data name="跨会议全局声纹库" xml:space="preserve">
+    <value>跨會議全域聲紋庫</value>
+  </data>
+  <data name="还没有记住任何发言人声纹" xml:space="preserve">
+    <value>還沒有記住任何發言人聲紋</value>
+  </data>
+  <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
+    <value>已記住 {0} 位發言人 · 後續新開會議自動識別</value>
+  </data>
 </root>

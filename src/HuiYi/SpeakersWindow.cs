@@ -196,109 +196,21 @@ public sealed class SpeakersWindow : Window
     private void UpdateRememberButton(SpeakerRow row)
     {
         var canEnroll = model.CanEnrollVoice(SessionId, row.Voice);
-        row.Remember.Visibility = canEnroll ? Visibility.Visible : Visibility.Collapsed;
-        if (!canEnroll) return;
+        row.Remember.Visibility = Visibility.Visible;
         var trimmed = row.Name.Text.Trim();
         var enrolled = trimmed.Length > 0 && model.Voices.HasName(trimmed);
         row.Remember.Content = enrolled ? L.T("✓ 已记声纹") : L.T("记住声纹");
-        row.Remember.IsEnabled = trimmed.Length > 0;
-        row.Remember.Foreground = enrolled ? Theme.OnAir : Theme.Primary;
+        row.Remember.IsEnabled = canEnroll && trimmed.Length > 0;
+        row.Remember.Foreground = !canEnroll ? Theme.Grey2 : enrolled ? Theme.OnAir : Theme.Primary;
+        row.Remember.ToolTip = canEnroll
+            ? L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔")
+            : L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹");
     }
 
     private void ShowVoiceLibraryDialog()
     {
-        var dlg = new Window
-        {
-            Owner = this,
-            Title = L.T("声纹库管理"),
-            Width = 460,
-            MinHeight = 240,
-            MaxHeight = SystemParameters.WorkArea.Height * .65,
-            SizeToContent = SizeToContent.Height,
-            Background = Theme.Surface,
-            FontFamily = FontFamily,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-        };
-        var root = new DockPanel { Margin = new Thickness(20, 18, 20, 16) };
-        var head = new StackPanel();
-        DockPanel.SetDock(head, Dock.Top);
-        head.Children.Add(new TextBlock { Text = L.T("声纹库管理"), FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
-        head.Children.Add(new TextBlock
-        {
-            Text = L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔"),
-            FontSize = 12,
-            Foreground = Theme.Grey,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 6, 0, 14),
-        });
-        root.Children.Add(head);
-
-        var closeBtn = new Button
-        {
-            Style = (Style)FindResource("Btn"),
-            Content = L.T("关闭"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0),
-            Padding = new Thickness(20, 6, 20, 6),
-        };
-        closeBtn.Click += (_, _) => dlg.Close();
-        DockPanel.SetDock(closeBtn, Dock.Bottom);
-        root.Children.Add(closeBtn);
-
-        var items = new StackPanel();
-        void Rebuild()
-        {
-            items.Children.Clear();
-            var profiles = model.Voices.Profiles;
-            if (profiles.Count == 0)
-            {
-                items.Children.Add(new TextBlock
-                {
-                    Text = L.T("还没有记住任何发言人声纹。在会议里给发言人起名后点「记住声纹」，以后开会即可自动认出。"),
-                    Foreground = Theme.Grey,
-                    FontSize = 12.5,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 8, 0, 8),
-                });
-                return;
-            }
-            foreach (var p in profiles.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
-            {
-                var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-                row.ColumnDefinitions.Add(new ColumnDefinition());
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                info.Children.Add(new TextBlock { Text = p.Name, FontSize = 14, FontWeight = FontWeights.Medium, Foreground = Theme.Ink });
-                info.Children.Add(new TextBlock { Text = L.F("已学习 {0} 次发言", p.Samples), FontSize = 11.5, Foreground = Theme.Grey });
-                row.Children.Add(info);
-                var del = new Button
-                {
-                    Style = (Style)FindResource("Btn"),
-                    Content = L.T("移除"),
-                    FontSize = 12,
-                    Padding = new Thickness(12, 4, 12, 4),
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                var id = p.Id;
-                del.Click += (_, _) => { model.Voices.Remove(id); Rebuild(); };
-                Grid.SetColumn(del, 1);
-                row.Children.Add(del);
-                items.Children.Add(new Border
-                {
-                    Background = Theme.PrimarySoft,
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 8, 12, 8),
-                    Margin = new Thickness(0, 0, 0, 8),
-                    Child = row,
-                });
-            }
-        }
-        Rebuild();
-        root.Children.Add(new ScrollViewer { Content = items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        dlg.Content = root;
-        dlg.KeyDown += (_, e) => { if (e.Key == Key.Escape) dlg.Close(); };
-        dlg.ShowDialog();
+        new VoiceLibraryWindow(model) { Owner = this }.ShowDialog();
+        RefreshSpeakers();
     }
 
     private void Save(SpeakerRow row)

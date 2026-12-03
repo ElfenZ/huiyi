@@ -3843,4 +3843,25 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="正在收听…" xml:space="preserve">
     <value>聞き取り中…</value>
   </data>
+  <data name="开完会后在会议右上角点「发言人」，给常客起好名字并点「记住声纹」，以后开会就能自动认出。" xml:space="preserve">
+    <value>会議画面の右上「発言者」から名前を付けて「声紋を記憶」を押すと次回から自動認識されます。</value>
+  </data>
+  <data name="历史会议未保存声纹特征，新版录制的会议可一键记住声纹" xml:space="preserve">
+    <value>以前の会議には声紋ベクトルがありません。新しく録音した会議から登録できます。</value>
+  </data>
+  <data name="已记住 {0} 人" xml:space="preserve">
+    <value>{0} 名記憶済み</value>
+  </data>
+  <data name="管理声纹库" xml:space="preserve">
+    <value>声紋庫を管理</value>
+  </data>
+  <data name="跨会议全局声纹库" xml:space="preserve">
+    <value>グローバル声紋ライブラリ</value>
+  </data>
+  <data name="还没有记住任何发言人声纹" xml:space="preserve">
+    <value>声紋がまだ登録されていません</value>
+  </data>
+  <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
+    <value>{0} 名の声紋を登録済み · 次回の会議から自動認識</value>
+  </data>
 </root>

@@ -37,6 +37,7 @@ public partial class SettingsWindow : Window
         RedoOn.IsChecked = s.RedoSpeakers;
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
+        RenderVoiceLibraryCount();
         FillAsrLanguages();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
@@ -120,6 +121,15 @@ public partial class SettingsWindow : Window
     private void RenderSpeakerKeywordsCount() =>
         UiText.Set(SpeakerKeywordsCount, "Text", () => L.F("{0} 个触发词", SpeakerNameGuess.EffectiveKeywords(model.Settings.SpeakerNameKeywords).Count));
 
+    private void RenderVoiceLibraryCount() =>
+        UiText.Set(VoiceLibraryCount, "Text", () => L.F("已记住 {0} 人", model.Voices.Count));
+
+    private void VoiceLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        new VoiceLibraryWindow(model) { Owner = this }.ShowDialog();
+        RenderVoiceLibraryCount();
+    }
+
     private static string TagOf(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
     private void FillUiLanguages() => Fill(UiLanguageBox,
@@ -143,6 +153,7 @@ public partial class SettingsWindow : Window
         FillMachines();
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
+        RenderVoiceLibraryCount();
         FillAsrLanguages();
         RenderModels();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);

@@ -3843,4 +3843,25 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="正在收听…" xml:space="preserve">
     <value>Listening…</value>
   </data>
+  <data name="开完会后在会议右上角点「发言人」，给常客起好名字并点「记住声纹」，以后开会就能自动认出。" xml:space="preserve">
+    <value>Open Speakers in the top-right of a meeting, name a recurring speaker, and click Remember voice.</value>
+  </data>
+  <data name="历史会议未保存声纹特征，新版录制的会议可一键记住声纹" xml:space="preserve">
+    <value>Older meetings do not contain voice vectors; newly recorded meetings can be enrolled here.</value>
+  </data>
+  <data name="已记住 {0} 人" xml:space="preserve">
+    <value>{0} saved</value>
+  </data>
+  <data name="管理声纹库" xml:space="preserve">
+    <value>Manage Voices</value>
+  </data>
+  <data name="跨会议全局声纹库" xml:space="preserve">
+    <value>Global Voice Library</value>
+  </data>
+  <data name="还没有记住任何发言人声纹" xml:space="preserve">
+    <value>No voiceprints saved yet</value>
+  </data>
+  <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
+    <value>{0} voiceprint(s) saved · auto-recognized in future meetings</value>
+  </data>
 </root>
