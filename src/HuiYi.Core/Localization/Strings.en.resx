@@ -3864,4 +3864,28 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
     <value>{0} voiceprint(s) saved · auto-recognized in future meetings</value>
   </data>
+  <data name="正在连接下载服务器…" xml:space="preserve">
+    <value>Connecting to download server…</value>
+  </data>
+  <data name="连接中…" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="正在校验安装包…" xml:space="preserve">
+    <value>Verifying APK package…</value>
+  </data>
+  <data name="正在打开系统安装程序…" xml:space="preserve">
+    <value>Opening Android installer…</value>
+  </data>
+  <data name="浏览器下载" xml:space="preserve">
+    <value>Open in Browser</value>
+  </data>
+  <data name="连接超时，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>Connection timed out. Check network or tap Open in Browser.</value>
+  </data>
+  <data name="下载失败（{0}），可重试或点「浏览器下载」" xml:space="preserve">
+    <value>Download failed ({0}). Retry or tap Open in Browser.</value>
+  </data>
+  <data name="下载失败" xml:space="preserve">
+    <value>Download failed</value>
+  </data>
 </root>

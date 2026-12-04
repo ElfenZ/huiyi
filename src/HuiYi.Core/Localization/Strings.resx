@@ -3864,4 +3864,28 @@
   <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
     <value>已记住 {0} 位发言人 · 后续新开会议自动识别</value>
   </data>
+  <data name="正在连接下载服务器…" xml:space="preserve">
+    <value>正在连接下载服务器…</value>
+  </data>
+  <data name="连接中…" xml:space="preserve">
+    <value>连接中…</value>
+  </data>
+  <data name="正在校验安装包…" xml:space="preserve">
+    <value>正在校验安装包…</value>
+  </data>
+  <data name="正在打开系统安装程序…" xml:space="preserve">
+    <value>正在打开系统安装程序…</value>
+  </data>
+  <data name="浏览器下载" xml:space="preserve">
+    <value>浏览器下载</value>
+  </data>
+  <data name="连接超时，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>连接超时，请检查网络或点「浏览器下载」</value>
+  </data>
+  <data name="下载失败（{0}），可重试或点「浏览器下载」" xml:space="preserve">
+    <value>下载失败（{0}），可重试或点「浏览器下载」</value>
+  </data>
+  <data name="下载失败" xml:space="preserve">
+    <value>下载失败</value>
+  </data>
 </root>

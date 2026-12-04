@@ -3864,4 +3864,28 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="已记住 {0} 位发言人 · 后续新开会议自动识别" xml:space="preserve">
     <value>{0} 名の声紋を登録済み · 次回の会議から自動認識</value>
   </data>
+  <data name="正在连接下载服务器…" xml:space="preserve">
+    <value>ダウンロードサーバーに接続中…</value>
+  </data>
+  <data name="连接中…" xml:space="preserve">
+    <value>接続中…</value>
+  </data>
+  <data name="正在校验安装包…" xml:space="preserve">
+    <value>パッケージを確認中…</value>
+  </data>
+  <data name="正在打开系统安装程序…" xml:space="preserve">
+    <value>インストーラーを起動中…</value>
+  </data>
+  <data name="浏览器下载" xml:space="preserve">
+    <value>ブラウザでダウンロード</value>
+  </data>
+  <data name="连接超时，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>接続がタイムアウトしました。ネットワークを確認するかブラウザでダウンロードしてください。</value>
+  </data>
+  <data name="下载失败（{0}），可重试或点「浏览器下载」" xml:space="preserve">
+    <value>ダウンロード失敗（{0}）。再試行するかブラウザでダウンロードしてください。</value>
+  </data>
+  <data name="下载失败" xml:space="preserve">
+    <value>ダウンロード失敗</value>
+  </data>
 </root>

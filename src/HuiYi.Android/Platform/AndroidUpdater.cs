@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using Android.Content;
 using Android.Content.PM;
@@ -15,6 +16,23 @@ public enum ApkInstallResult
     NeedsPermission,
     Failed,
 }
+
+public enum ApkDownloadStage
+{
+    Connecting,
+    Downloading,
+    Verifying,
+    Ready,
+    Failed,
+}
+
+public sealed record ApkDownloadProgress(
+    ApkDownloadStage Stage,
+    int Percent,
+    long DownloadedBytes,
+    long TotalBytes,
+    double BytesPerSecond,
+    string? Error = null);
 
 /// Checks GitHub Releases for newer HuiYi versions, downloads the matching ABI APK, and hands it
 /// to Android's package installer via FileProvider.
@@ -47,7 +65,12 @@ public sealed class AndroidUpdater
         CurrentVersion = ReadInstalledVersion(appContext);
         SupportedAbis = ReadSupportedAbis();
 
-        http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(12),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        };
+        http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("HuiYi-Android", SanitizeProductVersion(CurrentVersion)));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
     }
@@ -118,10 +141,10 @@ public sealed class AndroidUpdater
         }
     }
 
-    /// Downloads the release's matching ABI APK into cache/updates/ and reports whole-percent progress.
+    /// Downloads the release's matching ABI APK into cache/updates/ and reports live stage, percentage, bytes, and speed.
     public async Task<string?> DownloadApkAsync(
         ReleaseInfo release,
-        Action<int>? onProgress = null,
+        Action<ApkDownloadProgress>? onProgress = null,
         CancellationToken ct = default)
     {
         var asset = release.ApkAsset;
@@ -134,6 +157,8 @@ public sealed class AndroidUpdater
                 && File.Exists(downloadedApkPath)
                 && (asset.Size <= 0 || new FileInfo(downloadedApkPath).Length == asset.Size))
             {
+                var cachedSize = new FileInfo(downloadedApkPath).Length;
+                onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Ready, 100, cachedSize, cachedSize, 0));
                 return downloadedApkPath;
             }
             if (downloading) return null;
@@ -151,62 +176,106 @@ public sealed class AndroidUpdater
         try
         {
             CleanOldApks(updatesDir, safeName);
+            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Connecting, 0, 0, asset.Size, 0));
 
-            using var dlHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var dlHandler = new SocketsHttpHandler
+            {
+                ConnectTimeout = TimeSpan.FromSeconds(15),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            };
+            using var dlHttp = new HttpClient(dlHandler) { Timeout = Timeout.InfiniteTimeSpan };
             dlHttp.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("HuiYi-Android", SanitizeProductVersion(CurrentVersion)));
 
-            using var resp = await dlHttp.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-
-            var totalBytes = resp.Content.Headers.ContentLength ?? asset.Size;
-            var lastPercent = -1;
-            onProgress?.Invoke(0);
-
-            await using (var input = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var output = File.Create(partPath))
+            HttpResponseMessage resp;
+            using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                var buffer = new byte[64 * 1024];
-                long downloaded = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer, ct)) > 0)
+                connectCts.CancelAfter(TimeSpan.FromSeconds(20));
+                resp = await dlHttp.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, connectCts.Token);
+            }
+
+            using (resp)
+            {
+                if (!resp.IsSuccessStatusCode)
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
-                    downloaded += read;
-                    if (totalBytes > 0)
+                    var code = $"HTTP {(int)resp.StatusCode}";
+                    var msg = L.F("下载失败（{0}），可重试或点「浏览器下载」", code);
+                    SetStatus(() => msg);
+                    onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Failed, 0, 0, asset.Size, 0, msg));
+                    return null;
+                }
+
+                var totalBytes = resp.Content.Headers.ContentLength ?? asset.Size;
+                var watch = Stopwatch.StartNew();
+                var lastEmitMs = -1000L;
+                var lastPercent = -1;
+                onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Downloading, 0, 0, totalBytes, 0));
+
+                await using (var input = await resp.Content.ReadAsStreamAsync(ct))
+                await using (var output = File.Create(partPath))
+                {
+                    var buffer = new byte[64 * 1024];
+                    long downloaded = 0;
+                    while (true)
                     {
-                        var pct = (int)Math.Clamp(downloaded * 100L / totalBytes, 0, 100);
-                        if (pct != lastPercent)
+                        int read;
+                        using (var idleCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                        {
+                            idleCts.CancelAfter(TimeSpan.FromSeconds(25));
+                            read = await input.ReadAsync(buffer, idleCts.Token);
+                        }
+                        if (read <= 0) break;
+
+                        await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                        downloaded += read;
+                        var pct = totalBytes > 0 ? (int)Math.Clamp(downloaded * 100L / totalBytes, 0, 100) : 0;
+                        var nowMs = watch.ElapsedMilliseconds;
+                        if (pct != lastPercent || nowMs - lastEmitMs >= 250)
                         {
                             lastPercent = pct;
-                            onProgress?.Invoke(pct);
+                            lastEmitMs = nowMs;
+                            var speed = nowMs > 0 ? downloaded / (nowMs / 1000.0) : 0;
+                            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Downloading, pct, downloaded, totalBytes, speed));
                         }
                     }
                 }
             }
 
+            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Verifying, 100, asset.Size, asset.Size, 0));
             if (File.Exists(targetPath)) File.Delete(targetPath);
             File.Move(partPath, targetPath);
 
+            var finalSize = new FileInfo(targetPath).Length;
             lock (gate)
             {
                 downloadedVersion = release.Version;
                 downloadedApkPath = targetPath;
             }
             SetStatus(() => L.F("新版本 {0} 已下载", release.Version));
-            Log.Debug($"updates: downloaded {safeName} ({new FileInfo(targetPath).Length} B)");
-            onProgress?.Invoke(100);
+            Log.Debug($"updates: downloaded {safeName} ({finalSize} B)");
+            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Ready, 100, finalSize, finalSize, 0));
             return targetPath;
+        }
+        catch (System.OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            TryDelete(partPath);
+            throw;
         }
         catch (System.OperationCanceledException)
         {
             TryDelete(partPath);
-            throw;
+            Log.Debug("updates: download timed out");
+            var msg = L.T("连接超时，请检查网络或点「浏览器下载」");
+            SetStatus(() => msg);
+            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Failed, 0, 0, asset.Size, 0, msg));
+            return null;
         }
         catch (Exception e)
         {
             TryDelete(partPath);
             Log.Debug($"updates: download failed ({e.GetType().Name})");
-            SetStatus(() => L.T("下载失败，请检查网络后再试"));
+            var msg = L.F("下载失败（{0}），可重试或点「浏览器下载」", e.GetType().Name);
+            SetStatus(() => msg);
+            onProgress?.Invoke(new ApkDownloadProgress(ApkDownloadStage.Failed, 0, 0, asset.Size, 0, msg));
             return null;
         }
         finally
