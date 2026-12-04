@@ -3,40 +3,122 @@ using System.Diagnostics;
 
 namespace HuiYi.Audio;
 
-/// Turns whatever WASAPI hands us (usually 48 kHz float stereo) into 16 kHz mono float, the
-/// recognizer's format: downmix, then a box-filtered linear resample (good enough for speech).
-public sealed class Resampler(int inputRate, int outputRate = 16000)
+/// Turns whatever WASAPI or Android AudioRecord hands us (usually 48 kHz or 44.1 kHz) into 16 kHz
+/// mono float for VAD and speech recognition using a stateful polyphase Blackman-windowed sinc FIR
+/// resampler (continuous across arbitrary chunk sizes, no chunk-boundary discontinuities or aliasing).
+public sealed class Resampler
 {
-    private readonly double step = (double)inputRate / outputRate;
-    private double pos;
-    private float last;
+    private const int Phases = 64;
+    private readonly int inputRate;
+    private readonly int outputRate;
+    private readonly int halfTaps;
+    private readonly int taps;
+    private readonly int histLen;
+    private readonly float[][]? kernels;
+    private readonly float[]? history;
+    private float[]? work;
+    // Exact rational sample position: logical input index = phaseNum / (double)outputRate.
+    // Eliminates floating-point accumulation drift over long meetings and across arbitrary chunk sizes.
+    private long phaseNum;
+
+    public Resampler(int inputRate, int outputRate = 16000)
+    {
+        if (inputRate <= 0) throw new ArgumentOutOfRangeException(nameof(inputRate));
+        if (outputRate <= 0) throw new ArgumentOutOfRangeException(nameof(outputRate));
+        this.inputRate = inputRate;
+        this.outputRate = outputRate;
+        if (inputRate == outputRate) return;
+
+        var step = (double)inputRate / outputRate;
+        // Anti-aliasing cutoff at 90% of output Nyquist preserves English fricatives/consonants up to
+        // ~7.2 kHz while attenuating fold-back aliasing above 8 kHz by >58 dB (Blackman window).
+        var cutoff = step > 1.0 ? 0.90 / step : 1.0;
+        halfTaps = step > 1.0 ? Math.Clamp((int)Math.Ceiling(6 * step), 6, 32) : 6;
+        taps = halfTaps * 2;
+        histLen = taps + 1;
+        history = new float[histLen];
+        kernels = BuildKernels(taps, halfTaps, cutoff);
+    }
+
+    private static float[][] BuildKernels(int taps, int halfTaps, double cutoff)
+    {
+        var table = new float[Phases][];
+        var span = 2.0 * halfTaps;
+        for (var p = 0; p < Phases; p++)
+        {
+            var frac = p / (double)Phases;
+            var k = new float[taps];
+            double norm = 0;
+            for (var t = 0; t < taps; t++)
+            {
+                var x = halfTaps - 1 - t + frac;
+                var u = (x + halfTaps) / span;
+                var win = u <= 0 || u >= 1
+                    ? 0.0
+                    : 0.42 - 0.5 * Math.Cos(2.0 * Math.PI * u) + 0.08 * Math.Cos(4.0 * Math.PI * u);
+                var pix = Math.PI * cutoff * x;
+                var sinc = Math.Abs(pix) < 1e-9 ? 1.0 : Math.Sin(pix) / pix;
+                var c = win * sinc;
+                k[t] = (float)c;
+                norm += c;
+            }
+            if (norm > 1e-9)
+            {
+                var inv = (float)(1.0 / norm);
+                for (var t = 0; t < taps; t++) k[t] *= inv;
+            }
+            table[p] = k;
+        }
+        return table;
+    }
 
     public float[] Process(float[] mono)
     {
-        if (inputRate == outputRate) return mono;
-        // Low-pass a little before dropping samples: average over the step.
-        var width = Math.Max(1, (int)Math.Round(step));
-        var smooth = new float[mono.Length];
-        float acc = 0;
-        for (var i = 0; i < mono.Length; i++)
+        if (inputRate == outputRate || mono.Length == 0) return mono;
+        var hist = history!;
+        var table = kernels!;
+        var total = histLen + mono.Length;
+        if (work == null || work.Length < total) work = new float[total];
+        Array.Copy(hist, 0, work, 0, histLen);
+        Array.Copy(mono, 0, work, histLen, mono.Length);
+
+        var limit = (long)mono.Length * outputRate;
+        var cap = (int)((limit - phaseNum + inputRate - 1) / inputRate) + 1;
+        if (cap < 0) cap = 0;
+        var output = new float[cap];
+        var outCount = 0;
+        var baseOffset = halfTaps;
+
+        while (phaseNum < limit)
         {
-            acc += mono[i];
-            if (i >= width) acc -= mono[i - width];
-            smooth[i] = acc / Math.Min(i + 1, width);
+            var cInt = (int)(phaseNum / outputRate) + baseOffset;
+            var rem = phaseNum % outputRate;
+            var phase = (int)((rem * Phases + outputRate / 2) / outputRate);
+            if (phase >= Phases)
+            {
+                phase = 0;
+                cInt++;
+            }
+            var kernel = table[phase];
+            var start = cInt - halfTaps + 1;
+            float sum = 0;
+            for (var t = 0; t < taps; t++)
+                sum += work[start + t] * kernel[t];
+            if (outCount == output.Length) Array.Resize(ref output, Math.Max(4, output.Length * 2));
+            output[outCount++] = sum;
+            phaseNum += inputRate;
         }
-        var output = new List<float>((int)(mono.Length / step) + 2);
-        while (pos < mono.Length)
-        {
-            var i = (int)pos;
-            var frac = (float)(pos - i);
-            var a = smooth[i];
-            var b = i + 1 < smooth.Length ? smooth[i + 1] : smooth[^1];
-            output.Add(a + (b - a) * frac);
-            pos += step;
-        }
-        pos -= mono.Length;
-        if (smooth.Length > 0) last = smooth[^1];
-        return output.ToArray();
+        phaseNum -= limit;
+
+        if (mono.Length >= histLen)
+            Array.Copy(mono, mono.Length - histLen, hist, 0, histLen);
+        else
+            Array.Copy(work, total - histLen, hist, 0, histLen);
+
+        if (outCount == output.Length) return output;
+        var trimmed = new float[outCount];
+        Array.Copy(output, trimmed, outCount);
+        return trimmed;
     }
 
     /// Converts interleaved little-endian 16/32-bit PCM or 32-bit IEEE float audio bytes to mono float samples.

@@ -53,8 +53,21 @@ public class HeardTextTests
     [InlineData("[laughter]", "")]
     [InlineData("[Music] Hello everyone (applause)", "Hello everyone")]
     [InlineData("♪ la la la ♪ Good morning", "Good morning")]
+    [InlineData("without needing to (static buzzing) purge a lot", "without needing to purge a lot")]
+    [InlineData("let's talk about [VIDEO PLAY what that means.", "let's talk about what that means.")]
     [InlineData("API (v2) [important]", "API (v2) [important]")]
     public void StripsWhisperSoundTagsOnly(string input, string expected) => Assert.Equal(expected, HeardText.Clean(input));
+
+    [Fact]
+    public void JoinedCutLineStripsTrailingEllipsis()
+    {
+        Assert.Equal("And if you remember the H2C used it.",
+            HeardText.Join("And if you remember…", "the H2C used it.", stripEllipsis: true));
+        Assert.Equal("我们之前聊过这个方案",
+            HeardText.Join("我们之前聊过…", "这个方案", stripEllipsis: true));
+        // Non-cut hesitation ellipsis stays intact by default.
+        Assert.Equal("between… loading a ship.", HeardText.Join("between…", "loading a ship."));
+    }
 
     [Fact]
     public void ConvertsTraditionalChineseToSimplified()

@@ -605,14 +605,15 @@ public sealed class MeetingController
             // are two people, never one line.
             var ch = Math.Clamp(seg.Channel, 0, 1);
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
+            var prevCut = lastCut[ch];
             joined = prev != null && !seg.NewSpeaker && prev.SrcLang == seg.Lang && (voice == null || prev.Voice == null || voice == prev.Voice)
-                     && HeardText.Continues(prev.Src, seg.Text, seg.Start - lastEnd[ch], lastCut[ch]);
+                     && HeardText.Continues(prev.Src, seg.Text, seg.Start - lastEnd[ch], prevCut);
             lastCut[ch] = seg.Cut;
             lastEnd[ch] = seg.End;
             if (joined)
             {
                 lineId = prev!.Id;
-                var text = HeardText.Join(prev.Src, seg.Text);
+                var text = HeardText.Join(prev.Src, seg.Text, stripEllipsis: prevCut);
                 store.Mutate(id, _ =>
                 {
                     prev.Src = text;

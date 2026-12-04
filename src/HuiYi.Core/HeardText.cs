@@ -9,9 +9,9 @@ public static class HeardText
     private static readonly HashSet<char> Lead =
         ['.', ',', ';', ':', '!', '?', '…', '、', '，', '。', '；', '：', '！', '？', '-', '–', '—'];
 
-    // Non-speech stage directions emitted by Whisper (e.g. "[laughter]", "(music)", "♪ ... ♪").
+    // Non-speech stage directions emitted by Whisper (e.g. "[laughter]", "(static buzzing)", "(music)", "♪ ... ♪").
     private static readonly Regex WhisperTags = new(
-        @"(?:\s*[\[\(]\s*(?:laughter|laughing|laughs|music|applause|cheering|cough|coughing|sigh|sighs|sighing|silence|blank_audio|inaudible|noise|groan|gasp|snicker|chuckle|snort|bell|ringing|beeping|panting|screaming|crying|sobbing|clapping|chewing|footsteps|door|typing|background\s+noise|foreign|speaking\s+[a-z]+)\s*[\]\)]\s*)|♪[^♪]*♪|🎵",
+        @"(?:\s*[\[\(]\s*(?:laughter|laughing|laughs|music(?:\s+playing)?|(?:upbeat|soft|background)\s+music|applause|applauding|cheering|cough|coughing|sigh|sighs|sighing|silence|blank[_ ]audio|inaudible|indistinct|unintelligible|noise|static(?:\s+(?:buzzing|noise))?|buzz|buzzing|hum|humming|click|clicking|popping|crackle|crackling|hiss|hissing|whirring|beep|beeping|chime|groan|groaning|gasp|gasping|snicker|snickering|chuckle|chuckling|giggling|snort|bell|ringing|panting|breathing|inhales?|exhales?|sniffling|snoring|yawning|clearing\s+throat|throat\s+clearing|screaming|crying|sobbing|clapping|chewing|footsteps|door|typing|background\s+noise|mic\s+noise|feedback|distortion|sound\s+effect|video\s+play(?:ing)?|audio\s+cuts?\s+out|mumbling|whispering|foreign|speaking\s+[a-z]+)\s*[\]\)]\s*)|(?:\s*\[\s*(?:video\s+play(?:ing)?|blank[_ ]audio|music(?:\s+playing)?|static(?:\s+buzzing)?|noise)\s*(?:\]|(?=\s|$))\s*)|♪[^♪]*♪|🎵",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Lazy<Dictionary<char, char>> TradToSimp = new(() =>
@@ -118,9 +118,10 @@ public static class HeardText
         return (sb.ToString(), at.ToArray());
     }
 
-    public static string Join(string previous, string next)
+    public static string Join(string previous, string next, bool stripEllipsis = false)
     {
         var head = previous;
+        if (stripEllipsis && head.EndsWith('…')) head = head[..^1].TrimEnd();
         if (head.EndsWith('.') && !head.EndsWith('…')) head = head[..^1];
         if (head.EndsWith('。')) head = head[..^1];
         return IsCjk(previous) ? head + next : head + " " + next;

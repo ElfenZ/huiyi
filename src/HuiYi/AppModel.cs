@@ -178,15 +178,16 @@ public sealed class AppModel
         {
             Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
         };
-        // Whisper decodes autoregressively over a 30 s window: shorten max segment to 6 s so continuous
-        // speech commits quickly, and pace live drafts by model speed (backlog guard skips drafts if behind).
+        // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
+        // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
+        // and pace live drafts by model speed (backlog guard skips drafts if behind).
         var partialEvery = asrModel switch
         {
             AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
             AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
             _ => (TimeSpan?)null,
         };
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: AsrModels.IsWhisper(asrModel) ? 6f : 12f);
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;

@@ -223,15 +223,16 @@ public sealed class AndroidAppModel
             {
                 Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
             };
-            // Whisper decodes autoregressively over a 30 s window: use 6 s max segments so speech commits
-            // promptly; Base keeps paced live drafts (1.4 s) while heavier Small decodes finished segments only.
+            // Whisper decodes autoregressively over a 30 s window: use 10 s max segments (cut at acoustic
+            // energy valleys) for full-sentence context without mid-word chops; Base keeps paced live drafts
+            // (1.4 s) while heavier Small decodes finished segments only.
             var partialInterval = asrModel switch
             {
                 AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1400),
                 AsrModel.WhisperSmall => TimeSpan.Zero,
                 _ => TimeSpan.FromMilliseconds(600),
             };
-            listen = new ListenEngine(rec, Models, partialInterval, maxSpeech: AsrModels.IsWhisper(asrModel) ? 6f : 12f);
+            listen = new ListenEngine(rec, Models, partialInterval, maxSpeech: AsrModels.IsWhisper(asrModel) ? 10f : 12f);
             // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
             Voiceprints? Prints()
             {

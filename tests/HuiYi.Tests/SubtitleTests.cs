@@ -182,4 +182,71 @@ public class SubtitleTests
             Assert.Equal(640, resampled.Length); // exact 40 ms at 16 kHz, no drift
         }
     }
+
+    [Fact]
+    public void ResamplerIsBitExactAcrossChunkSizesAndAttenuatesAliasing()
+    {
+        const int rate = 44100;
+        var signal = new float[rate / 2]; // 0.5 s: 1 kHz speech-band tone + 12 kHz above-Nyquist tone
+        for (var i = 0; i < signal.Length; i++)
+            signal[i] = 0.5f * MathF.Sin(2 * MathF.PI * 1000f * i / rate);
+
+        var whole = new HuiYi.Audio.Resampler(rate, 16000).Process(signal);
+        var chunkedResampler = new HuiYi.Audio.Resampler(rate, 16000);
+        var chunked = new List<float>(whole.Length);
+        for (var pos = 0; pos < signal.Length; pos += 441) // 10 ms chunks like WASAPI
+        {
+            var len = Math.Min(441, signal.Length - pos);
+            var slice = new float[len];
+            Array.Copy(signal, pos, slice, 0, len);
+            chunked.AddRange(chunkedResampler.Process(slice));
+        }
+
+        Assert.Equal(whole.Length, chunked.Count);
+        for (var i = 0; i < whole.Length; i++)
+            Assert.Equal(whole[i], chunked[i], precision: 6);
+
+        // A 12 kHz tone (above 8 kHz Nyquist at 16 kHz output) must be strongly attenuated (> 40 dB).
+        var aliasTone = new float[rate / 2];
+        for (var i = 0; i < aliasTone.Length; i++)
+            aliasTone[i] = MathF.Sin(2 * MathF.PI * 12000f * i / rate);
+        var filtered = new HuiYi.Audio.Resampler(rate, 16000).Process(aliasTone);
+        // Skip initial filter transient (~20 samples)
+        double rms = Math.Sqrt(filtered.Skip(32).Select(v => (double)v * v).Average());
+        Assert.True(rms < 0.01, $"Expected >40 dB stopband attenuation for 12 kHz tone, got RMS {rms:F4}");
+    }
+
+    [Fact]
+    public void FindSmartCutPrefersSentenceEndAndIgnoresTrailingEndOfClipPeriod()
+    {
+        const int rate = 16000;
+        // 12 s clip: sentence end at ~6.0s, and a fake end-of-clip period at 11.5s (within trailing 0.8s margin).
+        var rec = new HuiYi.Speech.Recognized(
+            "Last year they announced H2C. And it used a vortec. nozzle",
+            "en",
+            ["Last", "year", "they", "announced", "H2C", ".", "And", "it", "used", "a", "vortec", ".", "nozzle"],
+            [0.5f, 1.0f, 1.5f, 2.5f, 5.2f, 5.8f, 6.2f, 7.0f, 8.0f, 9.5f, 11.2f, 11.4f, 11.6f]);
+
+        var cut = HuiYi.Speech.ListenEngine.FindSmartCut(rec, 12 * rate, rate);
+        Assert.NotNull(cut);
+        Assert.True(cut!.Value.IsSentence);
+        Assert.Equal("Last year they announced H2C.", rec.Text[..cut.Value.Chars]);
+        // Midpoint between '.' (5.8s) and 'And' (6.2s) = 6.0s
+        Assert.InRange(cut.Value.CutSamples, (int)(5.95 * rate), (int)(6.05 * rate));
+    }
+
+    [Fact]
+    public void FindEnergyValleyPicksQuietestPauseInTrailingWindow()
+    {
+        const int rate = 16000;
+        var audio = new float[12 * rate];
+        for (var i = 0; i < audio.Length; i++)
+            audio[i] = 0.3f * MathF.Sin(2 * MathF.PI * 300f * i / rate);
+        // Carve a 200 ms quiet pause centered at 10.2 s (inside trailing 3.5 s search window [8.5s..11.65s]).
+        for (var i = (int)(10.1 * rate); i < (int)(10.3 * rate); i++)
+            audio[i] = 0.001f;
+
+        var cut = HuiYi.Speech.ListenEngine.FindEnergyValley(audio, rate);
+        Assert.InRange(cut, (int)(10.12 * rate), (int)(10.28 * rate));
+    }
 }

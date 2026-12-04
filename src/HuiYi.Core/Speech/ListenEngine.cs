@@ -40,7 +40,7 @@ public sealed class ListenEngine : IDisposable
 
     private const float MaxSpeech = 12f;
     private static readonly TimeSpan DefaultPartialEvery = TimeSpan.FromMilliseconds(600);
-    private const int HistorySeconds = 30;
+    private const int HistorySeconds = 40;
     /// The live line decodes only the last few seconds: a long stretch (a reverberant room has no
     /// pauses) would cost more on every refresh, and the finished line is decoded whole anyway.
     private const int PartialSeconds = 6;
@@ -230,6 +230,111 @@ public sealed class ListenEngine : IDisposable
         return best;
     }
 
+    /// Picks a clean sentence (else clause) boundary inside a long unbroken stretch so forced
+    /// max-speech flushes never chop mid-word. Leaves at least 0.8 s of trailing audio so we do
+    /// not trust an end-of-clip period placed right before the next word.
+    internal static (int Chars, int CutSamples, bool IsSentence)? FindSmartCut(Recognized r, int sampleCount, int sampleRate)
+    {
+        if (r.Tokens == null || r.Times == null || r.Tokens.Length != r.Times.Length || sampleCount <= sampleRate)
+            return null;
+        var lenSec = sampleCount / (double)sampleRate;
+        var minSec = Math.Min(4.0, lenSec * 0.4);
+        var maxSec = lenSec - 0.8;
+        if (maxSec <= minSec) return null;
+
+        (int Chars, int CutSamples, bool IsSentence)? bestSent = null;
+        (int Chars, int CutSamples, bool IsSentence)? bestClause = null;
+        var clauseMarks = 0;
+        var sentMarks = 0;
+
+        for (var i = 0; i + 1 < r.Tokens.Length; i++)
+        {
+            var t = r.Tokens[i].Trim();
+            if (t.Length == 0 || !t.Any(ClauseEnd)) continue;
+            var isSent = t.Any(SentenceEnd);
+            clauseMarks += t.Count(ClauseEnd);
+            sentMarks += t.Count(SentenceEnd);
+            var j = i + 1;
+            while (j < r.Tokens.Length && r.Tokens[j].Trim().All(ch => char.IsPunctuation(ch) || char.IsWhiteSpace(ch)))
+            {
+                if (r.Tokens[j].Any(SentenceEnd)) isSent = true;
+                clauseMarks += r.Tokens[j].Count(ClauseEnd);
+                sentMarks += r.Tokens[j].Count(SentenceEnd);
+                j++;
+            }
+            if (j >= r.Tokens.Length) break;
+            var cutSec = Math.Clamp((r.Times[i] + r.Times[j]) / 2.0, r.Times[i], r.Times[j]);
+            if (cutSec > maxSec) break;
+            if (cutSec >= minSec)
+            {
+                var target = isSent ? sentMarks : clauseMarks;
+                Func<char, bool> pred = isSent ? SentenceEnd : ClauseEnd;
+                var seen = 0;
+                for (var k = 0; k < r.Text.Length; k++)
+                {
+                    if (pred(r.Text[k]) && ++seen == target)
+                    {
+                        var cutSamples = Math.Clamp((int)Math.Round(cutSec * sampleRate), sampleRate, sampleCount - 1);
+                        var candidate = (k + 1, cutSamples, isSent);
+                        if (isSent) bestSent = candidate;
+                        bestClause = candidate;
+                        break;
+                    }
+                }
+            }
+            i = j - 1;
+        }
+        return bestSent ?? bestClause;
+    }
+
+    /// Finds the center of the quietest 100 ms acoustic energy valley in the trailing ~3.5 s of a
+    /// long clip (stopping 0.35 s before the end), so Whisper or unpunctuated speech cuts at a
+    /// natural breath/word gap instead of slicing mid-syllable.
+    internal static int FindEnergyValley(float[] samples, int sampleRate)
+    {
+        var win = Math.Max(1, sampleRate / 10); // 100 ms
+        var hop = Math.Max(1, sampleRate / 50); // 20 ms
+        var minCut = Math.Min(samples.Length, sampleRate * 4);
+        var searchStart = Math.Max(minCut, samples.Length - (int)(sampleRate * 3.5));
+        var searchEnd = samples.Length - (int)(sampleRate * 0.35);
+        if (searchStart + win > searchEnd) return samples.Length;
+
+        var bestEnergy = double.MaxValue;
+        var bestMid = samples.Length - sampleRate / 2;
+        for (var i = searchStart; i + win <= searchEnd; i += hop)
+        {
+            double energy = 0;
+            for (var j = 0; j < win; j++)
+            {
+                var v = samples[i + j];
+                energy += v * v;
+            }
+            if (energy < bestEnergy)
+            {
+                bestEnergy = energy;
+                bestMid = i + win / 2;
+            }
+        }
+        return Math.Clamp(bestMid, sampleRate, samples.Length);
+    }
+
+    /// Slices an already-decoded result down to its leading `chars` / `cutSec` without running the
+    /// recognizer a second time.
+    private static Recognized TrimRecognizedHead(Recognized whole, int chars, double cutSec)
+    {
+        var text = whole.Text[..Math.Clamp(chars, 0, whole.Text.Length)].Trim();
+        string[]? tokens = null;
+        float[]? times = null;
+        if (whole.Tokens != null && whole.Times != null && whole.Tokens.Length == whole.Times.Length)
+        {
+            var count = 0;
+            while (count < whole.Times.Length && whole.Times[count] <= cutSec) count++;
+            tokens = whole.Tokens[..count];
+            times = whole.Times[..count];
+        }
+        return new Recognized(text, whole.Lang, tokens, times, whole.Fixes);
+    }
+
     /// The channel whose words the live line shows, and what the PC said last (its echo comes in on the
     /// microphone a moment later, heard a little differently).
     private Channel? showing;
@@ -274,10 +379,13 @@ public sealed class ListenEngine : IDisposable
         var config = new VadModelConfig();
         config.SileroVad.Model = models.Vad;
         config.SileroVad.Threshold = vadThreshold;
-        // A reply often follows after only ~0.2–0.3 s: 0.3 s of quiet ends a line, so it starts its own.
-        config.SileroVad.MinSilenceDuration = 0.3f;
+        // 0.4 s of quiet ends a line without chopping English mid-breath or mid-phrase.
+        config.SileroVad.MinSilenceDuration = 0.4f;
         config.SileroVad.MinSpeechDuration = 0.25f;
-        config.SileroVad.MaxSpeechDuration = maxSpeech;
+        // Keep Silero's hard ceiling well above maxSpeech so ListenEngine's smart-cut (sentence/clause
+        // boundary or acoustic energy valley) runs first instead of Silero blindly slicing mid-word.
+        var vadMaxSpeech = Math.Clamp(maxSpeech + 12f, 20f, 30f);
+        config.SileroVad.MaxSpeechDuration = vadMaxSpeech;
         config.SileroVad.WindowSize = 512;
         config.SampleRate = Recognizer.SampleRate;
         config.NumThreads = 1;
@@ -334,8 +442,9 @@ public sealed class ListenEngine : IDisposable
                         samples = samples[(int)(consumed - start)..];
                         start = consumed;
                     }
-                    var cut = samples.Length >= (maxSpeech - 0.5f) * rate;
+                    var cut = samples.Length >= (vadMaxSpeech - 0.5f) * rate;
                     var said = Finish(c, samples, start, cut);
+                    consumed = Math.Max(consumed, start + samples.Length);
                     // The live line continues from where this piece ended.
                     speechStart = vad.IsSpeechDetected() ? start + samples.Length : -1;
                     runStart = speechStart;
@@ -350,11 +459,37 @@ public sealed class ListenEngine : IDisposable
                 if (vad.IsSpeechDetected())
                 {
                     if (runStart < 0) runStart = Math.Max(consumed, fed - (long)(0.6 * rate));
-                    if (fed - runStart >= (maxSpeech + 1) * rate)
+                    if (fed - runStart >= (long)(maxSpeech * rate))
                     {
-                        Finish(c, Slice(history, runStart, fed), runStart, true);
-                        consumed = runStart = fed;
-                        speechStart = fed;
+                        var full = Slice(history, runStart, fed);
+                        long cutAt;
+                        if (!AsrModels.IsWhisper(recognizer.Model))
+                        {
+                            var whole = recognizer.Recognize(full);
+                            if (FindSmartCut(whole, full.Length, rate) is { } smart)
+                            {
+                                var head = full[..smart.CutSamples];
+                                var headRec = TrimRecognizedHead(whole, smart.Chars, smart.CutSamples / (double)rate);
+                                Finish(c, head, runStart, cut: !smart.IsSentence, predecoded: headRec);
+                                cutAt = runStart + smart.CutSamples;
+                            }
+                            else
+                            {
+                                var cutSamples = FindEnergyValley(full, rate);
+                                var head = cutSamples < full.Length ? full[..cutSamples] : full;
+                                Finish(c, head, runStart, cut: true);
+                                cutAt = runStart + head.Length;
+                            }
+                        }
+                        else
+                        {
+                            var cutSamples = FindEnergyValley(full, rate);
+                            var head = cutSamples < full.Length ? full[..cutSamples] : full;
+                            Finish(c, head, runStart, cut: true);
+                            cutAt = runStart + head.Length;
+                        }
+                        consumed = Math.Max(consumed, cutAt);
+                        runStart = speechStart = cutAt;
                         lastPartialText = "";
                         keptTo = -1;
                         kept = "";
@@ -397,19 +532,21 @@ public sealed class ListenEngine : IDisposable
                             lastHeard = r;
                             lastFrom = from;
                             var text = HeardText.Clean(Glue(kept, r.Text));
-                            // Long enough: the line ends at its last sentence (else clause) end heard half a
-                            // second ago or more, and goes to the transcript; the live line keeps what follows.
+                            // Long enough: commit completed sentences immediately; only fall back to a
+                            // comma cut once unbroken speech has run >= 8 s so short English clauses
+                            // are not sliced in half mid-sentence.
                             var heardFor = (fed - rate / 2 - from) / (double)rate;
                             var sentence = true;
                             var ending = LongLine(text) ? KeepUpTo(r, heardFor, sentences: true) : null;
-                            if (ending == null && LongLine(text))
+                            if (ending == null && LongLine(text) && fed - speechStart >= 8 * rate)
                             {
                                 ending = KeepUpTo(r, heardFor);
                                 sentence = false;
                             }
                             if (ending is { } end && from + (long)(end.Seconds * rate) - speechStart >= rate)
                             {
-                                var cutAt = from + (long)(end.Seconds * rate);
+                                // Back off 40 ms before the next token's onset so its initial consonant is not clipped.
+                                var cutAt = Math.Max(speechStart + rate, from + (long)(end.Seconds * rate) - rate / 25);
                                 var rest = HeardText.Clean(r.Text[end.Chars..]);
                                 Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence);
                                 consumed = Math.Max(consumed, cutAt);
@@ -442,15 +579,22 @@ public sealed class ListenEngine : IDisposable
                     speechStart = -1;
                 }
             }
-            // Listening stopped: whatever was being said still counts.
+            // Listening stopped: whatever was being said still counts (skip audio already flushed).
             vad.Flush();
             while (!vad.IsEmpty())
             {
                 var seg = vad.Front();
                 var samples = seg.Samples;
-                var start = seg.Start;
+                long start = seg.Start;
                 vad.Pop();
+                if (start + samples.Length <= consumed + rate / 5) continue;
+                if (start < consumed)
+                {
+                    samples = samples[(int)(consumed - start)..];
+                    start = consumed;
+                }
                 Finish(c, samples, start, false);
+                consumed = Math.Max(consumed, start + samples.Length);
             }
         }
         catch (OperationCanceledException) { }
@@ -498,11 +642,11 @@ public sealed class ListenEngine : IDisposable
 
     /// Recognizes a stretch of speech, cut where the speaker changes, and hands on each part with
     /// words in it. True when anything was said.
-    private bool Finish(Channel c, float[] samples, long start, bool cut)
+    private bool Finish(Channel c, float[] samples, long start, bool cut, Recognized? predecoded = null)
     {
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
-        var whole = recognizer.Recognize(samples);
+        var whole = predecoded ?? recognizer.Recognize(samples);
         IReadOnlyList<int> points = [];
         // Autoregressive Whisper lacks word timestamps and re-decoding sub-splits multiplies latency
         // (and makes 2 s fragments misdetect languages); speaker tagging per utterance and post-meeting redo still apply.
