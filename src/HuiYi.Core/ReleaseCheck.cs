@@ -108,7 +108,7 @@ public static class ReleaseCheck
                     @"\s*\[[^\]]+\]\([^)]+\)(\s*·\s*\[[^\]]+\]\([^)]+\))*\s*$",
                     "");
                 text = Regex.Replace(text, @"\[([^\]]+)\]\([^)]+\)", "$1");
-                text = text.Replace("**", "").Trim();
+                text = text.Replace("**", "").Replace("`", "").Trim();
                 if (text.Length > 0) output.Add(text);
             }
         }

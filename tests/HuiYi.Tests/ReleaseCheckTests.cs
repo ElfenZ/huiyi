@@ -79,4 +79,11 @@ public class ReleaseCheckTests
         Assert.Null(ReleaseCheck.ParseLatestRelease(draftJson, "0.4.0", ["arm64-v8a"]));
         Assert.Null(ReleaseCheck.ParseLatestRelease(preJson, "0.4.0", ["arm64-v8a"]));
     }
+
+    [Fact]
+    public void ParseNotesBulletsStripsInlineCodeBackticks()
+    {
+        var bullets = ReleaseCheck.ParseNotesBullets("- **支持**按 `Enter` 发送，范围 `35% ~ 100%`。");
+        Assert.Equal(["支持按 Enter 发送，范围 35% ~ 100%。"], bullets);
+    }
 }

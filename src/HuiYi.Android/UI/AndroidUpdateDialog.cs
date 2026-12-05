@@ -1,6 +1,8 @@
 using Android.App;
 using Android.Content;
 using Android.Graphics;
+using Android.Text;
+using Android.Text.Style;
 using Android.Views;
 using Android.Widget;
 using Google.Android.Material.Dialog;
@@ -11,16 +13,19 @@ using Orientation = Android.Widget.Orientation;
 
 namespace HuiYi.App.UI;
 
-/// Shows the "发现新版本" dialog with bounded scrollable release notes, an always-visible pinned
-/// download progress card (stage, percentage, MB/s speed, clear timeout/error feedback), browser fallback,
-/// and direct handoff to Android's package installer.
+/// Shows the "发现新版本" dialog with a pure-white card, formatted scrollable release notes (bold lead
+/// headings, no scrollbar overlap, no raw Markdown backticks), a pinned inline download progress card,
+/// and a balanced full-width primary button + horizontal secondary actions.
 public static class AndroidUpdateDialog
 {
+    private static readonly int ColorSurface = Color.Rgb(0xFF, 0xFF, 0xFF);
     private static readonly int ColorInk = Color.Rgb(0x1E, 0x22, 0x35);
+    private static readonly int ColorBody = Color.Rgb(0x4A, 0x51, 0x68);
     private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
     private static readonly int ColorGround = Color.Rgb(0xF5, 0xF6, 0xFA);
     private static readonly int ColorLine = Color.Rgb(0xE3, 0xE6, 0xEE);
     private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
+    private static readonly int ColorPrimaryDisabled = Color.Rgb(0x9A, 0xA1, 0xE8);
     private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
     private static readonly int ColorWarn = Color.Rgb(0xD9, 0x82, 0x2B);
 
@@ -32,6 +37,7 @@ public static class AndroidUpdateDialog
     {
         var metrics = activity.Resources!.DisplayMetrics!;
         var dp = metrics.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
         var hasApk = release.ApkAsset != null;
         var sizeMb = release.ApkAsset is { Size: > 0 } a ? $"{a.Size / (1024.0 * 1024.0):0.0} MB" : "";
 
@@ -39,30 +45,37 @@ public static class AndroidUpdateDialog
         {
             Orientation = Orientation.Vertical,
         };
-        root.SetPadding((int)(22 * dp), (int)(12 * dp), (int)(22 * dp), (int)(4 * dp));
+        root.SetPadding(Dp(20), Dp(20), Dp(20), Dp(18));
 
-        // Top row: version jump pill + optional APK size badge
-        var topRow = new LinearLayout(activity)
+        // Header: title on left, version jump badge on right.
+        var headerRow = new LinearLayout(activity)
         {
             Orientation = Orientation.Horizontal,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
         };
-        topRow.SetGravity(GravityFlags.CenterVertical);
+        headerRow.SetGravity(GravityFlags.CenterVertical);
 
-        var versionRow = new LinearLayout(activity) { Orientation = Orientation.Horizontal };
-        versionRow.SetGravity(GravityFlags.CenterVertical);
-        versionRow.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
-        versionRow.Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 10 * dp);
-
-        var versionText = new TextView(activity)
+        var titleTv = new TextView(activity)
         {
-            Text = $"v{updater.CurrentVersion}  →  v{release.Version}",
-            TextSize = 13f,
+            Text = L.T("发现新版本"),
+            TextSize = 19f,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
         };
-        versionText.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-        versionText.SetTextColor(new Color(ColorPrimary));
-        versionRow.AddView(versionText);
-        topRow.AddView(versionRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
+        titleTv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        titleTv.SetTextColor(new Color(ColorInk));
+        headerRow.AddView(titleTv);
+
+        var versionBadge = new TextView(activity)
+        {
+            Text = $"v{updater.CurrentVersion} → v{release.Version}",
+            TextSize = 12f,
+            Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 10 * dp),
+        };
+        versionBadge.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        versionBadge.SetTextColor(new Color(ColorPrimary));
+        versionBadge.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
+        headerRow.AddView(versionBadge);
+        root.AddView(headerRow);
 
         if (!string.IsNullOrEmpty(sizeMb))
         {
@@ -72,66 +85,73 @@ public static class AndroidUpdateDialog
                 TextSize = 12f,
                 LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
                 {
-                    LeftMargin = (int)(8 * dp),
+                    TopMargin = Dp(4),
                 },
             };
             sizeTv.SetTextColor(new Color(ColorMuted));
-            topRow.AddView(sizeTv);
+            root.AddView(sizeTv);
         }
-        root.AddView(topRow);
 
-        // Bounded scrollable release notes so long changelogs never push the progress card off-screen.
-        var maxNotesHeight = Math.Min((int)(220 * dp), (int)(metrics.HeightPixels * 0.32f));
+        // Release notes container: soft slate card with right gutter so scrollbar never covers characters.
+        var notesCard = new LinearLayout(activity)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(14),
+            },
+        };
+        var notesBg = LiveNotesViewBuilder.MakeRounded(ColorGround, 14 * dp);
+        notesBg.SetStroke(Math.Max(1, Dp(1)), new Color(ColorLine));
+        notesCard.Background = notesBg;
+        notesCard.SetPadding(Dp(14), Dp(10), Dp(6), Dp(10));
+
+        var maxNotesHeight = Math.Min(Dp(240), (int)(metrics.HeightPixels * 0.34f));
         var notesScroll = new MaxHeightScrollView(activity, maxNotesHeight)
         {
-            ScrollbarFadingEnabled = false,
+            ScrollbarFadingEnabled = true,
+            ScrollBarStyle = ScrollbarStyles.OutsideOverlay,
         };
         var notesBox = new LinearLayout(activity) { Orientation = Orientation.Vertical };
+        notesBox.SetPadding(0, 0, Dp(10), 0);
+
         var bullets = release.Notes.Count > 0
             ? release.Notes
             : new List<string> { L.T("改进了使用体验，修复了一些问题。") };
 
-        foreach (var line in bullets)
+        for (var i = 0; i < bullets.Count; i++)
         {
             var item = new TextView(activity)
             {
-                Text = $"• {line}",
-                TextSize = 13f,
+                TextFormatted = FormatBullet(bullets[i]),
+                TextSize = 13.5f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    TopMargin = i == 0 ? 0 : Dp(10),
+                },
             };
-            item.SetTextColor(new Color(ColorInk));
-            item.SetLineSpacing(0f, 1.25f);
-            item.LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent,
-                ViewGroup.LayoutParams.WrapContent)
-            {
-                TopMargin = (int)(6 * dp),
-            };
+            item.SetTextColor(new Color(ColorBody));
+            item.SetLineSpacing(0f, 1.32f);
             notesBox.AddView(item);
         }
         notesScroll.AddView(notesBox);
-        root.AddView(notesScroll, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent,
-            ViewGroup.LayoutParams.WrapContent)
-        {
-            TopMargin = (int)(10 * dp),
-        });
+        notesCard.AddView(notesScroll);
+        root.AddView(notesCard);
 
-        // Pinned inline progress card (always visible right above the dialog buttons once download starts).
+        // Pinned inline progress card (always visible right above the action buttons once download starts).
         var progressCard = new LinearLayout(activity)
         {
             Orientation = Orientation.Vertical,
             Visibility = ViewStates.Gone,
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent,
-                ViewGroup.LayoutParams.WrapContent)
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
-                TopMargin = (int)(12 * dp),
+                TopMargin = Dp(12),
             },
         };
         var cardBg = LiveNotesViewBuilder.MakeRounded(ColorGround, 12 * dp);
-        cardBg.SetStroke((int)Math.Max(1, dp), new Color(ColorLine));
+        cardBg.SetStroke(Math.Max(1, Dp(1)), new Color(ColorLine));
         progressCard.Background = cardBg;
-        progressCard.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+        progressCard.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
 
         var stageRow = new LinearLayout(activity)
         {
@@ -149,10 +169,7 @@ public static class AndroidUpdateDialog
         stageText.SetTextColor(new Color(ColorInk));
         stageRow.AddView(stageText);
 
-        var pctText = new TextView(activity)
-        {
-            TextSize = 12.5f,
-        };
+        var pctText = new TextView(activity) { TextSize = 12.5f };
         pctText.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
         pctText.SetTextColor(new Color(ColorPrimary));
         stageRow.AddView(pctText);
@@ -163,51 +180,103 @@ public static class AndroidUpdateDialog
             Max = 100,
             Progress = 0,
             TrackColor = ColorPrimarySoft,
-            TrackThickness = (int)(6 * dp),
-            TrackCornerRadius = (int)(3 * dp),
+            TrackThickness = Dp(6),
+            TrackCornerRadius = Dp(3),
         };
         progressBar.SetIndicatorColor(ColorPrimary);
-        progressCard.AddView(progressBar, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent,
-            ViewGroup.LayoutParams.WrapContent)
+        progressCard.AddView(progressBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
-            TopMargin = (int)(8 * dp),
+            TopMargin = Dp(8),
         });
 
         var detailText = new TextView(activity)
         {
             TextSize = 11.5f,
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent,
-                ViewGroup.LayoutParams.WrapContent)
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
-                TopMargin = (int)(6 * dp),
+                TopMargin = Dp(6),
             },
         };
         detailText.SetTextColor(new Color(ColorMuted));
         progressCard.AddView(detailText);
         root.AddView(progressCard);
 
+        // Full-width primary indigo CTA button (replaces awkward right-stacked AlertDialog default buttons).
         var positiveLabel = hasApk ? L.T("立即更新") : L.T("前往发布页下载");
+        var primaryBtn = new TextView(activity)
+        {
+            Text = positiveLabel,
+            TextSize = 15f,
+            Gravity = GravityFlags.Center,
+            Clickable = true,
+            Focusable = true,
+            Background = LiveNotesViewBuilder.MakeRounded(ColorPrimary, 12 * dp),
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(46))
+            {
+                TopMargin = Dp(16),
+            },
+        };
+        primaryBtn.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        primaryBtn.SetTextColor(Color.White);
+        root.AddView(primaryBtn);
+
+        void SetPrimaryEnabled(bool enabled)
+        {
+            primaryBtn.Enabled = enabled;
+            primaryBtn.Background = LiveNotesViewBuilder.MakeRounded(enabled ? ColorPrimary : ColorPrimaryDisabled, 12 * dp);
+        }
+
+        // Balanced horizontal secondary row: "下次提醒" + optional "浏览器下载".
+        var secondaryRow = new LinearLayout(activity)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(10),
+            },
+        };
+
+        var laterBtn = new TextView(activity)
+        {
+            Text = L.T("下次提醒"),
+            TextSize = 13.5f,
+            Gravity = GravityFlags.Center,
+            Clickable = true,
+            Focusable = true,
+            Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp),
+            LayoutParameters = new LinearLayout.LayoutParams(0, Dp(40), 1f),
+        };
+        laterBtn.SetTextColor(new Color(ColorMuted));
+        secondaryRow.AddView(laterBtn);
+
+        TextView? browserBtn = null;
+        if (hasApk)
+        {
+            browserBtn = new TextView(activity)
+            {
+                Text = L.T("浏览器下载"),
+                TextSize = 13.5f,
+                Gravity = GravityFlags.Center,
+                Clickable = true,
+                Focusable = true,
+                Background = LiveNotesViewBuilder.MakeRounded(ColorPrimarySoft, 10 * dp),
+                LayoutParameters = new LinearLayout.LayoutParams(0, Dp(40), 1f)
+                {
+                    LeftMargin = Dp(10),
+                },
+            };
+            browserBtn.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+            browserBtn.SetTextColor(new Color(ColorPrimary));
+            secondaryRow.AddView(browserBtn);
+        }
+        root.AddView(secondaryRow);
+
         CancellationTokenSource? downloadCts = null;
         var dismissed = false;
 
-        var builder = new MaterialAlertDialogBuilder(activity)
-            .SetTitle(L.T("发现新版本"))!
+        var dialog = new MaterialAlertDialogBuilder(activity)
             .SetView(root)!
-            .SetNegativeButton(L.T("下次提醒"), (_, _) => { })!
-            .SetPositiveButton(positiveLabel, (_, _) => { })!;
-
-        if (hasApk)
-        {
-            builder.SetNeutralButton(L.T("浏览器下载"), (_, _) =>
-            {
-                var url = release.ApkAsset?.DownloadUrl ?? release.HtmlUrl;
-                AndroidUpdater.OpenReleasePage(activity, url);
-            });
-        }
-
-        var dialog = builder.Create()!;
+            .Create()!;
 
         dialog.DismissEvent += (_, _) =>
         {
@@ -217,151 +286,176 @@ public static class AndroidUpdateDialog
             downloadCts = null;
         };
 
-        dialog.Show();
-
-        var positiveBtn = dialog.GetButton((int)DialogButtonType.Positive);
-        if (positiveBtn != null)
+        laterBtn.Click += (_, _) => dialog.Dismiss();
+        if (browserBtn != null)
         {
-            positiveBtn.Click += async (_, _) =>
+            browserBtn.Click += (_, _) =>
             {
-                if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
-
-                if (!hasApk)
-                {
-                    AndroidUpdater.OpenReleasePage(activity, release.HtmlUrl);
-                    dialog.Dismiss();
-                    return;
-                }
-
-                if (downloadCts != null) return;
-                downloadCts = new CancellationTokenSource();
-                var token = downloadCts.Token;
-
-                void RenderProgress(ApkDownloadProgress p)
-                {
-                    if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
-                    progressCard.Visibility = ViewStates.Visible;
-                    switch (p.Stage)
-                    {
-                        case ApkDownloadStage.Connecting:
-                            positiveBtn.Text = L.T("连接中…");
-                            stageText.SetTextColor(new Color(ColorInk));
-                            stageText.Text = L.T("正在连接下载服务器…");
-                            pctText.Text = "";
-                            if (!progressBar.Indeterminate)
-                            {
-                                progressBar.Visibility = ViewStates.Invisible;
-                                progressBar.Indeterminate = true;
-                                progressBar.Visibility = ViewStates.Visible;
-                            }
-                            detailText.SetTextColor(new Color(ColorMuted));
-                            detailText.Text = string.IsNullOrEmpty(sizeMb) ? "" : sizeMb;
-                            detailText.Visibility = string.IsNullOrEmpty(sizeMb) ? ViewStates.Gone : ViewStates.Visible;
-                            break;
-
-                        case ApkDownloadStage.Downloading:
-                            positiveBtn.Text = L.F("下载中 {0}%", p.Percent);
-                            stageText.SetTextColor(new Color(ColorInk));
-                            stageText.Text = L.F("正在下载新版本… {0}%", p.Percent);
-                            pctText.Text = $"{p.Percent}%";
-                            if (progressBar.Indeterminate)
-                                progressBar.SetProgressCompat(p.Percent, false);
-                            else
-                                progressBar.Progress = p.Percent;
-                            detailText.SetTextColor(new Color(ColorMuted));
-                            detailText.Text = FormatTransferStats(p.DownloadedBytes, p.TotalBytes, p.BytesPerSecond);
-                            detailText.Visibility = ViewStates.Visible;
-                            break;
-
-                        case ApkDownloadStage.Verifying:
-                            positiveBtn.Text = L.T("安装中…");
-                            stageText.SetTextColor(new Color(ColorInk));
-                            stageText.Text = L.T("正在校验安装包…");
-                            pctText.Text = "100%";
-                            progressBar.SetProgressCompat(100, true);
-                            detailText.SetTextColor(new Color(ColorMuted));
-                            detailText.Text = L.T("正在打开系统安装程序…");
-                            detailText.Visibility = ViewStates.Visible;
-                            break;
-
-                        case ApkDownloadStage.Ready:
-                            positiveBtn.Text = L.T("安装中…");
-                            stageText.SetTextColor(new Color(ColorInk));
-                            stageText.Text = L.T("正在打开系统安装程序…");
-                            pctText.Text = "100%";
-                            progressBar.SetProgressCompat(100, false);
-                            detailText.Visibility = ViewStates.Gone;
-                            break;
-
-                        case ApkDownloadStage.Failed:
-                            positiveBtn.Text = L.T("重试");
-                            stageText.SetTextColor(new Color(ColorWarn));
-                            stageText.Text = L.T("下载失败");
-                            pctText.Text = "";
-                            progressBar.SetProgressCompat(0, false);
-                            detailText.SetTextColor(new Color(ColorWarn));
-                            detailText.Text = p.Error ?? L.T("下载失败，请检查网络后再试");
-                            detailText.Visibility = ViewStates.Visible;
-                            break;
-                    }
-                }
-
-                positiveBtn.Enabled = false;
-                RenderProgress(new ApkDownloadProgress(ApkDownloadStage.Connecting, 0, 0, release.ApkAsset?.Size ?? 0, 0));
-
-                try
-                {
-                    var apkPath = await updater.DownloadApkAsync(
-                        release,
-                        p => ui(() => RenderProgress(p)),
-                        token);
-
-                    if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
-
-                    if (string.IsNullOrEmpty(apkPath))
-                    {
-                        positiveBtn.Enabled = true;
-                        positiveBtn.Text = L.T("重试");
-                        return;
-                    }
-
-                    var result = updater.InstallApk(activity, apkPath);
-                    if (result == ApkInstallResult.Launched)
-                    {
-                        dialog.Dismiss();
-                    }
-                    else if (result == ApkInstallResult.NeedsPermission)
-                    {
-                        progressCard.Visibility = ViewStates.Visible;
-                        stageText.SetTextColor(new Color(ColorWarn));
-                        stageText.Text = L.T("请先允许安装未知应用，授权后再次点击「立即更新」");
-                        pctText.Text = "";
-                        detailText.Visibility = ViewStates.Gone;
-                        positiveBtn.Text = L.T("立即更新");
-                        positiveBtn.Enabled = true;
-                    }
-                    else
-                    {
-                        RenderProgress(new ApkDownloadProgress(ApkDownloadStage.Failed, 0, 0, 0, 0, L.T("安装程序没有启动")));
-                        positiveBtn.Enabled = true;
-                    }
-                }
-                catch (System.OperationCanceledException)
-                {
-                    // Dialog was dismissed; no UI update needed.
-                }
-                finally
-                {
-                    if (downloadCts != null)
-                    {
-                        downloadCts.Dispose();
-                        downloadCts = null;
-                    }
-                }
+                var url = release.ApkAsset?.DownloadUrl ?? release.HtmlUrl;
+                AndroidUpdater.OpenReleasePage(activity, url);
             };
         }
 
+        primaryBtn.Click += async (_, _) =>
+        {
+            if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
+
+            if (!hasApk)
+            {
+                AndroidUpdater.OpenReleasePage(activity, release.HtmlUrl);
+                dialog.Dismiss();
+                return;
+            }
+
+            if (downloadCts != null) return;
+            downloadCts = new CancellationTokenSource();
+            var token = downloadCts.Token;
+
+            void RenderProgress(ApkDownloadProgress p)
+            {
+                if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
+                progressCard.Visibility = ViewStates.Visible;
+                switch (p.Stage)
+                {
+                    case ApkDownloadStage.Connecting:
+                        primaryBtn.Text = L.T("连接中…");
+                        stageText.SetTextColor(new Color(ColorInk));
+                        stageText.Text = L.T("正在连接下载服务器…");
+                        pctText.Text = "";
+                        if (!progressBar.Indeterminate)
+                        {
+                            progressBar.Visibility = ViewStates.Invisible;
+                            progressBar.Indeterminate = true;
+                            progressBar.Visibility = ViewStates.Visible;
+                        }
+                        detailText.SetTextColor(new Color(ColorMuted));
+                        detailText.Text = string.IsNullOrEmpty(sizeMb) ? "" : sizeMb;
+                        detailText.Visibility = string.IsNullOrEmpty(sizeMb) ? ViewStates.Gone : ViewStates.Visible;
+                        break;
+
+                    case ApkDownloadStage.Downloading:
+                        primaryBtn.Text = L.F("下载中 {0}%", p.Percent);
+                        stageText.SetTextColor(new Color(ColorInk));
+                        stageText.Text = L.F("正在下载新版本… {0}%", p.Percent);
+                        pctText.Text = $"{p.Percent}%";
+                        if (progressBar.Indeterminate)
+                            progressBar.SetProgressCompat(p.Percent, false);
+                        else
+                            progressBar.Progress = p.Percent;
+                        detailText.SetTextColor(new Color(ColorMuted));
+                        detailText.Text = FormatTransferStats(p.DownloadedBytes, p.TotalBytes, p.BytesPerSecond);
+                        detailText.Visibility = ViewStates.Visible;
+                        break;
+
+                    case ApkDownloadStage.Verifying:
+                        primaryBtn.Text = L.T("安装中…");
+                        stageText.SetTextColor(new Color(ColorInk));
+                        stageText.Text = L.T("正在校验安装包…");
+                        pctText.Text = "100%";
+                        progressBar.SetProgressCompat(100, true);
+                        detailText.SetTextColor(new Color(ColorMuted));
+                        detailText.Text = L.T("正在打开系统安装程序…");
+                        detailText.Visibility = ViewStates.Visible;
+                        break;
+
+                    case ApkDownloadStage.Ready:
+                        primaryBtn.Text = L.T("安装中…");
+                        stageText.SetTextColor(new Color(ColorInk));
+                        stageText.Text = L.T("正在打开系统安装程序…");
+                        pctText.Text = "100%";
+                        progressBar.SetProgressCompat(100, false);
+                        detailText.Visibility = ViewStates.Gone;
+                        break;
+
+                    case ApkDownloadStage.Failed:
+                        primaryBtn.Text = L.T("重试");
+                        stageText.SetTextColor(new Color(ColorWarn));
+                        stageText.Text = L.T("下载失败");
+                        pctText.Text = "";
+                        progressBar.SetProgressCompat(0, false);
+                        detailText.SetTextColor(new Color(ColorWarn));
+                        detailText.Text = p.Error ?? L.T("下载失败，请检查网络后再试");
+                        detailText.Visibility = ViewStates.Visible;
+                        break;
+                }
+            }
+
+            SetPrimaryEnabled(false);
+            RenderProgress(new ApkDownloadProgress(ApkDownloadStage.Connecting, 0, 0, release.ApkAsset?.Size ?? 0, 0));
+
+            try
+            {
+                var apkPath = await updater.DownloadApkAsync(
+                    release,
+                    p => ui(() => RenderProgress(p)),
+                    token);
+
+                if (dismissed || activity.IsDestroyed || activity.IsFinishing) return;
+
+                if (string.IsNullOrEmpty(apkPath))
+                {
+                    SetPrimaryEnabled(true);
+                    primaryBtn.Text = L.T("重试");
+                    return;
+                }
+
+                var result = updater.InstallApk(activity, apkPath);
+                if (result == ApkInstallResult.Launched)
+                {
+                    dialog.Dismiss();
+                }
+                else if (result == ApkInstallResult.NeedsPermission)
+                {
+                    progressCard.Visibility = ViewStates.Visible;
+                    stageText.SetTextColor(new Color(ColorWarn));
+                    stageText.Text = L.T("请先允许安装未知应用，授权后再次点击「立即更新」");
+                    pctText.Text = "";
+                    detailText.Visibility = ViewStates.Gone;
+                    primaryBtn.Text = L.T("立即更新");
+                    SetPrimaryEnabled(true);
+                }
+                else
+                {
+                    RenderProgress(new ApkDownloadProgress(ApkDownloadStage.Failed, 0, 0, 0, 0, L.T("安装程序没有启动")));
+                    SetPrimaryEnabled(true);
+                }
+            }
+            catch (System.OperationCanceledException)
+            {
+                // Dialog was dismissed; no UI update needed.
+            }
+            finally
+            {
+                if (downloadCts != null)
+                {
+                    downloadCts.Dispose();
+                    downloadCts = null;
+                }
+            }
+        };
+
+        dialog.Show();
+        dialog.Window?.SetBackgroundDrawable(LiveNotesViewBuilder.MakeRounded(ColorSurface, 22 * dp));
         return dialog;
+    }
+
+    /// Formats a release-note line: strips leftover backticks, avoids double-bullets when the line
+    /// already starts with an emoji, and bolds the lead title sentence up to the first period.
+    private static SpannableStringBuilder FormatBullet(string raw)
+    {
+        var clean = raw.Replace("`", "").Trim();
+        var hasLeadingIcon = clean.Length > 0 && (char.IsSurrogate(clean[0]) || char.GetUnicodeCategory(clean[0]) == System.Globalization.UnicodeCategory.OtherSymbol);
+        var text = hasLeadingIcon ? clean : $"• {clean}";
+
+        var sb = new SpannableStringBuilder(text);
+        var splitAt = text.IndexOf('。');
+        if (splitAt > 0 && splitAt < text.Length - 2)
+        {
+            var end = splitAt + 1;
+            sb.SetSpan(new StyleSpan(TypefaceStyle.Bold), 0, end, SpanTypes.ExclusiveExclusive);
+            sb.SetSpan(new ForegroundColorSpan(new Color(ColorInk)), 0, end, SpanTypes.ExclusiveExclusive);
+        }
+        return sb;
     }
 
     private static string FormatTransferStats(long downloaded, long total, double bytesPerSec)
