@@ -268,7 +268,7 @@ public partial class MainWindow : Window
 
     private void RenderSpeakers(Session session)
     {
-        var voices = SpeakerLabels.VoiceNumbers(session.Lines);
+        var voices = SpeakerLabels.VoiceNumbers(session);
         SpeakersPanel.Visibility = voices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", voices.Count));
         var names = SpeakerLabels.Names(session);
@@ -1004,6 +1004,13 @@ public partial class MainWindow : Window
         if (sender is not FrameworkElement { DataContext: LineVM vm } || selected is not { } id) return;
         e.Handled = true;
         vm.Starred = model.Store.ToggleLineStar(id, vm.Id);
+    }
+
+    private void LineSpeaker_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LineVM vm } chip || selected is not { } id) return;
+        e.Handled = true;
+        LineSpeakerMenu.Open(chip, this, model, id, vm, () => ShowDetail(id, keepTab: true));
     }
 
     private void Title_KeyDown(object sender, KeyEventArgs e)

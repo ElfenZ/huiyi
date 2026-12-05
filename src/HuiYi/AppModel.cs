@@ -374,7 +374,7 @@ public sealed class AppModel
         if (lineId == null || LiveSessionId is not { } id || Store.Snapshot(id) is not { } s) return (L.T("发言人"), null);
         var line = s.Lines.FirstOrDefault(l => l.Id == lineId);
         if (line == null) return (L.T("发言人"), null);
-        var numbers = SpeakerLabels.Numbers(s.Lines);
+        var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
         var mode = SpeakerDisplayFor(s);
         int? number = numbers.TryGetValue(lineId, out var n) ? n : null;
@@ -503,6 +503,18 @@ public sealed class AppModel
             }
             NotesChanged?.Invoke();
         });
+    }
+
+    /// Reassigns a single transcript line to another speaker ("me", an existing voice, or a new named speaker).
+    public bool ReassignLineSpeaker(string sessionId, string lineId, string speaker, int? voice, string? newSpeakerName = null)
+    {
+        var changed = Store.ReassignLineSpeaker(sessionId, lineId, speaker, voice, newSpeakerName);
+        if (changed)
+        {
+            LineChanged?.Invoke(lineId);
+            NotesChanged?.Invoke();
+        }
+        return changed;
     }
 
     public void SaveSettings()

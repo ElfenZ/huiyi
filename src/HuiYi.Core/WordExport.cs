@@ -67,7 +67,7 @@ public static class WordExport
                 }
             }
             body.Append(Paragraph(L.T("逐字稿"), "Heading1"));
-            var numbers = SpeakerLabels.Numbers(session.Lines);
+            var numbers = SpeakerLabels.Numbers(session);
             var names = SpeakerLabels.Names(session);
             foreach (var line in session.Lines)
             {

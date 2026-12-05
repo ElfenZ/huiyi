@@ -15,7 +15,16 @@ public sealed class LineVM : INotifyPropertyChanged
     public string Id { get; }
     public double T { get; }
     public string Time { get; }
-    public bool IsMe { get; }
+    private bool isMe;
+    public bool IsMe
+    {
+        get => isMe;
+        private set
+        {
+            Set(ref isMe, value);
+            OnPropertyChanged(nameof(Renamable));
+        }
+    }
     private string src = "";
     private string? dst;
     private string who = L.T("发言人");
@@ -89,7 +98,7 @@ public sealed class LineVM : INotifyPropertyChanged
         Id = l.Id;
         T = l.T;
         Time = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
-        IsMe = l.Speaker == "me";
+        isMe = l.Speaker == "me";
         src = l.Src;
         dst = l.Dst;
         fixes = l.Fixes?.ToList();
@@ -103,6 +112,7 @@ public sealed class LineVM : INotifyPropertyChanged
         if (!SameFixes(fixes, l.Fixes)) Fixes = l.Fixes?.ToList();
         Starred = l.Starred == true;
         Dst = showDst ? shownDst ?? l.Dst : null;
+        IsMe = l.Speaker == "me";
         // Speaker names and transcript text are user content. Only generated labels follow the UI.
         RawName = !string.IsNullOrWhiteSpace(rawName) ? rawName : null;
         HasName = RawName != null;
@@ -133,7 +143,7 @@ public sealed class LineVM : INotifyPropertyChanged
     public static void Sync(ObservableCollection<LineVM> list, Session s, bool showDst = true,
         Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
     {
-        var numbers = SpeakerLabels.Numbers(s.Lines);
+        var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
         var known = list.ToDictionary(v => v.Id);
         foreach (var l in s.Lines)

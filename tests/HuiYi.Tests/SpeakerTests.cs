@@ -437,4 +437,61 @@ public class SpeakerTests
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void ReassignLineSpeakerMovesBetweenExistingMeAndNewNamedSpeaker()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "huiyi-reassign-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SessionStore(dir);
+            var s = store.Begin();
+            store.Mutate(s.Id, x =>
+            {
+                x.Lines.Add(new TranscriptLine { Id = "L1", T = 1, Speaker = "them", Voice = 0, Src = "我们先看一下这周的发布计划。" });
+                x.Lines.Add(new TranscriptLine { Id = "L2", T = 4, Speaker = "them", Voice = 0, Src = "后端接口已经联调完成了。" });
+                x.Lines.Add(new TranscriptLine { Id = "L3", T = 7, Speaker = "them", Voice = 1, Src = "前端这边今天下午也能提测。" });
+                x.Lines.Add(new TranscriptLine { Id = "L4", T = 10, Speaker = "them", Voice = 1, Src = "没有阻塞问题的话周四上线。" });
+            });
+            store.SetVoiceName(s.Id, 0, "张三");
+            store.SetVoiceName(s.Id, 1, "李四");
+
+            // 1. Reassign single line L2 from voice 0 (张三) to voice 1 (李四).
+            Assert.True(store.ReassignLineSpeaker(s.Id, "L2", "them", 1));
+            var snap = store.Snapshot(s.Id)!;
+            Assert.Equal(1, snap.Lines.Single(l => l.Id == "L2").Voice);
+            Assert.Equal(0, snap.Lines.Single(l => l.Id == "L1").Voice);
+
+            // 2. Reassign L3 to "me".
+            Assert.True(store.ReassignLineSpeaker(s.Id, "L3", "me", null));
+            snap = store.Snapshot(s.Id)!;
+            Assert.Equal("me", snap.Lines.Single(l => l.Id == "L3").Speaker);
+            Assert.Null(snap.Lines.Single(l => l.Id == "L3").Voice);
+
+            // 3. Reassign L4 to a brand-new named speaker ("王经理"): shows up immediately even with 1 line.
+            Assert.True(store.ReassignLineSpeaker(s.Id, "L4", "them", null, "王经理"));
+            snap = store.Snapshot(s.Id)!;
+            var newVoice = snap.Lines.Single(l => l.Id == "L4").Voice;
+            Assert.NotNull(newVoice);
+            Assert.True(newVoice!.Value >= 2);
+            var voices = SpeakerLabels.VoiceNumbers(snap);
+            Assert.True(voices.ContainsKey(newVoice.Value));
+            var names = SpeakerLabels.Names(snap);
+            Assert.Equal("王经理", names[voices[newVoice.Value]]);
+
+            // 4. Reassigning L3 to an already-existing name ("王经理") reuses that voice id instead of duplicating.
+            Assert.True(store.ReassignLineSpeaker(s.Id, "L3", "them", null, "王经理"));
+            snap = store.Snapshot(s.Id)!;
+            Assert.Equal(newVoice.Value, snap.Lines.Single(l => l.Id == "L3").Voice);
+
+            // 5. Persisted on disk across reload.
+            var reloaded = new SessionStore(dir).Snapshot(s.Id)!;
+            Assert.Equal(newVoice.Value, reloaded.Lines.Single(l => l.Id == "L4").Voice);
+            Assert.Equal("王经理", reloaded.VoiceNames![newVoice.Value.ToString()]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
 }

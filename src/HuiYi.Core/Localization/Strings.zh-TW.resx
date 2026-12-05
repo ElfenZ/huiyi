@@ -3927,4 +3927,31 @@
   <data name="收听中 · 点此返回" xml:space="preserve">
     <value>收聽中 · 點此返回</value>
   </data>
+  <data name="点击修正这句的发言人或改名" xml:space="preserve">
+    <value>點擊修正這句的發言人或改名</value>
+  </data>
+  <data name="改这句的发言人为" xml:space="preserve">
+    <value>改這句的發言人為</value>
+  </data>
+  <data name="＋ 设为新发言人…" xml:space="preserve">
+    <value>＋ 設為新發言人…</value>
+  </data>
+  <data name="重命名「{0}」…" xml:space="preserve">
+    <value>重新命名「{0}」…</value>
+  </data>
+  <data name="重命名整组发言人" xml:space="preserve">
+    <value>重新命名整組發言人</value>
+  </data>
+  <data name="调整这句的发言人" xml:space="preserve">
+    <value>調整這句的發言人</value>
+  </data>
+  <data name="新建发言人" xml:space="preserve">
+    <value>新增發言人</value>
+  </data>
+  <data name="输入新发言人的名字，这句会归到 TA 名下。" xml:space="preserve">
+    <value>輸入新發言人的名字，這句會歸到 TA 名下。</value>
+  </data>
+  <data name="已修正这句的发言人" xml:space="preserve">
+    <value>已修正這句的發言人</value>
+  </data>
 </root>

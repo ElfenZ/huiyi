@@ -338,7 +338,13 @@
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <Border x:Name="whoChip" CornerRadius="4" Padding="4,1,4,1" Margin="-4,-1,4,0" Background="Transparent"
+                                                        Cursor="Hand" ToolTip="{local:Loc Key='点击修正这句的发言人或改名'}" MouseLeftButtonUp="LineSpeaker_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="74"/>
+                                                        <TextBlock x:Name="whoDrop" Text="▾" Foreground="{Binding WhoBrush}" FontSize="10" Margin="3,1,0,0" Opacity="0" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Border>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                     <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"
                                                                Cursor="Hand" ToolTip="{local:Loc Key='点此从该句原声回听（开启本机录音留存后可用）'}" MouseLeftButtonUp="PlayLine_Click"/>
@@ -354,6 +360,12 @@
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>
                                         </Grid>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="whoChip" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="whoChip" Property="Background" Value="#ECEEFC"/>
+                                                <Setter TargetName="whoDrop" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

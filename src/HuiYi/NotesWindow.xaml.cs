@@ -305,22 +305,16 @@ public partial class NotesWindow : Window
         Tick();
     }
 
-    /// A click on a speaker's name: name them for the whole meeting.
+    /// A click on a speaker's name: reassign this line's speaker or rename them for the whole meeting.
     private void Who_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: LineVM { Renamable: true } vm } chip || sessionId is not { } id) return;
+        if (sender is not FrameworkElement { DataContext: LineVM vm } chip || sessionId is not { } id) return;
         e.Handled = true;
-        var number = vm.Number!.Value;
-        var voice = vm.Voice!.Value;
-        var current = vm.RawName ?? "";
-        // Screen pixels → DIPs, so the box lands under the name at any display scale.
-        var at = chip.PointToScreen(new Point(0, chip.ActualHeight + 2));
-        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target) at = target.TransformFromDevice.Transform(at);
-        SpeakerNameWindow.Ask(at, number, current, name =>
+        LineSpeakerMenu.Open(chip, this, model, id, vm, () =>
         {
-            model.RenameVoice(id, voice, name);
-            if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
-        RefreshScratchpadDot();
+            if (model.Store.Snapshot(id) is { } s)
+                LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
+            RefreshScratchpadDot();
         });
     }
 

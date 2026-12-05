@@ -3927,4 +3927,31 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="收听中 · 点此返回" xml:space="preserve">
     <value>Listening · Tap to open</value>
   </data>
+  <data name="点击修正这句的发言人或改名" xml:space="preserve">
+    <value>Click to reassign this line's speaker or rename</value>
+  </data>
+  <data name="改这句的发言人为" xml:space="preserve">
+    <value>Reassign this line to</value>
+  </data>
+  <data name="＋ 设为新发言人…" xml:space="preserve">
+    <value>+ Assign to new speaker…</value>
+  </data>
+  <data name="重命名「{0}」…" xml:space="preserve">
+    <value>Rename "{0}"…</value>
+  </data>
+  <data name="重命名整组发言人" xml:space="preserve">
+    <value>Rename all lines of this speaker</value>
+  </data>
+  <data name="调整这句的发言人" xml:space="preserve">
+    <value>Reassign line speaker</value>
+  </data>
+  <data name="新建发言人" xml:space="preserve">
+    <value>New speaker</value>
+  </data>
+  <data name="输入新发言人的名字，这句会归到 TA 名下。" xml:space="preserve">
+    <value>Enter a name for the new speaker; this line will be moved to them.</value>
+  </data>
+  <data name="已修正这句的发言人" xml:space="preserve">
+    <value>Updated speaker for this line</value>
+  </data>
 </root>

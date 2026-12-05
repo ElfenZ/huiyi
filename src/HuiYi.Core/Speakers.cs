@@ -463,29 +463,64 @@ public static class SpeakerLabels
         return text.Count(c => c is >= '぀' and <= 'ヿ' or >= '一' and <= '鿿' or >= '가' and <= '힣') >= 4;
     }
 
-    /// Voice id → 1-based speaker number, for the voices on show.
-    public static Dictionary<int, int> VoiceNumbers(IReadOnlyList<TranscriptLine> lines)
+    /// Voice id → 1-based speaker number, for the voices on show. Auto-detected voices appear once
+    /// they have at least <see cref="ShownAfter"/> substantive lines; user-named voices appear from
+    /// their very first line so manually created/reassigned speakers show up immediately.
+    public static Dictionary<int, int> VoiceNumbers(IReadOnlyList<TranscriptLine> lines, IReadOnlyDictionary<string, string>? namedVoices = null)
     {
         var count = new Dictionary<int, int>();
+        var firstSeen = new Dictionary<int, int>();
         var reached = new Dictionary<int, int>();
         for (var i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
-            if (l.Speaker != "them" || l.Voice is not { } v || !Substantive(l.Src)) continue;
+            if (l.Speaker != "them" || l.Voice is not { } v) continue;
+            firstSeen.TryAdd(v, i);
+            if (!Substantive(l.Src)) continue;
             count[v] = count.GetValueOrDefault(v) + 1;
             if (count[v] == ShownAfter) reached[v] = i;
+        }
+        if (namedVoices != null)
+        {
+            foreach (var (v, idx) in firstSeen)
+            {
+                if (!reached.ContainsKey(v) && namedVoices.TryGetValue(v.ToString(), out var nm) && !string.IsNullOrWhiteSpace(nm))
+                    reached[v] = idx;
+            }
         }
         return reached.OrderBy(kv => kv.Value).Select((kv, i) => (kv.Key, i + 1)).ToDictionary(x => x.Key, x => x.Item2);
     }
 
+    public static Dictionary<int, int> VoiceNumbers(Session s) => VoiceNumbers(s.Lines, s.VoiceNames);
+
     /// Line id → 1-based speaker number; lines without one show as 对方.
-    public static Dictionary<string, int> Numbers(IReadOnlyList<TranscriptLine> lines)
+    public static Dictionary<string, int> Numbers(IReadOnlyList<TranscriptLine> lines, IReadOnlyDictionary<string, string>? namedVoices = null)
     {
-        var number = VoiceNumbers(lines);
+        var number = VoiceNumbers(lines, namedVoices);
         var outp = new Dictionary<string, int>();
         foreach (var l in lines)
             if (l.Speaker == "them" && l.Voice is { } v && number.TryGetValue(v, out var n)) outp[l.Id] = n;
         return outp;
+    }
+
+    public static Dictionary<string, int> Numbers(Session s) => Numbers(s.Lines, s.VoiceNames);
+
+    /// Allocates a fresh unused numeric voice id for a session (for creating a new speaker manually).
+    public static int NextVoiceId(Session s)
+    {
+        var max = -1;
+        foreach (var l in s.Lines)
+            if (l.Voice is { } v && v > max) max = v;
+        static void Scan<T>(Dictionary<string, T>? dict, ref int maxId)
+        {
+            if (dict == null) return;
+            foreach (var key in dict.Keys)
+                if (int.TryParse(key, out var v) && v > maxId) maxId = v;
+        }
+        Scan(s.VoiceNames, ref max);
+        Scan(s.VoiceGuesses, ref max);
+        Scan(s.VoiceVectors, ref max);
+        return max + 1;
     }
 
     /// Speaker number → name: the user's, else the AI's guess (unless the user turned it down).
@@ -494,7 +529,7 @@ public static class SpeakerLabels
         var outp = new Dictionary<int, string>();
         if (s.VoiceNames == null && s.VoiceGuesses == null) return outp;
         var guessed = new Dictionary<int, (string Name, int Lines)>();
-        foreach (var (v, n) in VoiceNumbers(s.Lines))
+        foreach (var (v, n) in VoiceNumbers(s))
         {
             if (s.VoiceNames?.TryGetValue(v.ToString(), out var mine) == true)
             {
@@ -654,7 +689,7 @@ public static class SpeakerLabels
     {
         name = name.Trim();
         if (name.Length == 0) return null;
-        foreach (var v in VoiceNumbers(s.Lines).OrderBy(kv => kv.Value).Select(kv => kv.Key))
+        foreach (var v in VoiceNumbers(s).OrderBy(kv => kv.Value).Select(kv => kv.Key))
             if (v != voice && string.Equals(NameOf(s, v)?.Trim(), name, StringComparison.CurrentCultureIgnoreCase)) return v;
         return null;
     }
@@ -665,7 +700,7 @@ public static class SpeakerLabels
     public static void MergeVoice(Session s, int from, int into)
     {
         if (from == into) return;
-        var before = VoiceNumbers(s.Lines);
+        var before = VoiceNumbers(s);
         foreach (var l in s.Lines)
             if (l.Speaker == "them" && l.Voice == from) l.Voice = into;
         static void Move<T>(Dictionary<string, T>? d, int from, int into)
@@ -676,7 +711,7 @@ public static class SpeakerLabels
         Move(s.VoiceNames, from, into);
         Move(s.VoiceGuesses, from, into);
         if (s.Notes == null) return;
-        var after = VoiceNumbers(s.Lines);
+        var after = VoiceNumbers(s);
         var renumber = new Dictionary<int, string>();
         foreach (var (v, n) in before)
             if (after.TryGetValue(v == from ? into : v, out var now) && now != n) renumber[n] = $"发言人{now}";
@@ -755,7 +790,7 @@ public static class SpeakerNameGuess
     /// The transcript as the AI sees it, newest 400 lines, with speaker labels; nil when no voices are shown.
     public static string? Content(Session s)
     {
-        var numbers = SpeakerLabels.Numbers(s.Lines);
+        var numbers = SpeakerLabels.Numbers(s);
         if (numbers.Count == 0) return null;
         var lines = s.Lines.Skip(Math.Max(0, s.Lines.Count - 400)).ToList();
         var sb = new System.Text.StringBuilder("Meeting transcript. Speakers: 你 = the user; 发言人N = one person on the other side, told apart by voice; 对方 = someone on the other side, not identified.\n");

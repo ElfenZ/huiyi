@@ -101,7 +101,7 @@ public sealed class SpeakersWindow : Window
     {
         if (closed) return;
         var session = model.Store.Snapshot(SessionId) ?? new Session();
-        var voices = SpeakerLabels.VoiceNumbers(session.Lines);
+        var voices = SpeakerLabels.VoiceNumbers(session);
         var names = SpeakerLabels.Names(session);
         foreach (var voice in rows.Keys.Where(v => !voices.ContainsKey(v)).ToList())
         {
@@ -216,7 +216,7 @@ public sealed class SpeakersWindow : Window
     private void Save(SpeakerRow row)
     {
         var session = model.Store.Snapshot(SessionId);
-        if (session == null || !SpeakerLabels.VoiceNumbers(session.Lines).ContainsKey(row.Voice)) return;
+        if (session == null || !SpeakerLabels.VoiceNumbers(session).ContainsKey(row.Voice)) return;
         var value = row.Name.Text.Trim();
         if (value == row.Saved) return;
         row.Saved = value;

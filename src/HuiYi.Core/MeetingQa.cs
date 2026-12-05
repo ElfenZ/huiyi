@@ -31,7 +31,7 @@ public static class MeetingQa
         SpeakerDisplayMode defaultDisplay)
     {
         var mode = SpeakerLabels.DisplayModeOf(session, defaultDisplay);
-        var numbers = SpeakerLabels.Numbers(session.Lines);
+        var numbers = SpeakerLabels.Numbers(session);
         var names = mode == SpeakerDisplayMode.NumberOnly
             ? new Dictionary<int, string>()
             : SpeakerLabels.Names(session);
@@ -167,7 +167,7 @@ public static class MeetingQa
         foreach (var s in ranked)
         {
             var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
-            var numbers = SpeakerLabels.Numbers(s.Lines);
+            var numbers = SpeakerLabels.Numbers(s);
             var names = mode == SpeakerDisplayMode.NumberOnly ? new Dictionary<int, string>() : SpeakerLabels.Names(s);
             var start = s.StartedAt.ToLocalTime();
 

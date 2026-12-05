@@ -476,7 +476,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private void RenderSpeakers(Session session)
     {
         if (speakerScroll == null || speakerRow == null) return;
-        var voices = SpeakerLabels.VoiceNumbers(session.Lines);
+        var voices = SpeakerLabels.VoiceNumbers(session);
         if (voices.Count == 0 && session.SpeakerDisplay == null)
         {
             speakerScroll.Visibility = ViewStates.Gone;
@@ -652,7 +652,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private void ShowSpeakersManagerDialog()
     {
         if (!IsAlive() || Model.Store.Snapshot(sessionId) is not { } session) return;
-        var voices = SpeakerLabels.VoiceNumbers(session.Lines);
+        var voices = SpeakerLabels.VoiceNumbers(session);
         var ordered = voices.OrderBy(kv => kv.Value).ToList();
         if (ordered.Count == 0) return;
 
@@ -1598,7 +1598,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (session.Lines.Count == 0) return [];
 
         var hasAudio = !string.IsNullOrEmpty(AudioArchive.FindAudioFile(Model.Store.SessionFolder(session.Id)));
-        var numbers = SpeakerLabels.Numbers(session.Lines);
+        var numbers = SpeakerLabels.Numbers(session);
         var names = SpeakerLabels.Names(session);
         var displayMode = Model.SpeakerDisplayFor(session);
         var localStart = session.StartedAt.ToLocalTime();
@@ -1869,8 +1869,102 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
     private void OnSpeakerPillClicked(DetailLineItem item)
     {
-        if (!item.Renamable || item.Voice is not int voice || item.SpeakerNumber is not int number) return;
-        ShowRenameSpeakerDialog(voice, number);
+        if (Model.Store.Snapshot(sessionId) is not { } session) return;
+        var voices = SpeakerLabels.VoiceNumbers(session);
+        var names = SpeakerLabels.Names(session);
+        var mode = Model.SpeakerDisplayFor(session);
+
+        var options = new List<(string Label, string Speaker, int? Voice, bool IsNew)>();
+        var checkedIdx = -1;
+        foreach (var (voiceId, number) in voices.OrderBy(kv => kv.Value))
+        {
+            var label = SpeakerLabels.Format(number, names.GetValueOrDefault(number), mode, num => L.F("发言人 {0}", num));
+            if (!item.IsMe && item.Voice == voiceId) checkedIdx = options.Count;
+            options.Add((label, "them", voiceId, false));
+        }
+
+        if (item.IsMe) checkedIdx = options.Count;
+        options.Add((L.T("我"), "me", null, false));
+        options.Add((L.T("＋ 设为新发言人…"), "them", null, true));
+
+        var labels = options.Select(o => o.Label).ToArray();
+        activeDialog?.Dismiss();
+        var builder = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("调整这句的发言人"))!
+            .SetSingleChoiceItems(labels, checkedIdx, (s, e) =>
+            {
+                (s as AndroidX.AppCompat.App.AlertDialog)?.Dismiss();
+                if (e.Which < 0 || e.Which >= options.Count) return;
+                var picked = options[e.Which];
+                if (picked.IsNew)
+                {
+                    ShowNewSpeakerForLineDialog(item.Id);
+                    return;
+                }
+                if (Model.ReassignLineSpeaker(sessionId, item.Id, picked.Speaker, picked.Voice))
+                {
+                    ShowToast(L.T("已修正这句的发言人"));
+                    RefreshAll(allowSearchJump: false);
+                }
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!;
+
+        if (item.Renamable && item.Voice is int curVoice && item.SpeakerNumber is int curNumber)
+        {
+            builder.SetNeutralButton(L.T("重命名整组发言人"), (_, _) => ShowRenameSpeakerDialog(curVoice, curNumber));
+        }
+
+        activeDialog = builder.Show();
+    }
+
+    private void ShowNewSpeakerForLineDialog(string lineId)
+    {
+        var dp = Resources!.DisplayMetrics!.Density;
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding((int)(20 * dp), (int)(8 * dp), (int)(20 * dp), (int)(4 * dp));
+
+        var inputLayout = new TextInputLayout(this)
+        {
+            Hint = L.T("例如：张三、Daniel"),
+            BoxBackgroundMode = TextInputLayout.BoxBackgroundOutline,
+        };
+        inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
+
+        var input = new TextInputEditText(inputLayout.Context!)
+        {
+            InputType = InputTypes.ClassText | InputTypes.TextVariationPersonName,
+        };
+        input.SetSingleLine(true);
+        inputLayout.AddView(input);
+        body.AddView(inputLayout);
+
+        var helper = new TextView(this)
+        {
+            Text = L.T("输入新发言人的名字，这句会归到 TA 名下。"),
+            TextSize = 12f,
+        };
+        helper.SetTextColor(new Color(ColorMuted));
+        var hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        hp.SetMargins((int)(2 * dp), (int)(8 * dp), (int)(2 * dp), 0);
+        helper.LayoutParameters = hp;
+        body.AddView(helper);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("新建发言人"))!
+            .SetView(body)!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                var name = input.Text?.Trim() ?? "";
+                if (name.Length == 0) return;
+                if (Model.ReassignLineSpeaker(sessionId, lineId, "them", null, name))
+                {
+                    ShowToast(L.T("已修正这句的发言人"));
+                    RefreshAll(allowSearchJump: false);
+                }
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show();
     }
 
     private void ShowRenameSpeakerDialog(int voice, int number, bool reopenManager = false)
@@ -2562,13 +2656,14 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
                 var pillWash = Color.Argb(0x1E, speakerColor.R, speakerColor.G, speakerColor.B);
                 speakerPill.Background = LiveNotesViewBuilder.MakeRounded(pillWash, 9 * dp);
-                speakerPill.Clickable = item.Renamable;
-                speakerPill.Focusable = item.Renamable;
+                speakerPill.Clickable = true;
+                speakerPill.Focusable = true;
 
                 speakerText.Text = item.Who;
                 speakerText.SetTextColor(speakerColor);
 
-                speakerEditMark.Visibility = item.Renamable ? ViewStates.Visible : ViewStates.Gone;
+                speakerEditMark.Text = "▾";
+                speakerEditMark.Visibility = ViewStates.Visible;
                 speakerEditMark.SetTextColor(speakerColor);
 
                 timeText.Text = item.Time;

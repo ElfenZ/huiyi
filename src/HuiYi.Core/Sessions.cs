@@ -418,6 +418,53 @@ public sealed partial class SessionStore
         s.VoiceNames[voice.ToString()] = name.Trim();
     });
 
+    /// Reassigns a single transcript line to another speaker ("me", an existing voice id, or a newly
+    /// created named speaker when `voice` is null and `newSpeakerName` is provided). Returns true if changed.
+    public bool ReassignLineSpeaker(string id, string lineId, string speaker, int? voice, string? newSpeakerName = null)
+    {
+        var changed = false;
+        Mutate(id, s =>
+        {
+            var line = s.Lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            var targetSpeaker = string.Equals(speaker, "me", StringComparison.OrdinalIgnoreCase) ? "me" : "them";
+            int? targetVoice = null;
+            if (targetSpeaker == "them")
+            {
+                var trimmedName = newSpeakerName?.Trim() ?? "";
+                if (voice is { } existingVoice)
+                {
+                    targetVoice = existingVoice;
+                    if (trimmedName.Length > 0)
+                    {
+                        s.VoiceNames ??= new();
+                        s.VoiceNames[existingVoice.ToString()] = trimmedName;
+                    }
+                }
+                else if (trimmedName.Length > 0)
+                {
+                    // Reuse existing speaker if the typed name matches one already in this meeting.
+                    if (SpeakerLabels.NamedAlike(s, -1, trimmedName) is { } existing)
+                    {
+                        targetVoice = existing;
+                    }
+                    else
+                    {
+                        targetVoice = SpeakerLabels.NextVoiceId(s);
+                        s.VoiceNames ??= new();
+                        s.VoiceNames[targetVoice.Value.ToString()] = trimmedName;
+                    }
+                }
+            }
+            if (line.Speaker == targetSpeaker && line.Voice == targetVoice) return;
+            line.Speaker = targetSpeaker;
+            line.Voice = targetVoice;
+            changed = true;
+        });
+        if (changed) SaveNow(id);
+        return changed;
+    }
+
     /// Stores a guessed speaker name (e.g. from the global voiceprint library) unless overridden by user.
     public void SetVoiceGuess(string id, int voice, VoiceGuess guess) => Mutate(id, s =>
     {
@@ -677,7 +724,7 @@ public static class TranscriptExport
         }
         sb.AppendLine("## 逐字稿");
         sb.AppendLine();
-        var numbers = SpeakerLabels.Numbers(s.Lines);
+        var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
         foreach (var l in s.Lines)
         {

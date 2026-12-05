@@ -1220,7 +1220,7 @@ public sealed class LiveFragment : Fragment
     {
         if (session == null || session.Lines.Count == 0) return [];
 
-        var numbers = SpeakerLabels.Numbers(session.Lines);
+        var numbers = SpeakerLabels.Numbers(session);
         var names = SpeakerLabels.Names(session);
         var displayMode = Model.SpeakerDisplayFor(session);
         var showDst = Model.Settings.TranslationOn;

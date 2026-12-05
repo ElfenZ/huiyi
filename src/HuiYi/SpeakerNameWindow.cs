@@ -17,12 +17,16 @@ public sealed class SpeakerNameWindow : Window
 
     /// `at`: where to open, in screen DIPs. `save` gets the new name ("" puts 发言人 N back).
     public static void Ask(Point at, int number, string current, Action<string> save) =>
-        new SpeakerNameWindow(at, number, current, save).Show();
+        new SpeakerNameWindow(at, number, current, save, isNew: false).Show();
+
+    /// Prompts for a new speaker name when moving a single transcript line to a brand-new speaker.
+    public static void AskNew(Point at, Action<string> save) =>
+        new SpeakerNameWindow(at, 0, "", save, isNew: true).Show();
 
     /// Developer snapshot: the box as it opens, not shown.
-    public static Window ForSnapshot(int number, string current) => new SpeakerNameWindow(new Point(0, 0), number, current, _ => { });
+    public static Window ForSnapshot(int number, string current) => new SpeakerNameWindow(new Point(0, 0), number, current, _ => { }, isNew: false);
 
-    private SpeakerNameWindow(Point at, int number, string current, Action<string> save)
+    private SpeakerNameWindow(Point at, int number, string current, Action<string> save, bool isNew)
     {
         this.save = save;
         WindowStyle = WindowStyle.None;
@@ -74,15 +78,15 @@ public sealed class SpeakerNameWindow : Window
         var body = new StackPanel { Width = 280 };
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.F("给「发言人 {0}」起个名字", number), FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Text = isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number), FontSize = 13, FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF8)),
-        }, ("Text", () => L.F("给「发言人 {0}」起个名字", number))));
+        }, ("Text", () => isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number))));
         body.Children.Add(box);
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = 11, Foreground = muted,
+            Text = isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = 11, Foreground = muted,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
-        }, ("Text", () => L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"))));
+        }, ("Text", () => isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"))));
         body.Children.Add(buttons);
         Content = new Border
         {
@@ -115,5 +119,105 @@ public sealed class SpeakerNameWindow : Window
         done = true;
         save(name);
         Close();
+    }
+}
+
+/// Shared popup menu for reassigning a single transcript line's speaker (or renaming the whole voice)
+/// from either the meeting records window or the live panel (Issue #20).
+public static class LineSpeakerMenu
+{
+    public static void Open(FrameworkElement anchor, Window owner, AppModel model, string sessionId, LineVM vm, Action onChanged)
+    {
+        if (model.Store.Snapshot(sessionId) is not { } session) return;
+        var voices = SpeakerLabels.VoiceNumbers(session);
+        var names = SpeakerLabels.Names(session);
+        var mode = model.SpeakerDisplayFor(session);
+
+        var menu = new ContextMenu
+        {
+            PlacementTarget = anchor,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+
+        menu.Items.Add(new MenuItem { Header = L.T("改这句的发言人为"), IsEnabled = false });
+
+        foreach (var (voiceId, number) in voices.OrderBy(kv => kv.Value))
+        {
+            var label = SpeakerLabels.Format(number, names.GetValueOrDefault(number), mode, num => L.F("发言人 {0}", num));
+            var isCurrent = !vm.IsMe && vm.Voice == voiceId;
+            var item = new MenuItem
+            {
+                Header = isCurrent ? $"✓  {label}" : label,
+                FontWeight = isCurrent ? FontWeights.SemiBold : FontWeights.Normal,
+            };
+            var capturedVoice = voiceId;
+            item.Click += (_, _) =>
+            {
+                if (model.ReassignLineSpeaker(sessionId, vm.Id, "them", capturedVoice))
+                {
+                    onChanged();
+                    model.Say(L.T("已修正这句的发言人"));
+                }
+            };
+            menu.Items.Add(item);
+        }
+
+        var meItem = new MenuItem
+        {
+            Header = vm.IsMe ? $"✓  {L.T("我")}" : L.T("我"),
+            FontWeight = vm.IsMe ? FontWeights.SemiBold : FontWeights.Normal,
+        };
+        meItem.Click += (_, _) =>
+        {
+            if (model.ReassignLineSpeaker(sessionId, vm.Id, "me", null))
+            {
+                onChanged();
+                model.Say(L.T("已修正这句的发言人"));
+            }
+        };
+        menu.Items.Add(meItem);
+
+        menu.Items.Add(new Separator());
+
+        var newSpeakerItem = new MenuItem { Header = L.T("＋ 设为新发言人…") };
+        newSpeakerItem.Click += (_, _) =>
+        {
+            var at = ScreenPointUnder(anchor, owner);
+            SpeakerNameWindow.AskNew(at, name =>
+            {
+                if (string.IsNullOrWhiteSpace(name)) return;
+                if (model.ReassignLineSpeaker(sessionId, vm.Id, "them", null, name))
+                {
+                    onChanged();
+                    model.Say(L.T("已修正这句的发言人"));
+                }
+            });
+        };
+        menu.Items.Add(newSpeakerItem);
+
+        if (vm.Renamable && vm.Voice is { } v && vm.Number is { } num)
+        {
+            var renameItem = new MenuItem { Header = L.F("重命名「{0}」…", vm.Who) };
+            renameItem.Click += (_, _) =>
+            {
+                var at = ScreenPointUnder(anchor, owner);
+                SpeakerNameWindow.Ask(at, num, vm.RawName ?? "", name =>
+                {
+                    model.RenameVoice(sessionId, v, name);
+                    onChanged();
+                });
+            };
+            menu.Items.Add(renameItem);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private static Point ScreenPointUnder(FrameworkElement anchor, Window owner)
+    {
+        var at = anchor.PointToScreen(new Point(0, anchor.ActualHeight + 2));
+        if (PresentationSource.FromVisual(owner)?.CompositionTarget is { } target)
+            at = target.TransformFromDevice.Transform(at);
+        return at;
     }
 }

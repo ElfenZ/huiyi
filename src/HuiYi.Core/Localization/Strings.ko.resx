@@ -3927,4 +3927,31 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="收听中 · 点此返回" xml:space="preserve">
     <value>수신 중 · 눌러서 돌아가기</value>
   </data>
+  <data name="点击修正这句的发言人或改名" xml:space="preserve">
+    <value>클릭하여 이 문장의 발언자를 변경하거나 이름 수정</value>
+  </data>
+  <data name="改这句的发言人为" xml:space="preserve">
+    <value>이 문장의 발언자 변경</value>
+  </data>
+  <data name="＋ 设为新发言人…" xml:space="preserve">
+    <value>＋ 새 발언자로 지정…</value>
+  </data>
+  <data name="重命名「{0}」…" xml:space="preserve">
+    <value>"{0}" 이름 변경…</value>
+  </data>
+  <data name="重命名整组发言人" xml:space="preserve">
+    <value>이 발언자 전체 이름 변경</value>
+  </data>
+  <data name="调整这句的发言人" xml:space="preserve">
+    <value>이 문장의 발언자 변경</value>
+  </data>
+  <data name="新建发言人" xml:space="preserve">
+    <value>새 발언자</value>
+  </data>
+  <data name="输入新发言人的名字，这句会归到 TA 名下。" xml:space="preserve">
+    <value>새 발언자의 이름을 입력하면 이 문장이 해당 발언자로 지정됩니다.</value>
+  </data>
+  <data name="已修正这句的发言人" xml:space="preserve">
+    <value>이 문장의 발언자를 수정했습니다</value>
+  </data>
 </root>
