@@ -3888,4 +3888,43 @@
   <data name="下载失败" xml:space="preserve">
     <value>下載失敗</value>
   </data>
+  <data name="窗口不透明度" xml:space="preserve">
+    <value>視窗不透明度</value>
+  </data>
+  <data name="窗口不透明度  {0:0}%" xml:space="preserve">
+    <value>視窗不透明度  {0:0}%</value>
+  </data>
+  <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
+    <value>調整即時面板與懸浮字幕的整體不透明度，方便透視查看背後的簡報或會議畫面。</value>
+  </data>
+  <data name="调整窗口透明度" xml:space="preserve">
+    <value>調整視窗透明度</value>
+  </data>
+  <data name="不透明度" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="输入文字，转译后播报给对方…" xml:space="preserve">
+    <value>輸入文字，轉譯後播報給對方…</value>
+  </data>
+  <data name="转译" xml:space="preserve">
+    <value>轉譯</value>
+  </data>
+  <data name="按 Enter 转译并播报给对方，Esc 关闭" xml:space="preserve">
+    <value>按 Enter 轉譯並播報給對方，Esc 關閉</value>
+  </data>
+  <data name="输入要转译播报的内容" xml:space="preserve">
+    <value>輸入要轉譯播報的內容</value>
+  </data>
+  <data name="悬浮字幕不透明度" xml:space="preserve">
+    <value>懸浮字幕不透明度</value>
+  </data>
+  <data name="调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面" xml:space="preserve">
+    <value>調整懸浮字幕條的整體透明度，方便透視查看背後的影片或會議畫面</value>
+  </data>
+  <data name="一键开会" xml:space="preserve">
+    <value>一鍵開會</value>
+  </data>
+  <data name="收听中 · 点此返回" xml:space="preserve">
+    <value>收聽中 · 點此返回</value>
+  </data>
 </root>

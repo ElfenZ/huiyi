@@ -328,6 +328,14 @@ public partial class App : Application
         if (Model.IsListening) ShowLive();
         notesWindow?.ApplyCapturable();
         subtitles?.ApplyCapturable();
+        ApplyOverlayOpacity();
+    }
+
+    /// Applies the saved whole-window opacity immediately to both live panel and floating subtitles.
+    public void ApplyOverlayOpacity()
+    {
+        notesWindow?.ApplyOpacity();
+        subtitles?.ApplyOpacity();
     }
 
     private void UpdateTray()

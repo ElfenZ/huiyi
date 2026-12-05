@@ -22,6 +22,23 @@
                         <Button x:Name="MicBtn" Style="{StaticResource NightIconBtn}" Click="Mic_Click" Margin="0,0,2,0" VerticalAlignment="Center">
                             <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
                         </Button>
+                        <Button x:Name="OpacityBtn" Style="{StaticResource NightIconBtn}" Click="OpacityBtn_Click" Margin="0,0,2,0" VerticalAlignment="Center"
+                                ToolTip="{local:Loc Key='调整窗口透明度'}">
+                            <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12.5"/>
+                        </Button>
+                        <Popup x:Name="OpacityPopup" PlacementTarget="{Binding ElementName=OpacityBtn}" Placement="Top"
+                               StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-80" VerticalOffset="-4">
+                            <Border Background="#1F2333" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock x:Name="QuickOpacityValue" DockPanel.Dock="Right" Text="100%" Foreground="#E8EAF2" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{local:Loc Key='不透明度'}" Foreground="#8E94A8" FontSize="12"/>
+                                    </DockPanel>
+                                    <Slider x:Name="QuickOpacitySlider" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                            ValueChanged="QuickOpacity_Changed"/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                         <Button x:Name="PanelBtn" Style="{StaticResource NightIconBtn}" Click="Panel_Click" Margin="0,0,8,0" VerticalAlignment="Center"
                                 ToolTip="{local:Loc Key='切换成实时面板：逐字稿和纪要'}">
                             <StackPanel Orientation="Horizontal">

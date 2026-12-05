@@ -84,6 +84,24 @@ public sealed class FloatingSubtitleOverlay
 
         if (shouldShow && overlayView == null) ShowOverlay();
         else if (!shouldShow && overlayView != null) HideOverlay();
+        else if (overlayView != null) ApplyOpacity();
+    }
+
+    private void ApplyOpacity()
+    {
+        if (overlayView != null)
+            overlayView.Alpha = (float)AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
+    }
+
+    private void CycleOpacity()
+    {
+        double[] steps = [1.0, 0.8, 0.6, 0.45];
+        var cur = AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
+        var next = steps.FirstOrDefault(s => s < cur - 0.04);
+        if (next <= 0) next = steps[0];
+        model.Settings.OverlayOpacity = next;
+        model.SaveSettings();
+        ApplyOpacity();
     }
 
     private void ShowOverlay()
@@ -142,6 +160,7 @@ public sealed class FloatingSubtitleOverlay
                 return tv;
             }
 
+            bar.AddView(MakeMiniBtn("◐", CycleOpacity));
             bar.AddView(MakeMiniBtn("A-", () => AdjustFont(-1.5f)));
             bar.AddView(MakeMiniBtn("A+", () => AdjustFont(+1.5f)));
             bar.AddView(MakeMiniBtn("×", () => { dismissedForSession = true; HideOverlay(); }));
@@ -190,6 +209,7 @@ public sealed class FloatingSubtitleOverlay
                 Y = Dp(76),
             };
 
+            card.Alpha = (float)AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
             card.SetOnTouchListener(new DragListener(windowManager, card, layoutParams));
             windowManager.AddView(card, layoutParams);
             overlayView = card;

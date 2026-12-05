@@ -21,6 +21,8 @@ public partial class NotesWindow : Window
     private DateTime startedAt;
     private MeetingEndWatch.Pending? pending;
     private bool placed;
+    private string speakDraft = "";
+    private bool syncingOpacity;
 
     public NotesWindow(AppModel model)
     {
@@ -32,6 +34,7 @@ public partial class NotesWindow : Window
         {
             Native.MakeNonActivating(this);
             ApplyCapturable();
+            ApplyOpacity();
         };
         Header.MouseLeftButtonDown += (_, e) =>
         {
@@ -95,6 +98,32 @@ public partial class NotesWindow : Window
         Native.SetCapturable(this, !model.Settings.HideFromCaptures);
         Shared.Visibility = model.Settings.HideFromCaptures ? Visibility.Visible : Visibility.Collapsed;
         FitHeader();
+    }
+
+    public void ApplyOpacity()
+    {
+        var value = AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
+        Opacity = value;
+        var pct = Math.Round(value * 100);
+        syncingOpacity = true;
+        if (QuickOpacitySlider != null) QuickOpacitySlider.Value = pct;
+        if (QuickOpacityValue != null) QuickOpacityValue.Text = $"{pct:0}%";
+        syncingOpacity = false;
+    }
+
+    private void OpacityBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyOpacity();
+        OpacityPopup.IsOpen = !OpacityPopup.IsOpen;
+    }
+
+    private void QuickOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (QuickOpacityValue != null) QuickOpacityValue.Text = $"{QuickOpacitySlider.Value:0}%";
+        if (syncingOpacity) return;
+        model.Settings.OverlayOpacity = AppSettings.ClampOpacity(QuickOpacitySlider.Value / 100.0);
+        model.SaveSettings();
+        ((App)Application.Current).ApplyOverlayOpacity();
     }
 
     /// 对方看不到 keeps only its eye when the words would not fit beside the buttons
@@ -200,6 +229,7 @@ public partial class NotesWindow : Window
         StopBtn.Visibility = Visibility.Visible;
         ModeBtn.Visibility = Visibility.Visible;
         clock.Start();
+        ApplyOpacity();
         RenderNotes();
         RenderSpeak();
         Show();
@@ -404,7 +434,7 @@ public partial class NotesWindow : Window
     private void RenderSpeak()
     {
         var on = model.Settings.SpeakEnabled;
-        SpeakBar.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        SpeakSection.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!on) return;
         var key = model.Settings.SpeakKey == SpeakKey.RightAlt ? L.T("右 Alt") : L.T("右 Ctrl");
         var state = model.Speak?.Status ?? SpeakEngine.State.Idle;
@@ -418,6 +448,67 @@ public partial class NotesWindow : Window
             _ => cable == false ? L.T("同声传译：需要先安装虚拟麦克风（设置 › 同声传译）")
                 : L.F("同声传译：按住 {0} 说，松开后译成{1}播报", key, L.T(Languages.ChineseName(model.Speak?.Target() ?? "en"))),
         });
+        SpeakInputBar.Visibility = cable == false ? Visibility.Collapsed : Visibility.Visible;
+        var idle = state == SpeakEngine.State.Idle;
+        SpeakSendBtn.IsEnabled = idle;
+        SpeakInputBox.IsEnabled = idle;
+        SpeakInputBox.Opacity = idle ? 1.0 : 0.6;
+        RenderSpeakDraft();
+    }
+
+    private void RenderSpeakDraft()
+    {
+        if (string.IsNullOrWhiteSpace(speakDraft))
+        {
+            UiText.Set(SpeakInputText, "Text", () => L.T("输入文字，转译后播报给对方…"));
+            SpeakInputText.Foreground = Frozen(0x6E, 0x74, 0x88);
+        }
+        else
+        {
+            UiText.Set(SpeakInputText, "Text", () => speakDraft);
+            SpeakInputText.Foreground = Frozen(0xE8, 0xEA, 0xF2);
+        }
+    }
+
+    private void SpeakInput_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        OpenSpeakInput();
+    }
+
+    private void SpeakSend_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(speakDraft))
+        {
+            var text = speakDraft;
+            if (model.Speak?.SpeakText(text) == true)
+            {
+                speakDraft = "";
+                RenderSpeakDraft();
+            }
+            return;
+        }
+        OpenSpeakInput();
+    }
+
+    private void OpenSpeakInput()
+    {
+        if (model.Speak == null || model.Speak.Status != SpeakEngine.State.Idle) return;
+        var at = SpeakInputBar.PointToScreen(new Point(0, 0));
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+            at = target.TransformFromDevice.Transform(at);
+        SpeakInputWindow.Open(
+            at,
+            SpeakInputBar.ActualWidth,
+            speakDraft,
+            model.Settings.HideFromCaptures,
+            model.Settings.OverlayOpacity,
+            text => model.Speak?.SpeakText(text),
+            draft =>
+            {
+                speakDraft = draft;
+                RenderSpeakDraft();
+            });
     }
 
     private void Tab_Checked(object sender, RoutedEventArgs e)

@@ -83,6 +83,10 @@ public sealed class SettingsFragment : Fragment
     private TextView? floatingSubTitle;
     private TextView? floatingSubSub;
     private MaterialSwitch? floatingSubSwitch;
+    private View? rowFloatingOpacity;
+    private TextView? floatingOpacityTitle;
+    private TextView? floatingOpacitySub;
+    private TextView? floatingOpacityValue;
 
     private TextView? meetingHeader;
     private TextView? liveNotesTitle;
@@ -213,6 +217,10 @@ public sealed class SettingsFragment : Fragment
         floatingSubTitle = null;
         floatingSubSub = null;
         floatingSubSwitch = null;
+        rowFloatingOpacity = null;
+        floatingOpacityTitle = null;
+        floatingOpacitySub = null;
+        floatingOpacityValue = null;
 
         meetingHeader = null;
         liveNotesTitle = null;
@@ -312,6 +320,10 @@ public sealed class SettingsFragment : Fragment
         floatingSubTitle = root.FindViewById<TextView>(Resource.Id.settingsFloatingSubTitle);
         floatingSubSub = root.FindViewById<TextView>(Resource.Id.settingsFloatingSubSub);
         floatingSubSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsFloatingSubSwitch);
+        rowFloatingOpacity = root.FindViewById<View>(Resource.Id.rowFloatingOpacity);
+        floatingOpacityTitle = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacityTitle);
+        floatingOpacitySub = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacitySub);
+        floatingOpacityValue = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacityValue);
 
         meetingHeader = root.FindViewById<TextView>(Resource.Id.settingsMeetingHeader);
         liveNotesTitle = root.FindViewById<TextView>(Resource.Id.settingsLiveNotesTitle);
@@ -430,6 +442,7 @@ public sealed class SettingsFragment : Fragment
                 FloatingSubtitleOverlay.Refresh();
             };
         }
+        if (rowFloatingOpacity != null) rowFloatingOpacity.Click += (_, _) => ShowFloatingOpacityDialog();
 
         if (rowSpeakerDisplay != null) rowSpeakerDisplay.Click += (_, _) => ShowSpeakerDisplayPicker();
         if (rowSpeakerKeywords != null) rowSpeakerKeywords.Click += (_, _) => ShowSpeakerKeywordsDialog();
@@ -566,6 +579,11 @@ public sealed class SettingsFragment : Fragment
         if (floatingSubTitle != null) floatingSubTitle.Text = L.T("悬浮双语字幕条");
         if (floatingSubSub != null)
             floatingSubSub.Text = L.T("开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）");
+        if (floatingOpacityTitle != null) floatingOpacityTitle.Text = L.T("悬浮字幕不透明度");
+        if (floatingOpacitySub != null)
+            floatingOpacitySub.Text = L.T("调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面");
+        if (floatingOpacityValue != null)
+            floatingOpacityValue.Text = $"{Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100):0}%";
 
         // Card 3: 会议与纪要
         if (meetingHeader != null) meetingHeader.Text = L.T("会议与纪要");
@@ -706,6 +724,75 @@ public sealed class SettingsFragment : Fragment
     {
         if (!IsAlive()) return;
         StartActivity(GlossaryActivity.CreateIntent(RequireContext()));
+    }
+
+    private void ShowFloatingOpacityDialog()
+    {
+        if (!IsAlive()) return;
+        var ctx = RequireContext();
+        var original = AppSettings.ClampOpacity(Model.Settings.OverlayOpacity);
+        var currentPct = (int)Math.Round(original * 100);
+        const int minPct = 35;
+
+        var dp = ctx.Resources!.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
+
+        var wrap = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        wrap.SetPadding(Dp(24), Dp(14), Dp(24), Dp(6));
+
+        var desc = new TextView(ctx)
+        {
+            Text = L.T("调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面"),
+            TextSize = 13f,
+        };
+        desc.SetTextColor(new Color(ColorMuted));
+        wrap.AddView(desc);
+
+        var valLabel = new TextView(ctx)
+        {
+            Text = $"{currentPct}%",
+            TextSize = 22f,
+            Gravity = GravityFlags.CenterHorizontal,
+        };
+        valLabel.SetTypeface(null, TypefaceStyle.Bold);
+        valLabel.SetTextColor(new Color(ColorPrimary));
+        var valLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        valLp.SetMargins(0, Dp(14), 0, Dp(8));
+        valLabel.LayoutParameters = valLp;
+        wrap.AddView(valLabel);
+
+        var seek = new SeekBar(ctx)
+        {
+            Max = 100 - minPct,
+            Progress = Math.Clamp(currentPct - minPct, 0, 100 - minPct),
+        };
+        seek.ProgressChanged += (_, e) =>
+        {
+            var pct = minPct + e.Progress;
+            valLabel.Text = $"{pct}%";
+            Model.Settings.OverlayOpacity = AppSettings.ClampOpacity(pct / 100.0);
+            FloatingSubtitleOverlay.Refresh();
+        };
+        wrap.AddView(seek);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("悬浮字幕不透明度"))!
+            .SetView(wrap)!
+            .SetNegativeButton(L.T("取消"), (_, _) =>
+            {
+                Model.Settings.OverlayOpacity = original;
+                FloatingSubtitleOverlay.Refresh();
+            })!
+            .SetPositiveButton(L.T("保存"), (_, _) =>
+            {
+                var pct = minPct + seek.Progress;
+                Model.Settings.OverlayOpacity = AppSettings.ClampOpacity(pct / 100.0);
+                Model.SaveSettings();
+                FloatingSubtitleOverlay.Refresh();
+                RefreshAll();
+            })!
+            .Show();
     }
 
     private void PromptOverlayPermission()

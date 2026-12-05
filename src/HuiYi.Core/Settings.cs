@@ -53,6 +53,10 @@ public sealed class AppSettings
     /// misheard. Off by default: it uses the user's AI quota.
     public bool GlossaryAiCheck { get; set; }
     public double SubtitleFontSize { get; set; } = 26;
+    /// Whole-window opacity (0.35–1.0) for the Windows live panel & floating subtitles and Android floating subtitle bar.
+    public double OverlayOpacity { get; set; } = 1.0;
+    public static double ClampOpacity(double value) =>
+        Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.35, 1.0);
     /// The notes template new meetings use (built-in id or one of the user's).
     public string DefaultTemplateId { get; set; } = NoteTemplates.DefaultId;
     /// "auto": the notes follow the subtitles' target language.

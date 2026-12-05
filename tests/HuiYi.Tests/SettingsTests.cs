@@ -33,4 +33,16 @@ public class SettingsTests
         Assert.Equal(info.BaseUrl, p.BaseUrl);
         Assert.DoesNotContain("\"info\"", json);
     }
+
+    [Fact]
+    public void OverlayOpacityDefaultsToOpaqueAndClampsSafely()
+    {
+        var defaults = JsonSerializer.Deserialize<AppSettings>("{}")!;
+        Assert.Equal(1.0, defaults.OverlayOpacity);
+        Assert.Equal(0.35, AppSettings.ClampOpacity(0.0));
+        Assert.Equal(0.35, AppSettings.ClampOpacity(-0.5));
+        Assert.Equal(0.75, AppSettings.ClampOpacity(0.75));
+        Assert.Equal(1.0, AppSettings.ClampOpacity(1.5));
+        Assert.Equal(1.0, AppSettings.ClampOpacity(double.NaN));
+    }
 }

@@ -3888,4 +3888,43 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="下载失败" xml:space="preserve">
     <value>ダウンロード失敗</value>
   </data>
+  <data name="窗口不透明度" xml:space="preserve">
+    <value>ウィンドウ不透明度</value>
+  </data>
+  <data name="窗口不透明度  {0:0}%" xml:space="preserve">
+    <value>ウィンドウ不透明度  {0:0}%</value>
+  </data>
+  <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
+    <value>ライブパネルとフローティング字幕の不透明度を調整し、背後の資料や会議画面を見やすくします。</value>
+  </data>
+  <data name="调整窗口透明度" xml:space="preserve">
+    <value>ウィンドウの透明度を調整</value>
+  </data>
+  <data name="不透明度" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="输入文字，转译后播报给对方…" xml:space="preserve">
+    <value>テキストを入力して翻訳・読み上げ…</value>
+  </data>
+  <data name="转译" xml:space="preserve">
+    <value>翻訳発話</value>
+  </data>
+  <data name="按 Enter 转译并播报给对方，Esc 关闭" xml:space="preserve">
+    <value>Enter で翻訳して相手に発話、Esc で閉じる</value>
+  </data>
+  <data name="输入要转译播报的内容" xml:space="preserve">
+    <value>翻訳して発話するテキストを入力してください</value>
+  </data>
+  <data name="悬浮字幕不透明度" xml:space="preserve">
+    <value>フローティング字幕の不透明度</value>
+  </data>
+  <data name="调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面" xml:space="preserve">
+    <value>フローティング字幕バーの不透明度を調整して背後の画面を見やすくします</value>
+  </data>
+  <data name="一键开会" xml:space="preserve">
+    <value>会議を開始</value>
+  </data>
+  <data name="收听中 · 点此返回" xml:space="preserve">
+    <value>聴取中 · タップして戻る</value>
+  </data>
 </root>

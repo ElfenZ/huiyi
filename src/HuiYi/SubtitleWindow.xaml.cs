@@ -12,6 +12,7 @@ public partial class SubtitleWindow : Window
     private readonly AppModel model;
     private readonly DispatcherTimer quiet = new() { Interval = TimeSpan.FromSeconds(6) };
     private bool placed;
+    private bool syncingOpacity;
 
     public SubtitleWindow(AppModel model)
     {
@@ -21,6 +22,7 @@ public partial class SubtitleWindow : Window
         {
             Native.MakeNonActivating(this);
             ApplyCapturable();
+            ApplyOpacity();
         };
         Bar.MouseLeftButtonDown += (_, e) =>
         {
@@ -88,6 +90,32 @@ public partial class SubtitleWindow : Window
         Shared.Visibility = model.Settings.HideFromCaptures ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    public void ApplyOpacity()
+    {
+        var value = AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
+        Opacity = value;
+        var pct = Math.Round(value * 100);
+        syncingOpacity = true;
+        if (QuickOpacitySlider != null) QuickOpacitySlider.Value = pct;
+        if (QuickOpacityValue != null) QuickOpacityValue.Text = $"{pct:0}%";
+        syncingOpacity = false;
+    }
+
+    private void OpacityBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyOpacity();
+        OpacityPopup.IsOpen = !OpacityPopup.IsOpen;
+    }
+
+    private void QuickOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (QuickOpacityValue != null) QuickOpacityValue.Text = $"{QuickOpacitySlider.Value:0}%";
+        if (syncingOpacity) return;
+        model.Settings.OverlayOpacity = AppSettings.ClampOpacity(QuickOpacitySlider.Value / 100.0);
+        model.SaveSettings();
+        ((App)Application.Current).ApplyOverlayOpacity();
+    }
+
     public void ShowNoFocus()
     {
         if (!placed)
@@ -98,6 +126,7 @@ public partial class SubtitleWindow : Window
             Top = area.Bottom - 200;
             placed = true;
         }
+        ApplyOpacity();
         Fit();
         Show();
     }

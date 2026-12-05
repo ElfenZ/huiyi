@@ -32,6 +32,9 @@ public partial class SettingsWindow : Window
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
         FontSlider.Value = s.SubtitleFontSize;
         UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", s.SubtitleFontSize));
+        var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
+        OpacitySlider.Value = opacityPct;
+        UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
         TranslateOn.IsChecked = s.TranslationOn;
         VoicesOn.IsChecked = s.SpeakerVoices;
         RedoOn.IsChecked = s.RedoSpeakers;
@@ -231,6 +234,16 @@ public partial class SettingsWindow : Window
         if (loading) return;
         model.Settings.SubtitleFontSize = FontSlider.Value;
         model.SaveSettings();
+    }
+
+    private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (OpacityText == null) return;
+        UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
+        if (loading) return;
+        model.Settings.OverlayOpacity = AppSettings.ClampOpacity(OpacitySlider.Value / 100.0);
+        model.SaveSettings();
+        ((App)Application.Current).ApplyOverlayOpacity();
     }
 
     // MARK: Notes templates

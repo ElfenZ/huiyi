@@ -3888,4 +3888,43 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="下载失败" xml:space="preserve">
     <value>다운로드 실패</value>
   </data>
+  <data name="窗口不透明度" xml:space="preserve">
+    <value>창 불투명도</value>
+  </data>
+  <data name="窗口不透明度  {0:0}%" xml:space="preserve">
+    <value>창 불투명도  {0:0}%</value>
+  </data>
+  <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
+    <value>실시간 패널과 플로팅 자막의 전체 불투명도를 조절해 뒤의 발표나 회의 화면을 함께 볼 수 있습니다.</value>
+  </data>
+  <data name="调整窗口透明度" xml:space="preserve">
+    <value>창 투명도 조절</value>
+  </data>
+  <data name="不透明度" xml:space="preserve">
+    <value>불투명도</value>
+  </data>
+  <data name="输入文字，转译后播报给对方…" xml:space="preserve">
+    <value>텍스트를 입력해 번역 후 음성 송출…</value>
+  </data>
+  <data name="转译" xml:space="preserve">
+    <value>번역 송출</value>
+  </data>
+  <data name="按 Enter 转译并播报给对方，Esc 关闭" xml:space="preserve">
+    <value>Enter로 번역 후 상대에게 송출, Esc로 닫기</value>
+  </data>
+  <data name="输入要转译播报的内容" xml:space="preserve">
+    <value>번역해 송출할 내용을 입력해 주세요</value>
+  </data>
+  <data name="悬浮字幕不透明度" xml:space="preserve">
+    <value>플로팅 자막 불투명도</value>
+  </data>
+  <data name="调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面" xml:space="preserve">
+    <value>플로팅 자막 바의 전체 불투명도를 조절해 뒤의 영상이나 회의 화면을 함께 볼 수 있습니다</value>
+  </data>
+  <data name="一键开会" xml:space="preserve">
+    <value>회의 시작</value>
+  </data>
+  <data name="收听中 · 点此返回" xml:space="preserve">
+    <value>수신 중 · 눌러서 돌아가기</value>
+  </data>
 </root>

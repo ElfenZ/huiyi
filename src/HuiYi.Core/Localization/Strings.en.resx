@@ -3888,4 +3888,43 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="下载失败" xml:space="preserve">
     <value>Download failed</value>
   </data>
+  <data name="窗口不透明度" xml:space="preserve">
+    <value>Window opacity</value>
+  </data>
+  <data name="窗口不透明度  {0:0}%" xml:space="preserve">
+    <value>Window opacity  {0:0}%</value>
+  </data>
+  <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
+    <value>Adjust overall opacity of the live panel and floating subtitles so you can see slides or video behind them.</value>
+  </data>
+  <data name="调整窗口透明度" xml:space="preserve">
+    <value>Adjust window opacity</value>
+  </data>
+  <data name="不透明度" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="输入文字，转译后播报给对方…" xml:space="preserve">
+    <value>Type text to translate and speak…</value>
+  </data>
+  <data name="转译" xml:space="preserve">
+    <value>Speak</value>
+  </data>
+  <data name="按 Enter 转译并播报给对方，Esc 关闭" xml:space="preserve">
+    <value>Press Enter to translate and speak into the room, Esc to close</value>
+  </data>
+  <data name="输入要转译播报的内容" xml:space="preserve">
+    <value>Enter text to translate and speak</value>
+  </data>
+  <data name="悬浮字幕不透明度" xml:space="preserve">
+    <value>Floating subtitle opacity</value>
+  </data>
+  <data name="调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面" xml:space="preserve">
+    <value>Adjust overall opacity of the floating subtitle bar to view video or meetings behind it</value>
+  </data>
+  <data name="一键开会" xml:space="preserve">
+    <value>Start Meeting</value>
+  </data>
+  <data name="收听中 · 点此返回" xml:space="preserve">
+    <value>Listening · Tap to open</value>
+  </data>
 </root>

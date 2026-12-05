@@ -81,6 +81,12 @@
                                         IsSnapToTickEnabled="True" ValueChanged="Font_Changed"/>
                                 <TextBlock x:Name="FontText" Text="{local:Loc Key='悬浮字幕字号'}" VerticalAlignment="Center"/>
                             </DockPanel>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
+                                <Slider x:Name="OpacitySlider" DockPanel.Dock="Right" Width="190" Minimum="35" Maximum="100" TickFrequency="5"
+                                        IsSnapToTickEnabled="True" ValueChanged="Opacity_Changed"/>
+                                <TextBlock x:Name="OpacityText" Text="{local:Loc Key='窗口不透明度'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。'}"/>
                             <CheckBox x:Name="Capturable" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='共享屏幕时，对对方隐藏实时面板和字幕'}" Margin="0,8,0,0" Checked="Changed" Unchecked="Changed"/>
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。'}"/>
                         </StackPanel>

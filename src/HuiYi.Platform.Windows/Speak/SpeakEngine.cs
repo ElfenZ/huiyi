@@ -159,6 +159,28 @@ public sealed class SpeakEngine
         _ = Task.Run(() => Process(audio));
     }
 
+    /// Translates typed text and speaks it into the virtual microphone using the exact same
+    /// translation safety check and TTS pipeline as voice speak-back.
+    public bool SpeakText(string rawText)
+    {
+        if (Status != State.Idle) return false;
+        var text = rawText?.Trim() ?? "";
+        if (!text.Any(char.IsLetterOrDigit))
+        {
+            Problem?.Invoke(L.T("输入要转译播报的内容"));
+            return false;
+        }
+        if (!VirtualCable.Installed)
+        {
+            Problem?.Invoke(L.T("还没装虚拟麦克风（VB-CABLE），先在设置里安装"));
+            return false;
+        }
+        var srcLang = Languages.FromRecognizer(null, text);
+        Set(State.Working);
+        _ = Task.Run(() => TranslateAndSpeak(text, srcLang));
+        return true;
+    }
+
     private async Task Process(float[] audio)
     {
         try
@@ -168,18 +190,33 @@ public sealed class SpeakEngine
             if (!text.Any(char.IsLetter))
             {
                 Problem?.Invoke(L.T("没听清，再说一次"));
+                Set(State.Idle);
                 return;
             }
+            await TranslateAndSpeak(text, r.Lang);
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"speak: failed {e.Message}");
+            Problem?.Invoke(L.T("说话功能出错：") + e.Message);
+            Set(State.Idle);
+        }
+    }
+
+    private async Task TranslateAndSpeak(string text, string srcLang)
+    {
+        try
+        {
             var target = Target();
             string spoken;
-            if (Languages.SameLanguage(r.Lang, target))
+            if (Languages.SameLanguage(srcLang, target))
             {
                 // Already in their language: say it as it was said.
                 spoken = text;
             }
             else
             {
-                var t = await translator.Translate(text, r.Lang, target, TranslationService.Kind.Speak);
+                var t = await translator.Translate(text, srcLang, target, TranslationService.Kind.Speak);
                 if (t == null || !TranslationService.LooksTranslated(text, t, target))
                 {
                     Problem?.Invoke(L.T("翻译没成功，这句没有说出去"));
@@ -188,7 +225,7 @@ public sealed class SpeakEngine
                 }
                 spoken = t;
             }
-            Spoke?.Invoke(text, r.Lang, spoken, target);
+            Spoke?.Invoke(text, srcLang, spoken, target);
             Set(State.Speaking);
             await SayIntoRoom(spoken, target);
         }

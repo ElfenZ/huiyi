@@ -582,6 +582,61 @@
               android:layout_width="wrap_content"
               android:layout_height="wrap_content" />
         </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="16dp"
+            android:background="@color/huiyi_line" />
+
+        <!-- 悬浮字幕不透明度 -->
+        <LinearLayout
+            android:id="@+id/rowFloatingOpacity"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+          <LinearLayout
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_marginEnd="10dp"
+              android:layout_weight="1"
+              android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/settingsFloatingOpacityTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="悬浮字幕不透明度"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsFloatingOpacitySub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp" />
+          </LinearLayout>
+
+          <TextView
+              android:id="@+id/settingsFloatingOpacityValue"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="100%"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13.5sp"
+              android:textStyle="bold" />
+        </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
