@@ -655,7 +655,12 @@ public partial class SettingsWindow : Window
     private string SpeakLanguage()
     {
         var t = TagOf(SpeakTargetBox);
-        return t == "auto" || t.Length == 0 ? model.Speak?.Target() ?? "en" : t;
+        var resolved = string.IsNullOrWhiteSpace(t) || t.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? model.Speak?.Target() ?? "en"
+            : t;
+        return string.IsNullOrWhiteSpace(resolved) || resolved.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? "en"
+            : resolved;
     }
 
     private void RenderVoices()

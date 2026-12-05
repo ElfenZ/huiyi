@@ -95,4 +95,18 @@ public class InterpretingTests
         var line = new TranscriptLine { Id = "l1", Speaker = "them", Src = "我们先看一下这周的进度" };
         Assert.Equal("发言人", SpeakerLabels.Who(line, new Dictionary<string, int>(), new Dictionary<int, string>()));
     }
+
+    // Issue #19: multilingual Whisper emits "auto" for pure Latin text; speak-back must never resolve
+    // its TTS target to "auto" (which has no Windows voice pack).
+    [Theory]
+    [InlineData("auto", "auto", "zh-Hans-CN", "en")]
+    [InlineData("auto", "auto", "en-US", "zh-CN")]
+    [InlineData("auto", null, "zh-Hans-CN", "en")]
+    [InlineData("auto", "", "zh-Hans-CN", "en")]
+    [InlineData("auto", "ja", "zh-Hans-CN", "ja")]
+    [InlineData("auto", "yue", "en-US", "zh-TW")]
+    [InlineData("auto", "zh-CN", "zh-Hans-CN", "en")]
+    [InlineData("fr", "auto", "zh-Hans-CN", "fr")]
+    public void SpeakTargetNeverResolvesToAuto(string configured, string? theirs, string sysLang, string expected) =>
+        Assert.Equal(expected, SpeakEngine.ResolveTarget(configured, theirs, [sysLang]));
 }

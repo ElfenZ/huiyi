@@ -116,13 +116,19 @@ public sealed class SpeakEngine
         StateChanged?.Invoke();
     }
 
-    /// The language spoken into the room.
-    public string Target()
+    /// The language spoken into the room. Never returns "auto" or empty: multilingual Whisper lines
+    /// with unknown Latin language ("auto") fall back to the default opposite language (e.g. "en").
+    public string Target() => ResolveTarget(settings.SpeakTarget, theirLanguage(), systemLanguages());
+
+    public static string ResolveTarget(string? speakTarget, string? theirLanguage, IReadOnlyList<string> systemLanguages)
     {
-        if (settings.SpeakTarget != "auto") return settings.SpeakTarget;
-        var mine = Languages.MyLanguage(systemLanguages());
-        var theirs = theirLanguage();
-        if (theirs != null && !Languages.SameLanguage(theirs, mine)) return theirs == "yue" ? "zh-TW" : theirs;
+        if (!string.IsNullOrWhiteSpace(speakTarget) && !speakTarget.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return speakTarget;
+        var mine = Languages.MyLanguage(systemLanguages);
+        if (!string.IsNullOrWhiteSpace(theirLanguage)
+            && !theirLanguage.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            && !Languages.SameLanguage(theirLanguage, mine))
+            return theirLanguage == "yue" ? "zh-TW" : theirLanguage;
         return mine.StartsWith("zh") ? "en" : "zh-CN";
     }
 

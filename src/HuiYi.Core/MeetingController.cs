@@ -169,6 +169,7 @@ public sealed class MeetingController
             {
                 SessionId = s.Id;
                 startedAt = s.StartedAt;
+                TheirLanguage = null;
                 Array.Clear(lastThemId);
                 lastShownId = null;
                 micLines.Clear();
@@ -580,7 +581,10 @@ public sealed class MeetingController
         var id = SessionId;
         if (id == null) return;
         endWatch?.Heard(DateTime.Now);
-        TheirLanguage = seg.Lang;
+        // Never store "auto" (returned by multilingual Whisper on pure Latin text) as TheirLanguage,
+        // or speak-back's auto target would try to find a non-existent "auto" TTS voice (Issue #19).
+        if (!string.IsNullOrWhiteSpace(seg.Lang) && !seg.Lang.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            TheirLanguage = seg.Lang;
         var target = TargetFor(seg.Lang);
         // Two voices never share a line: hear whose this is first (tens of milliseconds). A line with
         // hardly a letter (a breath, a click) gets no voiceprint.
