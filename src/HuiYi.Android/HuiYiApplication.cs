@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Runtime;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
+using HuiYi.Localization;
 
 namespace HuiYi.App;
 
@@ -47,6 +48,9 @@ public sealed class HuiYiApplication : Application
         };
         CurrentModel.OnStopMeetingRequested = MeetingForegroundService.RequestStopRecording;
         FloatingSubtitleOverlay.Attach(this, CurrentModel);
+        CurrentModel.StateChanged += () => QuickRecordWidgetProvider.RefreshAll(this, CurrentModel.IsListening);
+        L.Changed += () => QuickRecordWidgetProvider.RefreshAll(this, CurrentModel.IsListening);
+        QuickRecordWidgetProvider.RefreshAll(this, CurrentModel.IsListening);
         Log.Debug("app: android started");
     }
 

@@ -23,13 +23,18 @@ namespace HuiYi.App;
     Name = "io.github.lingyichen.huiyi.MainActivity",
     MainLauncher = true,
     Exported = true,
+    LaunchMode = LaunchMode.SingleTop,
     Theme = "@style/Theme.HuiYi",
     ConfigurationChanges = ConfigChanges.Orientation
         | ConfigChanges.ScreenSize
         | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize)]
+[MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
 public sealed class MainActivity : AppCompatActivity
 {
+    public const string ActionStartMeeting = "io.github.lingyichen.huiyi.ACTION_START_MEETING";
+    public const string ActionOpenRecords = "io.github.lingyichen.huiyi.ACTION_OPEN_RECORDS";
+
     private const string StateSelectedTab = "selected_tab";
     private const string StateSetupLaunched = "setup_launched";
 
@@ -108,6 +113,55 @@ public sealed class MainActivity : AppCompatActivity
         else
         {
             ScheduleStartupUpdateCheckOnce();
+        }
+
+        if (savedInstanceState == null)
+        {
+            HandleLaunchIntent(Intent);
+        }
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent != null) Intent = intent;
+        HandleLaunchIntent(intent);
+    }
+
+    private void HandleLaunchIntent(Intent? intent)
+    {
+        var action = intent?.Action;
+        if (string.IsNullOrEmpty(action)) return;
+
+        if (action == ActionOpenRecords)
+        {
+            SelectTab(Resource.Id.nav_records);
+            intent?.SetAction(null);
+            return;
+        }
+
+        if (action == ActionStartMeeting)
+        {
+            intent?.SetAction(null);
+            SelectTab(Resource.Id.nav_meeting);
+            if (Model.IsListening) return;
+            if (!Model.Settings.OnboardingDone || !Model.Models.Ready)
+            {
+                if (!setupLaunched)
+                {
+                    setupLaunched = true;
+                    OpenSetup();
+                }
+                return;
+            }
+            if (!SupportFragmentManager.IsDestroyed)
+            {
+                SupportFragmentManager.ExecutePendingTransactions();
+                if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is LiveFragment live)
+                {
+                    live.TriggerQuickStart();
+                }
+            }
         }
     }
 

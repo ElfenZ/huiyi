@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+      android:shortcutId="start_meeting"
+      android:enabled="true"
+      android:icon="@drawable/ic_shortcut_record"
+      android:shortcutShortLabel="@string/shortcut_start_meeting_short"
+      android:shortcutLongLabel="@string/shortcut_start_meeting_long">
+    <intent
+        android:action="io.github.lingyichen.huiyi.ACTION_START_MEETING"
+        android:targetPackage="io.github.lingyichen.huiyi"
+        android:targetClass="io.github.lingyichen.huiyi.MainActivity" />
+  </shortcut>
+
+  <shortcut
+      android:shortcutId="open_records"
+      android:enabled="true"
+      android:icon="@drawable/ic_shortcut_records"
+      android:shortcutShortLabel="@string/shortcut_records_short"
+      android:shortcutLongLabel="@string/shortcut_records_long">
+    <intent
+        android:action="io.github.lingyichen.huiyi.ACTION_OPEN_RECORDS"
+        android:targetPackage="io.github.lingyichen.huiyi"
+        android:targetClass="io.github.lingyichen.huiyi.MainActivity" />
+  </shortcut>
+</shortcuts>

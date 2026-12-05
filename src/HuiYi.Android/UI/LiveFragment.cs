@@ -150,6 +150,7 @@ public sealed class LiveFragment : Fragment
     private bool updatingUi;
     private bool startingMeeting;
     private bool isStarted;
+    private bool pendingQuickStart;
     private bool autoFollow = true;
     private int linesScrollState = RecyclerView.ScrollStateIdle;
     private MeetingEndWatch.Pending? pendingEnd;
@@ -190,10 +191,31 @@ public sealed class LiveFragment : Fragment
         SyncAll();
     }
 
+    /// Invoked by launcher shortcut / home-screen widget to start recording immediately once resumed.
+    public void TriggerQuickStart()
+    {
+        if (Model.IsListening || startingMeeting) return;
+        if (IsResumed && IsAdded)
+        {
+            pendingQuickStart = false;
+            OnStartClicked();
+        }
+        else
+        {
+            pendingQuickStart = true;
+        }
+    }
+
     public override void OnResume()
     {
         base.OnResume();
         if (isStarted) SyncAll();
+        if (pendingQuickStart && IsAdded)
+        {
+            pendingQuickStart = false;
+            if (!Model.IsListening && !startingMeeting)
+                OnStartClicked();
+        }
     }
 
     public override void OnStop()
