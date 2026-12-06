@@ -4086,4 +4086,22 @@
   <data name="火山引擎不支持此语言代码。" xml:space="preserve">
     <value>火山引擎不支援此語言代碼。</value>
   </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>阿里雲百煉</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>區域</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>北京</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>新加坡</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>工作區 ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>請填寫有效的百煉工作區 ID。</value>
+  </data>
 </root>

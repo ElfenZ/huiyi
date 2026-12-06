@@ -4086,4 +4086,22 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="火山引擎不支持此语言代码。" xml:space="preserve">
     <value>Volcengine does not support this language code.</value>
   </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>Alibaba Cloud Model Studio</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>Beijing</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>Singapore</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>Workspace ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>Enter a valid Model Studio workspace ID.</value>
+  </data>
 </root>

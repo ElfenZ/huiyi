@@ -10,5 +10,7 @@ public static class AsrBackends
 
     public const string Volc = "volc";
 
-    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs or Volc ? value : Local;
+    public const string DashScope = "dashscope";
+
+    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs or Volc or DashScope ? value : Local;
 }

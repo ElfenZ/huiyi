@@ -10,6 +10,8 @@ public partial class SettingsWindow
     private readonly TextBox cloudAsrModel = new() { Width = 290 };
     private readonly TextBox cloudAsrLanguage = new() { Width = 290 };
     private readonly ComboBox cloudAsrAddress = new() { Width = 290, IsEditable = true };
+    private readonly ComboBox dashScopeRegion = new() { Width = 290 };
+    private readonly TextBox dashScopeWorkspace = new() { Width = 290, MaxLength = 63 };
     private readonly PasswordBox cloudAsrKey = new() { Width = 290 };
     private readonly TextBlock cloudAsrKeyStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock sonioxGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
@@ -18,6 +20,8 @@ public partial class SettingsWindow
     private readonly TextBlock volcKeyHelp = new() { TextWrapping = TextWrapping.Wrap };
     private DockPanel? cloudAsrAddressRow;
     private DockPanel? cloudAsrModelRow;
+    private DockPanel? dashScopeRegionRow;
+    private DockPanel? dashScopeWorkspaceRow;
     private bool applyingAsr;
 
     private void InitCloudAsr()
@@ -30,6 +34,9 @@ public partial class SettingsWindow
         AddAsrHelp(CloudAsrFields, "开启词库时，服务商也会收到当前会议的相关词条。", providerGlossaryHelp);
         cloudAsrAddressRow = AddAsrField("接口地址", cloudAsrAddress);
         cloudAsrModelRow = AddAsrField("模型", cloudAsrModel);
+        dashScopeRegionRow = AddAsrField("地域", dashScopeRegion);
+        dashScopeWorkspaceRow = AddAsrField("业务空间 ID", dashScopeWorkspace);
+        FillDashScopeRegions(DashScopeSpeechRecognizer.Beijing);
         AddAsrField("识别语言", cloudAsrLanguage);
         AddAsrHelp(CloudAsrFields, "可留空自动检测，或填语言代码，例如 zh、en。");
         AddAsrField("API Key", cloudAsrKey);
@@ -40,9 +47,15 @@ public partial class SettingsWindow
         LoadCloudAsrFields();
     }
 
-    private void FillAsrBackends(string selected) => Fill(AsrBackendBox,
-        new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi, AsrBackends.ElevenLabs, AsrBackends.Volc }
-            .Select(id => (id, AppModel.AsrBackendName(id))).ToArray(), selected);
+    private void FillAsrBackends(string selected)
+    {
+        if (TagOf(dashScopeRegion) is { Length: > 0 } region) FillDashScopeRegions(region);
+        Fill(AsrBackendBox, new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi, AsrBackends.ElevenLabs,
+            AsrBackends.Volc, AsrBackends.DashScope }.Select(id => (id, AppModel.AsrBackendName(id))).ToArray(), selected);
+    }
+
+    private void FillDashScopeRegions(string selected) => Fill(dashScopeRegion,
+        [(DashScopeSpeechRecognizer.Beijing, L.T("北京")), (DashScopeSpeechRecognizer.Singapore, L.T("新加坡"))], selected);
 
     private DockPanel AddAsrField(string key, Control field)
     {
@@ -76,15 +89,22 @@ public partial class SettingsWindow
         var soniox = backend == AsrBackends.Soniox;
         var elevenLabs = backend == AsrBackends.ElevenLabs;
         var volc = backend == AsrBackends.Volc;
+        var dashScope = backend == AsrBackends.DashScope;
         var s = model.Settings;
         cloudAsrKey.Clear();
         CloudAsrFields.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
         LocalAsrFields.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
         CloudAsrApply.Visibility = !local || model.ActiveAsrBackend != backend ? Visibility.Visible : Visibility.Collapsed;
-        if (local || cloudAsrAddressRow == null || cloudAsrModelRow == null) return;
-        cloudAsrModelRow.Visibility = volc ? Visibility.Collapsed : Visibility.Visible;
+        if (local || cloudAsrAddressRow == null || cloudAsrModelRow == null || dashScopeRegionRow == null || dashScopeWorkspaceRow == null) return;
+        cloudAsrModelRow.Visibility = volc || dashScope ? Visibility.Collapsed : Visibility.Visible;
         volcKeyHelp.Visibility = volc ? Visibility.Visible : Visibility.Collapsed;
-        providerGlossaryHelp.Visibility = volc ? Visibility.Visible : Visibility.Collapsed;
+        providerGlossaryHelp.Visibility = volc || dashScope ? Visibility.Visible : Visibility.Collapsed;
+        dashScopeRegionRow.Visibility = dashScopeWorkspaceRow.Visibility = dashScope ? Visibility.Visible : Visibility.Collapsed;
+        if (dashScope)
+        {
+            FillDashScopeRegions(s.DashScopeAsrRegion);
+            dashScopeWorkspace.Text = s.DashScopeAsrWorkspace;
+        }
         cloudAsrAddressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;
         sonioxGlossaryHelp.Visibility = soniox ? Visibility.Visible : Visibility.Collapsed;
         elevenLabsGlossaryHelp.Visibility = elevenLabs ? Visibility.Visible : Visibility.Collapsed;
@@ -94,6 +114,7 @@ public partial class SettingsWindow
             AsrBackends.Soniox => (s.SonioxAsrModel, s.SonioxAsrLanguage),
             AsrBackends.ElevenLabs => (s.ElevenLabsAsrModel, s.ElevenLabsAsrLanguage),
             AsrBackends.Volc => ("", s.VolcAsrLanguage),
+            AsrBackends.DashScope => ("", s.DashScopeAsrLanguage),
             _ => (s.OpenAiAsrModel, s.OpenAiAsrLanguage),
         };
         cloudAsrModel.Text = name;
@@ -108,6 +129,7 @@ public partial class SettingsWindow
         AsrBackends.Soniox => SonioxRecognizer.KeyId,
         AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
         AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
+        AsrBackends.DashScope => DashScopeSpeechRecognizer.KeyId,
         _ => OpenAiSpeechRecognizer.KeyId,
     };
 
@@ -129,10 +151,11 @@ public partial class SettingsWindow
         var s = model.Settings;
         var compatible = backend == AsrBackends.OpenAi;
         var volc = backend == AsrBackends.Volc;
+        var dashScope = backend == AsrBackends.DashScope;
         if (backend != AsrBackends.Local)
         {
             var name = cloudAsrModel.Text.Trim();
-            if (!volc && name.Length == 0) { model.Say(L.T("请填写云识别的模型名称。")); return; }
+            if (!volc && !dashScope && name.Length == 0) { model.Say(L.T("请填写云识别的模型名称。")); return; }
             var language = cloudAsrLanguage.Text.Trim().ToLowerInvariant();
             if (language.Length > 0 && language != "auto" && (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetterLower)))
             {
@@ -150,10 +173,19 @@ public partial class SettingsWindow
                 model.Say(L.T("请输入有效的接口地址。"));
                 return;
             }
+            var region = TagOf(dashScopeRegion);
+            var workspace = dashScopeWorkspace.Text.Trim();
+            if (dashScope && !DashScopeSpeechRecognizer.ValidWorkspace(workspace))
+            {
+                model.Say(L.T("请填写有效的百炼业务空间 ID。"));
+                return;
+            }
+            var destinationChanged = compatible && address != s.OpenAiAsrBaseUrl
+                || dashScope && (workspace != s.DashScopeAsrWorkspace || region != s.DashScopeAsrRegion);
             var service = CloudAsrKeyId(backend);
             var key = cloudAsrKey.Password.Trim();
             if (key.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-                || (key.Length == 0 && (AIKey.Read(service) == null || compatible && address != s.OpenAiAsrBaseUrl)))
+                || (key.Length == 0 && (AIKey.Read(service) == null || destinationChanged)))
             {
                 model.Say(L.T("请填写此服务商的 API Key。"));
                 return;
@@ -181,6 +213,11 @@ public partial class SettingsWindow
                     break;
                 case AsrBackends.Volc:
                     s.VolcAsrLanguage = language;
+                    break;
+                case AsrBackends.DashScope:
+                    s.DashScopeAsrWorkspace = workspace;
+                    s.DashScopeAsrRegion = region;
+                    s.DashScopeAsrLanguage = language;
                     break;
                 default:
                     s.OpenAiAsrBaseUrl = address;

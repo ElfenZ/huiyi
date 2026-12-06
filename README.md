@@ -51,9 +51,9 @@
 
 ### 可选：使用云端语音识别
 
-Windows 端在「设置 › 字幕 › 语音识别模型」选择 **Soniox**、**OpenAI 兼容**、**ElevenLabs** 或 **豆包语音**，填写服务商的 API Key 后点「应用识别设置」。OpenAI 兼容服务还要填 API 基础地址和识别模型名，例如 `https://api.openai.com/v1`；会译会自动拼接 `/audio/transcriptions`。ElevenLabs 使用短音频转写接口，默认模型为 `scribe_v3`。豆包语音需开通火山引擎的录音文件识别极速版（`volc.bigasr.auc_turbo`），新控制台填 API Key，旧控制台在同一栏填 `APP ID:Access Token`。语言可留空自动检测；豆包语音留空时支持中英及部分中文方言，其他语种按[接口文档](https://docs.volcengine.com/docs/doubao-voice/recording-file-recognition-lite-http)填代码（例如 `ja`、`ko`）。切回「本机识别」并应用即可停止向云识别服务发送音频。Android 仍只用本机识别。
+Windows 端在「设置 › 字幕 › 语音识别模型」选择 **Soniox**、**OpenAI 兼容**、**ElevenLabs**、**豆包语音**或 **阿里云百炼**，填写服务商的 API Key 后点「应用识别设置」。OpenAI 兼容服务还要填 API 基础地址和识别模型名，例如 `https://api.openai.com/v1`；会译会自动拼接 `/audio/transcriptions`。ElevenLabs 使用短音频转写接口，默认模型为 `scribe_v3`。豆包语音需开通火山引擎的录音文件识别极速版（`volc.bigasr.auc_turbo`），新控制台填 API Key，旧控制台在同一栏填 `APP ID:Access Token`。阿里云百炼使用 [`qwen-audio-3.1-asr-flash`](https://help.aliyun.com/zh/model-studio/qwen-audio-asr-http-api)，选择 API Key 对应的地域（北京或新加坡），并填写控制台上的业务空间 ID。语言可留空自动检测；豆包语音留空时支持中英及部分中文方言，其他语种按[接口文档](https://docs.volcengine.com/docs/doubao-voice/recording-file-recognition-lite-http)填代码（例如 `ja`、`ko`）。切回「本机识别」并应用即可停止向云识别服务发送音频。Android 仍只用本机识别。
 
-启用后，会议、导入文件和同声传译的识别音频会发给所选服务商，可能产生费用。字幕在一句话结束后出现，不显示逐字变化的草稿。开启词库时，Soniox、ElevenLabs 和豆包语音会收到当前会议的相关词条；ElevenLabs 每句最多接收 100 条，实际发送词条时加收 20% 的识别费用。会后重标与回声比对不会把音频再发一次；安装本机识别模型可以保留回声过滤，并在云识别失败时自动转为本机识别。
+启用后，会议、导入文件和同声传译的识别音频会发给所选服务商，可能产生费用。字幕在一句话结束后出现，不显示逐字变化的草稿。开启词库时，Soniox、ElevenLabs、豆包语音和阿里云百炼会收到当前会议的相关词条；ElevenLabs 每句最多接收 100 条，实际发送词条时加收 20% 的识别费用。会后重标与回声比对不会把音频再发一次；安装本机识别模型可以保留回声过滤，并在云识别失败时自动转为本机识别。
 
 ## 看看它的样子
 
