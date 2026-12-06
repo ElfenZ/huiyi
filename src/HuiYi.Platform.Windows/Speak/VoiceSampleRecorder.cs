@@ -23,6 +23,7 @@ public sealed class VoiceSampleRecorder : IDisposable
 
     private WasapiCapture? capture;
     private MMDevice? device;
+    private long sessionId;
     private bool isRecording;
     private double elapsedSeconds;
     private long lastNotifyTicks;
@@ -73,6 +74,7 @@ public sealed class VoiceSampleRecorder : IDisposable
             var format = cap.WaveFormat;
             var resampler = new Resampler(format.SampleRate, SampleRate);
 
+            long activeSession;
             lock (gate)
             {
                 if (disposed)
@@ -86,6 +88,7 @@ public sealed class VoiceSampleRecorder : IDisposable
                 lastNotifyTicks = Stopwatch.GetTimestamp();
                 capture = cap;
                 device = selected;
+                activeSession = ++sessionId;
                 isRecording = true;
             }
 
@@ -94,6 +97,10 @@ public sealed class VoiceSampleRecorder : IDisposable
             cap.DataAvailable += (_, e) =>
             {
                 if (e.BytesRecorded == 0) return;
+                lock (gate)
+                {
+                    if (!isRecording || sessionId != activeSession || !ReferenceEquals(capture, cap)) return;
+                }
                 float[] resampled;
                 try
                 {
@@ -103,30 +110,39 @@ public sealed class VoiceSampleRecorder : IDisposable
                 catch (Exception ex)
                 {
                     Log.Debug($"voice-sample: resample failed {ex.GetType().Name}");
-                    FailActiveRecording(L.T("麦克风音频格式不受支持：") + ex.Message);
+                    FailActiveRecording(L.T("麦克风音频格式不受支持：") + ex.Message, activeSession, cap);
                     return;
                 }
-                AppendResampled(resampled);
+                AppendResampled(resampled, expectedSession: activeSession, expectedCapture: cap);
             };
 
             cap.RecordingStopped += (_, e) =>
             {
                 if (e.Exception == null) return;
-                bool wasActive;
-                lock (gate) wasActive = isRecording;
-                if (!wasActive) return;
+                lock (gate)
+                {
+                    if (!isRecording || sessionId != activeSession || !ReferenceEquals(capture, cap)) return;
+                }
                 Log.Debug($"voice-sample: stopped unexpectedly {e.Exception.GetType().Name}");
-                FailActiveRecording(L.T("麦克风录音中断：") + e.Exception.Message);
+                FailActiveRecording(L.T("麦克风录音中断：") + e.Exception.Message, activeSession, cap);
             };
 
             cap.StartRecording();
         }
         catch (Exception e)
         {
-            lock (gate) isRecording = false;
-            try { cap?.Dispose(); } catch { }
-            try { selected?.Dispose(); } catch { }
-            ReleaseCapture(waitForStop: true);
+            WasapiCapture? capToDispose = cap;
+            MMDevice? devToDispose = selected;
+            lock (gate)
+            {
+                if (cap != null && ReferenceEquals(capture, cap))
+                {
+                    isRecording = false;
+                    capture = null;
+                    device = null;
+                }
+            }
+            DisposeCaptureResources(capToDispose, devToDispose, waitForStop: true);
             Log.Debug($"voice-sample: start failed {e.GetType().Name}");
             Failed?.Invoke(L.T("无法打开麦克风：") + e.Message);
         }
@@ -162,7 +178,7 @@ public sealed class VoiceSampleRecorder : IDisposable
         lock (gate) samples.Clear();
     }
 
-    internal void BeginSimulatedRecordingForTest(long startTicks = 0)
+    internal long BeginSimulatedRecordingForTest(long startTicks = 0)
     {
         lock (gate)
         {
@@ -170,10 +186,15 @@ public sealed class VoiceSampleRecorder : IDisposable
             elapsedSeconds = 0;
             lastNotifyTicks = startTicks;
             isRecording = true;
+            return ++sessionId;
         }
     }
 
-    internal void AppendResampled(float[] resampled, long? nowTicks = null)
+    internal void AppendResampled(
+        float[] resampled,
+        long? nowTicks = null,
+        long? expectedSession = null,
+        WasapiCapture? expectedCapture = null)
     {
         if (resampled.Length == 0) return;
 
@@ -181,10 +202,14 @@ public sealed class VoiceSampleRecorder : IDisposable
         double elapsed = 0;
         var notifyElapsed = false;
         var reachedMax = false;
+        WasapiCapture? capToRelease = null;
+        MMDevice? devToRelease = null;
 
         lock (gate)
         {
             if (!isRecording) return;
+            if (expectedSession.HasValue && sessionId != expectedSession.Value) return;
+            if (expectedCapture != null && !ReferenceEquals(capture, expectedCapture)) return;
 
             var remaining = MaxSamples - samples.Count;
             if (remaining > 0)
@@ -206,6 +231,14 @@ public sealed class VoiceSampleRecorder : IDisposable
                 isRecording = false;
             }
 
+            if (reachedMax)
+            {
+                capToRelease = capture;
+                devToRelease = device;
+                capture = null;
+                device = null;
+            }
+
             elapsed = samples.Count / (double)SampleRate;
             elapsedSeconds = elapsed;
 
@@ -217,19 +250,27 @@ public sealed class VoiceSampleRecorder : IDisposable
         }
 
         // Never dispose WasapiCapture synchronously inside its own DataAvailable callback thread.
-        if (reachedMax) ReleaseCapture(waitForStop: false);
+        if (reachedMax) DisposeCaptureResources(capToRelease, devToRelease, waitForStop: false);
         if (notifyElapsed) ElapsedChanged?.Invoke(elapsed);
         if (reachedMax) AutoStopped?.Invoke();
     }
 
-    private void FailActiveRecording(string message)
+    internal void FailActiveRecording(string message, long? expectedSession = null, WasapiCapture? expectedCapture = null)
     {
+        WasapiCapture? capToRelease;
+        MMDevice? devToRelease;
         lock (gate)
         {
             if (!isRecording) return;
+            if (expectedSession.HasValue && sessionId != expectedSession.Value) return;
+            if (expectedCapture != null && !ReferenceEquals(capture, expectedCapture)) return;
             isRecording = false;
+            capToRelease = capture;
+            devToRelease = device;
+            capture = null;
+            device = null;
         }
-        ReleaseCapture(waitForStop: false);
+        DisposeCaptureResources(capToRelease, devToRelease, waitForStop: false);
         Failed?.Invoke(message);
     }
 
@@ -244,7 +285,11 @@ public sealed class VoiceSampleRecorder : IDisposable
             capture = null;
             device = null;
         }
+        DisposeCaptureResources(cap, dev, waitForStop);
+    }
 
+    private static void DisposeCaptureResources(WasapiCapture? cap, MMDevice? dev, bool waitForStop)
+    {
         if (cap != null)
         {
             try { cap.StopRecording(); } catch { }

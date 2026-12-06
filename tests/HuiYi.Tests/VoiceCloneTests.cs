@@ -774,6 +774,45 @@ public sealed class VoiceCloneTests : IDisposable
     }
 
     [Fact]
+    public void VoiceSampleRecorderIgnoresStaleCallbacksFromPreviousSession()
+    {
+        using var recorder = new VoiceSampleRecorder(() => null);
+        var failures = new List<string>();
+        recorder.Failed += msg => failures.Add(msg);
+
+        var tickStep = (long)(Stopwatch.Frequency * 0.25);
+        long clock = 1_000_000;
+
+        // Start session 1, then rapidly start session 2 before old callbacks drain.
+        var session1 = recorder.BeginSimulatedRecordingForTest(clock);
+        var oneSec = new float[VoiceSampleRecorder.SampleRate];
+        Array.Fill(oneSec, 0.5f);
+        recorder.AppendResampled(oneSec, clock += tickStep, expectedSession: session1);
+        Assert.Equal(1.0, recorder.ElapsedSeconds, 3);
+
+        var session2 = recorder.BeginSimulatedRecordingForTest(clock);
+        Assert.NotEqual(session1, session2);
+        Assert.True(recorder.IsRecording);
+        Assert.Equal(0.0, recorder.ElapsedSeconds, 3);
+
+        // Stale DataAvailable packet and stale RecordingStopped error from session 1 must be ignored.
+        recorder.AppendResampled(oneSec, clock += tickStep, expectedSession: session1);
+        recorder.FailActiveRecording("stale mic error", expectedSession: session1);
+        Assert.True(recorder.IsRecording);
+        Assert.Equal(0.0, recorder.ElapsedSeconds, 3);
+        Assert.Empty(failures);
+
+        // Current session 2 accepts samples and handles its own failure normally.
+        recorder.AppendResampled(oneSec, clock += tickStep, expectedSession: session2);
+        Assert.Equal(1.0, recorder.ElapsedSeconds, 3);
+
+        recorder.FailActiveRecording("active mic error", expectedSession: session2);
+        Assert.False(recorder.IsRecording);
+        Assert.Single(failures);
+        Assert.Equal("active mic error", failures[0]);
+    }
+
+    [Fact]
     public async Task SpeakEnginePrioritizesVoiceCloneFallsBackOnFailureAndPreviewsDirectly()
     {
         var shouldFail = false;
