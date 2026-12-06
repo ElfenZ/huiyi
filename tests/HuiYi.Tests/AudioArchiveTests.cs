@@ -6,6 +6,32 @@ namespace HuiYi.Tests;
 public sealed class AudioArchiveTests
 {
     [Fact]
+    public void FindAudioFile_PrefersM4aAndFallsBackToWav()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"会译 录音-{Guid.NewGuid():N}");
+        Assert.Null(AudioArchive.FindAudioFile(dir));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "unrelated.wav"), new byte[100]);
+            var m4a = Path.Combine(dir, "audio.m4a");
+            var wav = Path.Combine(dir, "audio.wav");
+            File.WriteAllBytes(m4a, new byte[44]);
+            Assert.Null(AudioArchive.FindAudioFile(dir));
+
+            using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(new float[128]);
+            Assert.Equal(wav, AudioArchive.FindAudioFile(dir));
+            // The resolver checks size and preference; decoding is handled by the player.
+            File.WriteAllBytes(m4a, new byte[100]);
+            Assert.Equal(m4a, AudioArchive.FindAudioFile(dir));
+            File.Delete(m4a);
+            File.Delete(wav);
+            Assert.Null(AudioArchive.FindAudioFile(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void MixWavsToMonoPcm16_CombinesTwoChannels_AndPruneExpiredDeletesOldAudio()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"huiyi-audio-{Guid.NewGuid():N}");

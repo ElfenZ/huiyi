@@ -12,8 +12,13 @@ public static class AudioArchive
         if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) return null;
         foreach (var name in Candidates)
         {
-            var full = Path.Combine(sessionFolder, name);
-            if (File.Exists(full) && new FileInfo(full).Length > 44) return full;
+            try
+            {
+                var file = new FileInfo(Path.Combine(sessionFolder, name));
+                if (file.Exists && file.Length > 44) return file.FullName;
+            }
+            catch (IOException) { } // The recording may have been removed since the folder was opened.
+            catch (UnauthorizedAccessException) { }
         }
         return null;
     }

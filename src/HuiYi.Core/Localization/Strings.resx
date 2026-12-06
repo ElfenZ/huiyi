@@ -4646,4 +4646,16 @@
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）</value>
   </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>打开录音文件</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>在文件夹中显示</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>无法打开本机录音，请检查文件和系统的默认播放器。</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。</value>
+  </data>
 </root>
