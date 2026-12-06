@@ -526,6 +526,7 @@
                                 <TextBlock x:Name="VersionText" FontSize="13" VerticalAlignment="Center"/>
                             </DockPanel>
                             <TextBlock x:Name="UpdateText" Style="{StaticResource Helper}" TextWrapping="Wrap"/>
+                            <Button Content="{local:Loc Key='GitHub 开源仓库 ↗'}" Style="{StaticResource GhostBtn}" HorizontalAlignment="Left" Margin="-6,4,0,0" Click="OpenGitHub_Click"/>
                         </StackPanel>
                     </Border>
                     <TextBlock x:Name="AboutText" Style="{StaticResource Helper}" Margin="2,4,0,0" TextWrapping="Wrap"/>

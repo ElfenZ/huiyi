@@ -1432,6 +1432,8 @@ public partial class SettingsWindow : Window
         if (found) UpdateWindow.ShowFor(model, App.Updates);
     }
 
+    private void OpenGitHub_Click(object sender, RoutedEventArgs e) => Native.Open(ReleaseCheck.RepoUrl);
+
     // MARK: General & Speech Models
 
     private void FillAsrLanguages()

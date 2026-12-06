@@ -4122,4 +4122,13 @@
   <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
     <value>已開啟「我的聲音」：雲端音色無法使用時，自動退回至此 Windows {0}語音。</value>
   </data>
+  <data name="GitHub 开源仓库 ↗" xml:space="preserve">
+    <value>GitHub 開源倉庫 ↗</value>
+  </data>
+  <data name="GitHub 开源仓库" xml:space="preserve">
+    <value>GitHub 開源倉庫</value>
+  </data>
+  <data name="无法打开浏览器" xml:space="preserve">
+    <value>無法開啟瀏覽器</value>
+  </data>
 </root>

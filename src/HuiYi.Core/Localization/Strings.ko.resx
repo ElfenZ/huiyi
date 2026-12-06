@@ -4122,4 +4122,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
     <value>「내 목소리」가 켜져 있습니다. 클라우드 음성을 사용할 수 없을 때 이 Windows {0} 음성으로 자동 전환됩니다.</value>
   </data>
+  <data name="GitHub 开源仓库 ↗" xml:space="preserve">
+    <value>GitHub 저장소 ↗</value>
+  </data>
+  <data name="GitHub 开源仓库" xml:space="preserve">
+    <value>GitHub 저장소</value>
+  </data>
+  <data name="无法打开浏览器" xml:space="preserve">
+    <value>브라우저를 열 수 없습니다</value>
+  </data>
 </root>

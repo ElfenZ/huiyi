@@ -55,6 +55,7 @@ public sealed class SettingsFragment : Fragment
     private View? rowBattery;
     private View? rowExportLog;
     private View? rowUpdate;
+    private View? rowGitHub;
 
     private TextView? shortcutsHeader;
     private TextView? aiTitle;
@@ -130,6 +131,8 @@ public sealed class SettingsFragment : Fragment
     private TextView? updateTitle;
     private TextView? updateSub;
     private TextView? updateBadge;
+    private TextView? githubTitle;
+    private TextView? githubSub;
 
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
     private bool isStarted;
@@ -189,6 +192,7 @@ public sealed class SettingsFragment : Fragment
         rowBattery = null;
         rowExportLog = null;
         rowUpdate = null;
+        rowGitHub = null;
 
         shortcutsHeader = null;
         aiTitle = null;
@@ -264,6 +268,8 @@ public sealed class SettingsFragment : Fragment
         updateTitle = null;
         updateSub = null;
         updateBadge = null;
+        githubTitle = null;
+        githubSub = null;
 
         base.OnDestroyView();
     }
@@ -292,6 +298,7 @@ public sealed class SettingsFragment : Fragment
         rowBattery = root.FindViewById<View>(Resource.Id.settingsRowBattery);
         rowExportLog = root.FindViewById<View>(Resource.Id.settingsRowExportLog);
         rowUpdate = root.FindViewById<View>(Resource.Id.settingsRowUpdate);
+        rowGitHub = root.FindViewById<View>(Resource.Id.settingsRowGitHub);
 
         shortcutsHeader = root.FindViewById<TextView>(Resource.Id.settingsShortcutsHeader);
         aiTitle = root.FindViewById<TextView>(Resource.Id.settingsAiTitle);
@@ -367,6 +374,8 @@ public sealed class SettingsFragment : Fragment
         updateTitle = root.FindViewById<TextView>(Resource.Id.settingsUpdateTitle);
         updateSub = root.FindViewById<TextView>(Resource.Id.settingsUpdateSub);
         updateBadge = root.FindViewById<TextView>(Resource.Id.settingsUpdateBadge);
+        githubTitle = root.FindViewById<TextView>(Resource.Id.settingsGitHubTitle);
+        githubSub = root.FindViewById<TextView>(Resource.Id.settingsGitHubSub);
     }
 
     private void WireEvents()
@@ -463,6 +472,7 @@ public sealed class SettingsFragment : Fragment
         if (rowBattery != null) rowBattery.Click += (_, _) => OnBatteryClicked();
         if (rowExportLog != null) rowExportLog.Click += (_, _) => OnExportLogClicked();
         if (rowUpdate != null) rowUpdate.Click += (_, _) => OnUpdateClicked();
+        if (rowGitHub != null) rowGitHub.Click += (_, _) => OnGitHubClicked();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -716,6 +726,9 @@ public sealed class SettingsFragment : Fragment
                 ApplyBadge(updateBadge, L.T("检查更新"), ColorPrimary, ColorPrimarySoft, dp);
             }
         }
+
+        if (githubTitle != null) githubTitle.Text = L.T("GitHub 开源仓库");
+        if (githubSub != null) githubSub.Text = ReleaseCheck.RepoUrl.Replace("https://", "", StringComparison.OrdinalIgnoreCase);
     }
 
     // MARK: Actions & Pickers
@@ -1669,6 +1682,19 @@ public sealed class SettingsFragment : Fragment
         if (!IsAlive() || Activity == null) return;
         activeDialog?.Dismiss();
         activeDialog = AndroidUpdateDialog.Show(Activity, Model.Updates, release, Model.Ui);
+    }
+
+    private void OnGitHubClicked()
+    {
+        if (!IsAlive()) return;
+        try
+        {
+            StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(ReleaseCheck.RepoUrl)));
+        }
+        catch (ActivityNotFoundException)
+        {
+            ShowToast(L.T("无法打开浏览器"));
+        }
     }
 
     // MARK: Helpers
