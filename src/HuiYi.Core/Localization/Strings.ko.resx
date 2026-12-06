@@ -3960,4 +3960,166 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
     <value>모든 다운로드 경로가 시간 초과되거나 실패했습니다. 네트워크를 확인하거나 「브라우저 다운로드」를 눌러주세요.</value>
   </data>
+  <data name="未找到可用的真实麦克风（已自动排除虚拟麦克风）" xml:space="preserve">
+    <value>사용 가능한 실제 마이크를 찾을 수 없습니다 (가상 마이크는 자동 제외됨)</value>
+  </data>
+  <data name="麦克风音频格式不受支持：" xml:space="preserve">
+    <value>지원되지 않는 마이크 오디오 형식: </value>
+  </data>
+  <data name="麦克风录音中断：" xml:space="preserve">
+    <value>마이크 녹음이 중단되었습니다: </value>
+  </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>Alibaba Cloud Bailian</value>
+  </data>
+  <data name="MiniMax" xml:space="preserve">
+    <value>MiniMax</value>
+  </data>
+  <data name="优先用我的声音播报（云端音色克隆）" xml:space="preserve">
+    <value>내 목소리로 우선 송출 (클라우드 음성 복제)</value>
+  </data>
+  <data name="获取 Key ↗" xml:space="preserve">
+    <value>Key 발급 ↗</value>
+  </data>
+  <data name="参考朗读文本" xml:space="preserve">
+    <value>참조 낭독 텍스트</value>
+  </data>
+  <data name="安静环境下朗读 10~15 秒后点击停止并自动复刻；导入硅基流动音频时请填入对应原文" xml:space="preserve">
+    <value>조용한 환경에서 10~15초 동안 읽은 뒤 중지를 누르면 자동 복제됩니다. SiliconFlow 오디오를 가져올 때는 해당 원문을 입력하세요.</value>
+  </data>
+  <data name="音色 ID" xml:space="preserve">
+    <value>음색 ID</value>
+  </data>
+  <data name="复刻后自动填入，也可粘贴已有音色 ID" xml:space="preserve">
+    <value>복제 후 자동 입력되며, 기존 음색 ID를 붙여넣을 수도 있습니다</value>
+  </data>
+  <data name="🎙 录制复刻" xml:space="preserve">
+    <value>🎙 녹음 및 복제</value>
+  </data>
+  <data name="导入音频" xml:space="preserve">
+    <value>오디오 가져오기</value>
+  </data>
+  <data name="▶ 试听我的声音" xml:space="preserve">
+    <value>▶ 내 목소리 미리 듣기</value>
+  </data>
+  <data name="✓ 已保存独立 Key" xml:space="preserve">
+    <value>✓ 별도 Key 저장됨</value>
+  </data>
+  <data name="✓ 已复用 AI 服务中的 {0} Key" xml:space="preserve">
+    <value>✓ AI 서비스의 {0} Key 재사용 중</value>
+  </data>
+  <data name="未配置 Key，请先填写或到「AI 服务」添加" xml:space="preserve">
+    <value>Key가 설정되지 않았습니다. 아래에 입력하거나 「AI 서비스」에서 추가하세요</value>
+  </data>
+  <data name="⏹ 停止并复刻 ({0}:{1:00})" xml:space="preserve">
+    <value>⏹ 중지 및 복제 ({0}:{1:00})</value>
+  </data>
+  <data name="试听中…" xml:space="preserve">
+    <value>미리 듣는 중…</value>
+  </data>
+  <data name="请先输入 API Key" xml:space="preserve">
+    <value>먼저 API Key를 입력하세요</value>
+  </data>
+  <data name="保存 API Key 失败，请重试" xml:space="preserve">
+    <value>API Key 저장에 실패했습니다. 다시 시도해 주세요</value>
+  </data>
+  <data name="✓ 已保存独立 API Key" xml:space="preserve">
+    <value>✓ 별도 API Key가 저장되었습니다</value>
+  </data>
+  <data name="已清除独立 API Key" xml:space="preserve">
+    <value>별도 API Key가 삭제되었습니다</value>
+  </data>
+  <data name="请先配置 API Key，或到「AI 服务」添加对应平台" xml:space="preserve">
+    <value>먼저 API Key를 설정하거나 「AI 서비스」에서 해당 플랫폼을 추가하세요</value>
+  </data>
+  <data name="硅基流动复刻音色需要填写参考音频对应的原文" xml:space="preserve">
+    <value>SiliconFlow 음성 복제에는 참조 오디오의 원문이 필요합니다</value>
+  </data>
+  <data name="正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）" xml:space="preserve">
+    <value>참조 오디오 녹음 중… {0}:{1:00} (10~15초 권장, 최대 30초)</value>
+  </data>
+  <data name="停止录音失败，请重试" xml:space="preserve">
+    <value>녹음 중지에 실패했습니다. 다시 시도해 주세요</value>
+  </data>
+  <data name="录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试" xml:space="preserve">
+    <value>녹음 시간이 {0:0}초 미만입니다. 최소 3초 이상 읽은 후 다시 시도하세요</value>
+  </data>
+  <data name="选择参考音频文件" xml:space="preserve">
+    <value>참조 오디오 파일 선택</value>
+  </data>
+  <data name="音频文件" xml:space="preserve">
+    <value>오디오 파일</value>
+  </data>
+  <data name="未找到所选音频文件" xml:space="preserve">
+    <value>선택한 오디오 파일을 찾을 수 없습니다</value>
+  </data>
+  <data name="所选音频文件为空" xml:space="preserve">
+    <value>선택한 오디오 파일이 비어 있습니다</value>
+  </data>
+  <data name="音频文件不能超过 10 MB，请剪短后重试" xml:space="preserve">
+    <value>오디오 파일은 10 MB를 초과할 수 없습니다. 길이를 줄인 후 다시 시도하세요</value>
+  </data>
+  <data name="读取音频文件失败，请检查文件权限后重试" xml:space="preserve">
+    <value>오디오 파일을 읽지 못했습니다. 파일 권한을 확인한 후 다시 시도하세요</value>
+  </data>
+  <data name="正在上传参考音频并复刻音色，请稍候…" xml:space="preserve">
+    <value>참조 오디오를 업로드하고 음색을 복제하는 중입니다…</value>
+  </data>
+  <data name="✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果" xml:space="preserve">
+    <value>✓ 음색 복제가 완료되었습니다. 「▶ 내 목소리 미리 듣기」를 눌러 확인하세요</value>
+  </data>
+  <data name="已取消音色复刻" xml:space="preserve">
+    <value>음색 복제가 취소되었습니다</value>
+  </data>
+  <data name="请先录制/导入复刻音色，或粘贴已有音色 ID" xml:space="preserve">
+    <value>먼저 녹음/가져오기로 음색을 복제하거나 기존 음색 ID를 붙여넣으세요</value>
+  </data>
+  <data name="正在合成试听语音…" xml:space="preserve">
+    <value>미리 듣기 음성을 합성하는 중…</value>
+  </data>
+  <data name="播报引擎尚未就绪，请先完成识别模型下载" xml:space="preserve">
+    <value>음성 송출 엔진이 준비되지 않았습니다. 먼저 음성 인식 모델 다운로드를 완료하세요</value>
+  </data>
+  <data name="✓ 试听播放完成" xml:space="preserve">
+    <value>✓ 미리 듣기 재생 완료</value>
+  </data>
+  <data name="未配置 API Key 或音色 ID，请检查后重试" xml:space="preserve">
+    <value>API Key 또는 음색 ID가 설정되지 않았습니다. 확인 후 다시 시도하세요</value>
+  </data>
+  <data name="API Key 无效或没有权限，请检查后重新填写" xml:space="preserve">
+    <value>API Key가 유효하지 않거나 권한이 없습니다. 확인 후 다시 입력하세요</value>
+  </data>
+  <data name="请求过于频繁或额度不足，请稍后再试" xml:space="preserve">
+    <value>요청이 너무 많거나 할당량이 부족합니다. 잠시 후 다시 시도하세요</value>
+  </data>
+  <data name="请求超时，请检查网络连接后重试" xml:space="preserve">
+    <value>요청 시간이 초과되었습니다. 네트워크 연결을 확인한 후 다시 시도하세요</value>
+  </data>
+  <data name="无法连接到云端服务，请检查网络或代理设置" xml:space="preserve">
+    <value>클라우드 서비스에 연결할 수 없습니다. 네트워크 또는 프록시 설정을 확인하세요</value>
+  </data>
+  <data name="云端复刻请求被拒绝，请检查模型、音频格式或音色配额" xml:space="preserve">
+    <value>클라우드 복제 요청이 거부되었습니다. 모델, 오디오 형식 또는 음색 할당량을 확인하세요</value>
+  </data>
+  <data name="云端合成请求被拒绝，请检查模型与音色 ID 是否匹配" xml:space="preserve">
+    <value>클라우드 음성 합성 요청이 거부되었습니다. 모델과 음색 ID가 일치하는지 확인하세요</value>
+  </data>
+  <data name="云端返回格式异常，请稍后重试" xml:space="preserve">
+    <value>클라우드 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도하세요</value>
+  </data>
+  <data name="云端未返回有效音频，请检查音色 ID 与模型" xml:space="preserve">
+    <value>클라우드에서 유효한 오디오를 반환하지 않았습니다. 음색 ID와 모델을 확인하세요</value>
+  </data>
+  <data name="音色复刻失败，请检查网络、Key 与参考音频后重试" xml:space="preserve">
+    <value>음색 복제에 실패했습니다. 네트워크, Key 및 참조 오디오를 확인한 후 다시 시도하세요</value>
+  </data>
+  <data name="试听失败，请检查网络、Key 与音色 ID 后重试" xml:space="preserve">
+    <value>미리 듣기에 실패했습니다. 네트워크, Key 및 음색 ID를 확인한 후 다시 시도하세요</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。" xml:space="preserve">
+    <value>「내 목소리」가 켜져 있습니다. 오프라인 대체 음성이 필요하면 Windows 기본 {0} 음성 팩을 설치할 수 있습니다 (Windows 업데이트에서 수십 MB 다운로드, 관리자 권한 필요).</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
+    <value>「내 목소리」가 켜져 있습니다. 클라우드 음성을 사용할 수 없을 때 이 Windows {0} 음성으로 자동 전환됩니다.</value>
+  </data>
 </root>

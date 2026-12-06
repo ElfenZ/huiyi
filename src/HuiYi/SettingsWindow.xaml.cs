@@ -1,3 +1,4 @@
+using System.IO;
 using HuiYi.Localization;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,6 +16,12 @@ public partial class SettingsWindow : Window
     private AsrModel? downloadingModel;
     private int downloadPercent;
     private CancellationTokenSource? modelDownloadCts;
+    private VoiceSampleRecorder? voiceRecorder;
+    private CancellationTokenSource? voiceCloneCts;
+    private bool cloneEnrolling;
+    private bool clonePreviewing;
+    private bool cloneVoiceIdDirty;
+    private bool closing;
 
     public SettingsWindow(AppModel model)
     {
@@ -75,7 +82,12 @@ public partial class SettingsWindow : Window
         App.Updates.Changed += () => Dispatcher.BeginInvoke(RenderUpdates);
         RenderUpdates();
 
-        model.Ai.Changed += () => Dispatcher.BeginInvoke(RenderKey);
+        model.Ai.Changed += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (closing) return;
+            RenderKey();
+            RenderVoiceClone();
+        });
         // The translation switch also lives in the panel and the tray menu.
         model.StateChanged += () =>
         {
@@ -89,17 +101,27 @@ public partial class SettingsWindow : Window
             RenderSyncStatus();
         };
         model.Voices.Changed += OnVoicesChanged;
+        Closing += (_, _) =>
+        {
+            closing = true;
+            FlushCloneVoiceId();
+            StopAndDisposeRecorder();
+            CancelVoiceCloneTask();
+        };
+        Deactivated += (_, _) => FlushCloneVoiceId();
         Closed += (_, _) =>
         {
             model.Voices.Changed -= OnVoicesChanged;
             modelDownloadCts?.Cancel();
         };
-        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderVoiceLibraryCount(); RenderModels(); RenderSyncStatus(); };
+        Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderVoiceClone(); RenderVoiceLibraryCount(); RenderModels(); RenderSyncStatus(); };
+        ClonePromptBox.Text = VoiceCloneProvider.DefaultSampleText;
         RenderProviders();
         RenderKey();
         RenderCable();
         _ = RefreshDevices();
         RenderVoices();
+        RenderVoiceClone(reloadFields: true);
         RenderModels();
         InitSyncUi();
         loading = false;
@@ -176,6 +198,7 @@ public partial class SettingsWindow : Window
         Fill(PresetBox, ProviderPreset.All.Select(p => (p.Id, L.T(p.Name))).ToArray(), preset);
         RenderUpdates();
         RenderVoices();
+        RenderVoiceClone();
         RenderKey();
         FillSyncPresets();
         RenderSyncFieldsForPreset();
@@ -536,6 +559,7 @@ public partial class SettingsWindow : Window
         model.Ai.Refresh();
         _ = model.Ai.Check();
         LoadEditor(model.Settings.ActiveProvider());
+        RenderVoiceClone();
     }
 
     private void AddProvider_Click(object sender, RoutedEventArgs e)
@@ -549,6 +573,7 @@ public partial class SettingsWindow : Window
         model.Ai.Refresh();
         RenderProviders();
         RenderKey();
+        RenderVoiceClone();
         PresetBox.Focus();
     }
 
@@ -605,6 +630,7 @@ public partial class SettingsWindow : Window
         await model.Ai.Check();
         SaveBtn.IsEnabled = true;
         RenderKey();
+        RenderVoiceClone();
     }
 
     private async void FetchModels_Click(object sender, RoutedEventArgs e)
@@ -642,6 +668,7 @@ public partial class SettingsWindow : Window
         if (model.Ai.HasKey) _ = model.Ai.Check();
         RenderProviders();
         RenderKey();
+        RenderVoiceClone();
     }
 
     private void GetKey_Click(object sender, RoutedEventArgs e)
@@ -690,11 +717,16 @@ public partial class SettingsWindow : Window
             UiText.Set(VoiceInstallBtn, "Content", () => L.F("一键安装{0}语音", name));
             VoiceInstallBtn.IsEnabled = true;
         }
-        UiText.Set(VoiceHelp, "Text", () => ming && !model.Settings.Voices.ContainsKey(lang)
-            ? L.F("当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个 Windows 声音则改用它。", name)
-            : missing
-                ? L.F("安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。装好后在这里选声音、试听。", name)
-                : L.F("播报{0}时使用的 Windows 语音。", name));
+        var cloneOn = model.Settings.VoiceClone.Enabled;
+        UiText.Set(VoiceHelp, "Text", () => cloneOn
+            ? missing
+                ? L.F("已开启「我的声音」。如需离线兜底，可安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。", name)
+                : L.F("已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。", name)
+            : ming && !model.Settings.Voices.ContainsKey(lang)
+                ? L.F("当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个 Windows 声音则改用它。", name)
+                : missing
+                    ? L.F("安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。装好后在这里选声音、试听。", name)
+                    : L.F("播报{0}时使用的 Windows 语音。", name));
     }
 
     private bool installingVoice;
@@ -739,24 +771,522 @@ public partial class SettingsWindow : Window
         model.SaveSettings();
     }
 
+    private static string PreviewSampleFor(string lang) => lang switch
+    {
+        "zh-CN" => "你好，我这边能听清楚。",
+        "zh-TW" => "你好，我這邊聽得很清楚。",
+        "ja" => "こんにちは、よく聞こえています。",
+        "ko" => "안녕하세요, 잘 들립니다.",
+        "es" => "Hola, te escucho bien.",
+        "fr" => "Bonjour, je vous entends bien.",
+        "de" => "Hallo, ich höre Sie gut.",
+        "pt" => "Olá, estou ouvindo bem.",
+        _ => "Hi, I can hear you clearly.",
+    };
+
     private async void TryVoice_Click(object sender, RoutedEventArgs e)
     {
         var lang = SpeakLanguage();
-        var sample = lang switch
-        {
-            "zh-CN" => "你好，我这边能听清楚。",
-            "zh-TW" => "你好，我這邊聽得很清楚。",
-            "ja" => "こんにちは、よく聞こえています。",
-            "ko" => "안녕하세요, 잘 들립니다.",
-            "es" => "Hola, te escucho bien.",
-            "fr" => "Bonjour, je vous entends bien.",
-            "de" => "Hallo, ich höre Sie gut.",
-            "pt" => "Olá, estou ouvindo bem.",
-            _ => "Hi, I can hear you clearly.",
-        };
         if (!await model.EnsureEngines()) return;
-        await model.Speak!.SayIntoRoom(sample, lang, intoRoom: false);
+        await model.Speak!.SayIntoRoom(PreviewSampleFor(lang), lang, intoRoom: false);
     }
+
+    // MARK: Voice Cloning ("我的声音")
+
+    private string CurrentCloneProvider() =>
+        TagOf(CloneProviderBox) is { Length: > 0 } p ? p : VoiceCloneProvider.Find(model.Settings.VoiceClone.Provider).Id;
+
+    private void RenderVoiceClone(bool reloadFields = false)
+    {
+        var vc = model.Settings.VoiceClone;
+        var info = VoiceCloneProvider.Find(vc.Provider);
+        var was = loading;
+        loading = true;
+        CloneVoiceOn.IsChecked = vc.Enabled;
+        CloneVoicePanel.Visibility = vc.Enabled ? Visibility.Visible : Visibility.Collapsed;
+        Fill(CloneProviderBox, VoiceCloneProvider.All.Select(p => (p.Id, L.T(p.Name))).ToArray(), info.Id);
+        var currentModel = vc.ModelFor(info.Id);
+        var models = info.Models.Contains(currentModel, StringComparer.Ordinal)
+            ? info.Models
+            : [currentModel, .. info.Models];
+        Fill(CloneModelBox, models.Select(m => (m, m)).ToArray(), currentModel);
+        if (reloadFields || !CloneVoiceIdBox.IsKeyboardFocused)
+            CloneVoiceIdBox.Text = vc.VoiceIdFor(info.Id) ?? "";
+        loading = was;
+
+        var hasStandalone = AIKey.Read(VoiceCloneProvider.KeyId(info.Id)) != null;
+        var creds = VoiceCloneClient.ResolveCredentials(model.Settings, info.Id);
+        if (hasStandalone)
+        {
+            UiText.Set(CloneKeyStatusText, "Text", () => L.T("✓ 已保存独立 Key"));
+            CloneKeyStatusText.Foreground = Theme.OnAir;
+        }
+        else if (creds is { ReusedFromAi: true })
+        {
+            var providerName = info.Name;
+            UiText.Set(CloneKeyStatusText, "Text", () => L.F("✓ 已复用 AI 服务中的 {0} Key", L.T(providerName)));
+            CloneKeyStatusText.Foreground = Theme.OnAir;
+        }
+        else
+        {
+            UiText.Set(CloneKeyStatusText, "Text", () => L.T("未配置 Key，请先填写或到「AI 服务」添加"));
+            CloneKeyStatusText.Foreground = Theme.Warn;
+        }
+        CloneKeyClearBtn.Visibility = hasStandalone ? Visibility.Visible : Visibility.Collapsed;
+        CloneKeyLink.Visibility = info.KeyUrl.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateVoiceCloneButtons();
+    }
+
+    private void UpdateVoiceCloneButtons()
+    {
+        var recording = voiceRecorder?.IsRecording == true;
+        var busy = cloneEnrolling || clonePreviewing;
+        CloneProviderBox.IsEnabled = !recording && !busy;
+        CloneModelBox.IsEnabled = !recording && !busy;
+        CloneKeyBox.IsEnabled = !recording && !cloneEnrolling;
+        CloneKeySaveBtn.IsEnabled = !recording && !cloneEnrolling;
+        CloneKeyClearBtn.IsEnabled = !recording && !cloneEnrolling;
+        CloneVoiceIdBox.IsEnabled = !recording && !cloneEnrolling;
+        ClonePromptBox.IsEnabled = !recording && !cloneEnrolling;
+        CloneRecordBtn.IsEnabled = !busy;
+        CloneImportBtn.IsEnabled = !recording && !busy;
+        ClonePreviewBtn.IsEnabled = !recording && !busy;
+
+        if (recording)
+        {
+            var sec = (int)Math.Floor(voiceRecorder!.ElapsedSeconds);
+            UiText.Set(CloneRecordBtn, "Content", () => L.F("⏹ 停止并复刻 ({0}:{1:00})", sec / 60, sec % 60));
+            CloneRecordBtn.Style = (Style)FindResource("DangerBtn");
+        }
+        else
+        {
+            UiText.Set(CloneRecordBtn, "Content", () => L.T("🎙 录制复刻"));
+            CloneRecordBtn.Style = (Style)FindResource("PrimaryBtn");
+        }
+
+        UiText.Set(ClonePreviewBtn, "Content", () => clonePreviewing ? L.T("试听中…") : L.T("▶ 试听我的声音"));
+    }
+
+    private void SetCloneStatus(Func<string> message, Brush brush)
+    {
+        UiText.Set(CloneStatusText, "Text", message);
+        CloneStatusText.Foreground = brush;
+        CloneStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void ClearCloneStatus()
+    {
+        CloneStatusText.Visibility = Visibility.Collapsed;
+    }
+
+    private CancellationTokenSource ReplaceCloneCts()
+    {
+        CancelVoiceCloneTask();
+        var cts = new CancellationTokenSource();
+        voiceCloneCts = cts;
+        return cts;
+    }
+
+    private void StopAndDisposeRecorder()
+    {
+        var recorder = voiceRecorder;
+        voiceRecorder = null;
+        if (recorder == null) return;
+        try { recorder.Dispose(); }
+        catch (Exception ex) { Log.Debug($"voice-clone: recorder dispose failed {ex.GetType().Name}"); }
+    }
+
+    private void CancelVoiceCloneTask()
+    {
+        var cts = voiceCloneCts;
+        voiceCloneCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); }
+        catch { }
+    }
+
+    private void FlushCloneVoiceId()
+    {
+        if (!cloneVoiceIdDirty) return;
+        cloneVoiceIdDirty = false;
+        model.SaveSettings();
+    }
+
+    private void CloneVoiceOn_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        FlushCloneVoiceId();
+        var on = CloneVoiceOn.IsChecked == true;
+        if (!on && voiceRecorder?.IsRecording == true)
+        {
+            StopAndDisposeRecorder();
+            ClearCloneStatus();
+        }
+        model.Settings.VoiceClone.Enabled = on;
+        model.SaveSettings();
+        RenderVoiceClone();
+        RenderVoices();
+    }
+
+    private void CloneProvider_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        var provider = TagOf(CloneProviderBox);
+        if (provider.Length == 0) return;
+        FlushCloneVoiceId();
+        model.Settings.VoiceClone.Provider = provider;
+        model.SaveSettings();
+        CloneKeyBox.Clear();
+        ClearCloneStatus();
+        RenderVoiceClone(reloadFields: true);
+    }
+
+    private void CloneModel_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        var provider = CurrentCloneProvider();
+        var m = TagOf(CloneModelBox);
+        if (m.Length == 0) return;
+        model.Settings.VoiceClone.SetModel(provider, m);
+        model.SaveSettings();
+    }
+
+    private void CloneKeySave_Click(object sender, RoutedEventArgs e)
+    {
+        var provider = CurrentCloneProvider();
+        var key = CloneKeyBox.Password.Trim();
+        if (key.Length == 0)
+        {
+            SetCloneStatus(() => L.T("请先输入 API Key"), Theme.Warn);
+            CloneKeyBox.Focus();
+            return;
+        }
+        if (!AIKey.Save(VoiceCloneProvider.KeyId(provider), key))
+        {
+            SetCloneStatus(() => L.T("保存 API Key 失败，请重试"), Theme.Warn);
+            return;
+        }
+        CloneKeyBox.Clear();
+        RenderVoiceClone();
+        SetCloneStatus(() => L.T("✓ 已保存独立 API Key"), Theme.OnAir);
+    }
+
+    private void CloneKeyClear_Click(object sender, RoutedEventArgs e)
+    {
+        var provider = CurrentCloneProvider();
+        AIKey.Remove(VoiceCloneProvider.KeyId(provider));
+        CloneKeyBox.Clear();
+        RenderVoiceClone();
+        SetCloneStatus(() => L.T("已清除独立 API Key"), Theme.Grey);
+    }
+
+    private void CloneGetKey_Click(object sender, RoutedEventArgs e)
+    {
+        var url = VoiceCloneProvider.Find(CurrentCloneProvider()).KeyUrl;
+        if (url.Length > 0) Native.Open(url);
+    }
+
+    private void CloneVoiceId_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (loading) return;
+        var provider = CurrentCloneProvider();
+        var value = CloneVoiceIdBox.Text.Trim();
+        var existing = model.Settings.VoiceClone.VoiceIdFor(provider) ?? "";
+        if (value == existing) return;
+        model.Settings.VoiceClone.SetVoiceId(provider, value);
+        cloneVoiceIdDirty = true;
+    }
+
+    private void CloneVoiceId_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        FlushCloneVoiceId();
+    }
+
+    private async void CloneRecord_Click(object sender, RoutedEventArgs e)
+    {
+        if (cloneEnrolling || clonePreviewing) return;
+
+        if (voiceRecorder is { IsRecording: true } active)
+        {
+            await FinishRecordingAndEnrollAsync(active);
+            return;
+        }
+
+        var provider = CurrentCloneProvider();
+        var info = VoiceCloneProvider.Find(provider);
+        if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
+        {
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            CloneKeyBox.Focus();
+            return;
+        }
+        if (info.NeedsSampleText && string.IsNullOrWhiteSpace(ClonePromptBox.Text))
+        {
+            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+            ClonePromptBox.Focus();
+            return;
+        }
+
+        StopAndDisposeRecorder();
+        var recorder = new VoiceSampleRecorder(model.Routing.MyMicId);
+        // WASAPI capture callbacks run on a worker thread: always use async Dispatcher.BeginInvoke
+        // (never synchronous Dispatcher.Invoke) so StopAndBuildWav() cannot deadlock the capture thread.
+        recorder.ElapsedChanged += sec =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (closing || !ReferenceEquals(voiceRecorder, recorder) || !recorder.IsRecording) return;
+                var totalSec = (int)Math.Floor(sec);
+                UiText.Set(CloneRecordBtn, "Content", () => L.F("⏹ 停止并复刻 ({0}:{1:00})", totalSec / 60, totalSec % 60));
+                SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", totalSec / 60, totalSec % 60), Theme.Primary);
+            });
+        };
+        recorder.AutoStopped += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
+                _ = FinishRecordingAndEnrollAsync(recorder);
+            });
+        };
+        recorder.Failed += err =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
+                StopAndDisposeRecorder();
+                SetCloneStatus(() => err, Theme.Warn);
+                UpdateVoiceCloneButtons();
+            });
+        };
+
+        voiceRecorder = recorder;
+        recorder.Start();
+        if (!recorder.IsRecording)
+        {
+            UpdateVoiceCloneButtons();
+            return;
+        }
+        UpdateVoiceCloneButtons();
+        SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", 0, 0), Theme.Primary);
+    }
+
+    private async Task FinishRecordingAndEnrollAsync(VoiceSampleRecorder recorder)
+    {
+        if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
+        voiceRecorder = null;
+        UpdateVoiceCloneButtons();
+
+        (byte[] WavBytes, double Seconds) recorded;
+        try
+        {
+            recorded = await Task.Run(() =>
+            {
+                try { return recorder.StopAndBuildWav(); }
+                finally { recorder.Dispose(); }
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"voice-clone: recorder stop failed {ex.GetType().Name}");
+            if (!closing)
+            {
+                SetCloneStatus(() => L.T("停止录音失败，请重试"), Theme.Warn);
+                UpdateVoiceCloneButtons();
+            }
+            return;
+        }
+
+        if (closing) return;
+        if (recorded.Seconds < VoiceSampleRecorder.MinSeconds)
+        {
+            SetCloneStatus(() => L.F("录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试", VoiceSampleRecorder.MinSeconds), Theme.Warn);
+            UpdateVoiceCloneButtons();
+            return;
+        }
+
+        var provider = CurrentCloneProvider();
+        var info = VoiceCloneProvider.Find(provider);
+        var promptText = ClonePromptBox.Text.Trim();
+        if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
+        {
+            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+            ClonePromptBox.Focus();
+            UpdateVoiceCloneButtons();
+            return;
+        }
+        await EnrollAudioAsync(provider, recorded.WavBytes, "sample.wav", promptText);
+    }
+
+    private async void CloneImport_Click(object sender, RoutedEventArgs e)
+    {
+        if (voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
+
+        var provider = CurrentCloneProvider();
+        var info = VoiceCloneProvider.Find(provider);
+        if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
+        {
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            CloneKeyBox.Focus();
+            return;
+        }
+        var promptText = ClonePromptBox.Text.Trim();
+        if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
+        {
+            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+            ClonePromptBox.Focus();
+            return;
+        }
+
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L.T("选择参考音频文件"),
+            Filter = $"{L.T("音频文件")} (*.wav;*.mp3;*.m4a)|*.wav;*.mp3;*.m4a|{L.T("所有文件")} (*.*)|*.*",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        const long MaxAudioBytes = 10L * 1024 * 1024;
+        var path = dlg.FileName;
+        if (!File.Exists(path))
+        {
+            SetCloneStatus(() => L.T("未找到所选音频文件"), Theme.Warn);
+            return;
+        }
+        var fi = new FileInfo(path);
+        if (fi.Length == 0)
+        {
+            SetCloneStatus(() => L.T("所选音频文件为空"), Theme.Warn);
+            return;
+        }
+        if (fi.Length > MaxAudioBytes)
+        {
+            SetCloneStatus(() => L.T("音频文件不能超过 10 MB，请剪短后重试"), Theme.Warn);
+            return;
+        }
+
+        byte[] audioBytes;
+        try
+        {
+            audioBytes = await File.ReadAllBytesAsync(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"voice-clone: read file failed {ex.GetType().Name}");
+            SetCloneStatus(() => L.T("读取音频文件失败，请检查文件权限后重试"), Theme.Warn);
+            return;
+        }
+
+        await EnrollAudioAsync(provider, audioBytes, Path.GetFileName(path), promptText);
+    }
+
+    private async Task EnrollAudioAsync(string provider, byte[] audioBytes, string fileName, string? promptText)
+    {
+        if (closing) return;
+        cloneEnrolling = true;
+        var cts = ReplaceCloneCts();
+        UpdateVoiceCloneButtons();
+        SetCloneStatus(() => L.T("正在上传参考音频并复刻音色，请稍候…"), Theme.Primary);
+        try
+        {
+            var voiceId = await model.Ai.EnrollVoiceAsync(provider, audioBytes, fileName, promptText, cts.Token);
+            if (closing) return;
+            model.Settings.VoiceClone.SetVoiceId(provider, voiceId);
+            cloneVoiceIdDirty = false;
+            model.SaveSettings();
+            var was = loading;
+            loading = true;
+            if (CurrentCloneProvider() == provider)
+                CloneVoiceIdBox.Text = voiceId;
+            loading = was;
+            SetCloneStatus(() => L.T("✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果"), Theme.OnAir);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), Theme.Grey);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"voice-clone: enroll failed {ex.GetType().Name}");
+            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: true), Theme.Warn);
+        }
+        finally
+        {
+            cloneEnrolling = false;
+            if (ReferenceEquals(voiceCloneCts, cts)) voiceCloneCts = null;
+            cts.Dispose();
+            if (!closing) UpdateVoiceCloneButtons();
+        }
+    }
+
+    private async void ClonePreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
+        FlushCloneVoiceId();
+        var provider = CurrentCloneProvider();
+        if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
+        {
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            CloneKeyBox.Focus();
+            return;
+        }
+        var voiceId = model.Settings.VoiceClone.VoiceIdFor(provider);
+        if (string.IsNullOrWhiteSpace(voiceId))
+        {
+            SetCloneStatus(() => L.T("请先录制/导入复刻音色，或粘贴已有音色 ID"), Theme.Warn);
+            CloneVoiceIdBox.Focus();
+            return;
+        }
+
+        clonePreviewing = true;
+        var cts = ReplaceCloneCts();
+        UpdateVoiceCloneButtons();
+        SetCloneStatus(() => L.T("正在合成试听语音…"), Theme.Primary);
+        try
+        {
+            if (!await model.EnsureEngines())
+            {
+                if (!closing) SetCloneStatus(() => L.T("播报引擎尚未就绪，请先完成识别模型下载"), Theme.Warn);
+                return;
+            }
+            var lang = SpeakLanguage();
+            await model.Speak!.PreviewClonedVoiceAsync(PreviewSampleFor(lang), lang, cts.Token);
+            if (!closing) SetCloneStatus(() => L.T("✓ 试听播放完成"), Theme.OnAir);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!closing) ClearCloneStatus();
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"voice-clone: preview failed {ex.GetType().Name}");
+            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: false), Theme.Warn);
+        }
+        finally
+        {
+            clonePreviewing = false;
+            if (ReferenceEquals(voiceCloneCts, cts)) voiceCloneCts = null;
+            cts.Dispose();
+            if (!closing) UpdateVoiceCloneButtons();
+        }
+    }
+
+    private static Func<string> FormatVoiceCloneError(Exception ex, bool isEnroll) => ex switch
+    {
+        AiException { Failure: AiFailure.NoKey } => () => L.T("未配置 API Key 或音色 ID，请检查后重试"),
+        AiException { Failure: AiFailure.InvalidKey } => () => L.T("API Key 无效或没有权限，请检查后重新填写"),
+        AiException { Failure: AiFailure.RateLimited } => () => L.T("请求过于频繁或额度不足，请稍后再试"),
+        AiException { Failure: AiFailure.Timeout } => () => L.T("请求超时，请检查网络连接后重试"),
+        AiException { Failure: AiFailure.Network } => () => L.T("无法连接到云端服务，请检查网络或代理设置"),
+        AiException { Failure: AiFailure.Http } => () => isEnroll
+            ? L.T("云端复刻请求被拒绝，请检查模型、音频格式或音色配额")
+            : L.T("云端合成请求被拒绝，请检查模型与音色 ID 是否匹配"),
+        AiException { Failure: AiFailure.Parse } => () => L.T("云端返回格式异常，请稍后重试"),
+        InvalidDataException => () => L.T("云端未返回有效音频，请检查音色 ID 与模型"),
+        _ => () => isEnroll
+            ? L.T("音色复刻失败，请检查网络、Key 与参考音频后重试")
+            : L.T("试听失败，请检查网络、Key 与音色 ID 后重试"),
+    };
 
     private bool installing;
 

@@ -3960,4 +3960,166 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
     <value>All download mirrors timed out or failed. Check network or tap "Browser Download".</value>
   </data>
+  <data name="未找到可用的真实麦克风（已自动排除虚拟麦克风）" xml:space="preserve">
+    <value>No real microphone found (virtual microphones are excluded)</value>
+  </data>
+  <data name="麦克风音频格式不受支持：" xml:space="preserve">
+    <value>Unsupported microphone audio format: </value>
+  </data>
+  <data name="麦克风录音中断：" xml:space="preserve">
+    <value>Microphone recording interrupted: </value>
+  </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>Alibaba Cloud Model Studio</value>
+  </data>
+  <data name="MiniMax" xml:space="preserve">
+    <value>MiniMax</value>
+  </data>
+  <data name="优先用我的声音播报（云端音色克隆）" xml:space="preserve">
+    <value>Prefer my voice for playback (cloud voice cloning)</value>
+  </data>
+  <data name="获取 Key ↗" xml:space="preserve">
+    <value>Get key ↗</value>
+  </data>
+  <data name="参考朗读文本" xml:space="preserve">
+    <value>Reference reading text</value>
+  </data>
+  <data name="安静环境下朗读 10~15 秒后点击停止并自动复刻；导入硅基流动音频时请填入对应原文" xml:space="preserve">
+    <value>Read for 10–15 seconds in a quiet room, then click stop to clone automatically. When importing audio for SiliconFlow, enter its transcript.</value>
+  </data>
+  <data name="音色 ID" xml:space="preserve">
+    <value>Voice ID</value>
+  </data>
+  <data name="复刻后自动填入，也可粘贴已有音色 ID" xml:space="preserve">
+    <value>Filled automatically after cloning, or paste an existing voice ID</value>
+  </data>
+  <data name="🎙 录制复刻" xml:space="preserve">
+    <value>🎙 Record &amp; Clone</value>
+  </data>
+  <data name="导入音频" xml:space="preserve">
+    <value>Import audio</value>
+  </data>
+  <data name="▶ 试听我的声音" xml:space="preserve">
+    <value>▶ Preview my voice</value>
+  </data>
+  <data name="✓ 已保存独立 Key" xml:space="preserve">
+    <value>✓ Standalone key saved</value>
+  </data>
+  <data name="✓ 已复用 AI 服务中的 {0} Key" xml:space="preserve">
+    <value>✓ Reusing {0} key from AI services</value>
+  </data>
+  <data name="未配置 Key，请先填写或到「AI 服务」添加" xml:space="preserve">
+    <value>No key configured. Enter one below or add it in AI services.</value>
+  </data>
+  <data name="⏹ 停止并复刻 ({0}:{1:00})" xml:space="preserve">
+    <value>⏹ Stop &amp; Clone ({0}:{1:00})</value>
+  </data>
+  <data name="试听中…" xml:space="preserve">
+    <value>Previewing…</value>
+  </data>
+  <data name="请先输入 API Key" xml:space="preserve">
+    <value>Please enter an API key first</value>
+  </data>
+  <data name="保存 API Key 失败，请重试" xml:space="preserve">
+    <value>Failed to save API key. Please try again.</value>
+  </data>
+  <data name="✓ 已保存独立 API Key" xml:space="preserve">
+    <value>✓ Standalone API key saved</value>
+  </data>
+  <data name="已清除独立 API Key" xml:space="preserve">
+    <value>Standalone API key cleared</value>
+  </data>
+  <data name="请先配置 API Key，或到「AI 服务」添加对应平台" xml:space="preserve">
+    <value>Please configure an API key first, or add this provider in AI services.</value>
+  </data>
+  <data name="硅基流动复刻音色需要填写参考音频对应的原文" xml:space="preserve">
+    <value>SiliconFlow voice cloning requires the transcript of the reference audio.</value>
+  </data>
+  <data name="正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）" xml:space="preserve">
+    <value>Recording reference audio… {0}:{1:00} (10–15 s recommended, max 30 s)</value>
+  </data>
+  <data name="停止录音失败，请重试" xml:space="preserve">
+    <value>Failed to stop recording. Please try again.</value>
+  </data>
+  <data name="录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试" xml:space="preserve">
+    <value>Recording is shorter than {0:0} seconds. Please read for at least 3 seconds and try again.</value>
+  </data>
+  <data name="选择参考音频文件" xml:space="preserve">
+    <value>Select reference audio file</value>
+  </data>
+  <data name="音频文件" xml:space="preserve">
+    <value>Audio files</value>
+  </data>
+  <data name="未找到所选音频文件" xml:space="preserve">
+    <value>Selected audio file was not found.</value>
+  </data>
+  <data name="所选音频文件为空" xml:space="preserve">
+    <value>Selected audio file is empty.</value>
+  </data>
+  <data name="音频文件不能超过 10 MB，请剪短后重试" xml:space="preserve">
+    <value>Audio file must not exceed 10 MB. Please trim it and try again.</value>
+  </data>
+  <data name="读取音频文件失败，请检查文件权限后重试" xml:space="preserve">
+    <value>Failed to read audio file. Please check file permissions and try again.</value>
+  </data>
+  <data name="正在上传参考音频并复刻音色，请稍候…" xml:space="preserve">
+    <value>Uploading reference audio and cloning voice…</value>
+  </data>
+  <data name="✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果" xml:space="preserve">
+    <value>✓ Voice cloned. Click "▶ Preview my voice" to check the result.</value>
+  </data>
+  <data name="已取消音色复刻" xml:space="preserve">
+    <value>Voice cloning cancelled.</value>
+  </data>
+  <data name="请先录制/导入复刻音色，或粘贴已有音色 ID" xml:space="preserve">
+    <value>Please record or import audio to clone a voice first, or paste an existing voice ID.</value>
+  </data>
+  <data name="正在合成试听语音…" xml:space="preserve">
+    <value>Synthesizing voice preview…</value>
+  </data>
+  <data name="播报引擎尚未就绪，请先完成识别模型下载" xml:space="preserve">
+    <value>Playback engine is not ready yet. Please finish downloading the speech model first.</value>
+  </data>
+  <data name="✓ 试听播放完成" xml:space="preserve">
+    <value>✓ Preview finished</value>
+  </data>
+  <data name="未配置 API Key 或音色 ID，请检查后重试" xml:space="preserve">
+    <value>API key or voice ID is missing. Please check and try again.</value>
+  </data>
+  <data name="API Key 无效或没有权限，请检查后重新填写" xml:space="preserve">
+    <value>API key is invalid or lacks permission. Please check and re-enter it.</value>
+  </data>
+  <data name="请求过于频繁或额度不足，请稍后再试" xml:space="preserve">
+    <value>Too many requests or insufficient quota. Please try again later.</value>
+  </data>
+  <data name="请求超时，请检查网络连接后重试" xml:space="preserve">
+    <value>Request timed out. Please check your network and try again.</value>
+  </data>
+  <data name="无法连接到云端服务，请检查网络或代理设置" xml:space="preserve">
+    <value>Cannot reach cloud service. Please check your network or proxy settings.</value>
+  </data>
+  <data name="云端复刻请求被拒绝，请检查模型、音频格式或音色配额" xml:space="preserve">
+    <value>Voice cloning request was rejected. Please check the model, audio format, or voice quota.</value>
+  </data>
+  <data name="云端合成请求被拒绝，请检查模型与音色 ID 是否匹配" xml:space="preserve">
+    <value>Speech synthesis request was rejected. Please check that the model matches the voice ID.</value>
+  </data>
+  <data name="云端返回格式异常，请稍后重试" xml:space="preserve">
+    <value>Unexpected response from cloud service. Please try again later.</value>
+  </data>
+  <data name="云端未返回有效音频，请检查音色 ID 与模型" xml:space="preserve">
+    <value>Cloud service returned no audio. Please check the voice ID and model.</value>
+  </data>
+  <data name="音色复刻失败，请检查网络、Key 与参考音频后重试" xml:space="preserve">
+    <value>Voice cloning failed. Please check your network, key, and reference audio.</value>
+  </data>
+  <data name="试听失败，请检查网络、Key 与音色 ID 后重试" xml:space="preserve">
+    <value>Preview failed. Please check your network, key, and voice ID.</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。" xml:space="preserve">
+    <value>"My Voice" is enabled. For offline fallback, you can install Windows' built-in {0} voice pack (downloaded via Windows Update, tens of MB, requires administrator permission).</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
+    <value>"My Voice" is enabled. Falls back automatically to this Windows {0} voice if the cloud voice is unavailable.</value>
+  </data>
 </root>

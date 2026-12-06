@@ -68,6 +68,12 @@ public static class Snapshot
         }
         settings.Pages.SelectedIndex = 2;
         Save(settings, folder, "settings-speak", keepOpen: true);
+        settings.CloneVoiceOn.IsChecked = true;
+        settings.UpdateLayout();
+        settings.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (settings.CloneVoicePanel.Parent is FrameworkElement { Parent: FrameworkElement voiceCard })
+            SaveElement(voiceCard, folder, "settings-speak-clone", new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA)));
+        settings.CloneVoiceOn.IsChecked = false;
         settings.Close();
         var setup = new SetupWindow(model);
         setup.ShowStep(3);
