@@ -21,6 +21,11 @@
         <SolidColorBrush x:Key="NightMuted" Color="#8E94A8"/>
         <FontFamily x:Key="UiFont">Microsoft YaHei UI, Segoe UI</FontFamily>
 
+        <!-- Reading text size (transcript lines, notes): one scale shared by the live panel and the records window. -->
+        <ScaleTransform x:Key="ReadingTransform"
+                        ScaleX="{Binding Factor, Source={x:Static local:ReadingScale.Instance}}"
+                        ScaleY="{Binding Factor, Source={x:Static local:ReadingScale.Instance}}"/>
+
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         </Style>
