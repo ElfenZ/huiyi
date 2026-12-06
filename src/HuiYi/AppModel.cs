@@ -549,15 +549,26 @@ public sealed class AppModel
         if (keyWatch == null)
         {
             keyWatch = new Native.KeyWatch(key);
-            keyWatch.Down += () => _ = PressSpeak();
-            keyWatch.Up += () => Speak?.Release();
+            keyWatch.Down += () =>
+            {
+                speakKeyDown = true;
+                Ui(() => _ = PressSpeak());
+            };
+            keyWatch.Up += () =>
+            {
+                speakKeyDown = false;
+                Ui(() => Speak?.Release());
+            };
         }
         keyWatch.Key = key;
     }
 
+    private volatile bool speakKeyDown;
+
     private async Task PressSpeak()
     {
         if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
+        if (!speakKeyDown) return;
         Speak?.Press();
     }
 

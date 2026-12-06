@@ -40,35 +40,102 @@ internal static class Native
 
     private const int WH_KEYBOARD_LL = 13;
     private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
+    private const uint WM_QUIT = 0x0012;
+    private const uint PM_NOREMOVE = 0x0000;
     public const int VK_RCONTROL = 0xA3, VK_RMENU = 0xA5;
 
     private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+    [DllImport("user32.dll")] private static extern bool TranslateMessage(ref MSG lpMsg);
+    [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref MSG lpMsg);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KBDLLHOOKSTRUCT { public int vkCode, scanCode, flags, time; public IntPtr dwExtraInfo; }
 
-    /// Watches one key system-wide (listen-only: the key still reaches other apps). Down fires once
-    /// per press, not on auto-repeat. Must be created on a thread with a message loop (the UI thread).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int x, y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+
+    /// Watches one key system-wide (listen-only: the key still reaches other apps). Runs on its own
+    /// tiny Win32 message-loop thread and dispatches events off-hook, so WPF UI stalls or slow audio
+    /// device opens never trip Windows' LowLevelHooksTimeout (~300 ms) and silently drop the hook.
     public sealed class KeyWatch : IDisposable
     {
         private readonly HookProc proc;
+        private readonly Thread thread;
+        private readonly ManualResetEventSlim ready = new();
         private IntPtr hook;
-        private bool down;
-        public int Key { get; set; }
+        private uint threadId;
+        private volatile int key;
+        private volatile bool down;
+        private int disposed;
+
+        public int Key
+        {
+            get => key;
+            set
+            {
+                if (key != value)
+                {
+                    key = value;
+                    down = false;
+                }
+            }
+        }
+
         public event Action? Down;
         public event Action? Up;
 
         public KeyWatch(int key)
         {
-            Key = key;
+            this.key = key;
             proc = Callback;
-            using var module = Process.GetCurrentProcess().MainModule!;
-            hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(module.ModuleName), 0);
+            thread = new Thread(RunLoop) { IsBackground = true, Name = "HuiYi.KeyWatch" };
+            thread.Start();
+            ready.Wait(TimeSpan.FromSeconds(2));
+        }
+
+        private void RunLoop()
+        {
+            // Force creation of this thread's Win32 message queue before exposing threadId to Dispose().
+            PeekMessage(out _, IntPtr.Zero, 0, 0, PM_NOREMOVE);
+            threadId = GetCurrentThreadId();
+            hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, IntPtr.Zero, 0);
+            if (hook == IntPtr.Zero)
+            {
+                using var module = Process.GetCurrentProcess().MainModule!;
+                hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(module.ModuleName), 0);
+            }
             if (hook == IntPtr.Zero) Log.Debug($"key: hook failed {Marshal.GetLastWin32Error()}");
+            else Log.Debug($"key: hook ready vk=0x{key:X2}");
+            ready.Set();
+            if (hook == IntPtr.Zero) return;
+
+            try
+            {
+                while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    TranslateMessage(ref msg);
+                    DispatchMessage(ref msg);
+                }
+            }
+            finally
+            {
+                if (hook != IntPtr.Zero)
+                {
+                    UnhookWindowsHookEx(hook);
+                    hook = IntPtr.Zero;
+                }
+            }
         }
 
         private IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -76,18 +143,20 @@ internal static class Native
             if (nCode >= 0)
             {
                 var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-                if (info.vkCode == Key)
+                if (info.vkCode == key)
                 {
                     var msg = (int)wParam;
                     if (msg is WM_KEYDOWN or WM_SYSKEYDOWN && !down)
                     {
                         down = true;
-                        Down?.Invoke();
+                        var handler = Down;
+                        if (handler != null) ThreadPool.QueueUserWorkItem(_ => handler());
                     }
                     else if (msg is WM_KEYUP or WM_SYSKEYUP && down)
                     {
                         down = false;
-                        Up?.Invoke();
+                        var handler = Up;
+                        if (handler != null) ThreadPool.QueueUserWorkItem(_ => handler());
                     }
                 }
             }
@@ -96,8 +165,11 @@ internal static class Native
 
         public void Dispose()
         {
-            if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
-            hook = IntPtr.Zero;
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            var tid = threadId;
+            if (tid != 0) PostThreadMessage(tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            if (thread.IsAlive && Thread.CurrentThread != thread) thread.Join(500);
+            ready.Dispose();
         }
     }
 

@@ -146,6 +146,7 @@ public sealed class SpeakEngine
         mic.Samples += s => { lock (gate) recorded.AddRange(s); };
         mic.Failed += m => Problem?.Invoke(m);
         mic.Start();
+        Log.Debug("speak: press");
         Set(State.Recording);
     }
 
@@ -156,7 +157,9 @@ public sealed class SpeakEngine
         mic = null;
         float[] audio;
         lock (gate) audio = recorded.ToArray();
-        if (DateTime.Now - pressedAt < TimeSpan.FromMilliseconds(400) || audio.Length < Recognizer.SampleRate / 3)
+        var held = DateTime.Now - pressedAt;
+        Log.Debug($"speak: release {held.TotalMilliseconds:0} ms, {audio.Length} samples");
+        if (held < TimeSpan.FromMilliseconds(400) || audio.Length < Recognizer.SampleRate / 3)
         {
             Set(State.Idle);
             return;
