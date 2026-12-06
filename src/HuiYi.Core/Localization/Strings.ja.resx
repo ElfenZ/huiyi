@@ -3974,5 +3974,28 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
+  <data name="从会议里找词" xml:space="preserve">
+    <value>会議から用語を探す</value>
+  </data>
+  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
+    <value>AI 議事録が過去の会議で見つけた、用語集にまだない語です。追加する語を選ぶと、認識・翻訳・議事録はその表記を使います。</value>
+  </data>
+  <data name="没有新的候选词" xml:space="preserve">
+    <value>新しい候補はありません</value>
+  </data>
+  <data name="听成：{0}" xml:space="preserve">
+    <value>聞こえ方：{0}</value>
+  </data>
+  <data name="加入所选（{0}）" xml:space="preserve">
+    <value>選択した語を追加（{0}）</value>
+  </data>
+  <data name="忽略所选" xml:space="preserve">
+    <value>選択した語を無視</value>
+  </data>
+  <data name="已加入 {0} 个词" xml:space="preserve">
+    <value>{0} 語を追加しました</value>
+  </data>
+  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
+    <value>{0} 語を無視しました。今後は表示されません</value>
   </data>
 </root>

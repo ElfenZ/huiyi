@@ -3974,5 +3974,28 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
+  <data name="从会议里找词" xml:space="preserve">
+    <value>Find terms in meetings</value>
+  </data>
+  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
+    <value>Terms the AI notes marked in past meetings that the glossary doesn't have yet. Tick the ones to add; recognition, translation and notes will use that spelling from now on.</value>
+  </data>
+  <data name="没有新的候选词" xml:space="preserve">
+    <value>No new candidate terms</value>
+  </data>
+  <data name="听成：{0}" xml:space="preserve">
+    <value>Heard as: {0}</value>
+  </data>
+  <data name="加入所选（{0}）" xml:space="preserve">
+    <value>Add selected ({0})</value>
+  </data>
+  <data name="忽略所选" xml:space="preserve">
+    <value>Dismiss selected</value>
+  </data>
+  <data name="已加入 {0} 个词" xml:space="preserve">
+    <value>Added {0} terms</value>
+  </data>
+  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
+    <value>Dismissed {0} terms; they won't be suggested again</value>
   </data>
 </root>
