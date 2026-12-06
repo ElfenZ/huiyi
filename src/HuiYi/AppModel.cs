@@ -323,7 +323,11 @@ public sealed class AppModel
             // while closed the device is let go and the channel hears silence, on the same clock.
             micSwitch = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
             var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
-            source = new BothEnds(new SteadySource(new LoopbackSource()), mic, () => Speak?.Status == SpeakEngine.State.Recording);
+            source = new BothEnds(
+                new SteadySource(new LoopbackSource()),
+                mic,
+                muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
+                mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
         Meeting!.Start(source);
         StateChanged?.Invoke();

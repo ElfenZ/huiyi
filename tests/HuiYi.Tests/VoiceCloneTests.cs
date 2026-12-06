@@ -1082,4 +1082,48 @@ public sealed class VoiceCloneTests : IDisposable
         }
         Assert.Equal(0, getRequests);
     }
+
+    [Fact]
+    public async Task SpeakEngineMonitorGuardTracksPlaybackAndDrainTailOnlyWhenMonitoring()
+    {
+        var settings = new AppSettings { SpeakMonitor = true };
+        settings.VoiceClone.Enabled = true;
+        settings.VoiceClone.Provider = VoiceCloneProvider.SiliconFlow;
+        settings.VoiceClone.SetVoiceId(VoiceCloneProvider.SiliconFlow, "speech:me:1");
+        AIKey.Save(VoiceCloneProvider.KeyId(VoiceCloneProvider.SiliconFlow), "sk-sf-monitor");
+
+        using var http = new HttpClient(new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent([1, 2, 3, 4]),
+        })));
+        var ai = new AiClient { Settings = () => settings, VoiceClone = new VoiceCloneClient(http) };
+        var speak = new SpeakEngine(settings, null!, new TranslationService(ai), () => "ja", () => ["zh-CN"], ai);
+
+        bool? duringMonitored = null;
+        speak.PlayStreamOverride = async (chunks, intoRoom, ct) =>
+        {
+            duringMonitored = speak.IsMonitoringPlayback;
+            await foreach (var _ in chunks.WithCancellation(ct)) { }
+        };
+
+        Assert.False(speak.IsMonitoringPlayback);
+        await speak.SayIntoRoom("こんにちは", "ja", intoRoom: true);
+        Assert.True(duringMonitored);
+        Assert.True(speak.IsMonitoringPlayback); // Drain tail remains active right after playback finishes
+
+        await Task.Delay(550);
+        Assert.False(speak.IsMonitoringPlayback);
+
+        // When SpeakMonitor is off and playing only into VB-CABLE (intoRoom: true), local loopback must NOT be muted.
+        settings.SpeakMonitor = false;
+        bool? duringCableOnly = null;
+        speak.PlayStreamOverride = async (chunks, intoRoom, ct) =>
+        {
+            duringCableOnly = speak.IsMonitoringPlayback;
+            await foreach (var _ in chunks.WithCancellation(ct)) { }
+        };
+        await speak.SayIntoRoom("こんにちは", "ja", intoRoom: true);
+        Assert.False(duringCableOnly);
+        Assert.False(speak.IsMonitoringPlayback);
+    }
 }

@@ -116,10 +116,11 @@ public sealed class ListenEngine : IDisposable
                 }
             }) { IsBackground = true, Name = "listen-" + c.Index, Priority = ThreadPriority.AboveNormal };
             c.Worker.Start();
-            var mute = c.Index == 1 ? both?.MuteMic : null;
+            var mute = c.Index == 1 ? both?.MuteMic : both?.MutePc;
             c.Feed = samples =>
             {
-                // While I hold the interpreting key my words become a 我 line of their own.
+                // Silence mic during push-to-talk (becomes a 我 line) and silence loopback/mic during
+                // local speak-back monitor playback so translated audio isn't re-captured as a speaker.
                 if (mute?.Invoke() == true) samples = new float[samples.Length];
                 Feed(c, samples);
             };

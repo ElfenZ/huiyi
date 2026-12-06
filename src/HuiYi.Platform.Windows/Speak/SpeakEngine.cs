@@ -96,6 +96,12 @@ public sealed class SpeakEngine
     private DateTime pressedAt;
 
     private readonly AiClient? ai;
+    private volatile bool monitorPlaying;
+    private long monitorTailUntilTick;
+    /// True while translated speak-back or voice preview is playing to the local speakers/headphones
+    /// (plus a short drain tail so WASAPI loopback does not re-capture our own voice as a new speaker).
+    public bool IsMonitoringPlayback =>
+        monitorPlaying || Environment.TickCount64 < Interlocked.Read(ref monitorTailUntilTick);
     /// The microphone I speak into (never the cable, which may be the system default while interpreting).
     public Func<string?> MyMic { get; set; } = () => null;
 
@@ -275,10 +281,31 @@ public sealed class SpeakEngine
     /// Optional test hook replacing WASAPI playback in unit tests without touching real audio hardware.
     internal Func<IAsyncEnumerable<byte[]>, bool, CancellationToken, Task>? PlayStreamOverride { get; set; }
 
+    private async Task RunWithMonitorGuard(bool intoRoom, Func<Task> play)
+    {
+        var monitoring = !intoRoom || settings.SpeakMonitor;
+        if (!monitoring)
+        {
+            await play();
+            return;
+        }
+        monitorPlaying = true;
+        try
+        {
+            await play();
+        }
+        finally
+        {
+            // Keep loopback/mic muted briefly after WASAPI returns so hardware render buffers drain cleanly.
+            Interlocked.Exchange(ref monitorTailUntilTick, Environment.TickCount64 + 450);
+            monitorPlaying = false;
+        }
+    }
+
     private Task PlayChunks(IAsyncEnumerable<byte[]> chunks, bool intoRoom, CancellationToken ct = default) =>
-        PlayStreamOverride != null
+        RunWithMonitorGuard(intoRoom, () => PlayStreamOverride != null
             ? PlayStreamOverride(chunks, intoRoom, ct)
-            : PlayStream(chunks, Outputs(intoRoom), ct);
+            : PlayStream(chunks, Outputs(intoRoom), ct));
 
     /// Speaks `text` into the virtual mic: cloud cloned voice ("我的声音") when enabled, else Ming
     /// with an Ant Ling service (natural voices, every language it has), else a Windows voice.
@@ -325,7 +352,7 @@ public sealed class SpeakEngine
             await reader.LoadAsync((uint)stream.Size);
             reader.ReadBytes(bytes);
         }
-        await Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d)));
+        await RunWithMonitorGuard(intoRoom, () => Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d))));
     }
 
     /// Streams the enrolled cloned voice directly to local speakers for Settings preview without silent fallback.
