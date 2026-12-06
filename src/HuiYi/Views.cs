@@ -92,6 +92,20 @@ public sealed class LineVM : INotifyPropertyChanged
     }
     public Visibility DstVisibility => string.IsNullOrEmpty(dst) ? Visibility.Collapsed : Visibility.Visible;
 
+    private bool canReplay;
+    public bool CanReplay
+    {
+        get => canReplay;
+        set
+        {
+            if (canReplay == value) return;
+            canReplay = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ReplayVisibility));
+        }
+    }
+    public Visibility ReplayVisibility => canReplay ? Visibility.Visible : Visibility.Collapsed;
+
     /// `start`: the meeting's start, so the line shows the real time it was said.
     public LineVM(TranscriptLine l, DateTime start)
     {
@@ -106,7 +120,7 @@ public sealed class LineVM : INotifyPropertyChanged
     }
 
     public void Update(TranscriptLine l, string? rawName, int? number, bool showDst = true,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, string? shownDst = null)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, string? shownDst = null, bool canReplay = false)
     {
         Src = l.Src;
         if (!SameFixes(fixes, l.Fixes)) Fixes = l.Fixes?.ToList();
@@ -122,6 +136,7 @@ public sealed class LineVM : INotifyPropertyChanged
         Voice = l.Voice;
         Number = number;
         WhoBrush = IsMe ? Theme.Primary : number is { } n ? Theme.Speaker(n) : Theme.Grey2;
+        CanReplay = canReplay;
     }
 
     private static bool SameFixes(IReadOnlyList<LineFix>? a, IReadOnlyList<LineFix>? b) =>
@@ -141,7 +156,8 @@ public sealed class LineVM : INotifyPropertyChanged
     /// `showDst`: false hides translations (the live panel with translation switched off).
     /// `shown`: the live panel's translations as on screen (see MeetingController.Shown).
     public static void Sync(ObservableCollection<LineVM> list, Session s, bool showDst = true,
-        Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
+        Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name,
+        bool canReplay = false)
     {
         var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
@@ -155,7 +171,7 @@ public sealed class LineVM : INotifyPropertyChanged
             }
             var number = numbers.TryGetValue(l.Id, out var n) ? n : (int?)null;
             var rawName = number is { } speaker && names.TryGetValue(speaker, out var nm) ? nm : null;
-            vm.Update(l, rawName, number, showDst, displayMode, shown?.Invoke(l.Id));
+            vm.Update(l, rawName, number, showDst, displayMode, shown?.Invoke(l.Id), canReplay);
         }
     }
 }

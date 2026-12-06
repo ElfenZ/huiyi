@@ -4131,4 +4131,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="无法打开浏览器" xml:space="preserve">
     <value>ブラウザを開けません</value>
   </data>
+  <data name="保留本地音频，支持点击逐字稿回听" xml:space="preserve">
+    <value>ローカル音声を保存し、文字起こしからクリック再生できるようにする</value>
+  </data>
+  <data name="正在保存本地音频…" xml:space="preserve">
+    <value>ローカル音声を保存中…</value>
+  </data>
+  <data name="点击从此句原声回听" xml:space="preserve">
+    <value>クリックしてこの発言から音声再生</value>
+  </data>
 </root>

@@ -181,7 +181,8 @@ public partial class MainWindow : Window
         var displayMode = model.SpeakerDisplayFor(s);
         if (model.Store.Snapshot(id) is { } snap)
         {
-            LineVM.Sync(lines, snap, displayMode: displayMode);
+            var canReplay = !string.IsNullOrEmpty(AudioArchive.FindAudioFile(model.Store.SessionFolder(snap.Id)));
+            LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: canReplay);
             RenderSpeakers(snap);
             RenderSnapshots(snap);
             RenderAudioSection(snap, switched);
@@ -997,6 +998,7 @@ public partial class MainWindow : Window
         AudioArchive.DeleteAudioFiles(model.Store.SessionFolder(id));
         model.Store.SetHasAudio(id, false);
         AudioReplayBar.Visibility = Visibility.Collapsed;
+        foreach (var line in lines) line.CanReplay = false;
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)

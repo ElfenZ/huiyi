@@ -4131,4 +4131,13 @@
   <data name="无法打开浏览器" xml:space="preserve">
     <value>無法開啟瀏覽器</value>
   </data>
+  <data name="保留本地音频，支持点击逐字稿回听" xml:space="preserve">
+    <value>保留本機音訊，支援點擊逐字稿回聽</value>
+  </data>
+  <data name="正在保存本地音频…" xml:space="preserve">
+    <value>正在儲存本機音訊…</value>
+  </data>
+  <data name="点击从此句原声回听" xml:space="preserve">
+    <value>點擊從此句原聲回聽</value>
+  </data>
 </root>

@@ -4131,4 +4131,13 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="无法打开浏览器" xml:space="preserve">
     <value>Unable to open browser</value>
   </data>
+  <data name="保留本地音频，支持点击逐字稿回听" xml:space="preserve">
+    <value>Keep local audio to replay from transcript lines</value>
+  </data>
+  <data name="正在保存本地音频…" xml:space="preserve">
+    <value>Saving local audio…</value>
+  </data>
+  <data name="点击从此句原声回听" xml:space="preserve">
+    <value>Click to replay audio from this line</value>
+  </data>
 </root>
