@@ -3974,6 +3974,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
+  </data>
   <data name="从会议里找词" xml:space="preserve">
     <value>Find terms in meetings</value>
   </data>
@@ -3997,6 +3998,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
     <value>Dismissed {0} terms; they won't be suggested again</value>
+  </data>
   <data name="绑定导出文件夹…" xml:space="preserve">
     <value>Link export folder…</value>
   </data>
@@ -4008,6 +4010,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
+  </data>
   <data name="打开录音文件" xml:space="preserve">
     <value>Open recording</value>
   </data>

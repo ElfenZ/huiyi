@@ -3974,6 +3974,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
+  </data>
   <data name="从会议里找词" xml:space="preserve">
     <value>会議から用語を探す</value>
   </data>
@@ -3997,6 +3998,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
     <value>{0} 語を無視しました。今後は表示されません</value>
+  </data>
   <data name="绑定导出文件夹…" xml:space="preserve">
     <value>エクスポート先フォルダーを設定…</value>
   </data>
@@ -4008,6 +4010,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>会議は保存されましたが、自動エクスポートに失敗しました。グループのエクスポート先を確認してください。</value>
+  </data>
   <data name="打开录音文件" xml:space="preserve">
     <value>録音ファイルを開く</value>
   </data>
