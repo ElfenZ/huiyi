@@ -45,9 +45,12 @@ public sealed class ListenEngine : IDisposable
     /// pauses) would cost more on every refresh, and the finished line is decoded whole anyway.
     private const int PartialSeconds = 6;
 
-    private readonly Recognizer recognizer;
+    private readonly ISpeechRecognizer recognizer;
+    private readonly ISpeechRecognizer? echoRecognizer;
     private readonly ModelStore models;
-    private readonly TimeSpan partialEvery;
+    internal TimeSpan PartialEvery { get; }
+    private bool CanRedecodeWithTimestamps => recognizer.Capabilities.HasFlag(
+        SpeechCapabilities.RepeatedDecoding | SpeechCapabilities.WordTimestamps);
     private readonly float vadThreshold;
     private readonly float maxSpeech;
     private List<Channel> channels = [];
@@ -75,11 +78,16 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f, float maxSpeech = MaxSpeech)
+    public ListenEngine(ISpeechRecognizer recognizer, ModelStore models, TimeSpan? partialEvery = null,
+        float vadThreshold = 0.5f, float maxSpeech = MaxSpeech, ISpeechRecognizer? echoRecognizer = null)
     {
         this.recognizer = recognizer;
+        this.echoRecognizer = recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)
+            ? echoRecognizer is not null && !echoRecognizer.Capabilities.HasFlag(SpeechCapabilities.Metered) ? echoRecognizer : null
+            : recognizer;
         this.models = models;
-        this.partialEvery = partialEvery ?? DefaultPartialEvery;
+        PartialEvery = recognizer.Capabilities.HasFlag(SpeechCapabilities.RepeatedDecoding)
+            ? partialEvery ?? DefaultPartialEvery : TimeSpan.Zero;
         this.vadThreshold = Math.Clamp(vadThreshold, 0.1f, 0.9f);
         this.maxSpeech = Math.Clamp(maxSpeech, 4f, 25f);
     }
@@ -181,7 +189,8 @@ public sealed class ListenEngine : IDisposable
             c.Queue.CompleteAdding();
         }
         // Each channel finishes its last sentence; the recognizer must outlive them.
-        foreach (var c in channels) c.Worker?.Join(10000);
+        foreach (var c in channels)
+            if (c.Worker?.Join(10000) == false && recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)) cancellation.Cancel();
     }
 
     /// Text kept and text heard after it: a space between them unless they are written without one.
@@ -443,7 +452,7 @@ public sealed class ListenEngine : IDisposable
                         start = consumed;
                     }
                     var cut = samples.Length >= (vadMaxSpeech - 0.5f) * rate;
-                    var said = Finish(c, samples, start, cut);
+                    var said = Finish(c, samples, start, cut, token);
                     consumed = Math.Max(consumed, start + samples.Length);
                     // The live line continues from where this piece ended.
                     speechStart = vad.IsSpeechDetected() ? start + samples.Length : -1;
@@ -463,21 +472,21 @@ public sealed class ListenEngine : IDisposable
                     {
                         var full = Slice(history, runStart, fed);
                         long cutAt;
-                        if (!AsrModels.IsWhisper(recognizer.Model))
+                        if (CanRedecodeWithTimestamps)
                         {
                             var whole = recognizer.Recognize(full);
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
                             {
                                 var head = full[..smart.CutSamples];
                                 var headRec = TrimRecognizedHead(whole, smart.Chars, smart.CutSamples / (double)rate);
-                                Finish(c, head, runStart, cut: !smart.IsSentence, predecoded: headRec);
+                                Finish(c, head, runStart, cut: !smart.IsSentence, token: token, predecoded: headRec);
                                 cutAt = runStart + smart.CutSamples;
                             }
                             else
                             {
                                 var cutSamples = FindEnergyValley(full, rate);
                                 var head = cutSamples < full.Length ? full[..cutSamples] : full;
-                                Finish(c, head, runStart, cut: true);
+                                Finish(c, head, runStart, cut: true, token: token);
                                 cutAt = runStart + head.Length;
                             }
                         }
@@ -485,7 +494,7 @@ public sealed class ListenEngine : IDisposable
                         {
                             var cutSamples = FindEnergyValley(full, rate);
                             var head = cutSamples < full.Length ? full[..cutSamples] : full;
-                            Finish(c, head, runStart, cut: true);
+                            Finish(c, head, runStart, cut: true, token: token);
                             cutAt = runStart + head.Length;
                         }
                         consumed = Math.Max(consumed, cutAt);
@@ -498,15 +507,15 @@ public sealed class ListenEngine : IDisposable
                 }
                 else runStart = -1;
 
-                if (!offline && partialEvery > TimeSpan.Zero && vad.IsSpeechDetected())
+                if (!offline && PartialEvery > TimeSpan.Zero && vad.IsSpeechDetected())
                 {
                     // Silero needs ~0.3 s of speech to say so: start the live line a little earlier.
                     if (speechStart < 0) speechStart = Math.Max(0, fed - (long)(0.6 * rate));
                     // Both ends talking at once share the recognizer: refresh half as often.
-                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? partialEvery * 2 : partialEvery;
+                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? PartialEvery * 2 : PartialEvery;
                     // The microphone hearing only the PC's words from the speakers: its live line is
                     // never shown, so it looks again seldom and leaves the recognizer to the PC's.
-                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = partialEvery * 5;
+                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = PartialEvery * 5;
                     if (ShouldDecodePartial(lastPartial.Elapsed, every, fed - speechStart, Interlocked.Read(ref c.QueuedSamples), rate))
                     {
                         try
@@ -548,7 +557,7 @@ public sealed class ListenEngine : IDisposable
                                 // Back off 40 ms before the next token's onset so its initial consonant is not clipped.
                                 var cutAt = Math.Max(speechStart + rate, from + (long)(end.Seconds * rate) - rate / 25);
                                 var rest = HeardText.Clean(r.Text[end.Chars..]);
-                                Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence);
+                                Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence, token: token);
                                 consumed = Math.Max(consumed, cutAt);
                                 runStart = speechStart = cutAt;
                                 keptTo = -1;
@@ -593,7 +602,7 @@ public sealed class ListenEngine : IDisposable
                     samples = samples[(int)(consumed - start)..];
                     start = consumed;
                 }
-                Finish(c, samples, start, false);
+                Finish(c, samples, start, false, token);
                 consumed = Math.Max(consumed, start + samples.Length);
             }
         }
@@ -622,7 +631,7 @@ public sealed class ListenEngine : IDisposable
     /// the far side again, not someone in the room.
     private bool IsEcho(Channel c, long start, int length, string heard)
     {
-        if (c.Index == 0 || channels.Count < 2) return false;
+        if (echoRecognizer == null || c.Index == 0 || channels.Count < 2) return false;
         var pc = channels[0];
         var rate = Recognizer.SampleRate;
         var from = Math.Max(0, start - (long)(EchoCheck.MaxLag * rate));
@@ -634,7 +643,7 @@ public sealed class ListenEngine : IDisposable
         if (to - from > pc.History.Length || to - from < rate / 2) return false;
         var played = Slice(pc.History, from, to);
         if (!EchoCheck.Playing(played)) return false;
-        var said = HeardText.Clean(recognizer.Recognize(played).Text);
+        var said = HeardText.Clean(echoRecognizer.Recognize(played).Text);
         var overlap = EchoCheck.Overlap(heard, said);
         Log.Debug($"listen: microphone {length / (double)rate:F1} s, {overlap:P0} of its words also played on the PC");
         return EchoCheck.IsEcho(heard, said);
@@ -642,15 +651,15 @@ public sealed class ListenEngine : IDisposable
 
     /// Recognizes a stretch of speech, cut where the speaker changes, and hands on each part with
     /// words in it. True when anything was said.
-    private bool Finish(Channel c, float[] samples, long start, bool cut, Recognized? predecoded = null)
+    private bool Finish(Channel c, float[] samples, long start, bool cut, CancellationToken token, Recognized? predecoded = null)
     {
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
-        var whole = predecoded ?? recognizer.Recognize(samples);
+        var whole = predecoded ?? recognizer.Recognize(samples, token);
         IReadOnlyList<int> points = [];
-        // Autoregressive Whisper lacks word timestamps and re-decoding sub-splits multiplies latency
-        // (and makes 2 s fragments misdetect languages); speaker tagging per utterance and post-meeting redo still apply.
-        if (Turns != null && !AsrModels.IsWhisper(recognizer.Model) && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
+        // recognizer, tag the whole utterance and let the after-meeting check refine it.
+        if (Turns != null && CanRedecodeWithTimestamps && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }

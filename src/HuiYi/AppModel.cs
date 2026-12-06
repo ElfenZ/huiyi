@@ -19,7 +19,7 @@ public static class Brand
 
 /// Wires the engines together and owns the windows. Engines raise events on worker threads; every
 /// handler here hops to the UI thread first.
-public sealed class AppModel
+public sealed partial class AppModel
 {
     public AppSettings Settings { get; } = AppSettings.Load();
     public SessionStore Store { get; } = new();
@@ -31,7 +31,7 @@ public sealed class AppModel
     public SpeakEngine? Speak { get; private set; }
     /// 同声传译's microphone switch: CABLE Output as the system mic while it is on.
     public MicRouting Routing { get; }
-    public Recognizer? Recognizer { get; private set; }
+    public ISpeechRecognizer? Recognizer { get; private set; }
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
@@ -92,7 +92,7 @@ public sealed class AppModel
     public bool IsListening => Meeting?.IsListening == true;
     public string? LiveSessionId => Meeting?.SessionId;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Models.IsReady(ActiveAsrModel);
+    public bool ModelsReady => ActiveAsrBackend == AsrBackends.Local ? Models.IsReady(ActiveAsrModel) : Models.IsVadReady;
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -176,10 +176,7 @@ public sealed class AppModel
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
-        var rec = new Recognizer(Models, threads: AppSettings.ClampAsrThreads(Settings.AsrThreads), model: asrModel, language: asrLang)
-        {
-            Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
-        };
+        var (rec, local) = LoadRecognizer(asrModel, asrLang);
         // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
         // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
         // and pace live drafts by model speed (backlog guard skips drafts if behind).
@@ -189,7 +186,7 @@ public sealed class AppModel
             AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
             _ => (TimeSpan?)null,
         };
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f);
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f, echoRecognizer: local);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -220,7 +217,8 @@ public sealed class AppModel
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
-        meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
+        meeting.Redo = (slice, lines, step) => Prints() is { } vp
+            ? MeetingRedo.Run(slice, lines, vp.Embed, local == null ? null : local.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -233,7 +231,7 @@ public sealed class AppModel
         Recognizer = rec;
         Meeting = meeting;
         Speak = speak;
-        Log.Debug($"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
+        Log.Debug($"app: recognizer ({ActiveAsrBackend}) loaded in {watch.ElapsedMilliseconds} ms");
     }
 
     private void UnloadEngines()
@@ -255,23 +253,11 @@ public sealed class AppModel
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
+        if (AsrBusy) return false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
-        if (loading != null)
-        {
-            try { await loading; } catch { }
-        }
-        UnloadEngines();
-        StateChanged?.Invoke();
-        if (Models.IsReady(nextModel))
-        {
-            var ok = await EnsureEngines();
-            StateChanged?.Invoke();
-            return ok;
-        }
-        return true;
+        return await ReloadAsr();
     }
 
     /// Deletes a non-active ASR model's files to free disk space.

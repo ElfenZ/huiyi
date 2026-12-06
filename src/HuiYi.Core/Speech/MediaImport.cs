@@ -7,7 +7,7 @@ public static class MediaImport
 {
     /// Recognizes speech from a platform-provided finite 16 kHz mono audio source.
     public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
-        Recognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token)
+        ISpeechRecognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();

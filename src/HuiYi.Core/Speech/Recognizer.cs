@@ -32,7 +32,7 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
 /// Offline speech recognition through sherpa-onnx: SenseVoice by default (fast non-autoregressive,
 /// zh/en/ja/ko/yue), or Whisper Small (99 languages, autoregressive 30 s window). Thread-safe (one
 /// decode at a time); listening and speak-back share it.
-public sealed class Recognizer : IDisposable
+public sealed class Recognizer : ISpeechRecognizer
 {
     public const int SampleRate = 16000;
     private readonly OfflineRecognizer recognizer;
@@ -41,6 +41,9 @@ public sealed class Recognizer : IDisposable
     private bool disposed;
 
     public AsrModel Model { get; }
+    public SpeechCapabilities Capabilities => CapabilitiesFor(Model);
+    internal static SpeechCapabilities CapabilitiesFor(AsrModel model) => SpeechCapabilities.RepeatedDecoding |
+        (AsrModels.IsWhisper(model) ? SpeechCapabilities.None : SpeechCapabilities.WordTimestamps);
     public string? ForcedLanguage => forcedLanguage;
 
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)

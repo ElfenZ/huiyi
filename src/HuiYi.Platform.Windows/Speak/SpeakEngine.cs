@@ -86,7 +86,7 @@ public sealed class SpeakEngine
     public event Action<string, string, string, string>? Spoke; // src, srcLang, dst, dstLang
 
     private readonly AppSettings settings;
-    private readonly Recognizer recognizer;
+    private readonly ISpeechRecognizer recognizer;
     private readonly TranslationService translator;
     private readonly Func<string?> theirLanguage;
     private readonly Func<IReadOnlyList<string>> systemLanguages;
@@ -99,7 +99,7 @@ public sealed class SpeakEngine
     /// The microphone I speak into (never the cable, which may be the system default while interpreting).
     public Func<string?> MyMic { get; set; } = () => null;
 
-    public SpeakEngine(AppSettings settings, Recognizer recognizer, TranslationService translator,
+    public SpeakEngine(AppSettings settings, ISpeechRecognizer recognizer, TranslationService translator,
         Func<string?> theirLanguage, Func<IReadOnlyList<string>> systemLanguages, AiClient? ai = null)
     {
         this.ai = ai;

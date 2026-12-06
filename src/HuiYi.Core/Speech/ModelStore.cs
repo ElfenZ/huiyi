@@ -177,8 +177,15 @@ public sealed class ModelStore
 
     /// Present with the right size; the hash is checked once after download and remembered.
     public bool Ready => IsReady(AsrModel.SenseVoice);
-    public bool IsReady(AsrModel model) => FilesFor(model).All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
-                                                                    && File.Exists(PathOf(f.RelativePath) + ".ok"));
+    public bool IsAsrReady(AsrModel model) => AsrFilesOf(model).All(Verified);
+    public bool IsVadReady => Verified(Files.First(f => f.RelativePath == "silero_vad.onnx"));
+    public bool IsSpeakerReady => Verified(Files.First(f => f.RelativePath == SpeakerFile));
+    private bool Verified(ModelFile file)
+    {
+        var path = PathOf(file.RelativePath);
+        return new FileInfo(path) is { Exists: true } info && file.Fits(info.Length) && File.Exists(path + ".ok");
+    }
+    public bool IsReady(AsrModel model) => FilesFor(model).All(Verified);
 
     /// Deletes only the ASR-specific files for `model`, keeping shared VAD & voiceprint models intact.
     public void DeleteAsr(AsrModel model)

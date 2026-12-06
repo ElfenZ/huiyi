@@ -174,7 +174,7 @@ public sealed class MediaImportWindow : Window
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
             var session = await Task.Run(() => WindowsMediaImport.Recognize(path, model.Recognizer!, model.Models,
-                model.Settings.SpeakerVoices, reporter, token));
+                model.Settings.SpeakerVoices && model.Models.IsSpeakerReady, reporter, token));
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
