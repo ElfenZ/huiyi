@@ -52,6 +52,8 @@
                             </StackPanel>
                         </Button>
                     </UniformGrid>
+                    <Button Content="{local:Loc Key='导入 Delive 记录…'}" Style="{StaticResource GhostBtn}" HorizontalAlignment="Left"
+                            Margin="-6,6,0,0" Click="ImportDelive_Click"/>
                     <Button x:Name="LiveBtn" Content="{local:Loc Key='打开实时面板 ›'}" Style="{StaticResource GhostBtn}" HorizontalAlignment="Left"
                             Margin="-6,6,0,0" Visibility="Collapsed" Click="Live_Click"/>
                     <Grid Margin="0,12,0,0">

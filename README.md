@@ -91,6 +91,26 @@ Windows 端在「设置 › 字幕 › 语音识别模型」选择 **Soniox** �
   <img src="docs/images/subtitle.png" width="760" alt="悬浮字幕">
 </p>
 
+### 迁入 Delive 历史记录
+
+在会议记录左侧点「导入 Delive 记录…」，选择会话 JSON 和 Delive 的录音根目录，再点「开始导入」。导入沿用已有逐字稿、译文和纪要，不重新识别。录音逐个转成 `audio.m4a`，可以点逐字稿回听；取消后用同一份 JSON 再导入，已经完成的记录和录音会跳过。没有录音或系统读不了的会话仍保留文字。Delive 标签和主题暂不建分组，记录进入「未分组」。导入前需关闭会译云同步；以后重新打开时，文字记录会跟随会译的正常同步规则。
+
+Delive 自带备份导不出时，可用 `tools/DeliveExtract` 和已安装的独立 Electron 运行时读取 IndexedDB 副本。它不会启动 Delive；只输出当前会话和 IndexedDB 中的标签，不读取设置或密钥。先建一个不在 Delive 数据目录里的临时目录，再运行：
+
+```powershell
+& 'C:\path\to\electron.exe' '.\tools\DeliveExtract' "$env:APPDATA\delive\IndexedDB" 'C:\temp\delive-migration\sessions.json'
+```
+
+如果数据库在复制时变化，先退出 Delive 再试。JSON 和暂存的 Chromium 配置目录包含历史会话，使用完请删除。CLI 可先统计并列出无音频的会话，再在单独的会译数据目录试导入：
+
+```powershell
+dotnet run --project tools/HuiYi.Cli -- import-delive <会话JSON> <录音根目录> --dry-run
+$env:HUIYI_DATA = 'C:\temp\delive-migration\huiyi'
+dotnet run --project tools/HuiYi.Cli -- import-delive <会话JSON> <录音根目录> --limit 3
+```
+
+实写需要显式设置 `HUIYI_DATA` 或传 `--data-dir <目录>`。`--no-audio` 只导入文字，`Ctrl+C` 可中断。CLI 汇总列出会话编号和未转码原因，不输出逐字稿。
+
 ### 开完会：纪要和逐字稿
 
 每场会议自动存一份记录，直接列在所属分组下面，可以搜索。纪要里的时间都是**真实时间**：议题标会上的钟点，「周五前」「下周一」会换算成具体日期；待办事项带负责人和截止日期，点击「导出」可选择 Word 文档（.docx）、Markdown 或文本。Word 文档包含纪要、待办表格、发言人和双语逐字稿。

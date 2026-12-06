@@ -43,6 +43,7 @@ public partial class App : Application
             if (e.Args.Contains("--demo")) Demo.Write(Path.Combine(copy, "Sessions"));
             else CopyFolder(Path.Combine(Paths.Roaming, "Sessions"), Path.Combine(copy, "Sessions"));
             Paths.Roaming = copy;
+            Paths.Local = Path.Combine(copy, "Local");
         }
         // --data <folder>: settings, meetings and the glossary in that folder (tests, demos), running
         // beside the real app; the models stay shared.
