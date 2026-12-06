@@ -24,7 +24,7 @@ public static class WindowsAudioArchive
                 EnsureMediaFoundation();
                 using var reader = new WaveFileReader(tempWav);
                 // 48 kbps mono AAC gives crystal-clear voice quality at ~21 MB/hour.
-                MediaFoundationEncoder.EncodeToAac(reader, m4aPath, desiredBitRate: 48_000);
+                EncodeAac(reader, m4aPath);
                 if (File.Exists(m4aPath) && new FileInfo(m4aPath).Length > 128)
                     return m4aPath;
             }
@@ -43,6 +43,47 @@ public static class WindowsAudioArchive
             try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
         }
     }
+
+    /// Encodes one existing recording without copying its PCM data or retaining a WAV fallback.
+    public static TimeSpan ImportToM4a(string input, string output, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        EnsureMediaFoundation();
+        using WaveStream reader = Path.GetExtension(input).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+            ? new WaveFileReader(input) : new MediaFoundationReader(input);
+        if (reader.TotalTime <= TimeSpan.Zero) throw new InvalidDataException("Missing audio track");
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(output))!);
+        var bytesNeeded = reader.TotalTime.TotalSeconds * AacBitRate / 8 * 1.1 + 1_048_576;
+        if (drive.AvailableFreeSpace < bytesNeeded) throw new InsufficientAudioSpaceException();
+        // Some sample rates expose only 32 kbps for mono, even when the caller requests 48 kbps.
+        int sampleRate = MediaFoundationEncoder.GetOutputMediaTypes(AudioSubtypes.MFAudioFormat_AAC)
+            .Where(t => t.ChannelCount == 1 && t.AverageBytesPerSecond * 8 == AacBitRate)
+            .Select(t => t.SampleRate).OrderBy(rate => Math.Abs(rate - 16_000)).FirstOrDefault();
+        if (sampleRate == 0) throw new NotSupportedException("48 kbps mono AAC is unavailable");
+        using var mono = new MediaFoundationResampler(reader, new WaveFormat(sampleRate, 16, 1));
+        EncodeAac(new CancellableWaveProvider(mono, token), output);
+        token.ThrowIfCancellationRequested();
+        using var encoded = new MediaFoundationReader(output);
+        return encoded.TotalTime;
+    }
+
+    private const int AacBitRate = 48_000;
+
+    private static void EncodeAac(IWaveProvider pcm, string path) =>
+        MediaFoundationEncoder.EncodeToAac(pcm, path, desiredBitRate: AacBitRate);
+
+    private sealed class CancellableWaveProvider(IWaveProvider source, CancellationToken token) : IWaveProvider
+    {
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            token.ThrowIfCancellationRequested();
+            return source.Read(buffer, offset, count);
+        }
+    }
+
+    private sealed class InsufficientAudioSpaceException : IOException;
 
     private static void EnsureMediaFoundation()
     {

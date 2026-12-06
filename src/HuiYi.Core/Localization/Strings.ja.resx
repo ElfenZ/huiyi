@@ -1965,6 +1965,36 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="导入音视频" xml:space="preserve">
     <value>音声・動画をインポート</value>
   </data>
+  <data name="导入 Delive 记录…" xml:space="preserve">
+    <value>Delive の記録を取り込む…</value>
+  </data>
+  <data name="选择会话 JSON" xml:space="preserve">
+    <value>会話 JSON を選択</value>
+  </data>
+  <data name="选择录音目录" xml:space="preserve">
+    <value>録音フォルダーを選択</value>
+  </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>取り込み開始</value>
+  </data>
+  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
+    <value>会訳のクラウド同期をオフにしてから、Delive の記録を取り込んでください。</value>
+  </data>
+  <data name="正在读取会话 JSON…" xml:space="preserve">
+    <value>会話 JSON を読み込み中…</value>
+  </data>
+  <data name="正在导入：{0}/{1}" xml:space="preserve">
+    <value>取り込み中：{0}/{1}</value>
+  </data>
+  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
+    <value>新規 {0} 件、取り込み済み {1} 件、録音変換 {2} 件、未完了 {3} 件。</value>
+  </data>
+  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
+    <value>キャンセルしました。再度取り込むと未完了の記録から再開します。</value>
+  </data>
+  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
+    <value>取り込みが完了しませんでした。会話 JSON、録音フォルダー、空き容量を確認してください。</value>
+  </data>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>読み取れる音声トラックがありません</value>
   </data>

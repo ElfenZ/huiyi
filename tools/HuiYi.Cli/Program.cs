@@ -16,6 +16,11 @@ using NAudio.Wave;
 //   huiyi-cli say <text> <lang>            speak with a Windows voice on the speakers
 //   huiyi-cli micusers                     meeting apps using a mic now
 Console.OutputEncoding = Encoding.UTF8;
+if (args.FirstOrDefault() == "import-delive")
+{
+    Environment.ExitCode = await DeliveCommand.Run(args[1..]);
+    return;
+}
 Log.Echo = l => Console.Error.WriteLine("  · " + l);
 // HUIYI_DATA=<dir>: settings and keys from there instead of the app's own (models stay shared), e.g.
 // to point the AI service at a test server.
@@ -543,6 +548,7 @@ switch (cmd)
         break;
     default:
         Console.WriteLine("usage: models | transcribe <f> | listen <f> [target] | loopback <f> [target] | translate <text> <src> <dst> | voices | say <text> <lang> | micusers");
+        Console.WriteLine(DeliveCommand.Usage);
         break;
 }
 

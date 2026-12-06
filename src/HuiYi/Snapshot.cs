@@ -45,6 +45,7 @@ public static class Snapshot
         Save(new TodoCenterWindow(model, _ => { }), folder, "todos");
         Save(new GroupNameWindow(model.Store), folder, "group-new");
         Save(new MediaImportWindow(model), folder, "media-import");
+        Save(new DeliveImportWindow(model), folder, "delive-import");
         // The AI page needs a service to show (snapshots work on a copy of the settings too).
         if (model.Settings.Providers.Count == 0)
         {

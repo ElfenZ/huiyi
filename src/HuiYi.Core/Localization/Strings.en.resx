@@ -1965,6 +1965,36 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="导入音视频" xml:space="preserve">
     <value>Import audio/video</value>
   </data>
+  <data name="导入 Delive 记录…" xml:space="preserve">
+    <value>Import Delive history…</value>
+  </data>
+  <data name="选择会话 JSON" xml:space="preserve">
+    <value>Choose session JSON</value>
+  </data>
+  <data name="选择录音目录" xml:space="preserve">
+    <value>Choose recordings folder</value>
+  </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>Start import</value>
+  </data>
+  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
+    <value>Turn off HuiYi cloud sync before importing Delive records.</value>
+  </data>
+  <data name="正在读取会话 JSON…" xml:space="preserve">
+    <value>Reading session JSON…</value>
+  </data>
+  <data name="正在导入：{0}/{1}" xml:space="preserve">
+    <value>Importing: {0}/{1}</value>
+  </data>
+  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
+    <value>{0} added, {1} already imported, {2} recordings converted, {3} items incomplete.</value>
+  </data>
+  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
+    <value>Canceled. Import again to resume unfinished records.</value>
+  </data>
+  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
+    <value>Import did not finish. Check the session JSON, recordings folder, and available disk space.</value>
+  </data>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>This file has no readable audio track</value>
   </data>
