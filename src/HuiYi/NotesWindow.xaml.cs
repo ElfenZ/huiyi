@@ -22,12 +22,13 @@ public partial class NotesWindow : Window
     private MeetingEndWatch.Pending? pending;
     private bool placed;
     private string speakDraft = "";
-    private bool syncingOpacity;
+    private bool syncingOpacity = true;
 
     public NotesWindow(AppModel model)
     {
         this.model = model;
         InitializeComponent();
+        ApplyOpacity();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         SourceInitialized += (_, _) =>

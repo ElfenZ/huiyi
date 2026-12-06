@@ -12,12 +12,13 @@ public partial class SubtitleWindow : Window
     private readonly AppModel model;
     private readonly DispatcherTimer quiet = new() { Interval = TimeSpan.FromSeconds(6) };
     private bool placed;
-    private bool syncingOpacity;
+    private bool syncingOpacity = true;
 
     public SubtitleWindow(AppModel model)
     {
         this.model = model;
         InitializeComponent();
+        ApplyOpacity();
         SourceInitialized += (_, _) =>
         {
             Native.MakeNonActivating(this);
