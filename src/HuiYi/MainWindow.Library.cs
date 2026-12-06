@@ -24,6 +24,7 @@ public partial class MainWindow
             var children = byGroup.GetValueOrDefault(group.Id) ?? [];
             return new SessionGroupNode(group.Id, group.Name, children)
             {
+                ExportFolder = model.Store.GroupExportFolder(group.Id),
                 IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
                     ? children.Count > 0 : expandedGroups.GetValueOrDefault(group.Id, true)
             };
@@ -46,7 +47,8 @@ public partial class MainWindow
         {
             var node = treeGroups[i];
             var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            if (node.Id != groups[i].Id || node.Title != groups[i].Name || node.Children.Count != children.Count) return false;
+            if (node.Id != groups[i].Id || node.Title != groups[i].Name || node.Children.Count != children.Count ||
+                node.ExportFolder != model.Store.GroupExportFolder(node.Id)) return false;
             for (var j = 0; j < children.Count; j++)
                 if (node.Children[j].Id != children[j].Id || node.Children[j].Archived != children[j].Archived) return false;
         }
@@ -172,6 +174,7 @@ public partial class MainWindow
             if (group != null) new GroupNameWindow(model.Store, editGroup: group) { Owner = this }.ShowDialog();
         };
         menu.Items.Add(rename);
+        if (group != null) AddGroupExportActions(menu, group);
         var occupied = group != null && model.Store.GroupHasMeetings(group.Id);
         var delete = UiText.Bind(new MenuItem { IsEnabled = group != null && !occupied },
             ("Header", () => L.T("删除分组")), ("ToolTip", () => occupied ? L.T("请先移出或删除分组内的会议（含归档）。") : L.T("删除分组")));

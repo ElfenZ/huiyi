@@ -119,6 +119,7 @@ public sealed class AppModel
             SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
             Live = () => Settings.LiveNotes,
+            OnFinalNotes = ExportFinalNotesAsync,
         };
         Translator.Terms = Glossary;
         Translator.Machine = () => Settings.MachineTranslator;
@@ -401,6 +402,18 @@ public sealed class AppModel
     }
 
     /// A short message at the corner of the screen.
+    private Task ExportFinalNotesAsync(string id)
+    {
+        var group = Store.GroupOf(id);
+        if (group == null || Store.GroupExportFolder(group) is not { } folder || Store.Snapshot(id) is not { EndedAt: not null } session)
+            return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, Settings.SpeakerDisplay))
+                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+        });
+    }
+
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
 
     /// A misheard word written right everywhere in one meeting: each line holding it is corrected

@@ -3997,5 +3997,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
     <value>{0} 語を無視しました。今後は表示されません</value>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>エクスポート先フォルダーを設定…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>エクスポート先の設定を解除</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>エクスポート先を設定済み</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>会議は保存されましたが、自動エクスポートに失敗しました。グループのエクスポート先を確認してください。</value>
   </data>
 </root>

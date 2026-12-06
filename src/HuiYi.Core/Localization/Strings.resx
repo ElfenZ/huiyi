@@ -3997,5 +3997,16 @@
   </data>
   <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
     <value>已忽略 {0} 个词，以后不再提示</value>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>绑定导出文件夹…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>取消绑定</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>已绑定导出文件夹</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>会议已保存，但自动导出失败。请检查分组绑定的文件夹。</value>
   </data>
 </root>

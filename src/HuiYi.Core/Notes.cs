@@ -396,6 +396,7 @@ public sealed class NotesEngine
     public string? ShownId { get; private set; }
     public string? GeneratingId { get; private set; }
     public event Action? Changed;
+    public Func<string, Task>? OnFinalNotes { get; set; }
 
     /// The language notes are written in (English name).
     public Func<string> Language = () => "Simplified Chinese";
@@ -613,6 +614,8 @@ public sealed class NotesEngine
             next.Final = final;
             if (id == ShownId) Notes = next;
             store.SetNotes(id, next);
+            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
+                await onFinalNotes(id);
             Status = State.Idle;
             Log.Debug($"notes: {(final ? "final" : "live")} update {lines.Count - from} new lines → {next.Topics.Count} topics in {(int)(DateTime.Now - started).TotalSeconds} s");
         }
