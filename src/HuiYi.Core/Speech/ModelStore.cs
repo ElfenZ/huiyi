@@ -8,6 +8,8 @@ public enum AsrModel
     SenseVoice,
     WhisperBase,
     WhisperSmall,
+    Qwen3Asr06B,
+    Qwen3Asr17B,
 }
 
 public sealed record AsrModelInfo(AsrModel Model, string Id, string NameKey, string DescKey, long EngineBytes, bool IsMultilingual);
@@ -19,12 +21,16 @@ public static class AsrModels
         new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB", 239_549_735, false),
         new(AsrModel.WhisperBase, "whisper-base", "Whisper Base（多语轻量）", "适合俄/德/法等小语种 · 轻量较快（手机推荐）· 约 160 MB", 160_609_290, true),
         new(AsrModel.WhisperSmall, "whisper-small", "Whisper Small（多语高精度）", "适合俄/德/法等小语种 · 精度更高（电脑推荐）· 约 375 MB", 375_485_327, true),
+        new(AsrModel.Qwen3Asr06B, "qwen3-asr-0.6b", "Qwen3-ASR 0.6B", "本机多语转录，实时只显示终稿 · 约 987 MB", 987_015_347, true),
+        new(AsrModel.Qwen3Asr17B, "qwen3-asr-1.7b", "Qwen3-ASR 1.7B", "本机多语转录，内存占用较高 · 约 2.4 GB", 2_404_222_421, true),
     ];
 
     public static AsrModel Parse(string? id) => id?.Trim().ToLowerInvariant() switch
     {
         "whisper-base" or "whisper_base" or "whisperbase" => AsrModel.WhisperBase,
         "whisper-small" or "whisper_small" or "whispersmall" => AsrModel.WhisperSmall,
+        "qwen3-asr-0.6b" => AsrModel.Qwen3Asr06B,
+        "qwen3-asr-1.7b" => AsrModel.Qwen3Asr17B,
         _ => AsrModel.SenseVoice,
     };
 
@@ -32,9 +38,12 @@ public static class AsrModels
     {
         AsrModel.WhisperBase => "whisper-base",
         AsrModel.WhisperSmall => "whisper-small",
+        AsrModel.Qwen3Asr06B => "qwen3-asr-0.6b",
+        AsrModel.Qwen3Asr17B => "qwen3-asr-1.7b",
         _ => "sensevoice",
     };
 
+    public static bool IsQwen(AsrModel model) => model is AsrModel.Qwen3Asr06B or AsrModel.Qwen3Asr17B;
     public static bool IsWhisper(AsrModel model) => model is AsrModel.WhisperBase or AsrModel.WhisperSmall;
     public static AsrModelInfo InfoOf(AsrModel model) => All.First(m => m.Model == model);
 }
@@ -43,7 +52,7 @@ public static class AsrModels
 /// optional Whisper multilingual models (99 languages, MIT), Silero VAD (MIT), and CAM++ voiceprints.
 /// Downloaded on first use, never bundled, each checked against a pinned SHA-256 before use.
 /// Hugging Face first, then its mirror for networks that can't reach it.
-public sealed class ModelStore
+public sealed partial class ModelStore
 {
     /// `Also`: the same model as published again upstream (re-exported, same weights), any of which
     /// is accepted: the hosts serve only the latest, so pinning one alone fails every new install.
@@ -149,15 +158,13 @@ public sealed class ModelStore
     {
         AsrModel.WhisperBase => WhisperBaseFiles,
         AsrModel.WhisperSmall => WhisperSmallFiles,
+        AsrModel.Qwen3Asr06B => Qwen06BFiles,
+        AsrModel.Qwen3Asr17B => Qwen17BFiles,
         _ => Files.Where(f => f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal)).ToArray(),
     };
 
-    public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model switch
-    {
-        AsrModel.WhisperBase => [.. WhisperBaseFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
-        AsrModel.WhisperSmall => [.. WhisperSmallFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
-        _ => Files,
-    };
+    public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model == AsrModel.SenseVoice ? Files :
+        [.. AsrFilesOf(model), .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))];
 
     public long TotalBytes => Files.Sum(f => f.Size);
     public long TotalBytesFor(AsrModel model) => FilesFor(model).Sum(f => f.Size);
@@ -241,9 +248,13 @@ public sealed class ModelStore
                 try
                 {
                     var part = target + ".part";
-                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    headerCts.CancelAfter(TimeSpan.FromSeconds(15));
-                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token))
+                    // Fixed-revision Qwen files are big enough for CDN connections to drop mid-file.
+                    // Resume by byte range from either host; the same final hash still gates installation.
+                    var resume = AsrModels.IsQwen(model) && f.Size > QwenDownloadChunk;
+                    if (resume)
+                        await DownloadQwenRanges(http, url, part, f.Size, got => progress?.Report((doneBefore + got, totalBytes)), ct);
+                    else
+                    using (var resp = await GetModelResponse(http, url, null, ct))
                     {
                         resp.EnsureSuccessStatusCode();
                         await using var src = await resp.Content.ReadAsStreamAsync(ct);
@@ -260,7 +271,11 @@ public sealed class ModelStore
                     }
                     var hash = await Sha256Of(part, ct);
                     var length = new FileInfo(part).Length;
-                    if (!f.Matches(length, hash)) throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
+                    if (!f.Matches(length, hash))
+                    {
+                        if (resume) File.Delete(part);
+                        throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
+                    }
                     File.Move(part, target, true);
                     await File.WriteAllTextAsync(target + ".ok", hash, ct);
                     ok = true;

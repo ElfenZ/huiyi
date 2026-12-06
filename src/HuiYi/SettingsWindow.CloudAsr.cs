@@ -28,7 +28,7 @@ public partial class SettingsWindow
     {
         foreach (var url in new[] { "https://api.openai.com/v1", "https://api.groq.com/openai/v1", "https://api.siliconflow.cn/v1" })
             cloudAsrAddress.Items.Add(url);
-        AddAsrHelp(CloudAsrFields, "云识别会把音频发送到所选服务商。会议、导入文件和同声传译均适用。字幕只在一句结束后显示。");
+        AddAsrHelp(CloudAsrFields, "云识别会发送会议和同声传译音频。导入选择跟随实时模型时，也会发送音频。字幕只在一句结束后显示。");
         AddAsrHelp(CloudAsrFields, "使用词库时，Soniox 也会收到适用于当前会议的词条。", sonioxGlossaryHelp);
         AddAsrHelp(CloudAsrFields, "开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。", elevenLabsGlossaryHelp);
         AddAsrHelp(CloudAsrFields, "开启词库时，服务商也会收到当前会议的相关词条。", providerGlossaryHelp);
@@ -93,7 +93,6 @@ public partial class SettingsWindow
         var s = model.Settings;
         cloudAsrKey.Clear();
         CloudAsrFields.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
-        LocalAsrFields.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
         CloudAsrApply.Visibility = !local || model.ActiveAsrBackend != backend ? Visibility.Visible : Visibility.Collapsed;
         if (local || cloudAsrAddressRow == null || cloudAsrModelRow == null || dashScopeRegionRow == null || dashScopeWorkspaceRow == null) return;
         cloudAsrModelRow.Visibility = volc || dashScope ? Visibility.Collapsed : Visibility.Visible;
@@ -137,7 +136,7 @@ public partial class SettingsWindow
     {
         var available = !applyingAsr && !model.AsrBusy && downloadingModel == null;
         AsrBackendBox.IsEnabled = CloudAsrApply.IsEnabled = CloudAsrFields.IsEnabled = available;
-        LocalAsrFields.IsEnabled = !applyingAsr && model.ActiveAsrBackend == AsrBackends.Local;
+        LocalAsrFields.IsEnabled = !applyingAsr;
     }
 
     private void RenderAsrAbout() => UiText.Set(AboutText, "Text", () => model.ActiveAsrBackend == AsrBackends.Local

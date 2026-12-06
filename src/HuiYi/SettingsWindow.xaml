@@ -34,8 +34,18 @@
                                 <ComboBox x:Name="AsrBackendBox" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,0,-7"
                                           MinWidth="124" AutomationProperties.Name="{local:Loc Key='识别方式'}" SelectionChanged="CloudAsr_Changed"/>
                             </Grid>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
+                                <ComboBox x:Name="AsrTranscribeBox" DockPanel.Dock="Right" MinWidth="180" SelectionChanged="AsrTranscribe_Changed"
+                                          AutomationProperties.Name="{local:Loc Key='转录使用的模型'}"/>
+                                <TextBlock Text="{local:Loc Key='转录使用的模型'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
+                                       Text="{local:Loc Key='适用于导入音视频和会后重标。选定本机模型后，转录音频不会发送给云识别服务。'}"/>
+                            <StackPanel x:Name="CloudAsrFields" Visibility="Collapsed" Margin="0,8,0,0"/>
+                            <Button x:Name="CloudAsrApply" Content="{local:Loc Key='应用识别设置'}" Style="{StaticResource PrimaryBtn}"
+                                    Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed" Click="ApplyCloudAsr_Click"/>
                             <StackPanel x:Name="LocalAsrFields">
-                            <StackPanel x:Name="AsrModelList" Margin="0,4,0,0"/>
+                            <StackPanel x:Name="AsrModelList" Margin="0,8,0,0"/>
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,2,0,0"
                                        Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>
                             <TextBlock x:Name="AsrBusyHint" Style="{StaticResource Helper}" Foreground="#C07A22" Text="{local:Loc Key='结束当前会议后可切换或删除模型'}" Visibility="Collapsed"/>
@@ -52,9 +62,6 @@
                                 <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准'}"/>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel x:Name="CloudAsrFields" Visibility="Collapsed" Margin="0,8,0,0"/>
-                            <Button x:Name="CloudAsrApply" Content="{local:Loc Key='应用识别设置'}" Style="{StaticResource PrimaryBtn}"
-                                    Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="Collapsed" Click="ApplyCloudAsr_Click"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">

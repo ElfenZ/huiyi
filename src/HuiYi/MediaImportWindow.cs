@@ -157,9 +157,6 @@ public sealed class MediaImportWindow : Window
         string? directory = null;
         try
         {
-            UiText.Set(status, "Text", () => L.T("正在准备识别模型…"));
-            if (!await model.EnsureEngines()) throw new InvalidOperationException(L.T("请先完成识别模型下载"));
-            token.ThrowIfCancellationRequested();
             var path = input;
             string? title = null;
             if (remote)
@@ -173,8 +170,7 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await Task.Run(() => WindowsMediaImport.Recognize(path, model.Recognizer!, model.Models,
-                model.Settings.SpeakerVoices && model.Models.IsSpeakerReady, reporter, token));
+            var session = await model.TranscribeMedia(path, reporter, token);
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();

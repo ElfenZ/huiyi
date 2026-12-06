@@ -7,7 +7,8 @@ namespace HuiYi.App;
 public sealed partial class AppModel
 {
     public string ActiveAsrBackend => AsrBackends.Normalize(Settings.AsrBackend);
-    internal bool AsrBusy => IsListening || Speak?.Status is not (null or SpeakEngine.State.Idle);
+    internal bool AsrBusy => LiveAsrBusy || Volatile.Read(ref transcribing) != 0;
+    private bool LiveAsrBusy => IsListening || Speak?.Status is not (null or SpeakEngine.State.Idle);
 
     internal static string AsrBackendName(string backend) => backend switch
     {
@@ -20,9 +21,11 @@ public sealed partial class AppModel
     };
 
     private Recognizer LoadLocal(AsrModel model, string? language) =>
-        new(Models, threads: AppSettings.ClampAsrThreads(Settings.AsrThreads), model: model, language: language)
+        new(Models, threads: AppSettings.ClampAsrThreads(Settings.AsrThreads), model: model,
+            language: AsrModels.IsQwen(model) ? null : language)
         {
             Fix = FixAsrText,
+            Hotwords = () => Settings.GlossaryOn ? Glossary.ActiveTerms(Glossary.CurrentTemplate()).Select(t => t.Text) : [],
         };
 
     private (string Text, IReadOnlyList<TermFix> Fixes) FixAsrText(string text) =>
@@ -37,9 +40,10 @@ public sealed partial class AppModel
             return (local, local);
         }
 
-        // Keep all rechecks offline, including echo and automatic post-meeting review.
+        // This fallback belongs to the live backend (failover, echo and default local rechecks).
         Recognizer? fallback = null;
-        var ready = AsrModels.All.Select(m => m.Model).Prepend(asrModel).Distinct().Where(Models.IsAsrReady).ToList();
+        var ready = AsrModels.All.Select(m => m.Model).Where(m => !AsrModels.IsQwen(m))
+            .Prepend(asrModel).Distinct().Where(Models.IsAsrReady).ToList();
         if (ready.Count > 0)
         {
             try { fallback = LoadLocal(ready[0], asrLang); }
