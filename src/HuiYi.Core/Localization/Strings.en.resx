@@ -4074,4 +4074,37 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>Cloud recognition is on. Speaker identification still runs on your device. See NOTICE in the installation folder for open-source licenses.</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>When the glossary is on, ElevenLabs receives relevant terms for this meeting and adds a 20% transcription surcharge.</value>
+  </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>Doubao Voice</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>When the glossary is on, the provider also receives relevant terms for this meeting.</value>
+  </data>
+  <data name="新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。" xml:space="preserve">
+    <value>Enter an API key for the new console, or APP ID:Access Token for the legacy console.</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>Volcengine does not support this language code.</value>
+  </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>Alibaba Cloud Model Studio</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>Beijing</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>Singapore</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>Workspace ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>Enter a valid Model Studio workspace ID.</value>
+  </data>
 </root>
