@@ -318,7 +318,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (linesRecycler == null) return;
         linesLayoutManager = new LinearLayoutManager(this);
-        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked, OnDetailPlayClicked);
+        linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked, OnDetailPlayClicked, ShowEditLineDialog);
         linesRecycler.SetLayoutManager(linesLayoutManager);
         linesRecycler.SetAdapter(linesAdapter);
         if (linesRecycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -2275,30 +2275,177 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
     private void OnLineLongClicked(DetailLineItem item)
     {
-        var actions = new List<string> { L.T("复制原文") };
-        var hasDst = !string.IsNullOrEmpty(item.Dst);
-        if (hasDst) actions.Add(L.T("复制译文"));
-        actions.Add(L.T("改正并加入词库"));
+        var actions = new List<(string Label, Action Run)>
+        {
+            (L.T("编辑此句…"), () => ShowEditLineDialog(item)),
+            (L.T("复制原文"), () => CopyToClipboard(item.Src)),
+        };
+        if (!string.IsNullOrEmpty(item.Dst))
+            actions.Add((L.T("复制译文"), () => CopyToClipboard(item.Dst!)));
+        actions.Add((L.T("改正并加入词库"), () => ShowCorrectTermDialog(item)));
+        actions.Add((L.T("删除此句"), () => ConfirmDeleteLine(item)));
 
         activeDialog?.Dismiss();
         activeDialog = new MaterialAlertDialogBuilder(this)
-            .SetItems(actions.ToArray(), (_, args) =>
+            .SetItems(actions.Select(a => a.Label).ToArray(), (_, args) =>
             {
-                var idx = args.Which;
-                if (idx == 0)
-                {
-                    CopyToClipboard(item.Src);
-                }
-                else if (hasDst && idx == 1)
-                {
-                    CopyToClipboard(item.Dst!);
-                }
-                else
-                {
-                    ShowCorrectTermDialog(item);
-                }
+                if (args.Which >= 0 && args.Which < actions.Count)
+                    actions[args.Which].Run();
             })!
             .Show();
+    }
+
+    private void ShowEditLineDialog(DetailLineItem item)
+    {
+        if (!IsAlive()) return;
+        var dp = Resources!.DisplayMetrics!.Density;
+
+        var scroll = new ScrollView(this);
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding((int)(20 * dp), (int)(8 * dp), (int)(20 * dp), (int)(4 * dp));
+        scroll.AddView(body);
+
+        var meta = string.IsNullOrWhiteSpace(item.Who)
+            ? item.Time
+            : string.IsNullOrWhiteSpace(item.Time)
+                ? item.Who
+                : $"{item.Who} · {item.Time}";
+        if (!string.IsNullOrWhiteSpace(meta))
+        {
+            var metaLabel = new TextView(this)
+            {
+                Text = meta,
+                TextSize = 12.5f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    BottomMargin = (int)(10 * dp),
+                },
+            };
+            metaLabel.SetTextColor(new Color(ColorMuted));
+            body.AddView(metaLabel);
+        }
+
+        var srcLabel = new TextView(this)
+        {
+            Text = L.T("原文"),
+            TextSize = 12f,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = (int)(4 * dp),
+            },
+        };
+        srcLabel.SetTypeface(null, TypefaceStyle.Bold);
+        srcLabel.SetTextColor(new Color(ColorMuted));
+        body.AddView(srcLabel);
+
+        var srcInput = new EditText(this)
+        {
+            Text = item.Src,
+            Hint = L.T("输入原文内容"),
+            TextSize = 14f,
+            Gravity = GravityFlags.Top | GravityFlags.Start,
+            InputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+        };
+        srcInput.SetSingleLine(false);
+        srcInput.SetMinLines(3);
+        srcInput.SetMaxLines(7);
+        srcInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        srcInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+        srcInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+        body.AddView(srcInput);
+
+        EditText? dstInput = null;
+        if (!string.IsNullOrEmpty(item.Dst))
+        {
+            var dstLabel = new TextView(this)
+            {
+                Text = L.T("译文"),
+                TextSize = 12f,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                {
+                    TopMargin = (int)(12 * dp),
+                    BottomMargin = (int)(4 * dp),
+                },
+            };
+            dstLabel.SetTypeface(null, TypefaceStyle.Bold);
+            dstLabel.SetTextColor(new Color(ColorMuted));
+            body.AddView(dstLabel);
+
+            dstInput = new EditText(this)
+            {
+                Text = item.Dst,
+                Hint = L.T("留空可清除译文"),
+                TextSize = 13.5f,
+                Gravity = GravityFlags.Top | GravityFlags.Start,
+                InputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent),
+            };
+            dstInput.SetSingleLine(false);
+            dstInput.SetMinLines(2);
+            dstInput.SetMaxLines(6);
+            dstInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+            dstInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
+            dstInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+            body.AddView(dstInput);
+        }
+
+        activeDialog?.Dismiss();
+        var dialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("编辑逐字稿"))!
+            .SetView(scroll)!
+            .SetPositiveButton(L.T("保存"), (_, _) => { })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetNeutralButton(L.T("删除此句"), (_, _) => ConfirmDeleteLine(item))!
+            .Show()!;
+        activeDialog = dialog;
+
+        // Override the positive button click after Show() so blank original text keeps the dialog open.
+        var saveBtn = dialog.GetButton((int)DialogButtonType.Positive);
+        if (saveBtn != null)
+        {
+            saveBtn.Click += (_, _) =>
+            {
+                var cleanSrc = srcInput.Text?.Trim() ?? "";
+                if (cleanSrc.Length == 0)
+                {
+                    ShowToast(L.T("原文不能为空"));
+                    srcInput.RequestFocus();
+                    return;
+                }
+                var cleanDst = dstInput != null ? (dstInput.Text?.Trim() ?? "") : null;
+                var changed = Model.UpdateLineText(sessionId, item.Id, cleanSrc, cleanDst);
+                dialog.Dismiss();
+                if (changed)
+                {
+                    ShowToast(L.T("已保存修改"));
+                    RefreshAll(allowSearchJump: false);
+                }
+            };
+        }
+
+        dialog.GetButton((int)DialogButtonType.Neutral)?.SetTextColor(Color.Rgb(0xE5, 0x48, 0x4D));
+    }
+
+    private void ConfirmDeleteLine(DetailLineItem item)
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+        var dialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("删除此句？"))!
+            .SetMessage(L.T("这句逐字稿将从本场会议中删除，删除后无法恢复。"))!
+            .SetPositiveButton(L.T("删除"), (_, _) =>
+            {
+                if (Model.DeleteLine(sessionId, item.Id))
+                {
+                    ShowToast(L.T("已删除该句"));
+                    RefreshAll(allowSearchJump: false);
+                }
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show()!;
+        activeDialog = dialog;
+        dialog.GetButton((int)DialogButtonType.Positive)?.SetTextColor(Color.Rgb(0xE5, 0x48, 0x4D));
     }
 
     private void CopyToClipboard(string text)
@@ -2518,7 +2665,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         Action<string> onGlossaryClick,
         Action<DetailLineItem> onLongClick,
         Action<DetailLineItem> onStarClick,
-        Action<DetailLineItem> onPlayClick) : RecyclerView.Adapter
+        Action<DetailLineItem> onPlayClick,
+        Action<DetailLineItem> onEditClick) : RecyclerView.Adapter
     {
         private List<DetailLineItem> items = [];
         private string? searchQuery;
@@ -2565,7 +2713,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 onGlossaryClick,
                 pos => { if (pos >= 0 && pos < items.Count) onLongClick(items[pos]); },
                 pos => { if (pos >= 0 && pos < items.Count) onStarClick(items[pos]); },
-                pos => { if (pos >= 0 && pos < items.Count) onPlayClick(items[pos]); });
+                pos => { if (pos >= 0 && pos < items.Count) onPlayClick(items[pos]); },
+                pos => { if (pos >= 0 && pos < items.Count) onEditClick(items[pos]); });
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -2589,6 +2738,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             private readonly TextView speakerEditMark;
             private readonly TextView timeText;
             private readonly TextView playBtn;
+            private readonly TextView editBtn;
             private readonly TextView starBtn;
             private readonly GlossaryTextView srcText;
             private readonly TextView dstText;
@@ -2599,7 +2749,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Action<string> onGlossaryClick,
                 Action<int> onLongPosClick,
                 Action<int> onStarPosClick,
-                Action<int> onPlayPosClick)
+                Action<int> onPlayPosClick,
+                Action<int> onEditPosClick)
                 : base(itemView)
             {
                 accentBar = itemView.FindViewById<View>(Resource.Id.detailLineAccentBar)!;
@@ -2608,6 +2759,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 speakerEditMark = itemView.FindViewById<TextView>(Resource.Id.detailLineSpeakerEditMark)!;
                 timeText = itemView.FindViewById<TextView>(Resource.Id.detailLineTimeText)!;
                 playBtn = itemView.FindViewById<TextView>(Resource.Id.detailLinePlayBtn)!;
+                editBtn = itemView.FindViewById<TextView>(Resource.Id.detailLineEditBtn)!;
                 starBtn = itemView.FindViewById<TextView>(Resource.Id.detailLineStarBtn)!;
                 srcText = itemView.FindViewById<GlossaryTextView>(Resource.Id.detailLineSrcText)!;
                 dstText = itemView.FindViewById<TextView>(Resource.Id.detailLineDstText)!;
@@ -2622,6 +2774,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 {
                     var pos = BindingAdapterPosition;
                     if (pos != RecyclerView.NoPosition) onPlayPosClick(pos);
+                };
+
+                editBtn.Click += (_, _) =>
+                {
+                    var pos = BindingAdapterPosition;
+                    if (pos != RecyclerView.NoPosition) onEditPosClick(pos);
                 };
 
                 starBtn.Click += (_, _) =>
@@ -2668,6 +2826,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
                 timeText.Text = item.Time;
                 playBtn.Visibility = item.CanReplay ? ViewStates.Visible : ViewStates.Gone;
+                playBtn.ContentDescription = L.T("点击从此句原声回听");
+                editBtn.ContentDescription = L.T("编辑逐字稿");
                 starBtn.Text = item.Starred ? "★" : "☆";
                 starBtn.SetTextColor(item.Starred ? Color.Rgb(0xD9, 0x82, 0x2B) : Color.Rgb(0x9A, 0xA1, 0xB2));
 

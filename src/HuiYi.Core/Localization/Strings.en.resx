@@ -4173,4 +4173,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="已删除该句" xml:space="preserve">
     <value>Line deleted</value>
   </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>Original text cannot be empty</value>
+  </data>
 </root>

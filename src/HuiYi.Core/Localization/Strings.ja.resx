@@ -4173,4 +4173,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="已删除该句" xml:space="preserve">
     <value>発言を削除しました</value>
   </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>原文は空にできません</value>
+  </data>
 </root>

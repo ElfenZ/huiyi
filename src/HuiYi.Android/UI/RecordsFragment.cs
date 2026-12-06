@@ -1384,6 +1384,7 @@ public sealed class RecordsFragment : Fragment
             {
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(fgsToken, state.Token);
                 var ct = linkedCts.Token;
+                var tempWav = Path.Combine(appCtx.CacheDir?.AbsolutePath ?? Path.GetTempPath(), $"huiyi-import-{Guid.NewGuid():N}.wav");
                 try
                 {
                     ct.ThrowIfCancellationRequested();
@@ -1419,13 +1420,39 @@ public sealed class RecordsFragment : Fragment
                             model.Models,
                             model.Settings.SpeakerVoices,
                             combinedProgress,
-                            ct);
+                            ct,
+                            saveAudioWavPath: tempWav);
                     }
 
                     recognized.TemplateId = model.Settings.DefaultTemplateId;
                     ct.ThrowIfCancellationRequested();
 
                     var importedId = model.Store.Import(recognized);
+                    if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 44)
+                    {
+                        var dst = Path.Combine(model.Store.SessionFolder(importedId), "audio.wav");
+                        try
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                            try
+                            {
+                                File.Move(tempWav, dst, overwrite: true);
+                            }
+                            catch (IOException)
+                            {
+                                // Fallback across filesystems when atomic rename is unsupported.
+                                File.Copy(tempWav, dst, overwrite: true);
+                                try { File.Delete(tempWav); } catch { }
+                            }
+                            model.Store.SetHasAudio(importedId, true);
+                        }
+                        catch (Exception ex)
+                        {
+                            // Archiving failure never blocks an already-imported meeting; remove any partial file and keep paths out of logs.
+                            try { if (File.Exists(dst)) File.Delete(dst); } catch { }
+                            Log.Debug($"import: audio archive skipped ({ex.GetType().Name})");
+                        }
+                    }
                     Log.Debug($"import: media completed ({duration:F1}s, {recognized.Lines.Count} lines)");
                     CompleteMediaImportSuccess(model, state, importedId, LocalizedDisplayTitle(recognized));
                 }
@@ -1446,6 +1473,7 @@ public sealed class RecordsFragment : Fragment
                 }
                 finally
                 {
+                    try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
                     state.DisposeCts();
                 }
             },

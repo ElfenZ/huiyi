@@ -4173,4 +4173,7 @@
   <data name="已删除该句" xml:space="preserve">
     <value>已刪除該句</value>
   </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>原文不能為空</value>
+  </data>
 </root>

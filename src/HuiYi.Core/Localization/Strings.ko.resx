@@ -4173,4 +4173,7 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="已删除该句" xml:space="preserve">
     <value>문장을 삭제했습니다</value>
   </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>원문은 비워둘 수 없습니다</value>
+  </data>
 </root>

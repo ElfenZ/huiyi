@@ -763,6 +763,30 @@ public sealed class AndroidAppModel
         return changed;
     }
 
+    /// Updates a single transcript line's source text (and optionally translation), notifies UI, and schedules cloud sync.
+    public bool UpdateLineText(string sessionId, string lineId, string src, string? dst = null)
+    {
+        var changed = Store.UpdateLineText(sessionId, lineId, src, dst);
+        if (changed)
+        {
+            Ui(() => LineChanged?.Invoke(lineId));
+            Sync.RequestAutoSync(3000);
+        }
+        return changed;
+    }
+
+    /// Deletes a single transcript line, notifies UI, and schedules cloud sync.
+    public bool DeleteLine(string sessionId, string lineId)
+    {
+        var removed = Store.DeleteLine(sessionId, lineId);
+        if (removed)
+        {
+            Ui(() => LineChanged?.Invoke(lineId));
+            Sync.RequestAutoSync(3000);
+        }
+        return removed;
+    }
+
     public void SaveTemplates()
     {
         NoteTemplates.SaveMine(MyTemplates);
@@ -798,17 +822,28 @@ public sealed class AndroidAppModel
         Ui(() => StateChanged?.Invoke());
     }
 
-    /// Deletes orphaned temporary recording files left by a prior crash when no recording or background task is active.
+    /// Deletes orphaned temporary recording/import files left by a prior crash when no recording or background task is active.
     public void CleanupOrphanedRecordings()
     {
         if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true) return;
         try
         {
-            if (!Directory.Exists(Paths.Recordings)) return;
-            foreach (var wav in Directory.EnumerateFiles(Paths.Recordings, "*.wav"))
+            if (Directory.Exists(Paths.Recordings))
             {
-                try { File.Delete(wav); }
-                catch { }
+                foreach (var wav in Directory.EnumerateFiles(Paths.Recordings, "*.wav"))
+                {
+                    try { File.Delete(wav); }
+                    catch { }
+                }
+            }
+            var cacheDir = global::Android.App.Application.Context.CacheDir?.AbsolutePath;
+            if (!string.IsNullOrEmpty(cacheDir) && Directory.Exists(cacheDir))
+            {
+                foreach (var wav in Directory.EnumerateFiles(cacheDir, "huiyi-import-*.wav"))
+                {
+                    try { File.Delete(wav); }
+                    catch { }
+                }
             }
         }
         catch (Exception e)
