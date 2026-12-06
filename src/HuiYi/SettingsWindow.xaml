@@ -40,6 +40,11 @@
                             </DockPanel>
                             <TextBlock x:Name="AsrBusyHint" Style="{StaticResource Helper}" Foreground="#C07A22" Text="{local:Loc Key='结束当前会议后可切换或删除模型'}" Visibility="Collapsed"/>
                             <StackPanel x:Name="LocalAsrPanel">
+                                <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
+                                    <ComboBox x:Name="AsrThreadsBox" DockPanel.Dock="Right" MinWidth="80" SelectionChanged="AsrThreads_Changed"/>
+                                    <TextBlock Text="{local:Loc Key='识别线程数'}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型'}"/>
                                 <StackPanel x:Name="AsrModelList" Margin="0,4,0,0"/>
                                 <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,2,0,0"
                                            Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>

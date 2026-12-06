@@ -4748,4 +4748,10 @@
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>會議已儲存，但自動匯出失敗。請檢查分組綁定的資料夾。</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>辨識執行緒數</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>執行緒越少越安靜省電，越多辨識越快。預設 4，修改後會自動重新載入模型</value>
+  </data>
 </root>
