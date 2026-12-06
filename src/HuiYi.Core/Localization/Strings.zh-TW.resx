@@ -1818,6 +1818,9 @@
   <data name="关闭" xml:space="preserve">
     <value>關閉</value>
   </data>
+  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
+    <value>個人建置不會自動更新，升級請重新安裝</value>
+  </data>
   <data name="上一个匹配" xml:space="preserve">
     <value>上一個符合項目</value>
   </data>

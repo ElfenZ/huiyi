@@ -1818,6 +1818,9 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="关闭" xml:space="preserve">
     <value>닫기</value>
   </data>
+  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
+    <value>이 개인 빌드는 자동 업데이트되지 않습니다. 업그레이드하려면 다시 설치하세요</value>
+  </data>
   <data name="上一个匹配" xml:space="preserve">
     <value>이전 일치 항목</value>
   </data>
