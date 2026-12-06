@@ -4646,4 +4646,16 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>각 줄의 '발언자: 내용'과 앞부분 시간 자동 인식(예: [05:20] 민수: ...)</value>
   </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>내보내기 폴더 연결…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>내보내기 폴더 연결 해제</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>내보내기 폴더 연결됨</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>회의는 저장되었지만 자동 내보내기에 실패했습니다. 그룹에 연결된 폴더를 확인하세요。</value>
+  </data>
 </root>
