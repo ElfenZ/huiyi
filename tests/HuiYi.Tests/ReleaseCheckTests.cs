@@ -88,15 +88,28 @@ public class ReleaseCheckTests
     }
 
     [Fact]
-    public void MetadataUrlsPrioritizeCdnInChinaModeAndGitHubApiOtherwise()
+    public void MetadataUrlsPrioritizeFreshProxyBeforeCdnInChinaModeAndGitHubApiOtherwise()
     {
         var china = ReleaseCheck.MetadataUrls(preferChinaMirror: true);
-        Assert.Equal(ReleaseCheck.MetaFastlyJsDelivrUrl, china[0]);
+        Assert.Equal(ReleaseCheck.MetaRawFallbackUrl, china[0]);
+        Assert.Equal(ReleaseCheck.MetaHkRawUrl, china[1]);
+        Assert.Equal(ReleaseCheck.MetaFastlyJsDelivrUrl, china[2]);
         Assert.Equal(ReleaseCheck.LatestReleaseApiUrl, china[^1]);
 
         var direct = ReleaseCheck.MetadataUrls(preferChinaMirror: false);
         Assert.Equal(ReleaseCheck.LatestReleaseApiUrl, direct[0]);
+        Assert.Contains(ReleaseCheck.MetaRawFallbackUrl, direct);
         Assert.Contains(ReleaseCheck.MetaCdnJsDelivrUrl, direct);
+    }
+
+    [Fact]
+    public void IsPotentiallyStaleMetadataEndpointFlagsJsDelivrOnly()
+    {
+        Assert.True(ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(ReleaseCheck.MetaFastlyJsDelivrUrl));
+        Assert.True(ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(ReleaseCheck.MetaCdnJsDelivrUrl));
+        Assert.False(ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(ReleaseCheck.MetaRawFallbackUrl));
+        Assert.False(ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(ReleaseCheck.MetaHkRawUrl));
+        Assert.False(ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(ReleaseCheck.LatestReleaseApiUrl));
     }
 
     [Fact]

@@ -23,24 +23,31 @@ public static class ReleaseCheck
     public const string ReleasesPageUrl = "https://github.com/LingyiChen-AI/huiyi/releases";
 
     public const string MetaBranch = "release-meta";
+    public const string MetaRawFallbackUrl = "https://gh-proxy.com/https://raw.githubusercontent.com/LingyiChen-AI/huiyi/release-meta/latest.json";
+    public const string MetaHkRawUrl = "https://hk.gh-proxy.org/https://raw.githubusercontent.com/LingyiChen-AI/huiyi/release-meta/latest.json";
     public const string MetaFastlyJsDelivrUrl = "https://fastly.jsdelivr.net/gh/LingyiChen-AI/huiyi@release-meta/latest.json";
     public const string MetaCdnJsDelivrUrl = "https://cdn.jsdelivr.net/gh/LingyiChen-AI/huiyi@release-meta/latest.json";
-    public const string MetaRawFallbackUrl = "https://gh-proxy.com/https://raw.githubusercontent.com/LingyiChen-AI/huiyi/release-meta/latest.json";
 
     /// Built-in GitHub Release acceleration prefixes (remote `mirrors` in latest.json take priority so
     /// dead proxies can be rotated without shipping a new APK).
     public static readonly string[] DefaultChinaMirrors =
     [
-        "https://hk.gh-proxy.com/",
         "https://gh-proxy.com/",
+        "https://hk.gh-proxy.org/",
         "https://ghfast.top/",
     ];
 
-    /// Ordered metadata endpoints for update checking. In China-mirror mode, static jsDelivr feeds
-    /// come first to avoid both GitHub connectivity issues and carrier CGNAT 60 req/hr API rate limits.
+    /// Ordered metadata endpoints for update checking. In China-mirror mode, low-TTL raw proxies
+    /// (1–5 min cache) come before jsDelivr (whose branch CDN edges cache up to 12 hours), avoiding
+    /// both stale "already up to date" false negatives and GitHub API anonymous rate limits.
     public static IReadOnlyList<string> MetadataUrls(bool preferChinaMirror) => preferChinaMirror
-        ? [MetaFastlyJsDelivrUrl, MetaCdnJsDelivrUrl, MetaRawFallbackUrl, LatestReleaseApiUrl]
-        : [LatestReleaseApiUrl, MetaFastlyJsDelivrUrl, MetaCdnJsDelivrUrl];
+        ? [MetaRawFallbackUrl, MetaHkRawUrl, MetaFastlyJsDelivrUrl, MetaCdnJsDelivrUrl, LatestReleaseApiUrl]
+        : [LatestReleaseApiUrl, MetaRawFallbackUrl, MetaHkRawUrl, MetaFastlyJsDelivrUrl, MetaCdnJsDelivrUrl];
+
+    /// True for long-TTL CDN endpoints (e.g. jsDelivr @branch with 12h s-maxage) where a valid
+    /// "same version" payload may still be stale and should not short-circuit fresher sources.
+    public static bool IsPotentiallyStaleMetadataEndpoint(string url) =>
+        url.Contains("jsdelivr.net/", StringComparison.OrdinalIgnoreCase);
 
     /// Validates an HTTPS proxy prefix and normalizes it with a single trailing '/'. Returns null if invalid.
     public static string? NormalizeMirrorPrefix(string? raw)

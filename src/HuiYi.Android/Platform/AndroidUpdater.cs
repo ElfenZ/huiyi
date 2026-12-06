@@ -102,6 +102,8 @@ public sealed class AndroidUpdater
         {
             var endpoints = ReleaseCheck.MetadataUrls(PreferChinaMirror);
             Exception? lastError = null;
+            var sawValidUpToDate = false;
+            string? upToDateHost = null;
 
             foreach (var url in endpoints)
             {
@@ -112,6 +114,7 @@ public sealed class AndroidUpdater
                     perUrlCts.CancelAfter(TimeSpan.FromSeconds(10));
 
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
                     req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(
                         url.Contains("api.github.com", StringComparison.OrdinalIgnoreCase)
                             ? "application/vnd.github+json"
@@ -131,18 +134,25 @@ public sealed class AndroidUpdater
                         continue;
                     }
 
-                    lock (gate)
-                    {
-                        Available = found;
-                    }
-
                     if (found != null)
                     {
+                        lock (gate) Available = found;
                         SetStatus(() => L.F("发现新版本 {0}", found.Version));
                         Log.Debug($"updates: {found.Version} available via {HostOf(url)} (apk={found.ApkAsset?.Name ?? "none"}, sha={(found.ApkAsset?.Sha256 != null ? "yes" : "no")})");
                         return true;
                     }
 
+                    // A long-TTL CDN edge (jsDelivr) may still serve the previous tag for hours after a
+                    // release; keep probing fresher endpoints before concluding we are already up to date.
+                    sawValidUpToDate = true;
+                    upToDateHost ??= HostOf(url);
+                    if (ReleaseCheck.IsPotentiallyStaleMetadataEndpoint(url))
+                    {
+                        Log.Debug($"updates: meta {HostOf(url)} returned same/older tag, verifying against fresher source");
+                        continue;
+                    }
+
+                    lock (gate) Available = null;
                     if (!silent)
                     {
                         SetStatus(() => L.T("已是最新版本"));
@@ -159,6 +169,17 @@ public sealed class AndroidUpdater
                     lastError = e;
                     Log.Debug($"updates: meta {HostOf(url)} failed ({e.GetType().Name})");
                 }
+            }
+
+            if (sawValidUpToDate)
+            {
+                lock (gate) Available = null;
+                if (!silent)
+                {
+                    SetStatus(() => L.T("已是最新版本"));
+                }
+                Log.Debug($"updates: up to date ({CurrentVersion}) via cached {upToDateHost}");
+                return false;
             }
 
             if (lastError != null) Log.Debug($"updates: all meta endpoints failed (last={lastError.GetType().Name})");

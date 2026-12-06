@@ -250,15 +250,25 @@ jobs:
           rel = json.loads(rel_raw)
 
           mirrors = [
-              "https://hk.gh-proxy.com/",
               "https://gh-proxy.com/",
+              "https://hk.gh-proxy.org/",
               "https://ghfast.top/",
           ]
           if existing_raw:
               try:
                   prev = json.loads(existing_raw)
                   if isinstance(prev.get("mirrors"), list) and prev["mirrors"]:
-                      mirrors = [m for m in prev["mirrors"] if isinstance(m, str) and m.startswith("https://")] or mirrors
+                      cleaned = []
+                      for m in prev["mirrors"]:
+                          if not isinstance(m, str) or not m.startswith("https://"):
+                              continue
+                          # Migrate redirected hk.gh-proxy.com to direct hk.gh-proxy.org.
+                          if m.rstrip("/") == "https://hk.gh-proxy.com":
+                              m = "https://hk.gh-proxy.org/"
+                          if m not in cleaned:
+                              cleaned.append(m)
+                      if cleaned:
+                          mirrors = cleaned
               except Exception:
                   pass
 
