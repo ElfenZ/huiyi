@@ -1,0 +1,136 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace HuiYi.Speech;
+
+public sealed class SonioxRecognizer : CloudSpeechRecognizer
+{
+    public const string DefaultModel = "stt-rt-v6";
+    public const string KeyId = "asr-soniox";
+    private static readonly Uri Endpoint = new("wss://stt-rt.soniox.com/transcribe-websocket");
+    private readonly Uri endpoint;
+    private readonly string key;
+    private readonly string model;
+    private readonly string? language;
+    private readonly Func<SonioxContext?>? context;
+
+    public SonioxRecognizer(string key, string model, string? language = null, Func<SonioxContext?>? context = null,
+        ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
+        : this(Endpoint, key, model, language, context, fallback, failed, null) { }
+
+    internal SonioxRecognizer(Uri endpoint, string key, string model, string? language, Func<SonioxContext?>? context,
+        ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
+        : base("soniox", fallback, failed, timeout)
+    {
+        this.endpoint = endpoint;
+        this.key = key;
+        this.model = model;
+        this.language = LanguageHint(language);
+        this.context = context;
+    }
+
+    public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
+
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
+    {
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
+        await socket.ConnectAsync(endpoint, token).ConfigureAwait(false);
+        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, language == null ? null : [language], context?.Invoke()));
+        var reading = ReadFinal(socket, token);
+        var sending = SendAudio(socket, config, samples, token);
+        try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }
+        catch when (reading.Exception?.InnerException is CloudRequestException error) { throw error; }
+        return await reading.ConfigureAwait(false);
+    }
+
+    private static async Task SendAudio(ClientWebSocket socket, byte[] config, float[] samples, CancellationToken token)
+    {
+        await socket.SendAsync(config.AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+        const int chunk = Recognizer.SampleRate;
+        var pcm = new byte[chunk * 2];
+        for (var offset = 0; offset < samples.Length; offset += chunk)
+        {
+            var count = Math.Min(chunk, samples.Length - offset);
+            CloudSpeechAudio.WritePcm16(samples.AsSpan(offset, count), pcm);
+            await socket.SendAsync(pcm.AsMemory(0, count * 2), WebSocketMessageType.Binary, true, token).ConfigureAwait(false);
+        }
+        // An empty binary message counts as audio. Only the empty text message finishes the stream.
+        await socket.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+    }
+
+    private static async Task<Recognized> ReadFinal(ClientWebSocket socket, CancellationToken token)
+    {
+        var buffer = new byte[4096];
+        using var message = new MemoryStream();
+        var text = new StringBuilder();
+        var words = new List<string>();
+        var times = new List<float>();
+        var languages = new Dictionary<string, int>(StringComparer.Ordinal);
+        while (true)
+        {
+            message.SetLength(0);
+            ValueWebSocketReceiveResult frame;
+            do
+            {
+                frame = await socket.ReceiveAsync(buffer.AsMemory(), token).ConfigureAwait(false);
+                if (frame.MessageType == WebSocketMessageType.Close) throw new CloudRequestException("closed_before_finished");
+                if (frame.MessageType != WebSocketMessageType.Text || message.Length + frame.Count > 1024 * 1024)
+                    throw new CloudRequestException("invalid_frame");
+                message.Write(buffer, 0, frame.Count);
+            } while (!frame.EndOfMessage);
+
+            var response = JsonSerializer.Deserialize<Response>(message.GetBuffer().AsSpan(0, (int)message.Length))
+                ?? throw new CloudRequestException("invalid_response");
+            if (response.ErrorCode is { } status)
+                throw new CloudRequestException(ErrorKind(response.ErrorType), status, CloudRequestException.TransientStatus(status));
+            foreach (var word in response.Tokens ?? [])
+            {
+                if (!word.IsFinal || word.Text is null or "<end>" or "<fin>" || word.TranslationStatus == "translation") continue;
+                text.Append(word.Text);
+                words.Add(word.Text);
+                if (word.StartMs is { } start) times.Add(start / 1000f);
+                if (word.Language is { } lang) languages[lang] = languages.GetValueOrDefault(lang) + word.Text.Count(char.IsLetter);
+            }
+            if (!response.Finished) continue;
+            var value = text.ToString().Trim();
+            var langCode = languages.OrderByDescending(pair => pair.Value).FirstOrDefault().Key;
+            var timed = words.Count > 0 && words.Count == times.Count;
+            return new(value, RecognizedLanguage(langCode, value), timed ? [.. words] : null, timed ? [.. times] : null);
+        }
+    }
+
+    private static string ErrorKind(string? value) => value switch
+    {
+        "invalid_request" or "model_not_available" or "unauthenticated" or "permission_denied" or "insufficient_balance"
+            or "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached"
+            or "service_unavailable" or "internal_error" => value,
+        _ => "service_error",
+    };
+
+    private sealed record StartMessage(
+        [property: JsonPropertyName("model")] string Model,
+        [property: JsonPropertyName("language_hints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? LanguageHints,
+        [property: JsonPropertyName("context"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SonioxContext? Context)
+    {
+        [JsonPropertyName("audio_format")] public string AudioFormat => "pcm_s16le";
+        [JsonPropertyName("sample_rate")] public int SampleRate => Recognizer.SampleRate;
+        [JsonPropertyName("num_channels")] public int Channels => 1;
+        [JsonPropertyName("enable_language_identification")] public bool IdentifyLanguage => true;
+    }
+
+    private sealed record Response(
+        [property: JsonPropertyName("tokens")] Token[]? Tokens,
+        [property: JsonPropertyName("finished")] bool Finished,
+        [property: JsonPropertyName("error_code")] int? ErrorCode,
+        [property: JsonPropertyName("error_type")] string? ErrorType);
+
+    private sealed record Token(
+        [property: JsonPropertyName("text")] string? Text,
+        [property: JsonPropertyName("is_final")] bool IsFinal,
+        [property: JsonPropertyName("start_ms")] int? StartMs,
+        [property: JsonPropertyName("language")] string? Language,
+        [property: JsonPropertyName("translation_status")] string? TranslationStatus);
+}
