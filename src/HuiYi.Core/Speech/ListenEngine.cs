@@ -45,9 +45,12 @@ public sealed class ListenEngine : IDisposable
     /// pauses) would cost more on every refresh, and the finished line is decoded whole anyway.
     private const int PartialSeconds = 6;
 
-    private readonly Recognizer recognizer;
+    private readonly ISpeechRecognizer recognizer;
+    private readonly ISpeechRecognizer? echoRecognizer;
     private readonly ModelStore models;
-    private readonly TimeSpan partialEvery;
+    internal TimeSpan PartialEvery { get; }
+    private bool CanRedecodeWithTimestamps => recognizer.Capabilities.HasFlag(
+        SpeechCapabilities.RepeatedDecoding | SpeechCapabilities.WordTimestamps);
     private readonly float vadThreshold;
     private readonly float maxSpeech;
     private List<Channel> channels = [];
@@ -75,11 +78,16 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f, float maxSpeech = MaxSpeech)
+    public ListenEngine(ISpeechRecognizer recognizer, ModelStore models, TimeSpan? partialEvery = null,
+        float vadThreshold = 0.5f, float maxSpeech = MaxSpeech, ISpeechRecognizer? echoRecognizer = null)
     {
         this.recognizer = recognizer;
+        this.echoRecognizer = recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)
+            ? echoRecognizer is not null && !echoRecognizer.Capabilities.HasFlag(SpeechCapabilities.Metered) ? echoRecognizer : null
+            : recognizer;
         this.models = models;
-        this.partialEvery = partialEvery ?? DefaultPartialEvery;
+        PartialEvery = recognizer.Capabilities.HasFlag(SpeechCapabilities.RepeatedDecoding)
+            ? partialEvery ?? DefaultPartialEvery : TimeSpan.Zero;
         this.vadThreshold = Math.Clamp(vadThreshold, 0.1f, 0.9f);
         this.maxSpeech = Math.Clamp(maxSpeech, 4f, 25f);
     }
@@ -463,7 +471,7 @@ public sealed class ListenEngine : IDisposable
                     {
                         var full = Slice(history, runStart, fed);
                         long cutAt;
-                        if (!AsrModels.IsWhisper(recognizer.Model))
+                        if (CanRedecodeWithTimestamps)
                         {
                             var whole = recognizer.Recognize(full);
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
@@ -498,15 +506,15 @@ public sealed class ListenEngine : IDisposable
                 }
                 else runStart = -1;
 
-                if (!offline && partialEvery > TimeSpan.Zero && vad.IsSpeechDetected())
+                if (!offline && PartialEvery > TimeSpan.Zero && vad.IsSpeechDetected())
                 {
                     // Silero needs ~0.3 s of speech to say so: start the live line a little earlier.
                     if (speechStart < 0) speechStart = Math.Max(0, fed - (long)(0.6 * rate));
                     // Both ends talking at once share the recognizer: refresh half as often.
-                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? partialEvery * 2 : partialEvery;
+                    var every = channels.Count > 1 && channels.Any(o => o != c && o.Partial.Length > 0) ? PartialEvery * 2 : PartialEvery;
                     // The microphone hearing only the PC's words from the speakers: its live line is
                     // never shown, so it looks again seldom and leaves the recognizer to the PC's.
-                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = partialEvery * 5;
+                    if (c.Index == 1 && c.Partial.Length > 0 && EchoCheck.IsEcho(c.Partial, pcSaid)) every = PartialEvery * 5;
                     if (ShouldDecodePartial(lastPartial.Elapsed, every, fed - speechStart, Interlocked.Read(ref c.QueuedSamples), rate))
                     {
                         try
@@ -622,7 +630,7 @@ public sealed class ListenEngine : IDisposable
     /// the far side again, not someone in the room.
     private bool IsEcho(Channel c, long start, int length, string heard)
     {
-        if (c.Index == 0 || channels.Count < 2) return false;
+        if (echoRecognizer == null || c.Index == 0 || channels.Count < 2) return false;
         var pc = channels[0];
         var rate = Recognizer.SampleRate;
         var from = Math.Max(0, start - (long)(EchoCheck.MaxLag * rate));
@@ -634,7 +642,7 @@ public sealed class ListenEngine : IDisposable
         if (to - from > pc.History.Length || to - from < rate / 2) return false;
         var played = Slice(pc.History, from, to);
         if (!EchoCheck.Playing(played)) return false;
-        var said = HeardText.Clean(recognizer.Recognize(played).Text);
+        var said = HeardText.Clean(echoRecognizer.Recognize(played).Text);
         var overlap = EchoCheck.Overlap(heard, said);
         Log.Debug($"listen: microphone {length / (double)rate:F1} s, {overlap:P0} of its words also played on the PC");
         return EchoCheck.IsEcho(heard, said);
@@ -648,9 +656,9 @@ public sealed class ListenEngine : IDisposable
         var watch = Stopwatch.StartNew();
         var whole = predecoded ?? recognizer.Recognize(samples);
         IReadOnlyList<int> points = [];
-        // Autoregressive Whisper lacks word timestamps and re-decoding sub-splits multiplies latency
-        // (and makes 2 s fragments misdetect languages); speaker tagging per utterance and post-meeting redo still apply.
-        if (Turns != null && !AsrModels.IsWhisper(recognizer.Model) && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
+        // recognizer, tag the whole utterance and let the after-meeting check refine it.
+        if (Turns != null && CanRedecodeWithTimestamps && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }

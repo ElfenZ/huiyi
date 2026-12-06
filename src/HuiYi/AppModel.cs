@@ -31,7 +31,7 @@ public sealed class AppModel
     public SpeakEngine? Speak { get; private set; }
     /// 同声传译's microphone switch: CABLE Output as the system mic while it is on.
     public MicRouting Routing { get; }
-    public Recognizer? Recognizer { get; private set; }
+    public ISpeechRecognizer? Recognizer { get; private set; }
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
