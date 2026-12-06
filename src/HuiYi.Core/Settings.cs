@@ -90,8 +90,15 @@ public sealed class AppSettings
     public bool LaunchAtLogin { get; set; }
     /// Prefer China mirror (hf-mirror) when downloading on-device speech models; falls back to official hosts on failure.
     public bool ChinaMirror { get; set; } = true;
-    /// On-device speech recognition model id ("sensevoice", "whisper-base", "whisper-small").
+    /// On-device model for live listening and speak-back.
     public string AsrModel { get; set; } = "sensevoice";
+    public const string FollowLiveAsr = "follow";
+    /// Follow the live backend, or use a specific on-device model for media import and post-meeting ASR.
+    public string AsrTranscribeModel { get; set; } = FollowLiveAsr;
+
+    public Speech.AsrModel? ExplicitTranscribeModel() => Speech.AsrModels.All.FirstOrDefault(m =>
+        m.Id.Equals(AsrTranscribeModel?.Trim(), StringComparison.OrdinalIgnoreCase))?.Model;
+    public Speech.AsrModel LocalTranscribeModel() => ExplicitTranscribeModel() ?? Speech.AsrModels.Parse(AsrModel);
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
     /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.

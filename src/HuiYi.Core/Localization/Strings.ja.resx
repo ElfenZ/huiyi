@@ -2862,6 +2862,21 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="语音识别模型" xml:space="preserve">
     <value>音声認識モデル</value>
   </data>
+  <data name="转录使用的模型" xml:space="preserve">
+    <value>文字起こしモデル</value>
+  </data>
+  <data name="跟随实时模型" xml:space="preserve">
+    <value>リアルタイム認識に合わせる</value>
+  </data>
+  <data name="适用于导入音视频和会后重标。选定本机模型后，转录音频不会发送给云识别服务。" xml:space="preserve">
+    <value>音声・動画の読み込みと会議後の話者見直しに使用します。端末上のモデルを選ぶと音声はクラウド認識サービスに送信されません。</value>
+  </data>
+  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
+    <value>会議、同時通訳、または別の文字起こしが終わってからやり直してください。</value>
+  </data>
+  <data name="请等本机转录完成后再开始会议或同声传译。" xml:space="preserve">
+    <value>端末上の文字起こしが終わってから会議または同時通訳を開始してください。</value>
+  </data>
   <data name="Qwen3-ASR 0.6B" xml:space="preserve">
     <value>Qwen3-ASR 0.6B</value>
   </data>
@@ -4044,8 +4059,8 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="识别方式" xml:space="preserve">
     <value>認識方式</value>
   </data>
-  <data name="云识别会把音频发送到所选服务商。会议、导入文件和同声传译均适用。字幕只在一句结束后显示。" xml:space="preserve">
-    <value>クラウド認識では、会議・読み込み・同時通訳の音声を選択したサービスに送信します。字幕は発話ごとに表示されます。</value>
+  <data name="云识别会发送会议和同声传译音频。导入选择跟随实时模型时，也会发送音频。字幕只在一句结束后显示。" xml:space="preserve">
+    <value>クラウド認識では会議と同時通訳の音声をサービスに送信します。読み込みがリアルタイム認識に従う場合も同様です。字幕は発話の終了後に表示されます。</value>
   </data>
   <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
     <value>用語集が有効な場合、現在の会議に該当する用語も Soniox に送信します。</value>

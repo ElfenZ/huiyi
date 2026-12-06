@@ -8,7 +8,7 @@ using NAudio.Wave;
 
 // Developer checks for the engines, without the UI:
 //   huiyi-cli models                       download / verify the models
-//   huiyi-cli transcribe <audio>           one decode of a whole file
+//   huiyi-cli transcribe <audio>           local transcription (Qwen uses speech segments)
 //   huiyi-cli listen <audio> [target]      the live pipeline on a file (fast), with translation
 //   huiyi-cli loopback <audio> [target]    play the file on the speakers and listen to the PC (real path)
 //   huiyi-cli translate <text> <src> <dst>
@@ -22,8 +22,11 @@ Log.Echo = l => Console.Error.WriteLine("  · " + l);
 if (Environment.GetEnvironmentVariable("HUIYI_DATA") is { Length: > 0 } dataDir) Paths.Roaming = dataDir;
 WindowsPlatform.EnsureRegistered();
 var cmd = args.FirstOrDefault() ?? "help";
-var models = new ModelStore();
-var asrModel = AsrModels.Parse(Environment.GetEnvironmentVariable("HUIYI_ASR"));
+var cliSettings = AppSettings.Load();
+var models = new ModelStore { PreferChinaMirror = cliSettings.ChinaMirror };
+var modelOverride = Environment.GetEnvironmentVariable("HUIYI_ASR");
+var asrModel = cmd == "transcribe" && string.IsNullOrWhiteSpace(modelOverride)
+    ? cliSettings.LocalTranscribeModel() : AsrModels.Parse(modelOverride);
 var asrLang = Environment.GetEnvironmentVariable("HUIYI_ASR_LANG");
 var asrThreads = int.TryParse(Environment.GetEnvironmentVariable("HUIYI_THREADS"), out var thr) && thr > 0 ? thr : 4;
 TimeSpan? partialEvery = int.TryParse(Environment.GetEnvironmentVariable("HUIYI_PARTIAL_MS"), out var pms)
@@ -46,7 +49,18 @@ switch (cmd)
     }
     case "transcribe":
     {
-        using var rec = new Recognizer(models, threads: asrThreads, model: asrModel, language: asrLang) { Fix = GlossaryFix() };
+        using var rec = LocalRecognizer();
+        if (AsrModels.IsQwen(asrModel))
+        {
+            // The Qwen ONNX export shares its fixed context window between audio and generated text.
+            // Use the same VAD segmentation as the app instead of silently truncating long files.
+            var watch = Stopwatch.StartNew();
+            var session = await WindowsMediaImport.Recognize(args[1], rec, models, false, null, CancellationToken.None);
+            var seconds = (session.EndedAt!.Value - session.StartedAt).TotalSeconds;
+            foreach (var line in session.Lines) Console.WriteLine($"[{AsrModels.IdOf(asrModel)}:{line.SrcLang}] {line.Src}");
+            Console.WriteLine($"{seconds:F1} s audio transcribed with VAD in {watch.ElapsedMilliseconds} ms (RTF {watch.Elapsed.TotalSeconds / seconds:F3})");
+            break;
+        }
         var samples = ReadAll(args[1]);
         var w = Stopwatch.StartNew();
         var r = rec.Recognize(samples);
@@ -75,7 +89,7 @@ switch (cmd)
         var ai = subs ? AppAi() : new AiClient();
         var translator = new TranslationService(ai) { Machine = () => settings.MachineTranslator };
         var notes = new NotesEngine(ai, store);
-        using var rec = new Recognizer(models, model: asrModel, language: asrLang) { Fix = GlossaryFix() };
+        using var rec = LocalRecognizer();
         var listen = new ListenEngine(rec, models, partialEvery: partialEvery);
         using var prints = new Voiceprints(models);
         var tagger = new SpeakerTagger(() => prints);
@@ -546,6 +560,16 @@ switch (cmd)
         break;
 }
 
+Recognizer LocalRecognizer()
+{
+    var glossary = GlossaryFile();
+    return new(models, threads: asrThreads, model: asrModel, language: asrLang)
+    {
+        Fix = glossary == null ? null : glossary.FixWithDetails,
+        Hotwords = glossary == null ? null : () => glossary.ActiveTerms(null).Select(t => t.Text),
+    };
+}
+
 static string Tail(string s) => s.Length > 60 ? "…" + s[^60..] : s;
 
 // The app's own AI service (its settings and key store), for commands that call it.
@@ -562,10 +586,6 @@ static AiClient AppAi()
 
 static Glossary? GlossaryFile() =>
     Environment.GetEnvironmentVariable("HUIYI_GLOSSARY") is { Length: > 0 } g ? new Glossary(g) : null;
-
-// HUIYI_GLOSSARY=<glossary.json>: recognition corrected against that glossary, as the app does.
-static Func<string, (string, IReadOnlyList<TermFix>)>? GlossaryFix() =>
-    Environment.GetEnvironmentVariable("HUIYI_GLOSSARY") is { Length: > 0 } g ? new Glossary(g).FixWithDetails : null;
 
 static float[] ReadAll(string path)
 {

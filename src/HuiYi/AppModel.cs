@@ -218,7 +218,7 @@ public sealed partial class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp
-            ? MeetingRedo.Run(slice, lines, vp.Embed, local == null ? null : local.Recognize, step) : null;
+            ? RedoMeeting(slice, lines, vp, local, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -263,7 +263,7 @@ public sealed partial class AppModel
     /// Deletes a non-active ASR model's files to free disk space.
     public bool DeleteAsrModel(AsrModel target)
     {
-        if (IsListening || target == ActiveAsrModel) return false;
+        if (!CanDeleteAsrModel(target)) return false;
         Models.DeleteAsr(target);
         StateChanged?.Invoke();
         return true;
@@ -312,7 +312,17 @@ public sealed partial class AppModel
             var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
             source = new BothEnds(new SteadySource(new LoopbackSource()), mic, () => Speak?.Status == SpeakEngine.State.Recording);
         }
-        Meeting!.Start(source);
+        lock (transcribeGate)
+        {
+            if (separateTranscriber)
+            {
+                source.Dispose();
+                micSwitch = null;
+                Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
+                return false;
+            }
+            Meeting!.Start(source);
+        }
         StateChanged?.Invoke();
         return true;
     }
@@ -565,7 +575,15 @@ public sealed partial class AppModel
     private async Task PressSpeak()
     {
         if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
-        Speak?.Press();
+        lock (transcribeGate)
+        {
+            if (separateTranscriber)
+            {
+                Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
+                return;
+            }
+            Speak?.Press();
+        }
     }
 
     /// One-click VB-CABLE (settings and setup share it). Returns what to tell the user, null when it just worked.

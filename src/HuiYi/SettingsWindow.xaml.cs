@@ -954,17 +954,19 @@ public partial class SettingsWindow : Window
             : L.T("识别模型未下载，首次收听前会自动下载"));
         RenderAsrAbout();
         RenderCloudAsrControls();
+        RenderTranscribeModel();
 
+        var local = model.ActiveAsrBackend == AsrBackends.Local;
         var busy = model.AsrBusy;
         AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
+        AsrLangPanel.Visibility = local && AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
         AsrThreadsBox.IsEnabled = !busy && downloadingModel == null;
 
         AsrModelList.Children.Clear();
         foreach (var info in AsrModels.All)
         {
-            var isActive = info.Model == active;
+            var isActive = local && info.Model == active;
             var installed = model.Models.IsReady(info.Model);
             var isDownloading = downloadingModel == info.Model;
 
@@ -1010,26 +1012,30 @@ public partial class SettingsWindow : Window
             }
             else if (installed)
             {
-                var useBtn = new Button { Content = L.T("切换"), Style = (Style)FindResource("PrimaryBtn"), IsEnabled = !busy && downloadingModel == null };
-                useBtn.Click += (_, _) => _ = SwitchModelAsync(target);
-                actions.Children.Add(useBtn);
+                if (local)
+                {
+                    var useBtn = UiText.Bind(new Button { Style = (Style)FindResource("PrimaryBtn"), IsEnabled = !busy && downloadingModel == null }, ("Content", () => L.T("切换")));
+                    useBtn.Click += (_, _) => _ = SwitchModelAsync(target);
+                    actions.Children.Add(useBtn);
+                }
 
-                var delBtn = new Button { Content = L.T("删除"), Style = (Style)FindResource("GhostBtn"), Margin = new Thickness(4, 0, 0, 0), IsEnabled = !busy && downloadingModel == null };
+                var delBtn = UiText.Bind(new Button { Style = (Style)FindResource("GhostBtn"), Margin = new Thickness(4, 0, 0, 0),
+                    IsEnabled = model.CanDeleteAsrModel(target) && downloadingModel == null }, ("Content", () => L.T("删除")));
                 delBtn.Click += (_, _) => DeleteModel(target);
                 actions.Children.Add(delBtn);
             }
             else
             {
                 var dlBtn = new Button { Content = L.T("下载"), Style = (Style)FindResource("Btn"), IsEnabled = !busy && downloadingModel == null };
-                dlBtn.Click += (_, _) => _ = DownloadAndSwitchModelAsync(target);
+                dlBtn.Click += (_, _) => _ = DownloadModelAsync(target);
                 actions.Children.Add(dlBtn);
             }
 
             top.Children.Add(actions);
 
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(new TextBlock { Text = L.T(info.NameKey), FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
-            labels.Children.Add(new TextBlock { Text = L.T(info.DescKey), FontSize = 11.5, Foreground = Theme.Grey, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink }, ("Text", () => L.T(info.NameKey))));
+            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = 11.5, Foreground = Theme.Grey, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.DescKey))));
             top.Children.Add(labels);
             stack.Children.Add(top);
 
@@ -1063,7 +1069,7 @@ public partial class SettingsWindow : Window
     private void DeleteModel(AsrModel target)
     {
         if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
-        if (target == model.ActiveAsrModel) { model.Say(L.T("无法删除当前正在使用的模型")); return; }
+        if (!model.CanDeleteAsrModel(target)) { model.Say(L.T("无法删除当前正在使用的模型")); return; }
         if (model.DeleteAsrModel(target))
         {
             RenderModels();
@@ -1071,9 +1077,9 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private async Task DownloadAndSwitchModelAsync(AsrModel target)
+    private async Task DownloadModelAsync(AsrModel target)
     {
-        if (model.IsListening || downloadingModel != null) return;
+        if (model.AsrBusy || downloadingModel != null) return;
         downloadingModel = target;
         downloadPercent = 0;
         var cts = new CancellationTokenSource();
@@ -1092,11 +1098,8 @@ public partial class SettingsWindow : Window
         try
         {
             await model.Models.Download(target, progress, cts.Token);
-            if (!cts.IsCancellationRequested)
-            {
-                var ok = await model.SwitchAsrModel(target);
-                if (ok) model.Say(L.F("已切换为 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
-            }
+            if (!cts.IsCancellationRequested && target == model.ActiveAsrModel)
+                await model.ReloadAsr();
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
