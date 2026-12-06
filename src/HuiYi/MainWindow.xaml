@@ -227,6 +227,12 @@
                             </Button>
                         </Border>
                     </Grid>
+                    <WrapPanel x:Name="AudioFileActions" Visibility="Collapsed" Margin="0,0,0,8">
+                        <Button Content="{local:Loc Key='打开录音文件'}" Style="{StaticResource GhostBtn}" Padding="6,3" Margin="0,0,8,0" Click="OpenRecording_Click"/>
+                        <Button Content="{local:Loc Key='在文件夹中显示'}" Style="{StaticResource GhostBtn}" Padding="6,3" Click="RevealRecording_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="AudioFileMissing" Visibility="Collapsed" Foreground="#646B80" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="{local:Loc Key='本场会议未保留本地录音，可在「设置 › 会议」开启录音回听'}"/>
                     <Grid x:Name="HeaderToolbar" Margin="0,0,0,12" SizeChanged="HeaderToolbar_SizeChanged">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

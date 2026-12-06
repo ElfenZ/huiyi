@@ -184,7 +184,7 @@ public partial class MainWindow : Window
             LineVM.Sync(lines, snap, displayMode: displayMode);
             RenderSpeakers(snap);
             RenderSnapshots(snap);
-            RenderAudioSection(snap, switched);
+            RenderAudioSection(snap);
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
@@ -907,16 +907,23 @@ public partial class MainWindow : Window
         }) { Owner = this }.ShowDialog();
     }
 
-    private void RenderAudioSection(Session session, bool switched)
+    private void RenderAudioSection(Session session)
     {
         var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(session.Id));
-        if (switched && !string.Equals(path, currentAudioPath, StringComparison.OrdinalIgnoreCase))
+        ApplyAudioPath(path);
+    }
+
+    private void ApplyAudioPath(string? path)
+    {
+        if (!string.Equals(path, currentAudioPath, StringComparison.OrdinalIgnoreCase))
         {
             audioTimer.Stop();
             audioPlayer.Unload();
         }
         currentAudioPath = path;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
+        AudioFileActions.Visibility = AudioReplayBar.Visibility;
+        AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {
             audioPlayer.Load(path);
@@ -949,13 +956,12 @@ public partial class MainWindow : Window
         if (sender is not FrameworkElement { DataContext: LineVM vm } || selected is not { } id) return;
         e.Handled = true;
         var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(id));
+        ApplyAudioPath(path);
         if (path == null)
         {
             model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
             return;
         }
-        currentAudioPath = path;
-        AudioReplayBar.Visibility = Visibility.Visible;
         audioPlayer.PlayFrom(path, Math.Max(0, vm.T - 0.3));
         RefreshAudioBar();
     }
@@ -994,9 +1000,11 @@ public partial class MainWindow : Window
         audioTimer.Stop();
         audioPlayer.Unload();
         currentAudioPath = null;
-        AudioArchive.DeleteAudioFiles(model.Store.SessionFolder(id));
-        model.Store.SetHasAudio(id, false);
-        AudioReplayBar.Visibility = Visibility.Collapsed;
+        var folder = model.Store.SessionFolder(id);
+        AudioArchive.DeleteAudioFiles(folder);
+        var path = AudioArchive.FindAudioFile(folder);
+        model.Store.SetHasAudio(id, path != null);
+        ApplyAudioPath(path);
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)
