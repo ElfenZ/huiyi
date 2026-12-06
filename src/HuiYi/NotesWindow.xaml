@@ -252,10 +252,16 @@
             <!-- Speak-back: push-to-talk status + typed text translate-and-speak bar (Issue #15) -->
             <StackPanel x:Name="SpeakSection" Grid.Row="4" Margin="12,0,12,12" Visibility="Collapsed">
                 <Border x:Name="SpeakBar" Padding="10,7" CornerRadius="6" Background="#252939">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="SpeakDot" Width="7" Height="7" Fill="#8E94A8" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="SpeakText" FontSize="12" Foreground="#B8BDCD" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    </StackPanel>
+                    <DockPanel>
+                        <Button x:Name="SpeakHoldBtn" DockPanel.Dock="Right" Content="{local:Loc Key='🎙 按住说话'}"
+                                Style="{StaticResource PrimaryBtn}" Padding="10,4" Margin="8,0,0,0" FontSize="11.5"
+                                PreviewMouseLeftButtonDown="SpeakHold_Down" PreviewMouseLeftButtonUp="SpeakHold_Up"
+                                LostMouseCapture="SpeakHold_LostCapture"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="SpeakDot" Width="7" Height="7" Fill="#8E94A8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SpeakText" FontSize="12" Foreground="#B8BDCD" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
                 <Grid x:Name="SpeakInputBar" Margin="0,8,0,0" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>

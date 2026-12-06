@@ -443,11 +443,46 @@ public partial class NotesWindow : Window
                 : L.F("同声传译：按住 {0} 说，松开后译成{1}播报", key, L.T(Languages.ChineseName(model.Speak?.Target() ?? "en"))),
         });
         SpeakInputBar.Visibility = cable == false ? Visibility.Collapsed : Visibility.Visible;
+        SpeakHoldBtn.Visibility = cable == false ? Visibility.Collapsed : Visibility.Visible;
         var idle = state == SpeakEngine.State.Idle;
+        var recording = state == SpeakEngine.State.Recording;
+        SpeakHoldBtn.IsEnabled = idle || recording;
+        UiText.Set(SpeakHoldBtn, "Content", () => recording ? L.T("松开转译") : L.T("🎙 按住说话"));
         SpeakSendBtn.IsEnabled = idle;
         SpeakInputBox.IsEnabled = idle;
         SpeakInputBox.Opacity = idle ? 1.0 : 0.6;
         RenderSpeakDraft();
+    }
+
+    private bool holdingSpeakBtn;
+
+    private void SpeakHold_Down(object sender, MouseButtonEventArgs e)
+    {
+        if (cable == false || (model.Speak?.Status ?? SpeakEngine.State.Idle) != SpeakEngine.State.Idle) return;
+        e.Handled = true;
+        holdingSpeakBtn = true;
+        SpeakHoldBtn.CaptureMouse();
+        model.BeginHoldSpeak();
+    }
+
+    private void SpeakHold_Up(object sender, MouseButtonEventArgs e)
+    {
+        if (!holdingSpeakBtn) return;
+        e.Handled = true;
+        EndSpeakHold();
+    }
+
+    private void SpeakHold_LostCapture(object sender, MouseEventArgs e)
+    {
+        if (!holdingSpeakBtn) return;
+        EndSpeakHold();
+    }
+
+    private void EndSpeakHold()
+    {
+        holdingSpeakBtn = false;
+        if (SpeakHoldBtn.IsMouseCaptured) SpeakHoldBtn.ReleaseMouseCapture();
+        model.EndHoldSpeak();
     }
 
     private void RenderSpeakDraft()

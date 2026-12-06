@@ -549,21 +549,25 @@ public sealed class AppModel
         if (keyWatch == null)
         {
             keyWatch = new Native.KeyWatch(key);
-            keyWatch.Down += () =>
-            {
-                speakKeyDown = true;
-                Ui(() => _ = PressSpeak());
-            };
-            keyWatch.Up += () =>
-            {
-                speakKeyDown = false;
-                Ui(() => Speak?.Release());
-            };
+            keyWatch.Down += BeginHoldSpeak;
+            keyWatch.Up += EndHoldSpeak;
         }
         keyWatch.Key = key;
     }
 
     private volatile bool speakKeyDown;
+
+    public void BeginHoldSpeak()
+    {
+        speakKeyDown = true;
+        Ui(() => _ = PressSpeak());
+    }
+
+    public void EndHoldSpeak()
+    {
+        speakKeyDown = false;
+        Ui(() => Speak?.Release());
+    }
 
     private async Task PressSpeak()
     {

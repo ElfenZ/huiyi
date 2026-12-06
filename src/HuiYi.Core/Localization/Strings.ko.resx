@@ -4131,4 +4131,10 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="无法打开浏览器" xml:space="preserve">
     <value>브라우저를 열 수 없습니다</value>
   </data>
+  <data name="🎙 按住说话" xml:space="preserve">
+    <value>🎙 길게 눌러 말하기</value>
+  </data>
+  <data name="松开转译" xml:space="preserve">
+    <value>떼면 번역</value>
+  </data>
 </root>
