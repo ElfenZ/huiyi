@@ -4646,4 +4646,28 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>각 줄의 '발언자: 내용'과 앞부분 시간 자동 인식(예: [05:20] 민수: ...)</value>
   </data>
+  <data name="从会议里找词" xml:space="preserve">
+    <value>회의에서 용어 찾기</value>
+  </data>
+  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
+    <value>AI 회의록이 지난 회의에서 표시했지만 용어집에 아직 없는 단어입니다. 추가할 단어를 선택하면 인식·번역·회의록이 그 표기를 사용합니다.</value>
+  </data>
+  <data name="没有新的候选词" xml:space="preserve">
+    <value>새 후보 단어가 없습니다</value>
+  </data>
+  <data name="听成：{0}" xml:space="preserve">
+    <value>인식된 표기: {0}</value>
+  </data>
+  <data name="加入所选（{0}）" xml:space="preserve">
+    <value>선택 항목 추가 ({0})</value>
+  </data>
+  <data name="忽略所选" xml:space="preserve">
+    <value>선택 항목 무시</value>
+  </data>
+  <data name="已加入 {0} 个词" xml:space="preserve">
+    <value>{0}개 단어를 추가했습니다</value>
+  </data>
+  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
+    <value>{0}개 단어를 무시했습니다. 다시 제안하지 않습니다</value>
+  </data>
 </root>

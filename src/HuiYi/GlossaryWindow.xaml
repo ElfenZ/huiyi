@@ -22,6 +22,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="2,10,8,0">
                     <Button Content="{local:Loc Key='＋ 添加词条'}" Style="{StaticResource PrimaryBtn}" Click="New_Click"/>
+                    <Button Content="{local:Loc Key='从会议里找词'}" Style="{StaticResource Btn}" Margin="0,8,0,0" Click="Candidates_Click"/>
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

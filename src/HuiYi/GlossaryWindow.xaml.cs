@@ -239,6 +239,9 @@ public partial class GlossaryWindow : Window
 
     private void Search_Changed(object sender, TextChangedEventArgs e) => RenderList();
 
+    private void Candidates_Click(object sender, RoutedEventArgs e) =>
+        new GlossaryCandidatesWindow(model) { Owner = this }.ShowDialog();
+
     // ── try it: the glossary as it would be after saving this term ──
 
     private void Try_Changed(object sender, TextChangedEventArgs e) => RenderTry();
