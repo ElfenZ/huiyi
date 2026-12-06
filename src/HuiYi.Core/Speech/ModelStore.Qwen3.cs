@@ -27,12 +27,17 @@ public sealed partial class ModelStore
         {
             var from = dst.Position;
             var end = Math.Min(from + QwenDownloadChunk, size) - 1;
-            using var response = await GetModelResponse(http, url, new RangeHeaderValue(from, end), token);
+            // Give each offset a distinct URL so an intermediary cannot replay a previous range.
+            var requestUrl = $"{url}?download=true&offset={from}";
+            using var rangeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            rangeCts.CancelAfter(TimeSpan.FromSeconds(45));
+            using var response = await GetModelResponse(http, requestUrl, new RangeHeaderValue(from, end), rangeCts.Token);
             response.EnsureSuccessStatusCode();
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 // A host that ignores Range must send the whole file from byte zero.
                 dst.SetLength(0);
+                dst.Position = 0;
                 end = size - 1;
             }
             else if (response.StatusCode != HttpStatusCode.PartialContent ||
@@ -42,12 +47,13 @@ public sealed partial class ModelStore
                 throw new InvalidDataException("Unexpected model download byte range");
             }
 
-            await using var src = await response.Content.ReadAsStreamAsync(token);
+            await using var src = await response.Content.ReadAsStreamAsync(rangeCts.Token);
             int read;
-            while ((read = await src.ReadAsync(buffer, token)) != 0)
+            while ((read = await src.ReadAsync(buffer, rangeCts.Token)) != 0)
             {
                 if (dst.Position + read > end + 1) throw new InvalidDataException("Model download exceeded requested byte range");
-                await dst.WriteAsync(buffer.AsMemory(0, read), token);
+                await dst.WriteAsync(buffer.AsMemory(0, read), rangeCts.Token);
+                rangeCts.CancelAfter(TimeSpan.FromSeconds(45));
                 progress(dst.Position);
             }
             if (dst.Position != end + 1) throw new EndOfStreamException("Incomplete model download byte range");
