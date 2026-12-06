@@ -74,6 +74,37 @@ public sealed class VoiceCloneTests : IDisposable
         }
     }
 
+    /// Yields an optional initial payload, then blocks on subsequent reads until cancelled.
+    private sealed class BlockingAfterChunkStream(byte[]? firstChunk) : Stream
+    {
+        private bool sentFirst = firstChunk == null || firstChunk.Length == 0;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!sentFirst && firstChunk != null)
+            {
+                sentFirst = true;
+                var take = Math.Min(buffer.Length, firstChunk.Length);
+                firstChunk.AsSpan(0, take).CopyTo(buffer.Span);
+                return take;
+            }
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
     private static byte[] BuildWav(byte[] pcmData, (string Id, byte[] Payload)[]? extraChunks = null, uint? overrideDataSize = null)
     {
         using var body = new MemoryStream();
@@ -888,5 +919,167 @@ public sealed class VoiceCloneTests : IDisposable
         // 5. PreviewClonedVoiceAsync throws explicitly when ai == null.
         var noAiEngine = new SpeakEngine(settings, null!, new TranslationService(ai), () => null, () => ["zh-CN"], ai: null);
         await Assert.ThrowsAsync<InvalidOperationException>(() => noAiEngine.PreviewClonedVoiceAsync("试听无AI", "zh-CN"));
+    }
+
+    [Fact]
+    public async Task MidStreamAndBodyTimeoutsClassifyAsTimeoutWhileCallerCancelPropagates()
+    {
+        byte[] initialPcm = [0x01, 0x02, 0x03, 0x04];
+        var sseFirstLine = Encoding.UTF8.GetBytes(
+            $"data: {{\"output\":{{\"audio\":{{\"data\":\"{Convert.ToBase64String(initialPcm)}\"}}}}}}\n\n");
+
+        var handler = new StubHttpHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/audio/speech", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new BlockingAfterChunkStream(initialPcm)),
+                };
+                resp.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                return Task.FromResult(resp);
+            }
+            if (path.EndsWith("/multimodal-generation/generation", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new BlockingAfterChunkStream(sseFirstLine)),
+                };
+                resp.Content.Headers.ContentType = new MediaTypeHeaderValue("text/event-stream");
+                return Task.FromResult(resp);
+            }
+            if (path.EndsWith("/uploads/audio/voice", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new BlockingAfterChunkStream(null)),
+                };
+                resp.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                return Task.FromResult(resp);
+            }
+            throw new InvalidOperationException("Unexpected path: " + path);
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new VoiceCloneClient(http)
+        {
+            EnrollTimeout = TimeSpan.FromMilliseconds(80),
+            SynthesizeTimeout = TimeSpan.FromMilliseconds(80),
+        };
+
+        // 1. Raw PCM stream mid-read timeout -> AiException(Timeout) after yielding initial chunk.
+        var receivedBeforeTimeout = new List<byte>();
+        var pcmTimeout = await Assert.ThrowsAsync<AiException>(async () =>
+        {
+            await foreach (var chunk in client.SynthesizeAsync(
+                VoiceCloneProvider.SiliconFlow, "sk-k", "https://api.siliconflow.cn/v1",
+                "FunAudioLLM/CosyVoice2-0.5B", "speech:v1", "hello"))
+            {
+                receivedBeforeTimeout.AddRange(chunk);
+            }
+        });
+        Assert.Equal(AiFailure.Timeout, pcmTimeout.Failure);
+        Assert.Equal(initialPcm, receivedBeforeTimeout.ToArray());
+
+        // 2. SSE ReadLineAsync mid-stream timeout -> AiException(Timeout).
+        var sseTimeout = await Assert.ThrowsAsync<AiException>(async () =>
+        {
+            await foreach (var _ in client.SynthesizeAsync(
+                VoiceCloneProvider.Bailian, "sk-k", "https://dashscope.aliyuncs.com",
+                "qwen3-tts-vc", "qwen-v1", "你好", "zh-CN")) { }
+        });
+        Assert.Equal(AiFailure.Timeout, sseTimeout.Failure);
+
+        // 3. JSON body ReadAsStringAsync timeout during Enroll -> AiException(Timeout).
+        var enrollTimeout = await Assert.ThrowsAsync<AiException>(() =>
+            client.EnrollAsync(VoiceCloneProvider.SiliconFlow, "sk-k", "https://api.siliconflow.cn/v1",
+                "FunAudioLLM/CosyVoice2-0.5B", [1, 2, 3, 4], "sample.wav", "测试"));
+        Assert.Equal(AiFailure.Timeout, enrollTimeout.Failure);
+
+        // 4. Real caller cancellation during mid-stream read propagates OperationCanceledException (not AiException).
+        client.SynthesizeTimeout = TimeSpan.FromSeconds(30);
+        using var callerCts = new CancellationTokenSource();
+        var receivedBeforeCancel = new List<byte>();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var chunk in client.SynthesizeAsync(
+                VoiceCloneProvider.SiliconFlow, "sk-k", "https://api.siliconflow.cn/v1",
+                "FunAudioLLM/CosyVoice2-0.5B", "speech:v1", "hello", ct: callerCts.Token))
+            {
+                receivedBeforeCancel.AddRange(chunk);
+                callerCts.Cancel();
+            }
+        });
+        Assert.Equal(initialPcm, receivedBeforeCancel.ToArray());
+    }
+
+    [Fact]
+    public async Task BailianHandlesNumericErrorCodeAndRejectsNonHttpFallbackUrl()
+    {
+        var enrollBody = """{"code":400,"message":"invalid reference audio"}""";
+        var fallbackUrlToReturn = "file:///C:/Windows/win.ini";
+        var getRequests = 0;
+
+        var handler = new StubHttpHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Get)
+            {
+                getRequests++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([1, 2, 3, 4]),
+                });
+            }
+
+            var path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/audio/tts/customization", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(enrollBody, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (path.EndsWith("/multimodal-generation/generation", StringComparison.Ordinal))
+            {
+                var sse = $"data: {{\"output\":{{\"audio\":{{\"url\":\"{fallbackUrlToReturn}\"}}}}}}\n\n";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                });
+            }
+
+            throw new InvalidOperationException("Unexpected request: " + req.RequestUri);
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new VoiceCloneClient(http);
+
+        // 1. Numeric DashScope error code extracts cleanly without JsonElement type mismatch.
+        var err = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.EnrollAsync(VoiceCloneProvider.Bailian, "sk-dash", "https://dashscope.aliyuncs.com",
+                "qwen3-tts-vc", [1, 2, 3, 4], "clip.wav"));
+        Assert.Contains("百炼语音接口错误 (400): invalid reference audio", err.Message);
+
+        // 2. Numeric code accompanied by output payload succeeds normally.
+        enrollBody = """{"code":200,"output":{"voice":"qwen-numeric-ok"}}""";
+        var voiceId = await client.EnrollAsync(VoiceCloneProvider.Bailian, "sk-dash", "https://dashscope.aliyuncs.com",
+            "qwen3-tts-vc", [1, 2, 3, 4], "clip.wav");
+        Assert.Equal("qwen-numeric-ok", voiceId);
+
+        // 3. Non-HTTP/HTTPS fallback URLs are rejected with AiFailure.Parse before issuing any GET request.
+        foreach (var badUrl in new[] { "file:///C:/Windows/win.ini", "ftp://example.com/audio.wav", "/relative/audio.wav", "javascript:alert(1)" })
+        {
+            fallbackUrlToReturn = badUrl;
+            var parseErr = await Assert.ThrowsAsync<AiException>(async () =>
+            {
+                await foreach (var _ in client.SynthesizeAsync(
+                    VoiceCloneProvider.Bailian, "sk-dash", "https://dashscope.aliyuncs.com",
+                    "qwen3-tts-vc", "qwen-numeric-ok", "你好", "zh-CN")) { }
+            });
+            Assert.Equal(AiFailure.Parse, parseErr.Failure);
+        }
+        Assert.Equal(0, getRequests);
     }
 }

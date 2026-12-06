@@ -17,6 +17,8 @@ public partial class SettingsWindow : Window
     private int downloadPercent;
     private CancellationTokenSource? modelDownloadCts;
     private VoiceSampleRecorder? voiceRecorder;
+    private VoiceSampleRecorder? failedVoiceRecorder;
+    private string? failedVoiceRecorderError;
     private CancellationTokenSource? voiceCloneCts;
     private bool cloneEnrolling;
     private bool clonePreviewing;
@@ -804,12 +806,14 @@ public partial class SettingsWindow : Window
         loading = true;
         CloneVoiceOn.IsChecked = vc.Enabled;
         CloneVoicePanel.Visibility = vc.Enabled ? Visibility.Visible : Visibility.Collapsed;
-        Fill(CloneProviderBox, VoiceCloneProvider.All.Select(p => (p.Id, L.T(p.Name))).ToArray(), info.Id);
+        if (!CloneProviderBox.IsDropDownOpen)
+            Fill(CloneProviderBox, VoiceCloneProvider.All.Select(p => (p.Id, L.T(p.Name))).ToArray(), info.Id);
         var currentModel = vc.ModelFor(info.Id);
         var models = info.Models.Contains(currentModel, StringComparer.Ordinal)
             ? info.Models
             : [currentModel, .. info.Models];
-        Fill(CloneModelBox, models.Select(m => (m, m)).ToArray(), currentModel);
+        if (!CloneModelBox.IsDropDownOpen)
+            Fill(CloneModelBox, models.Select(m => (m, m)).ToArray(), currentModel);
         if (reloadFields || !CloneVoiceIdBox.IsKeyboardFocused)
             CloneVoiceIdBox.Text = vc.VoiceIdFor(info.Id) ?? "";
         loading = was;
@@ -891,6 +895,11 @@ public partial class SettingsWindow : Window
     {
         var recorder = voiceRecorder;
         voiceRecorder = null;
+        if (recorder != null && ReferenceEquals(Volatile.Read(ref failedVoiceRecorder), recorder))
+        {
+            Volatile.Write(ref failedVoiceRecorder, null);
+            Volatile.Write(ref failedVoiceRecorderError, null);
+        }
         if (recorder == null) return;
         try { recorder.Dispose(); }
         catch (Exception ex) { Log.Debug($"voice-clone: recorder dispose failed {ex.GetType().Name}"); }
@@ -917,7 +926,7 @@ public partial class SettingsWindow : Window
         if (loading) return;
         FlushCloneVoiceId();
         var on = CloneVoiceOn.IsChecked == true;
-        if (!on && voiceRecorder?.IsRecording == true)
+        if (!on && voiceRecorder != null)
         {
             StopAndDisposeRecorder();
             ClearCloneStatus();
@@ -1007,8 +1016,17 @@ public partial class SettingsWindow : Window
     {
         if (cloneEnrolling || clonePreviewing) return;
 
-        if (voiceRecorder is { IsRecording: true } active)
+        if (voiceRecorder is { } active)
         {
+            // A failed recorder must never be enrolled even if a click lands before Failed's BeginInvoke runs.
+            if (ReferenceEquals(Volatile.Read(ref failedVoiceRecorder), active))
+            {
+                var err = Volatile.Read(ref failedVoiceRecorderError);
+                StopAndDisposeRecorder();
+                if (!string.IsNullOrEmpty(err)) SetCloneStatus(() => err, Theme.Warn);
+                UpdateVoiceCloneButtons();
+                return;
+            }
             await FinishRecordingAndEnrollAsync(active);
             return;
         }
@@ -1052,6 +1070,8 @@ public partial class SettingsWindow : Window
         };
         recorder.Failed += err =>
         {
+            Volatile.Write(ref failedVoiceRecorderError, err);
+            Volatile.Write(ref failedVoiceRecorder, recorder);
             Dispatcher.BeginInvoke(() =>
             {
                 if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
@@ -1065,6 +1085,11 @@ public partial class SettingsWindow : Window
         recorder.Start();
         if (!recorder.IsRecording)
         {
+            var startErr = ReferenceEquals(Volatile.Read(ref failedVoiceRecorder), recorder)
+                ? Volatile.Read(ref failedVoiceRecorderError)
+                : null;
+            StopAndDisposeRecorder();
+            if (!string.IsNullOrEmpty(startErr)) SetCloneStatus(() => startErr, Theme.Warn);
             UpdateVoiceCloneButtons();
             return;
         }
@@ -1085,7 +1110,7 @@ public partial class SettingsWindow : Window
 
     private async Task FinishRecordingAndEnrollAsync(VoiceSampleRecorder recorder)
     {
-        if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
+        if (closing || !ReferenceEquals(voiceRecorder, recorder) || ReferenceEquals(Volatile.Read(ref failedVoiceRecorder), recorder)) return;
         // Capture provider/prompt and lock the UI before awaiting StopAndBuildWav() so neither a fast
         // double-click nor a provider switch can race while WASAPI is stopping and encoding WAV.
         var provider = CurrentCloneProvider();
@@ -1140,7 +1165,7 @@ public partial class SettingsWindow : Window
 
     private async void CloneImport_Click(object sender, RoutedEventArgs e)
     {
-        if (voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
+        if (voiceRecorder != null || cloneEnrolling || clonePreviewing) return;
 
         var provider = CurrentCloneProvider();
         var info = VoiceCloneProvider.Find(provider);
@@ -1164,7 +1189,7 @@ public partial class SettingsWindow : Window
             Filter = $"{L.T("音频文件")} (*.wav;*.mp3;*.m4a)|*.wav;*.mp3;*.m4a|{L.T("所有文件")} (*.*)|*.*",
         };
         if (dlg.ShowDialog(this) != true) return;
-        if (closing || voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
+        if (closing || voiceRecorder != null || cloneEnrolling || clonePreviewing) return;
 
         const long MaxAudioBytes = 10L * 1024 * 1024;
         var path = dlg.FileName;
@@ -1246,7 +1271,7 @@ public partial class SettingsWindow : Window
 
     private async void ClonePreview_Click(object sender, RoutedEventArgs e)
     {
-        if (voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
+        if (voiceRecorder != null || cloneEnrolling || clonePreviewing) return;
         FlushCloneVoiceId();
         var provider = CurrentCloneProvider();
         if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
@@ -1274,6 +1299,7 @@ public partial class SettingsWindow : Window
                 if (!closing) SetCloneStatus(() => L.T("播报引擎尚未就绪，请先完成识别模型下载"), Theme.Warn);
                 return;
             }
+            if (closing || cts.IsCancellationRequested) return;
             var lang = SpeakLanguage();
             await model.Speak!.PreviewClonedVoiceAsync(PreviewSampleFor(lang), lang, cts.Token);
             if (!closing) SetCloneStatus(() => L.T("✓ 试听播放完成"), Theme.OnAir);

@@ -132,10 +132,11 @@ public sealed record VoiceCloneResolvedCredentials(string Key, string BaseUrl, b
 public sealed class VoiceCloneClient
 {
     private static readonly HttpClient DefaultHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private static readonly TimeSpan EnrollTimeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan SynthesizeTimeout = TimeSpan.FromSeconds(45);
 
     private readonly HttpClient http;
+
+    internal TimeSpan EnrollTimeout { get; set; } = TimeSpan.FromSeconds(60);
+    internal TimeSpan SynthesizeTimeout { get; set; } = TimeSpan.FromSeconds(45);
 
     public VoiceCloneClient(HttpClient? http = null) => this.http = http ?? DefaultHttp;
 
@@ -333,7 +334,7 @@ public sealed class VoiceCloneClient
         using var resp = await SendAsync(req, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.SiliconFlow, ct, cts.Token);
         EnsureHttpSuccess(resp, VoiceCloneProvider.SiliconFlow);
 
-        var root = await ParseJsonAsync(resp, cts.Token);
+        var root = await ParseJsonAsync(resp, ct, cts.Token);
         var uri = root["uri"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(uri)) throw new AiException(AiFailure.Parse);
         return uri.Trim();
@@ -367,13 +368,13 @@ public sealed class VoiceCloneClient
         EnsureHttpSuccess(resp, VoiceCloneProvider.SiliconFlow);
 
         // Buffer any odd trailing byte across network reads so downstream 16-bit PCM playback never misaligns.
-        using var stream = await resp.Content.ReadAsStreamAsync(cts.Token);
+        using var stream = await ReadAsStreamAsync(resp, ct, cts.Token);
         var buffer = new byte[4096];
         var hasCarry = false;
         byte carry = 0;
 
         int read;
-        while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cts.Token)) > 0)
+        while ((read = await ReadStreamAsync(stream, buffer.AsMemory(0, buffer.Length), ct, cts.Token)) > 0)
         {
             var total = read + (hasCarry ? 1 : 0);
             var emitLen = total & ~1;
@@ -433,7 +434,7 @@ public sealed class VoiceCloneClient
         using var resp = await SendAsync(req, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, ct, cts.Token);
         EnsureHttpSuccess(resp, VoiceCloneProvider.Bailian);
 
-        var root = await ParseJsonAsync(resp, cts.Token);
+        var root = await ParseJsonAsync(resp, ct, cts.Token);
         CheckDashScopeError(root);
 
         var output = root["output"];
@@ -481,7 +482,7 @@ public sealed class VoiceCloneClient
         if (mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)
             && !mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
         {
-            var root = await ParseJsonAsync(resp, cts.Token);
+            var root = await ParseJsonAsync(resp, ct, cts.Token);
             CheckDashScopeError(root);
             if (root["output"]?["audio"]?["data"]?.GetValue<string>() is { Length: > 0 } b64)
             {
@@ -497,8 +498,8 @@ public sealed class VoiceCloneClient
         }
         else
         {
-            using var reader = new StreamReader(await resp.Content.ReadAsStreamAsync(cts.Token));
-            while (await reader.ReadLineAsync(cts.Token) is { } line)
+            using var reader = new StreamReader(await ReadAsStreamAsync(resp, ct, cts.Token));
+            while (await ReadLineAsync(reader, ct, cts.Token) is { } line)
             {
                 var trimmed = line.Trim();
                 if (trimmed.Length == 0) continue;
@@ -511,7 +512,7 @@ public sealed class VoiceCloneClient
                 }
                 else if (trimmed.StartsWith('{'))
                 {
-                    var rest = await reader.ReadToEndAsync(cts.Token);
+                    var rest = await ReadToEndAsync(reader, ct, cts.Token);
                     payload = trimmed + rest;
                 }
                 else
@@ -542,11 +543,16 @@ public sealed class VoiceCloneClient
 
         if (!emittedStreamAudio && !string.IsNullOrWhiteSpace(fallbackUrl))
         {
+            if (!Uri.TryCreate(fallbackUrl.Trim(), UriKind.Absolute, out var fallbackUri)
+                || (fallbackUri.Scheme != Uri.UriSchemeHttp && fallbackUri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new AiException(AiFailure.Parse);
+            }
             // Signed OSS URLs reject unexpected Authorization headers, so download cleanly without auth.
-            using var getReq = new HttpRequestMessage(HttpMethod.Get, fallbackUrl);
+            using var getReq = new HttpRequestMessage(HttpMethod.Get, fallbackUri);
             using var wavResp = await SendAsync(getReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, ct, cts.Token);
             EnsureHttpSuccess(wavResp, VoiceCloneProvider.Bailian);
-            var wavBytes = await wavResp.Content.ReadAsByteArrayAsync(cts.Token);
+            var wavBytes = await ReadAsByteArrayAsync(wavResp, ct, cts.Token);
             var pcm = StripWavHeader(wavBytes);
             var evenLen = pcm.Length & ~1;
             if (evenLen > 0)
@@ -556,10 +562,10 @@ public sealed class VoiceCloneClient
 
     private static void CheckDashScopeError(JsonNode root)
     {
-        var code = root["code"]?.GetValue<string>();
+        var code = root["code"]?.ToString();
         if (string.IsNullOrWhiteSpace(code)) return;
         if (root["output"] != null) return;
-        var msg = root["message"]?.GetValue<string>();
+        var msg = root["message"]?.ToString();
         throw new InvalidOperationException(string.IsNullOrWhiteSpace(msg)
             ? $"百炼语音接口错误 ({code})"
             : $"百炼语音接口错误 ({code}): {msg}");
@@ -591,7 +597,7 @@ public sealed class VoiceCloneClient
             using var uploadResp = await SendAsync(uploadReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.MiniMax, ct, cts.Token);
             EnsureHttpSuccess(uploadResp, VoiceCloneProvider.MiniMax);
 
-            var uploadRoot = await ParseJsonAsync(uploadResp, cts.Token);
+            var uploadRoot = await ParseJsonAsync(uploadResp, ct, cts.Token);
             CheckMiniMaxBaseResp(uploadRoot);
             fileIdNode = uploadRoot["file"]?["file_id"]?.DeepClone() ?? throw new AiException(AiFailure.Parse);
         }
@@ -611,7 +617,7 @@ public sealed class VoiceCloneClient
         using var cloneResp = await SendAsync(cloneReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.MiniMax, ct, cts.Token);
         EnsureHttpSuccess(cloneResp, VoiceCloneProvider.MiniMax);
 
-        var cloneRoot = await ParseJsonAsync(cloneResp, cts.Token);
+        var cloneRoot = await ParseJsonAsync(cloneResp, ct, cts.Token);
         CheckMiniMaxBaseResp(cloneRoot);
         return voiceId;
     }
@@ -662,7 +668,7 @@ public sealed class VoiceCloneClient
         if (mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)
             && !mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
         {
-            var root = await ParseJsonAsync(resp, cts.Token);
+            var root = await ParseJsonAsync(resp, ct, cts.Token);
             CheckMiniMaxBaseResp(root);
             if (ExtractMiniMaxAudio(root, ref receivedIncremental) is { Length: > 0 } raw)
             {
@@ -672,8 +678,8 @@ public sealed class VoiceCloneClient
             yield break;
         }
 
-        using var reader = new StreamReader(await resp.Content.ReadAsStreamAsync(cts.Token));
-        while (await reader.ReadLineAsync(cts.Token) is { } line)
+        using var reader = new StreamReader(await ReadAsStreamAsync(resp, ct, cts.Token));
+        while (await ReadLineAsync(reader, ct, cts.Token) is { } line)
         {
             var trimmed = line.Trim();
             if (trimmed.Length == 0) continue;
@@ -686,7 +692,7 @@ public sealed class VoiceCloneClient
             }
             else if (trimmed.StartsWith('{'))
             {
-                var rest = await reader.ReadToEndAsync(cts.Token);
+                var rest = await ReadToEndAsync(reader, ct, cts.Token);
                 payload = trimmed + rest;
             }
             else
@@ -779,9 +785,9 @@ public sealed class VoiceCloneClient
         }
     }
 
-    private static async Task<JsonNode> ParseJsonAsync(HttpResponseMessage resp, CancellationToken ct)
+    private static async Task<JsonNode> ParseJsonAsync(HttpResponseMessage resp, CancellationToken callerCt, CancellationToken linkedCt)
     {
-        var text = await resp.Content.ReadAsStringAsync(ct);
+        var text = await ReadAsStringAsync(resp, callerCt, linkedCt);
         try
         {
             return JsonNode.Parse(text) ?? throw new AiException(AiFailure.Parse);
@@ -789,6 +795,78 @@ public sealed class VoiceCloneClient
         catch (JsonException)
         {
             throw new AiException(AiFailure.Parse);
+        }
+    }
+
+    private static async Task<string> ReadAsStringAsync(HttpResponseMessage resp, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await resp.Content.ReadAsStringAsync(linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
+        }
+    }
+
+    private static async Task<Stream> ReadAsStreamAsync(HttpResponseMessage resp, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await resp.Content.ReadAsStreamAsync(linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
+        }
+    }
+
+    private static async Task<byte[]> ReadAsByteArrayAsync(HttpResponseMessage resp, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await resp.Content.ReadAsByteArrayAsync(linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
+        }
+    }
+
+    private static async ValueTask<int> ReadStreamAsync(Stream stream, Memory<byte> buffer, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await stream.ReadAsync(buffer, linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
+        }
+    }
+
+    private static async ValueTask<string?> ReadLineAsync(StreamReader reader, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await reader.ReadLineAsync(linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
+        }
+    }
+
+    private static async Task<string> ReadToEndAsync(StreamReader reader, CancellationToken callerCt, CancellationToken linkedCt)
+    {
+        try
+        {
+            return await reader.ReadToEndAsync(linkedCt);
+        }
+        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiException(AiFailure.Timeout);
         }
     }
 
