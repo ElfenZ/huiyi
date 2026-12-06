@@ -3954,4 +3954,16 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>Updated speaker for this line</value>
   </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>Link export folder…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>Unlink export folder</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>Export folder linked</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
+  </data>
 </root>

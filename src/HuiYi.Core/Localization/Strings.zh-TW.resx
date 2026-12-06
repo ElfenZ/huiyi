@@ -3954,4 +3954,16 @@
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>已修正這句的發言人</value>
   </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>綁定匯出資料夾…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>取消綁定</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>已綁定匯出資料夾</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>會議已儲存，但自動匯出失敗。請檢查分組綁定的資料夾。</value>
+  </data>
 </root>
