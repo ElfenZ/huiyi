@@ -14,4 +14,5 @@ public interface ISpeechRecognizer : IDisposable
 {
     SpeechCapabilities Capabilities { get; }
     Recognized Recognize(float[] samples);
+    Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples);
 }

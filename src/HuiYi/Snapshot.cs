@@ -53,6 +53,12 @@ public static class Snapshot
         }
         var settings = new SettingsWindow(model);
         Save(settings, folder, "settings", keepOpen: true);
+        var backend = settings.AsrBackendBox.SelectedIndex;
+        settings.AsrBackendBox.SelectedIndex = 1;
+        Save(settings, folder, "settings-soniox", keepOpen: true);
+        settings.AsrBackendBox.SelectedIndex = 2;
+        Save(settings, folder, "settings-openai-asr", keepOpen: true);
+        settings.AsrBackendBox.SelectedIndex = backend;
         settings.Pages.SelectedIndex = 4;
         Save(settings, folder, "settings-sync", keepOpen: true);
         settings.Pages.SelectedIndex = 5;

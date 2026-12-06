@@ -4023,4 +4023,52 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
     <value>녹음은 이 기기에만 저장되며 동기화되지 않습니다. 압축 녹음은 시간당 약 20 MB이며 기본 보관 기간은 30일입니다. 아래에서 변경할 수 있습니다.</value>
   </data>
+  <data name="本机识别" xml:space="preserve">
+    <value>기기 내 인식</value>
+  </data>
+  <data name="OpenAI 兼容" xml:space="preserve">
+    <value>OpenAI 호환</value>
+  </data>
+  <data name="识别方式" xml:space="preserve">
+    <value>인식 방식</value>
+  </data>
+  <data name="云识别会把音频发送到所选服务商。会议、导入文件和同声传译均适用。字幕只在一句结束后显示。" xml:space="preserve">
+    <value>클라우드 인식은 회의, 파일 가져오기, 동시 통역의 오디오를 선택한 서비스에 보냅니다. 자막은 발화가 끝날 때마다 표시됩니다.</value>
+  </data>
+  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
+    <value>용어집을 사용하면 현재 회의에 해당하는 용어도 Soniox에 전송됩니다.</value>
+  </data>
+  <data name="接口地址" xml:space="preserve">
+    <value>API 기본 URL</value>
+  </data>
+  <data name="请填写云识别的模型名称。" xml:space="preserve">
+    <value>클라우드 인식 모델 이름을 입력하세요.</value>
+  </data>
+  <data name="请输入有效的接口地址。" xml:space="preserve">
+    <value>유효한 API 기본 URL을 입력하세요.</value>
+  </data>
+  <data name="请填写此服务商的 API Key。" xml:space="preserve">
+    <value>이 서비스의 API 키를 입력하세요.</value>
+  </data>
+  <data name="应用识别设置" xml:space="preserve">
+    <value>인식 설정 적용</value>
+  </data>
+  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
+    <value>API 키가 암호화되어 저장되었습니다. 유지하려면 비워 두세요.</value>
+  </data>
+  <data name="API Key" xml:space="preserve">
+    <value>API 키</value>
+  </data>
+  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
+    <value>자동 감지를 사용하려면 비워 두거나 zh, en 같은 언어 코드를 입력하세요.</value>
+  </data>
+  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
+    <value>클라우드 인식을 사용할 수 없어 이 발화를 기기에서 인식했습니다.</value>
+  </data>
+  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
+    <value>클라우드 인식을 사용할 수 없고 기기 내 모델이 준비되지 않았습니다. 설정이나 네트워크를 확인하세요.</value>
+  </data>
+  <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
+    <value>클라우드 인식이 켜져 있습니다. 화자 구분은 기기에서 처리합니다. 오픈 소스 라이선스는 설치 폴더의 NOTICE를 참고하세요.</value>
+  </data>
 </root>

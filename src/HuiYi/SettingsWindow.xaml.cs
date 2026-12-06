@@ -45,6 +45,7 @@ public partial class SettingsWindow : Window
         RenderVoiceLibraryCount();
         FillAsrLanguages();
         FillAsrThreads();
+        InitCloudAsr();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
@@ -74,7 +75,7 @@ public partial class SettingsWindow : Window
         Fill(SilenceMinBox, new[] { 5, 10, 15, 30 }.Select(m => (m.ToString(), L.F("{0} 分钟", m))).ToArray(), s.SilenceMinutes.ToString());
         LoginOn.IsChecked = s.LaunchAtLogin;
         TrayStartOn.IsChecked = s.TrayClickStarts;
-        UiText.Set(AboutText, "Text", () => L.T("语音识别与发言人区分都在本机完成。开源组件与许可见安装目录里的 NOTICE。"));
+        RenderAsrAbout();
         App.Updates.Changed += () => Dispatcher.BeginInvoke(RenderUpdates);
         RenderUpdates();
 
@@ -168,6 +169,7 @@ public partial class SettingsWindow : Window
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
+        FillAsrBackends(TagOf(AsrBackendBox));
         RenderModels();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);
         Fill(SpeakTargetBox, [("auto", L.T("自动（对方用的语言）")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.SpeakTarget);
@@ -946,11 +948,14 @@ public partial class SettingsWindow : Window
     {
         var active = model.ActiveAsrModel;
         var activeInfo = AsrModels.InfoOf(active);
-        UiText.Set(ModelState, "Text", () => model.ModelsReady
-            ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+        UiText.Set(ModelState, "Text", () => model.ActiveAsrBackend != AsrBackends.Local
+            ? L.F("当前模型：{0}", AppModel.AsrBackendName(model.ActiveAsrBackend))
+            : model.ModelsReady ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
             : L.T("识别模型未下载，首次收听前会自动下载"));
+        RenderAsrAbout();
+        RenderCloudAsrControls();
 
-        var busy = model.IsListening;
+        var busy = model.AsrBusy;
         AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;

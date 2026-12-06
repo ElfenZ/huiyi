@@ -29,18 +29,23 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     public abstract SpeechCapabilities Capabilities { get; }
     public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; init; }
 
-    public Recognized Recognize(float[] samples)
+    public Recognized Recognize(float[] samples) => Recognize(samples, CancellationToken.None);
+
+    public Recognized Recognize(float[] samples, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested || samples.Length < Recognizer.SampleRate / 10 ||
             !samples.Any(v => Math.Abs(v) > 1e-5f)) return new("", "");
         for (var attempt = 0; attempt < 2 && !stopping.IsCancellationRequested; attempt++)
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+            token.ThrowIfCancellationRequested();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping, token);
             deadline.CancelAfter(timeout);
             var watch = Stopwatch.StartNew();
             try
             {
                 var result = RequestAsync(samples, deadline.Token).GetAwaiter().GetResult();
+                token.ThrowIfCancellationRequested();
                 Log.Debug($"asr: {service} completed in {watch.ElapsedMilliseconds} ms");
                 if (Fix is not { } fix || result.Text.Length == 0) return result;
                 try
@@ -62,10 +67,12 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             catch (Exception e) when (e is OperationCanceledException or HttpRequestException or WebSocketException
                 or IOException or JsonException)
             {
+                token.ThrowIfCancellationRequested();
                 var kind = e is OperationCanceledException && !stopping.IsCancellationRequested ? "timeout" : e.GetType().Name;
                 Log.Debug($"asr: {service} failed ({kind}) in {watch.ElapsedMilliseconds} ms");
             }
         }
+        token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested) return new("", "");
         if (Interlocked.Exchange(ref warned, 1) == 0) failed?.Invoke(fallback != null);
         return fallback?.Recognize(samples) ?? new("", "");

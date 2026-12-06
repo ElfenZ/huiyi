@@ -35,6 +35,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 
     protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
     {
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
+            throw new CloudRequestException("missing_configuration", retryable: false);
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
         await socket.ConnectAsync(endpoint, token).ConfigureAwait(false);

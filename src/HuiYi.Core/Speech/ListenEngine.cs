@@ -189,7 +189,8 @@ public sealed class ListenEngine : IDisposable
             c.Queue.CompleteAdding();
         }
         // Each channel finishes its last sentence; the recognizer must outlive them.
-        foreach (var c in channels) c.Worker?.Join(10000);
+        foreach (var c in channels)
+            if (c.Worker?.Join(10000) == false && recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)) cancellation.Cancel();
     }
 
     /// Text kept and text heard after it: a space between them unless they are written without one.
@@ -451,7 +452,7 @@ public sealed class ListenEngine : IDisposable
                         start = consumed;
                     }
                     var cut = samples.Length >= (vadMaxSpeech - 0.5f) * rate;
-                    var said = Finish(c, samples, start, cut);
+                    var said = Finish(c, samples, start, cut, token);
                     consumed = Math.Max(consumed, start + samples.Length);
                     // The live line continues from where this piece ended.
                     speechStart = vad.IsSpeechDetected() ? start + samples.Length : -1;
@@ -478,14 +479,14 @@ public sealed class ListenEngine : IDisposable
                             {
                                 var head = full[..smart.CutSamples];
                                 var headRec = TrimRecognizedHead(whole, smart.Chars, smart.CutSamples / (double)rate);
-                                Finish(c, head, runStart, cut: !smart.IsSentence, predecoded: headRec);
+                                Finish(c, head, runStart, cut: !smart.IsSentence, token: token, predecoded: headRec);
                                 cutAt = runStart + smart.CutSamples;
                             }
                             else
                             {
                                 var cutSamples = FindEnergyValley(full, rate);
                                 var head = cutSamples < full.Length ? full[..cutSamples] : full;
-                                Finish(c, head, runStart, cut: true);
+                                Finish(c, head, runStart, cut: true, token: token);
                                 cutAt = runStart + head.Length;
                             }
                         }
@@ -493,7 +494,7 @@ public sealed class ListenEngine : IDisposable
                         {
                             var cutSamples = FindEnergyValley(full, rate);
                             var head = cutSamples < full.Length ? full[..cutSamples] : full;
-                            Finish(c, head, runStart, cut: true);
+                            Finish(c, head, runStart, cut: true, token: token);
                             cutAt = runStart + head.Length;
                         }
                         consumed = Math.Max(consumed, cutAt);
@@ -556,7 +557,7 @@ public sealed class ListenEngine : IDisposable
                                 // Back off 40 ms before the next token's onset so its initial consonant is not clipped.
                                 var cutAt = Math.Max(speechStart + rate, from + (long)(end.Seconds * rate) - rate / 25);
                                 var rest = HeardText.Clean(r.Text[end.Chars..]);
-                                Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence);
+                                Finish(c, Slice(history, speechStart, cutAt), speechStart, cut: !sentence, token: token);
                                 consumed = Math.Max(consumed, cutAt);
                                 runStart = speechStart = cutAt;
                                 keptTo = -1;
@@ -601,7 +602,7 @@ public sealed class ListenEngine : IDisposable
                     samples = samples[(int)(consumed - start)..];
                     start = consumed;
                 }
-                Finish(c, samples, start, false);
+                Finish(c, samples, start, false, token);
                 consumed = Math.Max(consumed, start + samples.Length);
             }
         }
@@ -650,11 +651,11 @@ public sealed class ListenEngine : IDisposable
 
     /// Recognizes a stretch of speech, cut where the speaker changes, and hands on each part with
     /// words in it. True when anything was said.
-    private bool Finish(Channel c, float[] samples, long start, bool cut, Recognized? predecoded = null)
+    private bool Finish(Channel c, float[] samples, long start, bool cut, CancellationToken token, Recognized? predecoded = null)
     {
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
-        var whole = predecoded ?? recognizer.Recognize(samples);
+        var whole = predecoded ?? recognizer.Recognize(samples, token);
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
         // recognizer, tag the whole utterance and let the after-meeting check refine it.
