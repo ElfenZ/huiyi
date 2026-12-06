@@ -1,0 +1,262 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using HuiYi.Audio;
+using HuiYi.Speech;
+using Xunit;
+
+namespace HuiYi.Tests;
+
+public sealed class TranscriptEditAndImportAudioTests
+{
+    [Fact]
+    public void UpdateLineTextPersistsChangesClearsStaleFixesAndRejectsBlankSrc()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"huiyi-edit-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new SessionStore(dir);
+            var s = store.Begin();
+            store.Mutate(s.Id, x => x.Lines.Add(new TranscriptLine
+            {
+                Id = "line-1",
+                T = 12.5,
+                End = 15.0,
+                Speaker = "them",
+                Src = "原始识别文本",
+                Dst = "Original translation",
+                Fixes = [new LineFix { From = "识别", To = "识别文本" }],
+            }));
+            store.End();
+
+            var changeEvents = 0;
+            store.Changed += () => changeEvents++;
+
+            // Blank or whitespace-only Src must be rejected without mutating or firing Changed.
+            Assert.False(store.UpdateLineText(s.Id, "line-1", ""));
+            Assert.False(store.UpdateLineText(s.Id, "line-1", "   \t\r\n  ", "Should not apply"));
+            Assert.Equal(0, changeEvents);
+            var afterReject = store.Snapshot(s.Id)!.Lines[0];
+            Assert.Equal("原始识别文本", afterReject.Src);
+            Assert.Equal("Original translation", afterReject.Dst);
+            Assert.NotNull(afterReject.Fixes);
+
+            // Identical Src (with surrounding spaces) and omitted dst must return false (no-op).
+            Assert.False(store.UpdateLineText(s.Id, "line-1", "  原始识别文本  "));
+            Assert.False(store.UpdateLineText(s.Id, "line-1", "原始识别文本", "  Original translation  "));
+            Assert.False(store.UpdateLineText(s.Id, "missing-line", "新文本"));
+            Assert.False(store.UpdateLineText("missing-session", "line-1", "新文本"));
+            Assert.Equal(0, changeEvents);
+
+            // Updating only Dst keeps existing Fixes intact.
+            Assert.True(store.UpdateLineText(s.Id, "line-1", "原始识别文本", "  Updated translation  "));
+            Assert.Equal(1, changeEvents);
+            var afterDstOnly = store.Snapshot(s.Id)!.Lines[0];
+            Assert.Equal("Updated translation", afterDstOnly.Dst);
+            Assert.NotNull(afterDstOnly.Fixes);
+
+            // Updating Src persists trimmed text and clears stale glossary Fixes.
+            Assert.True(store.UpdateLineText(s.Id, "line-1", "  人工校对后的原文  "));
+            Assert.Equal(2, changeEvents);
+            var afterSrcEdit = store.Snapshot(s.Id)!.Lines[0];
+            Assert.Equal("人工校对后的原文", afterSrcEdit.Src);
+            Assert.Equal("Updated translation", afterSrcEdit.Dst);
+            Assert.Null(afterSrcEdit.Fixes);
+
+            // Passing blank string for dst clears Dst to null and persists.
+            Assert.True(store.UpdateLineText(s.Id, "line-1", "人工校对后的原文", "   "));
+            Assert.Equal(3, changeEvents);
+            Assert.Null(store.Snapshot(s.Id)!.Lines[0].Dst);
+
+            // Clearing already-null Dst is a no-op.
+            Assert.False(store.UpdateLineText(s.Id, "line-1", "人工校对后的原文", ""));
+            Assert.Equal(3, changeEvents);
+
+            // Reload from disk to confirm session.json persisted accurately.
+            var reloaded = new SessionStore(dir);
+            var loaded = reloaded.Snapshot(s.Id);
+            Assert.NotNull(loaded);
+            Assert.Single(loaded!.Lines);
+            Assert.Equal("人工校对后的原文", loaded.Lines[0].Src);
+            Assert.Null(loaded.Lines[0].Dst);
+            Assert.Null(loaded.Lines[0].Fixes);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void DeleteLineRemovesTargetLineAndPersists()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"huiyi-del-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new SessionStore(dir);
+            var s = store.Begin();
+            store.Mutate(s.Id, x =>
+            {
+                x.Lines.Add(new TranscriptLine { Id = "l1", T = 1.0, Src = "第一句" });
+                x.Lines.Add(new TranscriptLine { Id = "l2", T = 4.0, Src = "第二句" });
+            });
+            store.End();
+
+            var changeEvents = 0;
+            store.Changed += () => changeEvents++;
+
+            // Missing line or missing session returns false without firing Changed.
+            Assert.False(store.DeleteLine(s.Id, "no-such-line"));
+            Assert.False(store.DeleteLine("no-such-session", "l1"));
+            Assert.Equal(0, changeEvents);
+
+            // Deleting one line leaves the remaining line and persists to disk.
+            Assert.True(store.DeleteLine(s.Id, "l1"));
+            Assert.Equal(1, changeEvents);
+            var afterFirst = new SessionStore(dir).Snapshot(s.Id);
+            Assert.NotNull(afterFirst);
+            Assert.Single(afterFirst!.Lines);
+            Assert.Equal("l2", afterFirst.Lines[0].Id);
+
+            // Deleting the last remaining line leaves Lines empty and persists cleanly.
+            Assert.True(store.DeleteLine(s.Id, "l2"));
+            Assert.Equal(2, changeEvents);
+            var afterLast = new SessionStore(dir).Snapshot(s.Id);
+            Assert.NotNull(afterLast);
+            Assert.Empty(afterLast!.Lines);
+
+            // Deleting the same line again returns false.
+            Assert.False(store.DeleteLine(s.Id, "l2"));
+            Assert.Equal(2, changeEvents);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task MediaImportAudioTapWritesValid16kMonoWavAndDeletesIncompleteFileOnFailure()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"huiyi-tap-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(dir);
+
+            // 1. Complete path: writes a valid 16 kHz mono PCM16 WAV readable by AudioArchive.
+            var goodWav = Path.Combine(dir, "nested", "import.wav");
+            var samples = Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * 0.1f) * 0.5f).ToArray();
+            using (var tap = MediaImport.AudioTap.TryCreate(goodWav))
+            {
+                Assert.NotNull(tap);
+                tap!.Write(samples[..800]);
+                tap.Write(samples[800..]);
+                tap.Complete();
+            }
+
+            Assert.True(File.Exists(goodWav));
+            var bytes = File.ReadAllBytes(goodWav);
+            Assert.Equal(44 + samples.Length * 2, bytes.Length);
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
+            Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(20, 2))); // PCM
+            Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(22, 2))); // Mono
+            Assert.Equal(16000u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(24, 4))); // 16 kHz
+            Assert.Equal(16, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(34, 2))); // 16-bit
+            Assert.Equal((uint)(samples.Length * 2), BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(40, 4)));
+
+            var mixed = Path.Combine(dir, "mixed.wav");
+            Assert.True(AudioArchive.MixWavsToMonoPcm16([goodWav], mixed));
+            Assert.Equal(bytes.Length, new FileInfo(mixed).Length);
+
+            // 2. Failure / abort path: disposing without Complete() closes stream and deletes file.
+            var abortedWav = Path.Combine(dir, "aborted.wav");
+            using (var tap = MediaImport.AudioTap.TryCreate(abortedWav))
+            {
+                Assert.NotNull(tap);
+                tap!.Write(samples);
+                Assert.True(File.Exists(abortedWav));
+            }
+            Assert.False(File.Exists(abortedWav));
+
+            // 3. MediaImport.Recognize empty-speech failure cleanup with optional 9th parameter saveAudioWavPath.
+            var emptyWav = Path.Combine(dir, "empty-recognize.wav");
+            var rec = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+            var models = new ModelStore(Path.Combine(dir, "empty-models"));
+            var sawWavDuringImport = false;
+            var progress = new SyncProgress<double>(_ =>
+            {
+                if (File.Exists(emptyWav)) sawWavDuringImport = true;
+            });
+            using (var eofSource = new StubFiniteAudioSource(finishOnStart: true))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    MediaImport.Recognize("测试无语音导入", 5.0, eofSource, rec, models, false, progress, CancellationToken.None, emptyWav));
+            }
+            Assert.True(sawWavDuringImport);
+            Assert.False(File.Exists(emptyWav));
+
+            // 4. MediaImport.Recognize source-failure cleanup deletes partial WAV file.
+            var failedWav = Path.Combine(dir, "failed-recognize.wav");
+            using (var failingSource = new StubFiniteAudioSource(failMessage: "模拟解码失败"))
+            {
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    MediaImport.Recognize("测试解码失败", 5.0, failingSource, rec, models, false, null, CancellationToken.None, failedWav));
+                Assert.Equal("模拟解码失败", ex.Message);
+            }
+            Assert.False(File.Exists(failedWav));
+
+            // 5. Mid-stream cancellation closes the WAV handle and deletes the incomplete file.
+            var midCancelWav = Path.Combine(dir, "mid-cancel-recognize.wav");
+            using (var midCts = new CancellationTokenSource())
+            using (var streamingSource = new StubFiniteAudioSource(finishOnStart: false))
+            {
+                var cancelOnFirstAudio = new SyncProgress<double>(_ => midCts.Cancel());
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    MediaImport.Recognize("测试中途取消", 5.0, streamingSource, rec, models, false, cancelOnFirstAudio, midCts.Token, midCancelWav));
+            }
+            Assert.False(File.Exists(midCancelWav));
+
+            // 6. Pre-canceled token leaves no file on disk either.
+            var canceledWav = Path.Combine(dir, "canceled-recognize.wav");
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            using (var unusedSource = new StubFiniteAudioSource(finishOnStart: true))
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    MediaImport.Recognize("测试取消", 5.0, unusedSource, rec, models, false, null, cts.Token, canceledWav));
+            }
+            Assert.False(File.Exists(canceledWav));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
+    }
+
+    private sealed class StubFiniteAudioSource(bool finishOnStart = true, string? failMessage = null) : IFiniteAudioSource
+    {
+        public bool CanWait => true;
+        public event Action<float[]>? Samples;
+        public event Action<string>? Failed;
+        public event Action? Finished;
+
+        public void Start()
+        {
+            Samples?.Invoke(new float[160]);
+            if (failMessage != null)
+            {
+                Failed?.Invoke(failMessage);
+                return;
+            }
+            if (finishOnStart) Finished?.Invoke();
+        }
+
+        public void Stop() => Finished?.Invoke();
+        public void Dispose() { }
+    }
+}
