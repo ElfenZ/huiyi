@@ -13,6 +13,7 @@ public partial class SettingsWindow
     private readonly PasswordBox cloudAsrKey = new() { Width = 290 };
     private readonly TextBlock cloudAsrKeyStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock sonioxGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock elevenLabsGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
     private DockPanel? cloudAsrAddressRow;
     private bool applyingAsr;
 
@@ -22,6 +23,7 @@ public partial class SettingsWindow
             cloudAsrAddress.Items.Add(url);
         AddAsrHelp(CloudAsrFields, "云识别会把音频发送到所选服务商。会议、导入文件和同声传译均适用。字幕只在一句结束后显示。");
         AddAsrHelp(CloudAsrFields, "使用词库时，Soniox 也会收到适用于当前会议的词条。", sonioxGlossaryHelp);
+        AddAsrHelp(CloudAsrFields, "开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。", elevenLabsGlossaryHelp);
         cloudAsrAddressRow = AddAsrField("接口地址", cloudAsrAddress);
         AddAsrField("模型", cloudAsrModel);
         AddAsrField("识别语言", cloudAsrLanguage);
@@ -34,7 +36,7 @@ public partial class SettingsWindow
     }
 
     private void FillAsrBackends(string selected) => Fill(AsrBackendBox,
-        new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi }
+        new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi, AsrBackends.ElevenLabs }
             .Select(id => (id, AppModel.AsrBackendName(id))).ToArray(), selected);
 
     private DockPanel AddAsrField(string key, Control field)
@@ -67,22 +69,36 @@ public partial class SettingsWindow
         var backend = TagOf(AsrBackendBox);
         var local = backend == AsrBackends.Local;
         var soniox = backend == AsrBackends.Soniox;
+        var elevenLabs = backend == AsrBackends.ElevenLabs;
         var s = model.Settings;
         cloudAsrKey.Clear();
         CloudAsrFields.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
         LocalAsrFields.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
         CloudAsrApply.Visibility = !local || model.ActiveAsrBackend != backend ? Visibility.Visible : Visibility.Collapsed;
         if (local || cloudAsrAddressRow == null) return;
-        cloudAsrAddressRow.Visibility = soniox ? Visibility.Collapsed : Visibility.Visible;
+        cloudAsrAddressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;
         sonioxGlossaryHelp.Visibility = soniox ? Visibility.Visible : Visibility.Collapsed;
+        elevenLabsGlossaryHelp.Visibility = elevenLabs ? Visibility.Visible : Visibility.Collapsed;
         cloudAsrAddress.Text = s.OpenAiAsrBaseUrl;
-        cloudAsrModel.Text = soniox ? s.SonioxAsrModel : s.OpenAiAsrModel;
-        var language = soniox ? s.SonioxAsrLanguage : s.OpenAiAsrLanguage;
+        var (name, language) = backend switch
+        {
+            AsrBackends.Soniox => (s.SonioxAsrModel, s.SonioxAsrLanguage),
+            AsrBackends.ElevenLabs => (s.ElevenLabsAsrModel, s.ElevenLabsAsrLanguage),
+            _ => (s.OpenAiAsrModel, s.OpenAiAsrLanguage),
+        };
+        cloudAsrModel.Text = name;
         cloudAsrLanguage.Text = language == "auto" ? "" : language;
-        var saved = AIKey.Read(soniox ? SonioxRecognizer.KeyId : OpenAiSpeechRecognizer.KeyId) != null;
+        var saved = AIKey.Read(CloudAsrKeyId(backend)) != null;
         cloudAsrKeyStatus.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
         UiText.Set(cloudAsrKeyStatus, "Text", () => L.T("API Key 已加密保存，留空则保持不变"));
     }
+
+    private static string CloudAsrKeyId(string backend) => backend switch
+    {
+        AsrBackends.Soniox => SonioxRecognizer.KeyId,
+        AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
+        _ => OpenAiSpeechRecognizer.KeyId,
+    };
 
     private void RenderCloudAsrControls()
     {
@@ -100,7 +116,7 @@ public partial class SettingsWindow
         if (applyingAsr || model.AsrBusy) return;
         var backend = TagOf(AsrBackendBox);
         var s = model.Settings;
-        var soniox = backend == AsrBackends.Soniox;
+        var compatible = backend == AsrBackends.OpenAi;
         if (backend != AsrBackends.Local)
         {
             var name = cloudAsrModel.Text.Trim();
@@ -112,15 +128,15 @@ public partial class SettingsWindow
                 return;
             }
             var address = "";
-            if (!soniox && !OpenAiSpeechRecognizer.TryBaseUrl(cloudAsrAddress.Text, out address))
+            if (compatible && !OpenAiSpeechRecognizer.TryBaseUrl(cloudAsrAddress.Text, out address))
             {
                 model.Say(L.T("请输入有效的接口地址。"));
                 return;
             }
-            var service = soniox ? SonioxRecognizer.KeyId : OpenAiSpeechRecognizer.KeyId;
+            var service = CloudAsrKeyId(backend);
             var key = cloudAsrKey.Password.Trim();
             if (key.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-                || (key.Length == 0 && (AIKey.Read(service) == null || !soniox && address != s.OpenAiAsrBaseUrl)))
+                || (key.Length == 0 && (AIKey.Read(service) == null || compatible && address != s.OpenAiAsrBaseUrl)))
             {
                 model.Say(L.T("请填写此服务商的 API Key。"));
                 return;
@@ -130,16 +146,22 @@ public partial class SettingsWindow
                 model.Say(L.T("密钥保存失败，请重试"));
                 return;
             }
-            if (soniox)
+            language = language.Length == 0 ? "auto" : language;
+            switch (backend)
             {
-                s.SonioxAsrModel = name;
-                s.SonioxAsrLanguage = language.Length == 0 ? "auto" : language;
-            }
-            else
-            {
-                s.OpenAiAsrBaseUrl = address;
-                s.OpenAiAsrModel = name;
-                s.OpenAiAsrLanguage = language.Length == 0 ? "auto" : language;
+                case AsrBackends.Soniox:
+                    s.SonioxAsrModel = name;
+                    s.SonioxAsrLanguage = language;
+                    break;
+                case AsrBackends.ElevenLabs:
+                    s.ElevenLabsAsrModel = name;
+                    s.ElevenLabsAsrLanguage = language;
+                    break;
+                default:
+                    s.OpenAiAsrBaseUrl = address;
+                    s.OpenAiAsrModel = name;
+                    s.OpenAiAsrLanguage = language;
+                    break;
             }
         }
         s.AsrBackend = backend;

@@ -6,5 +6,7 @@ public static class AsrBackends
     public const string Soniox = "soniox";
     public const string OpenAi = "openai-compatible";
 
-    public static string Normalize(string? value) => value is Soniox or OpenAi ? value : Local;
+    public const string ElevenLabs = "elevenlabs";
+
+    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs ? value : Local;
 }

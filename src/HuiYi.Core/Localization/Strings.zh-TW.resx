@@ -4071,4 +4071,7 @@
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>雲端辨識已啟用，發言人區分仍在本機完成。開放原始碼元件與授權請見安裝目錄中的 NOTICE。</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>開啟詞庫時，ElevenLabs 會收到目前會議的相關詞條，並加收 20% 的辨識費用。</value>
+  </data>
 </root>

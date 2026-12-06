@@ -4071,4 +4071,7 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>클라우드 인식이 켜져 있습니다. 화자 구분은 기기에서 처리합니다. 오픈 소스 라이선스는 설치 폴더의 NOTICE를 참고하세요.</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>용어집을 켜면 현재 회의와 관련된 용어가 ElevenLabs로 전송되며 음성 인식 요금이 20% 추가됩니다.</value>
+  </data>
 </root>

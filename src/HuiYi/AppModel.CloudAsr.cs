@@ -12,6 +12,7 @@ public sealed partial class AppModel
     internal static string AsrBackendName(string backend) => backend switch
     {
         AsrBackends.Soniox => "Soniox",
+        AsrBackends.ElevenLabs => "ElevenLabs",
         AsrBackends.OpenAi => L.T("OpenAI 兼容"),
         _ => L.T("本机识别"),
     };
@@ -47,13 +48,21 @@ public sealed partial class AppModel
             ? L.T("云识别暂不可用，已改用本机识别这一句。")
             : L.T("云识别暂不可用，且没有可用的本机模型。请检查设置或网络。")));
 
-        CloudSpeechRecognizer active = backend == AsrBackends.Soniox
-            ? new SonioxRecognizer(AIKey.Read(SonioxRecognizer.KeyId) ?? "", Settings.SonioxAsrModel,
-                Settings.SonioxAsrLanguage, Context, fallback, Failed) { Fix = FixAsrText }
-            : new OpenAiSpeechRecognizer(Settings.OpenAiAsrBaseUrl, AIKey.Read(OpenAiSpeechRecognizer.KeyId) ?? "",
-                Settings.OpenAiAsrModel, Settings.OpenAiAsrLanguage, fallback, Failed) { Fix = FixAsrText };
+        CloudSpeechRecognizer active = backend switch
+        {
+            AsrBackends.Soniox => new SonioxRecognizer(AIKey.Read(SonioxRecognizer.KeyId) ?? "", Settings.SonioxAsrModel,
+                Settings.SonioxAsrLanguage, Context, fallback, Failed) { Fix = FixAsrText },
+            AsrBackends.ElevenLabs => new ElevenLabsRecognizer(AIKey.Read(ElevenLabsRecognizer.KeyId) ?? "", Settings.ElevenLabsAsrModel,
+                Settings.ElevenLabsAsrLanguage, ActiveAsrTerms, fallback, Failed) { Fix = FixAsrText },
+            _ => new OpenAiSpeechRecognizer(Settings.OpenAiAsrBaseUrl, AIKey.Read(OpenAiSpeechRecognizer.KeyId) ?? "",
+                Settings.OpenAiAsrModel, Settings.OpenAiAsrLanguage, fallback, Failed) { Fix = FixAsrText },
+        };
         return (active, fallback);
     }
+
+    private IEnumerable<string> ActiveAsrTerms() => Settings.GlossaryOn
+        ? Glossary.ActiveTerms(Glossary.CurrentTemplate()).Select(term => term.Text)
+        : [];
 
     private SonioxContext? Context()
     {

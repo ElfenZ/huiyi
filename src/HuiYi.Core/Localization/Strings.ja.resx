@@ -4071,4 +4071,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>クラウド認識が有効です。話者の識別は端末内で行います。ライセンスはインストール先の NOTICE をご覧ください。</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>用語集を有効にすると、この会議に関連する用語が ElevenLabs に送信され、文字起こし料金が 20% 加算されます。</value>
+  </data>
 </root>

@@ -4071,4 +4071,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>Cloud recognition is on. Speaker identification still runs on your device. See NOTICE in the installation folder for open-source licenses.</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>When the glossary is on, ElevenLabs receives relevant terms for this meeting and adds a 20% transcription surcharge.</value>
+  </data>
 </root>

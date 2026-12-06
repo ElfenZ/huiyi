@@ -4071,4 +4071,7 @@
   <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
     <value>云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。</value>
   </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。</value>
+  </data>
 </root>
