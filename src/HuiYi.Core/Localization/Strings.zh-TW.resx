@@ -4131,10 +4131,4 @@
   <data name="无法打开浏览器" xml:space="preserve">
     <value>無法開啟瀏覽器</value>
   </data>
-  <data name="🎙 按住说话" xml:space="preserve">
-    <value>🎙 按住說話</value>
-  </data>
-  <data name="松开转译" xml:space="preserve">
-    <value>放開轉譯</value>
-  </data>
 </root>
