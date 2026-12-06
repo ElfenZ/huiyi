@@ -15,6 +15,9 @@ public static class Snapshot
         // Show what the app looks like set up: translation on, past the first-run wizard.
         model.Settings.TranslationOn = true;
         model.Settings.OnboardingDone = true;
+        // HUIYI_SNAPSHOT_READING_SCALE=1.5 / HUIYI_SNAPSHOT_SUBTITLE_SIZE=48: render at another text size.
+        if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), out var reading)) model.SetReadingScale(reading);
+        if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
         var latest = model.Store.All.FirstOrDefault(s => s.Lines.Count > 0);
         if (latest != null && latest.Notes == null) model.Store.SetNotes(latest.Id, Sample());
         // The glossary at work: a line it corrected (underlined), and a term the AI found misheard.

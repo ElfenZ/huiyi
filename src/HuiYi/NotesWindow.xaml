@@ -62,13 +62,13 @@
                     <Button x:Name="MicBtn" Style="{StaticResource NightIconBtn}" Click="Mic_Click" Margin="0,0,2,0">
                         <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
                     </Button>
-                    <!-- Whole-window opacity quick toggle (syncs with settings and floating subtitles). -->
+                    <!-- Whole-window opacity and reading text size quick controls (opacity syncs with settings and floating subtitles). -->
                     <Button x:Name="OpacityBtn" Style="{StaticResource NightIconBtn}" Click="OpacityBtn_Click" Margin="0,0,2,0"
-                            ToolTip="{local:Loc Key='调整窗口透明度'}">
+                            ToolTip="{local:Loc Key='调整透明度和文字大小'}">
                         <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
                     </Button>
                     <Popup x:Name="OpacityPopup" PlacementTarget="{Binding ElementName=OpacityBtn}" Placement="Bottom"
-                           StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-80" VerticalOffset="4">
+                           StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-80" VerticalOffset="4" Opened="OpacityPopup_Opened">
                         <Border Background="#1F2333" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
@@ -77,6 +77,13 @@
                                 </DockPanel>
                                 <Slider x:Name="QuickOpacitySlider" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         ValueChanged="QuickOpacity_Changed"/>
+                                <!-- The transcript and notes text, here and in the records window. -->
+                                <DockPanel Margin="0,10,0,6">
+                                    <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" Foreground="#E8EAF2" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="#8E94A8" FontSize="12"/>
+                                </DockPanel>
+                                <Slider x:Name="QuickTextSizeSlider" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
+                                        ValueChanged="QuickTextSize_Changed"/>
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -140,7 +147,7 @@
                         <ItemsControl x:Name="LinesList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,0,0,14">
+                                    <Grid Margin="0,0,0,14" LayoutTransform="{StaticResource ReadingTransform}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="3"/>
                                             <ColumnDefinition Width="*"/>
@@ -174,7 +181,8 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border x:Name="LivePanel" Visibility="Collapsed" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                        <Border x:Name="LivePanel" Visibility="Collapsed" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="6" Padding="10,8"
+                                LayoutTransform="{StaticResource ReadingTransform}">
                             <StackPanel>
                                 <TextBlock x:Name="LiveWho" Foreground="#8E94A8" FontSize="11"/>
                                 <TextBlock x:Name="LiveDst" Foreground="#E8EAF2" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/>
@@ -186,7 +194,7 @@
                     </StackPanel>
                 </ScrollViewer>
                 <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto" Padding="14,4,14,4" Visibility="Collapsed">
-                    <ContentControl x:Name="NotesHost"/>
+                    <ContentControl x:Name="NotesHost" LayoutTransform="{StaticResource ReadingTransform}"/>
                 </ScrollViewer>
                 <!-- Opened from the tray before a meeting: nothing records until 开始会议. -->
                 <Border x:Name="ReadyPanel" Background="Transparent" Visibility="Collapsed">

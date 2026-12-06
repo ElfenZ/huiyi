@@ -149,9 +149,14 @@
                                 <TextBlock Text="{local:Loc Key='收听时打开'}" VerticalAlignment="Center"/>
                             </DockPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <Slider x:Name="FontSlider" DockPanel.Dock="Right" Width="190" Minimum="16" Maximum="44" TickFrequency="2"
+                                <Slider x:Name="FontSlider" DockPanel.Dock="Right" Width="190" Minimum="16" Maximum="72" TickFrequency="2"
                                         IsSnapToTickEnabled="True" ValueChanged="Font_Changed"/>
                                 <TextBlock x:Name="FontText" Text="{local:Loc Key='悬浮字幕字号'}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
+                                <Slider x:Name="ReadScaleSlider" DockPanel.Dock="Right" Width="190" Minimum="80" Maximum="200" TickFrequency="10"
+                                        IsSnapToTickEnabled="True" ValueChanged="ReadScale_Changed"/>
+                                <TextBlock x:Name="ReadScaleText" Text="{local:Loc Key='逐字稿和纪要文字大小'}" VerticalAlignment="Center"/>
                             </DockPanel>
                             <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
                                 <Slider x:Name="OpacitySlider" DockPanel.Dock="Right" Width="190" Minimum="35" Maximum="100" TickFrequency="5"

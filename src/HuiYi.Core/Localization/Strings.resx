@@ -4748,4 +4748,19 @@
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>会议已保存，但自动导出失败。请检查分组绑定的文件夹。</value>
   </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>文字大小</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>调整文字大小</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>调整透明度和文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>逐字稿和纪要文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>逐字稿和纪要文字大小  {0:0}%</value>
+  </data>
 </root>

@@ -4748,4 +4748,19 @@ Bob: I will handle integration testing</value>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
   </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>Text size</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>Adjust text size</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>Adjust opacity and text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>Transcript and notes text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>Transcript and notes text size  {0:0}%</value>
+  </data>
 </root>
