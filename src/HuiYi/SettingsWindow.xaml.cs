@@ -1072,51 +1072,70 @@ public partial class SettingsWindow : Window
         SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", 0, 0), Theme.Primary);
     }
 
+    private void ReleaseCloneOperation(CancellationTokenSource cts, ref bool flag)
+    {
+        if (ReferenceEquals(voiceCloneCts, cts))
+        {
+            voiceCloneCts = null;
+            flag = false;
+        }
+        cts.Dispose();
+        if (!closing) UpdateVoiceCloneButtons();
+    }
+
     private async Task FinishRecordingAndEnrollAsync(VoiceSampleRecorder recorder)
     {
         if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
+        // Capture provider/prompt and lock the UI before awaiting StopAndBuildWav() so neither a fast
+        // double-click nor a provider switch can race while WASAPI is stopping and encoding WAV.
+        var provider = CurrentCloneProvider();
+        var promptText = ClonePromptBox.Text.Trim();
         voiceRecorder = null;
+        cloneEnrolling = true;
+        var cts = ReplaceCloneCts();
         UpdateVoiceCloneButtons();
 
-        (byte[] WavBytes, double Seconds) recorded;
+        var focusPrompt = false;
         try
         {
-            recorded = await Task.Run(() =>
+            (byte[] WavBytes, double Seconds) recorded;
+            try
             {
-                try { return recorder.StopAndBuildWav(); }
-                finally { recorder.Dispose(); }
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Debug($"voice-clone: recorder stop failed {ex.GetType().Name}");
-            if (!closing)
-            {
-                SetCloneStatus(() => L.T("停止录音失败，请重试"), Theme.Warn);
-                UpdateVoiceCloneButtons();
+                recorded = await Task.Run(() =>
+                {
+                    try { return recorder.StopAndBuildWav(); }
+                    finally { recorder.Dispose(); }
+                });
             }
-            return;
-        }
+            catch (Exception ex)
+            {
+                Log.Debug($"voice-clone: recorder stop failed {ex.GetType().Name}");
+                if (!closing) SetCloneStatus(() => L.T("停止录音失败，请重试"), Theme.Warn);
+                return;
+            }
 
-        if (closing) return;
-        if (recorded.Seconds < VoiceSampleRecorder.MinSeconds)
-        {
-            SetCloneStatus(() => L.F("录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试", VoiceSampleRecorder.MinSeconds), Theme.Warn);
-            UpdateVoiceCloneButtons();
-            return;
-        }
+            if (closing || cts.IsCancellationRequested) return;
+            if (recorded.Seconds < VoiceSampleRecorder.MinSeconds)
+            {
+                SetCloneStatus(() => L.F("录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试", VoiceSampleRecorder.MinSeconds), Theme.Warn);
+                return;
+            }
 
-        var provider = CurrentCloneProvider();
-        var info = VoiceCloneProvider.Find(provider);
-        var promptText = ClonePromptBox.Text.Trim();
-        if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
-        {
-            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
-            ClonePromptBox.Focus();
-            UpdateVoiceCloneButtons();
-            return;
+            var info = VoiceCloneProvider.Find(provider);
+            if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
+            {
+                SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+                focusPrompt = true;
+                return;
+            }
+
+            await EnrollAudioCoreAsync(provider, recorded.WavBytes, "sample.wav", promptText, cts.Token);
         }
-        await EnrollAudioAsync(provider, recorded.WavBytes, "sample.wav", promptText);
+        finally
+        {
+            ReleaseCloneOperation(cts, ref cloneEnrolling);
+            if (focusPrompt && !closing) ClonePromptBox.Focus();
+        }
     }
 
     private async void CloneImport_Click(object sender, RoutedEventArgs e)
@@ -1145,6 +1164,7 @@ public partial class SettingsWindow : Window
             Filter = $"{L.T("音频文件")} (*.wav;*.mp3;*.m4a)|*.wav;*.mp3;*.m4a|{L.T("所有文件")} (*.*)|*.*",
         };
         if (dlg.ShowDialog(this) != true) return;
+        if (closing || voiceRecorder?.IsRecording == true || cloneEnrolling || clonePreviewing) return;
 
         const long MaxAudioBytes = 10L * 1024 * 1024;
         var path = dlg.FileName;
@@ -1165,31 +1185,43 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        byte[] audioBytes;
-        try
-        {
-            audioBytes = await File.ReadAllBytesAsync(path);
-        }
-        catch (Exception ex)
-        {
-            Log.Debug($"voice-clone: read file failed {ex.GetType().Name}");
-            SetCloneStatus(() => L.T("读取音频文件失败，请检查文件权限后重试"), Theme.Warn);
-            return;
-        }
-
-        await EnrollAudioAsync(provider, audioBytes, Path.GetFileName(path), promptText);
-    }
-
-    private async Task EnrollAudioAsync(string provider, byte[] audioBytes, string fileName, string? promptText)
-    {
-        if (closing) return;
         cloneEnrolling = true;
         var cts = ReplaceCloneCts();
         UpdateVoiceCloneButtons();
+        try
+        {
+            byte[] audioBytes;
+            try
+            {
+                audioBytes = await File.ReadAllBytesAsync(path, cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), Theme.Grey);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"voice-clone: read file failed {ex.GetType().Name}");
+                if (!closing) SetCloneStatus(() => L.T("读取音频文件失败，请检查文件权限后重试"), Theme.Warn);
+                return;
+            }
+
+            await EnrollAudioCoreAsync(provider, audioBytes, Path.GetFileName(path), promptText, cts.Token);
+        }
+        finally
+        {
+            ReleaseCloneOperation(cts, ref cloneEnrolling);
+        }
+    }
+
+    private async Task EnrollAudioCoreAsync(string provider, byte[] audioBytes, string fileName, string? promptText, CancellationToken ct)
+    {
+        if (closing || ct.IsCancellationRequested) return;
         SetCloneStatus(() => L.T("正在上传参考音频并复刻音色，请稍候…"), Theme.Primary);
         try
         {
-            var voiceId = await model.Ai.EnrollVoiceAsync(provider, audioBytes, fileName, promptText, cts.Token);
+            var voiceId = await model.Ai.EnrollVoiceAsync(provider, audioBytes, fileName, promptText, ct);
             if (closing) return;
             model.Settings.VoiceClone.SetVoiceId(provider, voiceId);
             cloneVoiceIdDirty = false;
@@ -1209,13 +1241,6 @@ public partial class SettingsWindow : Window
         {
             Log.Debug($"voice-clone: enroll failed {ex.GetType().Name}");
             if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: true), Theme.Warn);
-        }
-        finally
-        {
-            cloneEnrolling = false;
-            if (ReferenceEquals(voiceCloneCts, cts)) voiceCloneCts = null;
-            cts.Dispose();
-            if (!closing) UpdateVoiceCloneButtons();
         }
     }
 
@@ -1264,10 +1289,7 @@ public partial class SettingsWindow : Window
         }
         finally
         {
-            clonePreviewing = false;
-            if (ReferenceEquals(voiceCloneCts, cts)) voiceCloneCts = null;
-            cts.Dispose();
-            if (!closing) UpdateVoiceCloneButtons();
+            ReleaseCloneOperation(cts, ref clonePreviewing);
         }
     }
 
