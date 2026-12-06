@@ -161,6 +161,9 @@ public sealed class LineVM : INotifyPropertyChanged
     {
         var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
+        var present = s.Lines.Select(l => l.Id).ToHashSet();
+        for (var i = list.Count - 1; i >= 0; i--)
+            if (!present.Contains(list[i].Id)) list.RemoveAt(i);
         var known = list.ToDictionary(v => v.Id);
         foreach (var l in s.Lines)
         {

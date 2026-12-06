@@ -4140,4 +4140,37 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="点击从此句原声回听" xml:space="preserve">
     <value>Click to replay audio from this line</value>
   </data>
+  <data name="编辑逐字稿" xml:space="preserve">
+    <value>Edit transcript</value>
+  </data>
+  <data name="原文" xml:space="preserve">
+    <value>Original</value>
+  </data>
+  <data name="译文" xml:space="preserve">
+    <value>Translation</value>
+  </data>
+  <data name="输入原文内容" xml:space="preserve">
+    <value>Enter original text</value>
+  </data>
+  <data name="留空可清除译文" xml:space="preserve">
+    <value>Leave blank to clear translation</value>
+  </data>
+  <data name="编辑此句…" xml:space="preserve">
+    <value>Edit this line…</value>
+  </data>
+  <data name="删除此句" xml:space="preserve">
+    <value>Delete this line</value>
+  </data>
+  <data name="删除此句？" xml:space="preserve">
+    <value>Delete this line?</value>
+  </data>
+  <data name="这句逐字稿将从本场会议中删除，删除后无法恢复。" xml:space="preserve">
+    <value>This line will be removed from the meeting transcript and cannot be restored.</value>
+  </data>
+  <data name="已保存修改" xml:space="preserve">
+    <value>Changes saved</value>
+  </data>
+  <data name="已删除该句" xml:space="preserve">
+    <value>Line deleted</value>
+  </data>
 </root>

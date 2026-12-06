@@ -332,10 +332,11 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="20,0,20,14">
+                                        <Grid x:Name="lineRow" Background="Transparent" Margin="20,0,20,14">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="92"/>
                                                 <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <Border x:Name="whoChip" CornerRadius="4" Padding="4,1,4,1" Margin="-4,-1,4,0" Background="Transparent"
@@ -398,11 +399,24 @@
                                                 <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="#646B80" FontSize="13" Margin="0,3,0,0"
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>
+                                            <Border x:Name="editLineBtn" Grid.Column="2" CornerRadius="4" Padding="5,2" Margin="8,-2,0,0"
+                                                    Background="Transparent" VerticalAlignment="Top" Cursor="Hand" Opacity="0"
+                                                    ToolTip="{local:Loc Key='编辑逐字稿'}" MouseLeftButtonUp="EditLine_Click">
+                                                <TextBlock x:Name="editLineGlyph" Text="✎" Foreground="#9AA1B2" FontSize="13" VerticalAlignment="Center"/>
+                                            </Border>
                                         </Grid>
                                         <DataTemplate.Triggers>
                                             <Trigger SourceName="whoChip" Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="whoChip" Property="Background" Value="#ECEEFC"/>
                                                 <Setter TargetName="whoDrop" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger SourceName="lineRow" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="editLineBtn" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger SourceName="editLineBtn" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="editLineBtn" Property="Background" Value="#ECEEFC"/>
+                                                <Setter TargetName="editLineBtn" Property="Opacity" Value="1"/>
+                                                <Setter TargetName="editLineGlyph" Property="Foreground" Value="#4F5BD5"/>
                                             </Trigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

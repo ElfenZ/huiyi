@@ -545,7 +545,7 @@ public partial class MainWindow : Window
         return b;
     }
 
-    /// Right-click on a transcript line: copy, or correct the selected word and add it to the glossary.
+    /// Right-click on a transcript line: copy, correct the selected word into the glossary, or edit/delete the line.
     private void Src_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not SelectableText box) return;
@@ -560,7 +560,62 @@ public partial class MainWindow : Window
         };
         fix.Click += (_, _) => FixWord(picked);
         menu.Items.Add(fix);
+        if (box.DataContext is LineVM vm && selected != null)
+        {
+            menu.Items.Add(new Separator());
+            var edit = new MenuItem { Header = L.T("编辑此句…") };
+            edit.Click += (_, _) => EditLine(vm);
+            menu.Items.Add(edit);
+            var del = new MenuItem
+            {
+                Header = L.T("删除此句"),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0x48, 0x4D)),
+            };
+            del.Click += (_, _) => DeleteLineConfirm(vm);
+            menu.Items.Add(del);
+        }
         box.ContextMenu = menu;
+    }
+
+    private void EditLine_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LineVM vm }) return;
+        e.Handled = true;
+        EditLine(vm);
+    }
+
+    private void EditLine(LineVM vm)
+    {
+        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
+        var line = s.Lines.FirstOrDefault(l => l.Id == vm.Id);
+        if (line == null) return;
+        if (LineEditWindow.Ask(this, vm.Who, vm.Time, line.Src, line.Dst) is not { } answer) return;
+        if (answer.Deleted)
+        {
+            if (model.DeleteLine(id, vm.Id))
+            {
+                ShowDetail(id, keepTab: true);
+                model.Say(L.T("已删除该句"));
+            }
+            return;
+        }
+        if (model.UpdateLineText(id, vm.Id, answer.Src, answer.Dst))
+        {
+            ShowDetail(id, keepTab: true);
+            model.Say(L.T("已保存修改"));
+        }
+    }
+
+    private void DeleteLineConfirm(LineVM vm)
+    {
+        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
+        if (s.Lines.All(l => l.Id != vm.Id)) return;
+        if (!LineEditWindow.ConfirmDelete(this)) return;
+        if (model.DeleteLine(id, vm.Id))
+        {
+            ShowDetail(id, keepTab: true);
+            model.Say(L.T("已删除该句"));
+        }
     }
 
     private void FixWord(string heard)

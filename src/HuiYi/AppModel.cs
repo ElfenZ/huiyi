@@ -522,6 +522,30 @@ public sealed class AppModel
         return changed;
     }
 
+    /// Updates a single transcript line's text (and optionally translation), notifies live views, and schedules cloud sync.
+    public bool UpdateLineText(string sessionId, string lineId, string src, string? dst = null)
+    {
+        var changed = Store.UpdateLineText(sessionId, lineId, src, dst);
+        if (changed)
+        {
+            LineChanged?.Invoke(lineId);
+            Sync.RequestAutoSync(3000);
+        }
+        return changed;
+    }
+
+    /// Deletes a single transcript line, notifies live views, and schedules cloud sync.
+    public bool DeleteLine(string sessionId, string lineId)
+    {
+        var removed = Store.DeleteLine(sessionId, lineId);
+        if (removed)
+        {
+            LineChanged?.Invoke(lineId);
+            Sync.RequestAutoSync(3000);
+        }
+        return removed;
+    }
+
     public void SaveSettings()
     {
         Settings.Save();

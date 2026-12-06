@@ -4140,4 +4140,37 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="点击从此句原声回听" xml:space="preserve">
     <value>クリックしてこの発言から音声再生</value>
   </data>
+  <data name="编辑逐字稿" xml:space="preserve">
+    <value>文字起こしを編集</value>
+  </data>
+  <data name="原文" xml:space="preserve">
+    <value>原文</value>
+  </data>
+  <data name="译文" xml:space="preserve">
+    <value>訳文</value>
+  </data>
+  <data name="输入原文内容" xml:space="preserve">
+    <value>原文を入力</value>
+  </data>
+  <data name="留空可清除译文" xml:space="preserve">
+    <value>空欄にすると訳文を削除</value>
+  </data>
+  <data name="编辑此句…" xml:space="preserve">
+    <value>この発言を編集…</value>
+  </data>
+  <data name="删除此句" xml:space="preserve">
+    <value>この発言を削除</value>
+  </data>
+  <data name="删除此句？" xml:space="preserve">
+    <value>この発言を削除しますか？</value>
+  </data>
+  <data name="这句逐字稿将从本场会议中删除，删除后无法恢复。" xml:space="preserve">
+    <value>この発言はこの会議の文字起こしから削除され、元に戻せません。</value>
+  </data>
+  <data name="已保存修改" xml:space="preserve">
+    <value>変更を保存しました</value>
+  </data>
+  <data name="已删除该句" xml:space="preserve">
+    <value>発言を削除しました</value>
+  </data>
 </root>

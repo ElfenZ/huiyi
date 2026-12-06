@@ -4140,4 +4140,37 @@
   <data name="点击从此句原声回听" xml:space="preserve">
     <value>點擊從此句原聲回聽</value>
   </data>
+  <data name="编辑逐字稿" xml:space="preserve">
+    <value>編輯逐字稿</value>
+  </data>
+  <data name="原文" xml:space="preserve">
+    <value>原文</value>
+  </data>
+  <data name="译文" xml:space="preserve">
+    <value>譯文</value>
+  </data>
+  <data name="输入原文内容" xml:space="preserve">
+    <value>輸入原文內容</value>
+  </data>
+  <data name="留空可清除译文" xml:space="preserve">
+    <value>留空可清除譯文</value>
+  </data>
+  <data name="编辑此句…" xml:space="preserve">
+    <value>編輯此句…</value>
+  </data>
+  <data name="删除此句" xml:space="preserve">
+    <value>刪除此句</value>
+  </data>
+  <data name="删除此句？" xml:space="preserve">
+    <value>刪除此句？</value>
+  </data>
+  <data name="这句逐字稿将从本场会议中删除，删除后无法恢复。" xml:space="preserve">
+    <value>這句逐字稿將從本場會議中刪除，刪除後無法恢復。</value>
+  </data>
+  <data name="已保存修改" xml:space="preserve">
+    <value>已儲存修改</value>
+  </data>
+  <data name="已删除该句" xml:space="preserve">
+    <value>已刪除該句</value>
+  </data>
 </root>
