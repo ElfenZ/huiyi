@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -3953,5 +3953,20 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>この発言の発言者を修正しました</value>
+  </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>文字サイズ</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>文字サイズを調整</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>不透明度と文字サイズを調整</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>文字起こしと議事録の文字サイズ</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
   </data>
 </root>

@@ -187,6 +187,23 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA"
                                     Padding="10,5" Margin="0,0,8,0" Click="AskMeeting_Click" ToolTip="{local:Loc Key='针对本场或同分组会议向 AI 追问细节'}"/>
+                            <Button x:Name="TextSizeBtn" Style="{StaticResource GhostBtn}" Click="TextSizeBtn_Click" Margin="0,0,4,0" Padding="9,5"
+                                    ToolTip="{local:Loc Key='调整文字大小'}" AutomationProperties.Name="{local:Loc Key='调整文字大小'}">
+                                <TextBlock Text="Aa" FontSize="13" FontWeight="SemiBold"/>
+                            </Button>
+                            <Popup x:Name="TextSizePopup" PlacementTarget="{Binding ElementName=TextSizeBtn}" Placement="Bottom"
+                                   StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-110" VerticalOffset="4">
+                                <Border Background="#FFFFFF" BorderBrush="#E3E6EE" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" Foreground="#1E2235" FontSize="12" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="#646B80" FontSize="12"/>
+                                        </DockPanel>
+                                        <Slider x:Name="QuickTextSizeSlider" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
+                                                ValueChanged="QuickTextSize_Changed"/>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                             <Button Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource GhostBtn}" Click="Export_Click"/>
                         </StackPanel>
                     </Grid>
@@ -241,7 +258,7 @@
                     </StackPanel>
                     <Grid>
                     <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="0,0,6,0">
+                        <StackPanel Margin="0,0,6,0" LayoutTransform="{StaticResource ReadingTransform}">
                             <Border x:Name="UserNotesCard" Background="#FFFFFF" BorderBrush="#E6E9F2" BorderThickness="1.1" CornerRadius="12" Margin="0,0,0,12" Padding="16,12,14,12">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
@@ -332,7 +349,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="20,0,20,14">
+                                        <Grid Margin="20,0,20,14" LayoutTransform="{StaticResource ReadingTransform}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="92"/>
                                                 <ColumnDefinition Width="*"/>

@@ -32,6 +32,8 @@ public partial class SettingsWindow : Window
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
         FontSlider.Value = s.SubtitleFontSize;
         UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", s.SubtitleFontSize));
+        ReadScaleSlider.Value = Math.Round(AppSettings.ClampReadingScale(s.ReadingScale) * 100);
+        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;
         UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
@@ -234,6 +236,14 @@ public partial class SettingsWindow : Window
         if (loading) return;
         model.Settings.SubtitleFontSize = FontSlider.Value;
         model.SaveSettings();
+    }
+
+    private void ReadScale_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (ReadScaleText == null) return;
+        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
+        if (loading) return;
+        model.SetReadingScale(ReadScaleSlider.Value / 100.0);
     }
 
     private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
