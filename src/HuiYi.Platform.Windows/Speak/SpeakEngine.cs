@@ -269,16 +269,37 @@ public sealed class SpeakEngine
         return devices;
     }
 
-    /// Speaks `text` into the virtual mic: Ming with an Ant Ling service (natural voices, every language it
-    /// has), else a Windows voice.
+    /// Optional test hook replacing WASAPI playback in unit tests without touching real audio hardware.
+    internal Func<IAsyncEnumerable<byte[]>, bool, CancellationToken, Task>? PlayStreamOverride { get; set; }
+
+    private Task PlayChunks(IAsyncEnumerable<byte[]> chunks, bool intoRoom, CancellationToken ct = default) =>
+        PlayStreamOverride != null
+            ? PlayStreamOverride(chunks, intoRoom, ct)
+            : PlayStream(chunks, Outputs(intoRoom), ct);
+
+    /// Speaks `text` into the virtual mic: cloud cloned voice ("我的声音") when enabled, else Ming
+    /// with an Ant Ling service (natural voices, every language it has), else a Windows voice.
     public async Task SayIntoRoom(string text, string language, bool intoRoom = true)
     {
+        if (settings.VoiceClone.Enabled && ai?.CanUseVoiceClone == true)
+        {
+            try
+            {
+                await PlayChunks(ai.CloneSpeech(text, language), intoRoom);
+                Log.Debug("speak: voiced by voice-clone");
+                return;
+            }
+            catch (Exception e)
+            {
+                Log.Debug($"speak: voice-clone failed {e.GetType().Name}, falling back");
+            }
+        }
         var useWindowsVoice = settings.Voices.ContainsKey(language) && Voices.For(language, settings.Voices[language]) != null;
         if (!useWindowsVoice && ai?.HasMingVoices == true && MingVoice(language) is { } ming)
         {
             try
             {
-                await PlayStream(ai.Speech(text, ming.Voice, ming.Language), Outputs(intoRoom));
+                await PlayChunks(ai.Speech(text, ming.Voice, ming.Language), intoRoom);
                 Log.Debug("speak: voiced by ming");
                 return;
             }
@@ -304,8 +325,15 @@ public sealed class SpeakEngine
         await Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d)));
     }
 
+    /// Streams the enrolled cloned voice directly to local speakers for Settings preview without silent fallback.
+    public async Task PreviewClonedVoiceAsync(string text, string language, CancellationToken ct = default)
+    {
+        if (ai == null) throw new InvalidOperationException("AI client is not configured.");
+        await PlayChunks(ai.CloneSpeech(text, language, requireEnabled: false, ct), intoRoom: false, ct);
+    }
+
     /// Plays streamed 24 kHz mono PCM as it arrives (the first words start before the rest exist).
-    private static async Task PlayStream(IAsyncEnumerable<byte[]> chunks, List<MMDevice> devices)
+    private static async Task PlayStream(IAsyncEnumerable<byte[]> chunks, List<MMDevice> devices, CancellationToken ct = default)
     {
         var format = new WaveFormat(24000, 16, 1);
         var outs = devices.Select(d =>
@@ -319,8 +347,9 @@ public sealed class SpeakEngine
         var any = false;
         try
         {
-            await foreach (var chunk in chunks)
+            await foreach (var chunk in chunks.WithCancellation(ct))
             {
+                if (chunk.Length == 0) continue;
                 any = true;
                 foreach (var (buffer, _) in outs) buffer.AddSamples(chunk, 0, chunk.Length);
                 if (!started)
@@ -329,10 +358,10 @@ public sealed class SpeakEngine
                     foreach (var (_, player) in outs) player.Play();
                 }
             }
-            if (!any) throw new InvalidDataException("ming: no audio");
+            if (!any) throw new InvalidDataException("speech: no audio");
             // Let what is buffered play out.
-            while (outs.Any(o => o.buffer.BufferedDuration > TimeSpan.Zero)) await Task.Delay(50);
-            await Task.Delay(150);
+            while (outs.Any(o => o.buffer.BufferedDuration > TimeSpan.Zero)) await Task.Delay(50, ct);
+            await Task.Delay(150, ct);
         }
         finally
         {

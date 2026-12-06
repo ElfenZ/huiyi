@@ -110,6 +110,7 @@ public sealed class AppModel
             try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
         }
         Ai.Provider = Settings.ActiveProvider;
+        Ai.Settings = () => Settings;
         Ai.Refresh();
         Translator = new TranslationService(Ai);
         Notes = new NotesEngine(Ai, Store)

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -6,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using HuiYi;
+using HuiYi.Speak;
 
 namespace HuiYi.Tests;
 
@@ -640,5 +642,212 @@ public sealed class VoiceCloneTests : IDisposable
             await foreach (var _ in client.SynthesizeAsync(VoiceCloneProvider.MiniMax, "sk-mm-key", "https://api.minimaxi.com/v1", "speech-2.8-turbo", voiceId, "你好世界", "zh-CN")) { }
         });
         Assert.Contains("1004", jsonErr.Message);
+    }
+
+    [Fact]
+    public void WavEncoderWritesValid24kMonoPcm16HeaderAndClampsSamples()
+    {
+        float[] samples = [0f, 1.0f, -1.0f, 1.5f, -1.5f, 0.5f, -0.5f, float.NaN];
+        var wav = WavEncoder.EncodePcm16Mono(samples);
+
+        var expectedDataBytes = samples.Length * 2;
+        Assert.Equal(44 + expectedDataBytes, wav.Length);
+
+        // RIFF / WAVE / fmt / data header
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
+        Assert.Equal((uint)(36 + expectedDataBytes), BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(4, 4)));
+        Assert.Equal("WAVE", Encoding.ASCII.GetString(wav, 8, 4));
+        Assert.Equal("fmt ", Encoding.ASCII.GetString(wav, 12, 4));
+        Assert.Equal(16u, BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(16, 4)));
+        Assert.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(20, 2)));    // PCM
+        Assert.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(22, 2)));    // mono
+        Assert.Equal(24000u, BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(24, 4)));       // sample rate
+        Assert.Equal(48000u, BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(28, 4)));       // byte rate
+        Assert.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(32, 2)));    // block align
+        Assert.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(34, 2)));   // bits per sample
+        Assert.Equal("data", Encoding.ASCII.GetString(wav, 36, 4));
+        Assert.Equal((uint)expectedDataBytes, BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(40, 4)));
+
+        // PCM16 little-endian clamping checks
+        var pcm = VoiceCloneClient.StripWavHeader(wav);
+        Assert.Equal(wav.AsSpan(44).ToArray(), pcm);
+        Assert.Equal((short)0, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(0, 2)));
+        Assert.Equal((short)32767, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(2, 2)));
+        Assert.Equal((short)-32768, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(4, 2)));
+        Assert.Equal((short)32767, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(6, 2)));    // 1.5f clamped
+        Assert.Equal((short)-32768, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(8, 2)));   // -1.5f clamped
+        Assert.InRange(BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(10, 2)), (short)16383, (short)16384);
+        Assert.InRange(BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(12, 2)), (short)-16384, (short)-16383);
+        Assert.Equal((short)0, BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(14, 2)));       // NaN -> 0
+    }
+
+    [Fact]
+    public async Task CloneSpeechRequireEnabledFalseAllowsPreviewWhenDisabled()
+    {
+        byte[] expectedPcm = [0x12, 0x34, 0x56, 0x78];
+        var handler = new StubHttpHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(expectedPcm),
+            }));
+
+        using var http = new HttpClient(handler);
+        var settings = new AppSettings();
+        settings.VoiceClone.Enabled = false;
+        settings.VoiceClone.Provider = VoiceCloneProvider.SiliconFlow;
+        settings.VoiceClone.SetVoiceId(VoiceCloneProvider.SiliconFlow, "speech:sf-preview");
+        AIKey.Save(VoiceCloneProvider.KeyId(VoiceCloneProvider.SiliconFlow), "sk-sf-preview");
+
+        var ai = new AiClient { Settings = () => settings };
+        ai.VoiceClone = new VoiceCloneClient(http);
+
+        Assert.False(ai.CanUseVoiceClone);
+
+        // Default requireEnabled=true rejects when global toggle is off.
+        var err = await Assert.ThrowsAsync<AiException>(async () =>
+        {
+            await foreach (var _ in ai.CloneSpeech("你好", "zh-CN")) { }
+        });
+        Assert.Equal(AiFailure.NoKey, err.Failure);
+
+        // requireEnabled=false allows previewing the enrolled voice before enabling global toggle.
+        var received = new List<byte>();
+        await foreach (var chunk in ai.CloneSpeech("你好", "zh-CN", requireEnabled: false))
+            received.AddRange(chunk);
+        Assert.Equal(expectedPcm, received.ToArray());
+    }
+
+    [Fact]
+    public void VoiceSampleRecorderTracksElapsedAutoStopsAtMaxSecondsAndBuilds24kWav()
+    {
+        Assert.Equal(24000, VoiceSampleRecorder.SampleRate);
+        Assert.Equal(3.0, VoiceSampleRecorder.MinSeconds);
+        Assert.Equal(30.0, VoiceSampleRecorder.MaxSeconds);
+
+        using var recorder = new VoiceSampleRecorder(() => null);
+        var elapsedEvents = new List<double>();
+        var autoStopCount = 0;
+        recorder.ElapsedChanged += s => elapsedEvents.Add(s);
+        recorder.AutoStopped += () => autoStopCount++;
+
+        var tickStep250ms = (long)(Stopwatch.Frequency * 0.25);
+        long clock = 1_000_000;
+        recorder.BeginSimulatedRecordingForTest(clock);
+        Assert.True(recorder.IsRecording);
+
+        // Feed 15 seconds in 5-second blocks with 250ms clock increments.
+        var fiveSec = new float[5 * VoiceSampleRecorder.SampleRate];
+        Array.Fill(fiveSec, 0.25f);
+        for (var i = 0; i < 3; i++)
+        {
+            clock += tickStep250ms;
+            recorder.AppendResampled(fiveSec, clock);
+        }
+        Assert.True(recorder.IsRecording);
+        Assert.Equal(15.0, recorder.ElapsedSeconds, 3);
+        Assert.Equal(3, elapsedEvents.Count);
+        Assert.Equal(0, autoStopCount);
+
+        // Feed 20 more seconds (total would be 35s): must clamp at exactly 30s and auto-stop.
+        var twentySec = new float[20 * VoiceSampleRecorder.SampleRate];
+        Array.Fill(twentySec, -0.5f);
+        clock += tickStep250ms;
+        recorder.AppendResampled(twentySec, clock);
+
+        Assert.False(recorder.IsRecording);
+        Assert.Equal(VoiceSampleRecorder.MaxSeconds, recorder.ElapsedSeconds, 3);
+        Assert.Equal(1, autoStopCount);
+        Assert.Equal(VoiceSampleRecorder.MaxSeconds, elapsedEvents[^1], 3);
+
+        // Extra samples after auto-stop must be ignored.
+        recorder.AppendResampled(fiveSec, clock + tickStep250ms);
+        Assert.Equal(1, autoStopCount);
+
+        var (wav, seconds) = recorder.StopAndBuildWav();
+        Assert.Equal(30.0, seconds, 3);
+        var expectedSamples = 30 * VoiceSampleRecorder.SampleRate;
+        Assert.Equal(44 + expectedSamples * 2, wav.Length);
+        Assert.Equal(24000u, BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan(24, 4)));
+        Assert.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(22, 2)));
+        Assert.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(34, 2)));
+        Assert.Equal(expectedSamples * 2, VoiceCloneClient.StripWavHeader(wav).Length);
+    }
+
+    [Fact]
+    public async Task SpeakEnginePrioritizesVoiceCloneFallsBackOnFailureAndPreviewsDirectly()
+    {
+        var shouldFail = false;
+        var cloneCalls = 0;
+        byte[] pcmPayload = [0x21, 0x43, 0x65, 0x87];
+
+        var handler = new StubHttpHandler((_, _) =>
+        {
+            cloneCalls++;
+            if (shouldFail)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(pcmPayload),
+            });
+        });
+
+        using var http = new HttpClient(handler);
+        var settings = new AppSettings();
+        settings.VoiceClone.Enabled = true;
+        settings.VoiceClone.Provider = VoiceCloneProvider.SiliconFlow;
+        settings.VoiceClone.SetVoiceId(VoiceCloneProvider.SiliconFlow, "speech:sf-speak-1");
+        AIKey.Save(VoiceCloneProvider.KeyId(VoiceCloneProvider.SiliconFlow), "sk-sf-speak");
+
+        var ai = new AiClient { Settings = () => settings };
+        ai.VoiceClone = new VoiceCloneClient(http);
+
+        var playedIntoRoom = new List<bool>();
+        var playedBytes = new List<byte[]>();
+        var problems = new List<string>();
+
+        var engine = new SpeakEngine(settings, null!, new TranslationService(ai), () => null, () => ["zh-CN"], ai)
+        {
+            PlayStreamOverride = async (chunks, intoRoom, ct) =>
+            {
+                var buf = new List<byte>();
+                await foreach (var c in chunks.WithCancellation(ct)) buf.AddRange(c);
+                playedIntoRoom.Add(intoRoom);
+                playedBytes.Add(buf.ToArray());
+            },
+        };
+        engine.Problem += p => problems.Add(p);
+
+        // 1. SayIntoRoom prioritizes voice clone when enabled and ready.
+        await engine.SayIntoRoom("Hello room", "en", intoRoom: true);
+        Assert.Equal(1, cloneCalls);
+        Assert.Single(playedIntoRoom);
+        Assert.True(playedIntoRoom[0]);
+        Assert.Equal(pcmPayload, playedBytes[0]);
+        Assert.Empty(problems);
+
+        // 2. When voice clone fails, SayIntoRoom logs and seamlessly falls back without throwing.
+        shouldFail = true;
+        await engine.SayIntoRoom("Fallback line", "xx-test", intoRoom: true);
+        Assert.Equal(2, cloneCalls);
+        Assert.Single(playedIntoRoom); // voice clone threw before completing playback
+        Assert.Single(problems);       // fell all the way through to missing Windows voice notice
+
+        // 3. PreviewClonedVoiceAsync plays to local speakers even when global Enabled toggle is false.
+        shouldFail = false;
+        settings.VoiceClone.Enabled = false;
+        await engine.PreviewClonedVoiceAsync("试听一下", "zh-CN");
+        Assert.Equal(3, cloneCalls);
+        Assert.Equal(2, playedIntoRoom.Count);
+        Assert.False(playedIntoRoom[1]); // local speakers only (intoRoom: false)
+        Assert.Equal(pcmPayload, playedBytes[1]);
+
+        // 4. PreviewClonedVoiceAsync propagates failures directly (no silent fallback).
+        shouldFail = true;
+        var previewErr = await Assert.ThrowsAsync<AiException>(() => engine.PreviewClonedVoiceAsync("试听失败", "zh-CN"));
+        Assert.Equal(AiFailure.Http, previewErr.Failure);
+
+        // 5. PreviewClonedVoiceAsync throws explicitly when ai == null.
+        var noAiEngine = new SpeakEngine(settings, null!, new TranslationService(ai), () => null, () => ["zh-CN"], ai: null);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => noAiEngine.PreviewClonedVoiceAsync("试听无AI", "zh-CN"));
     }
 }

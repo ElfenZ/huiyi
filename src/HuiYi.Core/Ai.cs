@@ -416,14 +416,16 @@ public sealed class AiClient
     }
 
     /// Streams cloned speech for `text` as raw 24 kHz mono 16-bit PCM chunks through the start gate.
+    /// Set `requireEnabled = false` when previewing an enrolled voice before enabling global cloned-voice playback.
     public async IAsyncEnumerable<byte[]> CloneSpeech(
         string text,
         string language,
+        bool requireEnabled = true,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         var settings = Settings();
         var vc = settings?.VoiceClone;
-        if (vc is not { Enabled: true }) throw new AiException(AiFailure.NoKey);
+        if (vc == null || (requireEnabled && !vc.Enabled)) throw new AiException(AiFailure.NoKey);
         var info = VoiceCloneProvider.Find(vc.Provider);
         var voiceId = vc.VoiceIdFor(info.Id);
         if (string.IsNullOrWhiteSpace(voiceId)) throw new AiException(AiFailure.NoKey);

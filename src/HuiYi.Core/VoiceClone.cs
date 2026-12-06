@@ -887,3 +887,49 @@ public sealed class VoiceCloneClient
             _ => "audio/wav",
         };
 }
+
+/// Encodes mono floating-point audio into a standard 44-byte RIFF/WAVE PCM16 buffer.
+public static class WavEncoder
+{
+    public static byte[] EncodePcm16Mono(ReadOnlySpan<float> samples, int sampleRate = 24000)
+    {
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
+
+        const ushort channels = 1;
+        const ushort bitsPerSample = 16;
+        const ushort blockAlign = channels * (bitsPerSample / 8);
+        var byteRate = sampleRate * blockAlign;
+        var dataBytes = samples.Length * blockAlign;
+        var wav = new byte[44 + dataBytes];
+        var span = wav.AsSpan();
+
+        // Standard 44-byte RIFF/WAVE PCM header (little-endian).
+        "RIFF"u8.CopyTo(span[..4]);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[4..8], (uint)(36 + dataBytes));
+        "WAVE"u8.CopyTo(span[8..12]);
+        "fmt "u8.CopyTo(span[12..16]);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[16..20], 16u);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[20..22], 1); // PCM
+        BinaryPrimitives.WriteUInt16LittleEndian(span[22..24], channels);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[24..28], (uint)sampleRate);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[28..32], (uint)byteRate);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[32..34], blockAlign);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[34..36], bitsPerSample);
+        "data"u8.CopyTo(span[36..40]);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[40..44], (uint)dataBytes);
+
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var s = samples[i];
+            var clamped = float.IsNaN(s) ? 0f : Math.Clamp(s, -1f, 1f);
+            short pcm = clamped >= 1f
+                ? short.MaxValue
+                : clamped <= -1f
+                    ? short.MinValue
+                    : (short)Math.Clamp((int)MathF.Round(clamped >= 0f ? clamped * 32767f : clamped * 32768f), short.MinValue, short.MaxValue);
+            BinaryPrimitives.WriteInt16LittleEndian(span[(44 + i * 2)..], pcm);
+        }
+
+        return wav;
+    }
+}
