@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -47,7 +46,7 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var form = new MultipartFormDataContent();
         request.Content = form;
-        var wav = new ByteArrayContent(Wave(samples));
+        var wav = new ByteArrayContent(CloudSpeechAudio.Wave(samples));
         wav.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(wav, "file", "speech.wav");
         form.Add(new StringContent(model), "model");
@@ -85,26 +84,4 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
 
     private static string? ReadString(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object
         && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private static byte[] Wave(float[] samples)
-    {
-        const int header = 44;
-        const int rate = Recognizer.SampleRate;
-        var dataLength = checked(samples.Length * 2);
-        var wav = new byte[checked(header + dataLength)];
-        "RIFF"u8.CopyTo(wav);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(4), wav.Length - 8);
-        "WAVEfmt "u8.CopyTo(wav.AsSpan(8));
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(16), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(20), 1); // PCM.
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(22), 1); // Mono.
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(24), rate);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(28), rate * 2);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(32), 2);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(34), 16);
-        "data"u8.CopyTo(wav.AsSpan(36));
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(40), dataLength);
-        CloudSpeechAudio.WritePcm16(samples, wav.AsSpan(header));
-        return wav;
-    }
 }

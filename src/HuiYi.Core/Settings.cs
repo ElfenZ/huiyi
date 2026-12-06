@@ -106,6 +106,7 @@ public sealed class AppSettings
     public string OpenAiAsrLanguage { get; set; } = "auto";
     public string ElevenLabsAsrModel { get; set; } = Speech.ElevenLabsRecognizer.DefaultModel;
     public string ElevenLabsAsrLanguage { get; set; } = "auto";
+    public string VolcAsrLanguage { get; set; } = "auto";
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

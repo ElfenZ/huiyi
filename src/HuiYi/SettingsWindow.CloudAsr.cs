@@ -14,7 +14,10 @@ public partial class SettingsWindow
     private readonly TextBlock cloudAsrKeyStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock sonioxGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock elevenLabsGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock providerGlossaryHelp = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock volcKeyHelp = new() { TextWrapping = TextWrapping.Wrap };
     private DockPanel? cloudAsrAddressRow;
+    private DockPanel? cloudAsrModelRow;
     private bool applyingAsr;
 
     private void InitCloudAsr()
@@ -24,11 +27,13 @@ public partial class SettingsWindow
         AddAsrHelp(CloudAsrFields, "云识别会把音频发送到所选服务商。会议、导入文件和同声传译均适用。字幕只在一句结束后显示。");
         AddAsrHelp(CloudAsrFields, "使用词库时，Soniox 也会收到适用于当前会议的词条。", sonioxGlossaryHelp);
         AddAsrHelp(CloudAsrFields, "开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。", elevenLabsGlossaryHelp);
+        AddAsrHelp(CloudAsrFields, "开启词库时，服务商也会收到当前会议的相关词条。", providerGlossaryHelp);
         cloudAsrAddressRow = AddAsrField("接口地址", cloudAsrAddress);
-        AddAsrField("模型", cloudAsrModel);
+        cloudAsrModelRow = AddAsrField("模型", cloudAsrModel);
         AddAsrField("识别语言", cloudAsrLanguage);
         AddAsrHelp(CloudAsrFields, "可留空自动检测，或填语言代码，例如 zh、en。");
         AddAsrField("API Key", cloudAsrKey);
+        AddAsrHelp(CloudAsrFields, "新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。", volcKeyHelp);
         cloudAsrKeyStatus.Style = (Style)FindResource("Helper");
         CloudAsrFields.Children.Add(cloudAsrKeyStatus);
         FillAsrBackends(model.ActiveAsrBackend);
@@ -36,7 +41,7 @@ public partial class SettingsWindow
     }
 
     private void FillAsrBackends(string selected) => Fill(AsrBackendBox,
-        new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi, AsrBackends.ElevenLabs }
+        new[] { AsrBackends.Local, AsrBackends.Soniox, AsrBackends.OpenAi, AsrBackends.ElevenLabs, AsrBackends.Volc }
             .Select(id => (id, AppModel.AsrBackendName(id))).ToArray(), selected);
 
     private DockPanel AddAsrField(string key, Control field)
@@ -70,12 +75,16 @@ public partial class SettingsWindow
         var local = backend == AsrBackends.Local;
         var soniox = backend == AsrBackends.Soniox;
         var elevenLabs = backend == AsrBackends.ElevenLabs;
+        var volc = backend == AsrBackends.Volc;
         var s = model.Settings;
         cloudAsrKey.Clear();
         CloudAsrFields.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
         LocalAsrFields.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
         CloudAsrApply.Visibility = !local || model.ActiveAsrBackend != backend ? Visibility.Visible : Visibility.Collapsed;
-        if (local || cloudAsrAddressRow == null) return;
+        if (local || cloudAsrAddressRow == null || cloudAsrModelRow == null) return;
+        cloudAsrModelRow.Visibility = volc ? Visibility.Collapsed : Visibility.Visible;
+        volcKeyHelp.Visibility = volc ? Visibility.Visible : Visibility.Collapsed;
+        providerGlossaryHelp.Visibility = volc ? Visibility.Visible : Visibility.Collapsed;
         cloudAsrAddressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;
         sonioxGlossaryHelp.Visibility = soniox ? Visibility.Visible : Visibility.Collapsed;
         elevenLabsGlossaryHelp.Visibility = elevenLabs ? Visibility.Visible : Visibility.Collapsed;
@@ -84,6 +93,7 @@ public partial class SettingsWindow
         {
             AsrBackends.Soniox => (s.SonioxAsrModel, s.SonioxAsrLanguage),
             AsrBackends.ElevenLabs => (s.ElevenLabsAsrModel, s.ElevenLabsAsrLanguage),
+            AsrBackends.Volc => ("", s.VolcAsrLanguage),
             _ => (s.OpenAiAsrModel, s.OpenAiAsrLanguage),
         };
         cloudAsrModel.Text = name;
@@ -97,6 +107,7 @@ public partial class SettingsWindow
     {
         AsrBackends.Soniox => SonioxRecognizer.KeyId,
         AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
+        AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
         _ => OpenAiSpeechRecognizer.KeyId,
     };
 
@@ -117,14 +128,20 @@ public partial class SettingsWindow
         var backend = TagOf(AsrBackendBox);
         var s = model.Settings;
         var compatible = backend == AsrBackends.OpenAi;
+        var volc = backend == AsrBackends.Volc;
         if (backend != AsrBackends.Local)
         {
             var name = cloudAsrModel.Text.Trim();
-            if (name.Length == 0) { model.Say(L.T("请填写云识别的模型名称。")); return; }
+            if (!volc && name.Length == 0) { model.Say(L.T("请填写云识别的模型名称。")); return; }
             var language = cloudAsrLanguage.Text.Trim().ToLowerInvariant();
             if (language.Length > 0 && language != "auto" && (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetterLower)))
             {
                 model.Say(L.T("可留空自动检测，或填语言代码，例如 zh、en。"));
+                return;
+            }
+            if (volc && !VolcSpeechRecognizer.SupportsLanguage(language))
+            {
+                model.Say(L.T("火山引擎不支持此语言代码。"));
                 return;
             }
             var address = "";
@@ -139,6 +156,11 @@ public partial class SettingsWindow
                 || (key.Length == 0 && (AIKey.Read(service) == null || compatible && address != s.OpenAiAsrBaseUrl)))
             {
                 model.Say(L.T("请填写此服务商的 API Key。"));
+                return;
+            }
+            if (volc && key.Length > 0 && !VolcSpeechRecognizer.ValidCredential(key))
+            {
+                model.Say(L.T("新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。"));
                 return;
             }
             if (key.Length > 0 && !AIKey.Save(service, key))
@@ -156,6 +178,9 @@ public partial class SettingsWindow
                 case AsrBackends.ElevenLabs:
                     s.ElevenLabsAsrModel = name;
                     s.ElevenLabsAsrLanguage = language;
+                    break;
+                case AsrBackends.Volc:
+                    s.VolcAsrLanguage = language;
                     break;
                 default:
                     s.OpenAiAsrBaseUrl = address;

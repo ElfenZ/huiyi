@@ -4074,4 +4074,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
     <value>用語集を有効にすると、この会議に関連する用語が ElevenLabs に送信され、文字起こし料金が 20% 加算されます。</value>
   </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>豆包音声認識</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>用語集を有効にすると、この会議に関連する用語もサービスに送信されます。</value>
+  </data>
+  <data name="新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。" xml:space="preserve">
+    <value>新しいコンソールでは API Key、旧コンソールでは APP ID:Access Token（半角コロン）を入力します。</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>Volcengine はこの言語コードに対応していません。</value>
+  </data>
 </root>

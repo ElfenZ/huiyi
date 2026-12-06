@@ -13,6 +13,7 @@ public sealed partial class AppModel
     {
         AsrBackends.Soniox => "Soniox",
         AsrBackends.ElevenLabs => "ElevenLabs",
+        AsrBackends.Volc => L.T("豆包语音"),
         AsrBackends.OpenAi => L.T("OpenAI 兼容"),
         _ => L.T("本机识别"),
     };
@@ -54,6 +55,8 @@ public sealed partial class AppModel
                 Settings.SonioxAsrLanguage, Context, fallback, Failed) { Fix = FixAsrText },
             AsrBackends.ElevenLabs => new ElevenLabsRecognizer(AIKey.Read(ElevenLabsRecognizer.KeyId) ?? "", Settings.ElevenLabsAsrModel,
                 Settings.ElevenLabsAsrLanguage, ActiveAsrTerms, fallback, Failed) { Fix = FixAsrText },
+            AsrBackends.Volc => new VolcSpeechRecognizer(AIKey.Read(VolcSpeechRecognizer.KeyId) ?? "", Settings.VolcAsrLanguage,
+                ActiveAsrTerms, fallback, Failed) { Fix = FixAsrText },
             _ => new OpenAiSpeechRecognizer(Settings.OpenAiAsrBaseUrl, AIKey.Read(OpenAiSpeechRecognizer.KeyId) ?? "",
                 Settings.OpenAiAsrModel, Settings.OpenAiAsrLanguage, fallback, Failed) { Fix = FixAsrText },
         };

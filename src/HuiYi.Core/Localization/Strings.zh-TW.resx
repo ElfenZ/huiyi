@@ -4074,4 +4074,16 @@
   <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
     <value>開啟詞庫時，ElevenLabs 會收到目前會議的相關詞條，並加收 20% 的辨識費用。</value>
   </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>豆包語音</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>開啟詞庫時，服務商也會收到目前會議的相關詞條。</value>
+  </data>
+  <data name="新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。" xml:space="preserve">
+    <value>新版填寫 API Key；舊版填寫 APP ID:Access Token（半形冒號）。</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>火山引擎不支援此語言代碼。</value>
+  </data>
 </root>

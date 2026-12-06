@@ -8,5 +8,7 @@ public static class AsrBackends
 
     public const string ElevenLabs = "elevenlabs";
 
-    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs ? value : Local;
+    public const string Volc = "volc";
+
+    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs or Volc ? value : Local;
 }
