@@ -4,6 +4,28 @@ namespace HuiYi;
 
 public sealed partial class SessionStore
 {
+    internal bool TryImportDelive(Session session)
+    {
+        lock (gate)
+        {
+            if (sessions.Any(x => string.Equals(x.Id, session.Id, StringComparison.OrdinalIgnoreCase))) return false;
+            var folder = Folder(session.Id);
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "session.json");
+            var temporary = file + ".delive-tmp";
+            try
+            {
+                File.WriteAllText(temporary, JsonSerializer.Serialize(session, Json.Options));
+                File.Move(temporary, file);
+            }
+            finally { File.Delete(temporary); }
+            sessions.Add(session);
+            sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     public string Import(Session session)
     {
         if (session.EndedAt == null || session.EndedAt < session.StartedAt || session.Lines.Count == 0)
