@@ -183,3 +183,43 @@ Expected: 0 warnings, 0 errors，全部测试通过；检查渲染出的 `settin
 git add src/HuiYi/SettingsWindow.xaml src/HuiYi/SettingsWindow.xaml.cs src/HuiYi.Core/Localization/Strings*.resx README.md
 git commit -m 'feat: 设置页新增同声传译我的声音录制复刻与三平台音色管理界面'
 ```
+
+---
+
+### Task 4: Windows 与 Android 设置页新增 GitHub 仓库直达链接
+
+**Files:**
+- Modify: `src/HuiYi/SettingsWindow.xaml:483-493`
+- Modify: `src/HuiYi/SettingsWindow.xaml.cs`（新增 `OpenGitHub_Click` 调用 `Native.Open(ReleaseCheck.RepoUrl)`）
+- Modify: `src/HuiYi.Android/Resources/layout/fragment_settings.xml:1440-1448`
+- Modify: `src/HuiYi.Android/UI/SettingsFragment.cs`（绑定 `settingsRowGitHub` / `settingsGitHubTitle` / `settingsGitHubSub`，点击用系统浏览器打开 `ReleaseCheck.RepoUrl`）
+- Modify: `src/HuiYi.Core/Localization/Strings*.resx`（补齐 `GitHub 开源仓库` / `GitHub 开源仓库 ↗` 5 语种文案）
+
+**Interfaces:**
+- Consumes: `ReleaseCheck.RepoUrl` (`src/HuiYi.Core/ReleaseCheck.cs:21`)、`Native.Open` (`src/HuiYi`)
+- Produces: Windows 设置 › 系统 › 版本与更新与 Android 设置 › 版本与更新下方均提供一键打开 GitHub 仓库入口。
+
+- [ ] **Step 1: Windows 设置页「版本与更新」卡片添加「GitHub 开源仓库 ↗」链接按钮**
+
+在 `src/HuiYi/SettingsWindow.xaml` 的 `UpdateText` 下方加入 `Button`（`Style="{StaticResource GhostBtn}"`，`Content="{local:Loc Key='GitHub 开源仓库 ↗'}"`，`Click="OpenGitHub_Click"`），在 `SettingsWindow.xaml.cs` 中实现 `Native.Open(ReleaseCheck.RepoUrl)`。
+
+- [ ] **Step 2: Android 设置页「版本与更新」下方添加「GitHub 开源仓库」可点击行**
+
+在 `src/HuiYi.Android/Resources/layout/fragment_settings.xml` 的 `settingsRowUpdate` 下方加入分隔线与 `settingsRowGitHub`（主标题 `settingsGitHubTitle`、副标题 `github.com/LingyiChen-AI/huiyi`、右箭头 `ic_chevron_right`），在 `SettingsFragment.cs` 绑定本地化文案与 `Intent(Intent.ActionView, Android.Net.Uri.Parse(ReleaseCheck.RepoUrl))` 点击打开（捕获 `ActivityNotFoundException` 防无浏览器崩溃）。
+
+- [ ] **Step 3: 补齐 5 语种 `.resx` 文案并验证双端编译**
+
+Run:
+```powershell
+dotnet build HuiYi.sln -c Release --nologo
+dotnet test tests/HuiYi.Tests -c Release --nologo
+dotnet build src/HuiYi.Android/HuiYi.Android.csproj -c Debug --nologo -m:1 "-p:RuntimeIdentifier=android-arm64" "-p:AndroidSdkDirectory=D:\dev\android-sdk" "-p:JavaSdkDirectory=D:\dev\jdk"
+```
+Expected: 0 warnings, 0 errors，全部单元测试通过。
+
+- [ ] **Step 4: 提交 Task 4**
+
+```powershell
+git add src/HuiYi/SettingsWindow.xaml src/HuiYi/SettingsWindow.xaml.cs src/HuiYi.Android/Resources/layout/fragment_settings.xml src/HuiYi.Android/UI/SettingsFragment.cs src/HuiYi.Core/Localization/Strings*.resx
+git commit -m 'feat: 桌面端与安卓端设置页新增开源仓库直达链接'
+```
