@@ -2862,6 +2862,18 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="语音识别模型" xml:space="preserve">
     <value>음성 인식 모델</value>
   </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>기기 내 다국어 전사, 실시간 모드에서 확정 자막만 표시 · 약 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>기기 내 다국어 전사, 메모리 사용량 높음 · 약 2.4 GB</value>
+  </data>
   <data name="识别语言" xml:space="preserve">
     <value>인식 언어</value>
   </data>

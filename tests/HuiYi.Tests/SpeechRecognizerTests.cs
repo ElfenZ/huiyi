@@ -18,6 +18,21 @@ public sealed class SpeechRecognizerTests
         Assert.Equal(TimeSpan.FromMilliseconds(600), engine.PartialEvery);
     }
 
+    [Theory]
+    [InlineData(AsrModel.Qwen3Asr06B)]
+    [InlineData(AsrModel.Qwen3Asr17B)]
+    public void QwenHasNeitherRepeatedDecodingNorWordTimestamps(AsrModel model)
+    {
+        var capabilities = Recognizer.CapabilitiesFor(model);
+        Assert.Equal(SpeechCapabilities.None, capabilities);
+        using var engine = new ListenEngine(new Stub(capabilities), new ModelStore(), partialEvery: TimeSpan.FromMilliseconds(600));
+        Assert.Equal(TimeSpan.Zero, engine.PartialEvery);
+    }
+
+    [Fact]
+    public void QwenDoesNotExposeTextAfterAlternateEndToken() =>
+        Assert.Equal("会议开始。", Qwen3AsrRecognizer.TrimEndToken(" 会议开始。<|endoftext|>我没有说的话"));
+
     [Fact]
     public void MeteredRecognizerWithoutRepeatedDecodingNeverShowsDraftsEvenWithTimestamps()
     {

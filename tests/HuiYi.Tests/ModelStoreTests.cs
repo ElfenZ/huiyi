@@ -44,6 +44,30 @@ public class ModelStoreTests
         }
     }
 
+    [Theory]
+    [InlineData(AsrModel.Qwen3Asr06B, "qwen3-asr-0.6b", 987_015_347)]
+    [InlineData(AsrModel.Qwen3Asr17B, "qwen3-asr-1.7b", 2_404_222_421L)]
+    public void QwenModelsResolveToSeparatePinnedBundles(AsrModel model, string id, long bytes)
+    {
+        Assert.Equal(model, AsrModels.Parse(id));
+        Assert.Equal(id, AsrModels.IdOf(model));
+        Assert.Equal(bytes, AsrModels.InfoOf(model).EngineBytes);
+        var files = ModelStore.AsrFilesOf(model);
+        Assert.Equal(bytes, files.Sum(f => f.Size));
+        Assert.Equal(new[] { "conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx",
+            "tokenizer/merges.txt", "tokenizer/tokenizer_config.json", "tokenizer/vocab.json" },
+            files.Select(f => { Assert.StartsWith(id + "/", f.RelativePath); return f.RelativePath[(id.Length + 1)..]; }));
+        Assert.All(files, f =>
+        {
+            Assert.Matches("^[0-9a-f]{64}$", f.Sha256);
+            Assert.True(f.Matches(f.Size, f.Sha256));
+            Assert.False(f.Matches(f.Size + 1, f.Sha256));
+            Assert.Equal(new Uri(f.Urls[0]).AbsolutePath, new Uri(f.Urls[1]).AbsolutePath);
+            Assert.True(ModelStore.IsChinaMirrorUrl(ModelStore.OrderUrls(f.Urls, true)[0]));
+        });
+        Assert.Equal(files.Count + 2, ModelStore.FilesFor(model).Count);
+    }
+
     [Fact]
     public void DeleteAsrRemovesOnlyTargetEngineFilesAndKeepsSharedModels()
     {

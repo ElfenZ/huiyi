@@ -2862,6 +2862,18 @@
   <data name="语音识别模型" xml:space="preserve">
     <value>語音辨識模型</value>
   </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>本機多語轉錄，即時只顯示定稿 · 約 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>本機多語轉錄，記憶體用量較高 · 約 2.4 GB</value>
+  </data>
   <data name="识别语言" xml:space="preserve">
     <value>辨識語言</value>
   </data>

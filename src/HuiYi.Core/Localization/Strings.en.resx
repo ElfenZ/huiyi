@@ -2862,6 +2862,18 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="语音识别模型" xml:space="preserve">
     <value>Speech recognition model</value>
   </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>On-device multilingual transcription; final subtitles only · About 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>On-device multilingual transcription; higher memory use · About 2.4 GB</value>
+  </data>
   <data name="识别语言" xml:space="preserve">
     <value>Recognition language</value>
   </data>
