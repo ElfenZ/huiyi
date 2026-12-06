@@ -217,3 +217,84 @@ jobs:
             android-apks/HuiYi-Android-arm64.apk \
             android-apks/HuiYi-Android-x64.apk \
             --clobber
+
+      - name: Publish static latest.json to release-meta branch (China CDN feed + SHA-256)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          WORK=$(mktemp -d)
+          cd "$WORK"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+
+          # Preserve any manually curated mirrors list on release-meta if it already exists.
+          EXISTING_MIRRORS=""
+          if git fetch -q origin release-meta 2>/dev/null; then
+            EXISTING_MIRRORS=$(git show FETCH_HEAD:latest.json 2>/dev/null || true)
+          fi
+
+          RELEASE_JSON=$(gh release view "$TAG" -R "$REPO" --json body,url)
+          ARM64_PATH="${GITHUB_WORKSPACE}/android-apks/HuiYi-Android-arm64.apk"
+          X64_PATH="${GITHUB_WORKSPACE}/android-apks/HuiYi-Android-x64.apk"
+
+          python3 - "$TAG" "$REPO" "$ARM64_PATH" "$X64_PATH" "$RELEASE_JSON" "$EXISTING_MIRRORS" <<'PY'
+          import hashlib, json, os, sys
+
+          tag, repo, arm64_path, x64_path, rel_raw, existing_raw = sys.argv[1:7]
+          rel = json.loads(rel_raw)
+
+          mirrors = [
+              "https://hk.gh-proxy.com/",
+              "https://gh-proxy.com/",
+              "https://ghfast.top/",
+          ]
+          if existing_raw:
+              try:
+                  prev = json.loads(existing_raw)
+                  if isinstance(prev.get("mirrors"), list) and prev["mirrors"]:
+                      mirrors = [m for m in prev["mirrors"] if isinstance(m, str) and m.startswith("https://")] or mirrors
+              except Exception:
+                  pass
+
+          def asset_entry(path):
+              name = os.path.basename(path)
+              h = hashlib.sha256()
+              size = 0
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+                      size += len(chunk)
+              return {
+                  "name": name,
+                  "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+                  "size": size,
+                  "sha256": h.hexdigest(),
+              }
+
+          payload = {
+              "tag_name": tag,
+              "html_url": rel.get("url") or f"https://github.com/{repo}/releases/tag/{tag}",
+              "draft": False,
+              "prerelease": False,
+              "body": rel.get("body") or "",
+              "mirrors": mirrors,
+              "assets": [asset_entry(arm64_path), asset_entry(x64_path)],
+          }
+          with open("latest.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+          git checkout --orphan release-meta
+          git add latest.json
+          git commit -m "chore: update release metadata for ${TAG}"
+          git push --force origin release-meta
+
+          # Ask jsDelivr to refresh cached latest.json immediately (best-effort).
+          curl -fsS "https://purge.jsdelivr.net/gh/${REPO}@release-meta/latest.json" || true

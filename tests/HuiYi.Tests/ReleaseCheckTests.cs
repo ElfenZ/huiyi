@@ -86,4 +86,77 @@ public class ReleaseCheckTests
         var bullets = ReleaseCheck.ParseNotesBullets("- **支持**按 `Enter` 发送，范围 `35% ~ 100%`。");
         Assert.Equal(["支持按 Enter 发送，范围 35% ~ 100%。"], bullets);
     }
+
+    [Fact]
+    public void MetadataUrlsPrioritizeCdnInChinaModeAndGitHubApiOtherwise()
+    {
+        var china = ReleaseCheck.MetadataUrls(preferChinaMirror: true);
+        Assert.Equal(ReleaseCheck.MetaFastlyJsDelivrUrl, china[0]);
+        Assert.Equal(ReleaseCheck.LatestReleaseApiUrl, china[^1]);
+
+        var direct = ReleaseCheck.MetadataUrls(preferChinaMirror: false);
+        Assert.Equal(ReleaseCheck.LatestReleaseApiUrl, direct[0]);
+        Assert.Contains(ReleaseCheck.MetaCdnJsDelivrUrl, direct);
+    }
+
+    [Fact]
+    public void BuildDownloadCandidatesAppliesRemoteMirrorsDeduplicatesAndValidatesHttps()
+    {
+        const string apk = "https://github.com/LingyiChen-AI/huiyi/releases/download/v0.6.4/HuiYi-Android-arm64.apk";
+        var china = ReleaseCheck.BuildDownloadCandidates(
+            apk,
+            preferChinaMirror: true,
+            remoteMirrors: ["https://custom-mirror.example", "http://insecure.example/", "https://gh-proxy.com/"]);
+
+        // Remote HTTPS mirror comes first, insecure http:// dropped, duplicates removed, GitHub direct last.
+        Assert.Equal("https://custom-mirror.example/" + apk, china[0]);
+        Assert.Equal(apk, china[^1]);
+        Assert.DoesNotContain(china, u => u.Contains("insecure.example"));
+        Assert.Equal(china.Count, china.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // Direct mode puts GitHub first and keeps mirrors as fallback.
+        var direct = ReleaseCheck.BuildDownloadCandidates(apk, preferChinaMirror: false);
+        Assert.Equal(apk, direct[0]);
+        Assert.True(direct.Count > 1);
+
+        // Non-GitHub custom CDN URLs are never wrapped with gh-proxy.
+        const string ownCdn = "https://dl.example.com/huiyi/HuiYi-Android-arm64.apk";
+        Assert.Equal([ownCdn], ReleaseCheck.BuildDownloadCandidates(ownCdn, preferChinaMirror: true));
+    }
+
+    [Fact]
+    public void TryParseReleasePayloadExtractsSha256MirrorsAndDistinguishesUpToDateFromInvalid()
+    {
+        const string json = """
+        {
+          "tag_name": "v0.6.5",
+          "html_url": "https://github.com/LingyiChen-AI/huiyi/releases/tag/v0.6.5",
+          "draft": false,
+          "prerelease": false,
+          "body": "- 加速更新",
+          "mirrors": ["https://mirror1.example/", "http://bad.example/"],
+          "assets": [
+            {
+              "name": "HuiYi-Android-arm64.apk",
+              "browser_download_url": "https://github.com/LingyiChen-AI/huiyi/releases/download/v0.6.5/HuiYi-Android-arm64.apk",
+              "size": 26000000,
+              "sha256": "ABCDEF0123456789"
+            }
+          ]
+        }
+        """;
+
+        Assert.True(ReleaseCheck.TryParseReleasePayload(json, "0.6.4", ["arm64-v8a"], out var newer));
+        Assert.NotNull(newer);
+        Assert.Equal("abcdef0123456789", newer!.ApkAsset?.Sha256);
+        Assert.Equal(["https://mirror1.example/"], newer.Mirrors);
+
+        // Valid payload when already up to date returns true with newer == null (do not fall back to GitHub API).
+        Assert.True(ReleaseCheck.TryParseReleasePayload(json, "0.6.5", ["arm64-v8a"], out var same));
+        Assert.Null(same);
+
+        // Rate-limit / HTML error body returns false so updater falls back to the next metadata endpoint.
+        Assert.False(ReleaseCheck.TryParseReleasePayload("""{"message":"API rate limit exceeded"}""", "0.6.4", ["arm64-v8a"], out _));
+        Assert.False(ReleaseCheck.TryParseReleasePayload("<html>502 Bad Gateway</html>", "0.6.4", ["arm64-v8a"], out _));
+    }
 }

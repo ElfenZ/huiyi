@@ -3954,4 +3954,10 @@
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>已修正这句的发言人</value>
   </data>
+  <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
+    <value>正在连接下载线路（{0}/{1}）…</value>
+  </data>
+  <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>全部下载线路均超时或失败，请检查网络或点「浏览器下载」</value>
+  </data>
 </root>

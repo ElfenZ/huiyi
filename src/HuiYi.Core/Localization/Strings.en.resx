@@ -3954,4 +3954,10 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>Updated speaker for this line</value>
   </data>
+  <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
+    <value>Connecting to download mirror ({0}/{1})…</value>
+  </data>
+  <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>All download mirrors timed out or failed. Check network or tap "Browser Download".</value>
+  </data>
 </root>

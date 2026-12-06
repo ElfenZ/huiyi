@@ -86,7 +86,7 @@ public sealed class AndroidAppModel
         MyTemplates = NoteTemplates.LoadMine();
         Glossary = new Glossary();
         Voices = new VoiceLibrary();
-        Updates = new AndroidUpdater(global::Android.App.Application.Context, Ui);
+        Updates = new AndroidUpdater(global::Android.App.Application.Context, Ui, () => Settings.ChinaMirror);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
