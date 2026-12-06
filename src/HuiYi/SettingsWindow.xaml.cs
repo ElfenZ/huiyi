@@ -44,6 +44,7 @@ public partial class SettingsWindow : Window
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
+        FillAsrThreads();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
@@ -898,6 +899,31 @@ public partial class SettingsWindow : Window
         Fill(AsrLangBox, items, model.Settings.AsrLanguage);
     }
 
+    private void FillAsrThreads() => Fill(AsrThreadsBox,
+        Enumerable.Range(1, 8).Select(n => (n.ToString(), n.ToString())).ToArray(),
+        AppSettings.ClampAsrThreads(model.Settings.AsrThreads).ToString());
+
+    private async void AsrThreads_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        if (!int.TryParse(TagOf(AsrThreadsBox), out var threads)) return;
+        threads = AppSettings.ClampAsrThreads(threads);
+        if (threads == AppSettings.ClampAsrThreads(model.Settings.AsrThreads)) return;
+        if (model.IsListening)
+        {
+            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            var was = loading;
+            loading = true;
+            FillAsrThreads();
+            loading = was;
+            return;
+        }
+        model.Settings.AsrThreads = threads;
+        // Reloads the recognizer so the new thread count takes effect.
+        await model.SwitchAsrModel(model.ActiveAsrModel);
+        RenderModels();
+    }
+
     private async void AsrLang_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
@@ -928,6 +954,7 @@ public partial class SettingsWindow : Window
         AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
+        AsrThreadsBox.IsEnabled = !busy && downloadingModel == null;
 
         AsrModelList.Children.Clear();
         foreach (var info in AsrModels.All)

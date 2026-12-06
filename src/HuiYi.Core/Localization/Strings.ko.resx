@@ -2865,6 +2865,12 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="识别语言" xml:space="preserve">
     <value>인식 언어</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>인식 스레드 수</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>스레드가 적을수록 조용하고 전력을 아끼며, 많을수록 인식이 빠릅니다. 기본값은 4이며 변경 후 모델이 자동으로 다시 로드됩니다</value>
+  </data>
   <data name="当前模型：{0}" xml:space="preserve">
     <value>모델: {0}</value>
   </data>

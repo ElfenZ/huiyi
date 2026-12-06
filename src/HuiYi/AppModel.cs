@@ -175,7 +175,7 @@ public sealed class AppModel
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
-        var rec = new Recognizer(Models, model: asrModel, language: asrLang)
+        var rec = new Recognizer(Models, threads: AppSettings.ClampAsrThreads(Settings.AsrThreads), model: asrModel, language: asrLang)
         {
             Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
         };

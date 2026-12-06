@@ -94,6 +94,9 @@ public sealed class AppSettings
     public string AsrModel { get; set; } = "sensevoice";
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
+    /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
+    public int AsrThreads { get; set; } = 4;
+    public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

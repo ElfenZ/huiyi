@@ -2865,6 +2865,12 @@
   <data name="识别语言" xml:space="preserve">
     <value>识别语言</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>识别线程数</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型</value>
+  </data>
   <data name="当前模型：{0}" xml:space="preserve">
     <value>当前模型：{0}</value>
   </data>
