@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -2864,6 +2864,12 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="识别语言" xml:space="preserve">
     <value>Recognition language</value>
+  </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>Recognition threads</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>Fewer threads run quieter and save power; more recognize faster. Default 4. The model reloads automatically after a change.</value>
   </data>
   <data name="当前模型：{0}" xml:space="preserve">
     <value>Model: {0}</value>
