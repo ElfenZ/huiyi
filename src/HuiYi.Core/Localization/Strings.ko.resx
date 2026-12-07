@@ -4446,4 +4446,76 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="已保存加密密钥（留空保持不变）" xml:space="preserve">
     <value>암호화 키 저장됨(비워두면 유지)</value>
   </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（默认 · 极速多语）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall (기본 · 초고속 다국어)</value>
+  </data>
+  <data name="TeleAI/TeleSpeechASR（中文语音转写）" xml:space="preserve">
+    <value>TeleAI/TeleSpeechASR (중국어 음성 인식)</value>
+  </data>
+  <data name="whisper-large-v3-turbo（默认 · 极速多语）" xml:space="preserve">
+    <value>whisper-large-v3-turbo (기본 · 초고속 다국어)</value>
+  </data>
+  <data name="whisper-large-v3（最高精度）" xml:space="preserve">
+    <value>whisper-large-v3 (최고 정확도)</value>
+  </data>
+  <data name="gpt-4o-mini-transcribe（默认 · 轻量高性价比）" xml:space="preserve">
+    <value>gpt-4o-mini-transcribe (기본 · 경량 가성비)</value>
+  </data>
+  <data name="gpt-4o-transcribe（高精度）" xml:space="preserve">
+    <value>gpt-4o-transcribe (고정확도)</value>
+  </data>
+  <data name="gpt-transcribe（最新文件转写）" xml:space="preserve">
+    <value>gpt-transcribe (최신 파일 전사)</value>
+  </data>
+  <data name="whisper-1（经典兼容）" xml:space="preserve">
+    <value>whisper-1 (클래식 호환)</value>
+  </data>
+  <data name="whisper-1（通用默认）" xml:space="preserve">
+    <value>whisper-1 (범용 기본값)</value>
+  </data>
+  <data name="Systran/faster-whisper-large-v3（faster-whisper）" xml:space="preserve">
+    <value>Systran/faster-whisper-large-v3 (faster-whisper)</value>
+  </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（SenseVoice）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall (SenseVoice)</value>
+  </data>
+  <data name="whisper-large-v3-turbo（Whisper Turbo）" xml:space="preserve">
+    <value>whisper-large-v3-turbo (Whisper Turbo)</value>
+  </data>
+  <data name="自定义模型 ID" xml:space="preserve">
+    <value>사용자 지정 모델 ID</value>
+  </data>
+  <data name="自定义模型 ID…" xml:space="preserve">
+    <value>사용자 지정 모델 ID…</value>
+  </data>
+  <data name="输入自定义模型 ID" xml:space="preserve">
+    <value>사용자 지정 모델 ID 입력</value>
+  </data>
+  <data name="收起配置" xml:space="preserve">
+    <value>설정 접기</value>
+  </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>음성 인식 방식 선택</value>
+  </data>
+  <data name="识别方式" xml:space="preserve">
+    <value>인식 방식</value>
+  </data>
+  <data name="保存并启用" xml:space="preserve">
+    <value>저장 및 활성화</value>
+  </data>
+  <data name="远程 ASR（低 CPU · 云端或自建）" xml:space="preserve">
+    <value>원격 ASR (저 CPU · 클라우드 또는 자체 호스팅)</value>
+  </data>
+  <data name="支持 DeepSeek ASR、硅基流动、Groq 及自建服务 · 仅需下载约 1.8 MB 语音检测" xml:space="preserve">
+    <value>DeepSeek ASR, SiliconFlow, Groq 및 자체 호스팅 지원 · 약 1.8 MB 음성 감지만 다운로드</value>
+  </data>
+  <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
+    <value>약 1.8 MB 경량 음성 감지만 필요 · 낮은 CPU 사용량 · 설정에서 언제든 로컬로 전환 가능</value>
+  </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>원격 ASR을 저장 및 활성화하면 계속할 수 있습니다</value>
+  </data>
+  <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
+    <value>경량 음성 감지 모델(약 1.8 MB) 다운로드 중…</value>
+  </data>
 </root>

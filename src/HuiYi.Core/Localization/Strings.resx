@@ -4446,4 +4446,76 @@
   <data name="已保存加密密钥（留空保持不变）" xml:space="preserve">
     <value>已保存加密密钥（留空保持不变）</value>
   </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（默认 · 极速多语）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall（默认 · 极速多语）</value>
+  </data>
+  <data name="TeleAI/TeleSpeechASR（中文语音转写）" xml:space="preserve">
+    <value>TeleAI/TeleSpeechASR（中文语音转写）</value>
+  </data>
+  <data name="whisper-large-v3-turbo（默认 · 极速多语）" xml:space="preserve">
+    <value>whisper-large-v3-turbo（默认 · 极速多语）</value>
+  </data>
+  <data name="whisper-large-v3（最高精度）" xml:space="preserve">
+    <value>whisper-large-v3（最高精度）</value>
+  </data>
+  <data name="gpt-4o-mini-transcribe（默认 · 轻量高性价比）" xml:space="preserve">
+    <value>gpt-4o-mini-transcribe（默认 · 轻量高性价比）</value>
+  </data>
+  <data name="gpt-4o-transcribe（高精度）" xml:space="preserve">
+    <value>gpt-4o-transcribe（高精度）</value>
+  </data>
+  <data name="gpt-transcribe（最新文件转写）" xml:space="preserve">
+    <value>gpt-transcribe（最新文件转写）</value>
+  </data>
+  <data name="whisper-1（经典兼容）" xml:space="preserve">
+    <value>whisper-1（经典兼容）</value>
+  </data>
+  <data name="whisper-1（通用默认）" xml:space="preserve">
+    <value>whisper-1（通用默认）</value>
+  </data>
+  <data name="Systran/faster-whisper-large-v3（faster-whisper）" xml:space="preserve">
+    <value>Systran/faster-whisper-large-v3（faster-whisper）</value>
+  </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（SenseVoice）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall（SenseVoice）</value>
+  </data>
+  <data name="whisper-large-v3-turbo（Whisper Turbo）" xml:space="preserve">
+    <value>whisper-large-v3-turbo（Whisper Turbo）</value>
+  </data>
+  <data name="自定义模型 ID" xml:space="preserve">
+    <value>自定义模型 ID</value>
+  </data>
+  <data name="自定义模型 ID…" xml:space="preserve">
+    <value>自定义模型 ID…</value>
+  </data>
+  <data name="输入自定义模型 ID" xml:space="preserve">
+    <value>输入自定义模型 ID</value>
+  </data>
+  <data name="收起配置" xml:space="preserve">
+    <value>收起配置</value>
+  </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>选择语音识别方式</value>
+  </data>
+  <data name="识别方式" xml:space="preserve">
+    <value>识别方式</value>
+  </data>
+  <data name="保存并启用" xml:space="preserve">
+    <value>保存并启用</value>
+  </data>
+  <data name="远程 ASR（低 CPU · 云端或自建）" xml:space="preserve">
+    <value>远程 ASR（低 CPU · 云端或自建）</value>
+  </data>
+  <data name="支持 DeepSeek ASR、硅基流动、Groq 及自建服务 · 仅需下载约 1.8 MB 语音检测" xml:space="preserve">
+    <value>支持 DeepSeek ASR、硅基流动、Groq 及自建服务 · 仅需下载约 1.8 MB 语音检测</value>
+  </data>
+  <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
+    <value>仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地</value>
+  </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>保存并启用远程 ASR 后即可继续</value>
+  </data>
+  <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
+    <value>正在下载轻量语音检测模型（约 1.8 MB）…</value>
+  </data>
 </root>

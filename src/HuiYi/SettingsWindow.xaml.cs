@@ -1624,7 +1624,7 @@ public partial class SettingsWindow : Window
             (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
         ], RemoteAsrProtocols.Normalize(cfg.Protocol));
         RemoteAsrUrlBox.Text = cfg.BaseUrl;
-        RemoteAsrModelBox.Text = cfg.Model;
+        FillRemoteAsrModels(cfg.Provider, cfg.Model);
         Fill(RemoteAsrLangBox, [
             ("auto", L.T("自动检测")),
             ("zh", "中文 (zh)"),
@@ -1644,6 +1644,49 @@ public partial class SettingsWindow : Window
         UpdateRemoteAsrFieldStates();
         RemoteAsrStatus.Text = "";
         loading = prevLoading;
+    }
+
+    private const string CustomModelTag = "__custom__";
+
+    private void FillRemoteAsrModels(string? providerId, string? selectedModel)
+    {
+        var preset = RemoteAsrPresets.Find(providerId);
+        var items = new List<(string Tag, string Text)>();
+        foreach (var opt in preset.Models)
+            items.Add((opt.Id, L.T(opt.LabelKey)));
+        items.Add((CustomModelTag, L.T("自定义模型 ID…")));
+
+        var clean = (selectedModel ?? "").Trim();
+        var matched = preset.Models.Any(m => m.Id.Equals(clean, StringComparison.OrdinalIgnoreCase));
+        var tagToSelect = matched
+            ? preset.Models.First(m => m.Id.Equals(clean, StringComparison.OrdinalIgnoreCase)).Id
+            : clean.Length == 0 && preset.Models.Length > 0
+                ? preset.Models[0].Id
+                : CustomModelTag;
+
+        Fill(RemoteAsrModelBox, items.ToArray(), tagToSelect);
+        RemoteAsrCustomModelBox.Text = matched ? "" : clean;
+        UpdateRemoteAsrCustomModelVisibility();
+    }
+
+    private void UpdateRemoteAsrCustomModelVisibility()
+    {
+        var isCustom = TagOf(RemoteAsrModelBox) == CustomModelTag;
+        RemoteAsrCustomModelRow.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RemoteAsrModel_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        UpdateRemoteAsrCustomModelVisibility();
+    }
+
+    private string ReadSelectedRemoteAsrModel()
+    {
+        var proto = RemoteAsrProtocols.Normalize(TagOf(RemoteAsrProtocolBox));
+        if (proto == RemoteAsrProtocols.DeepSeek) return "";
+        var tag = TagOf(RemoteAsrModelBox);
+        return tag == CustomModelTag ? RemoteAsrCustomModelBox.Text.Trim() : tag;
     }
 
     private void UpdateRemoteAsrFieldStates()
@@ -1695,7 +1738,7 @@ public partial class SettingsWindow : Window
             (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
         ], preset.Protocol);
         RemoteAsrUrlBox.Text = preset.DefaultBaseUrl;
-        RemoteAsrModelBox.Text = preset.DefaultModel;
+        FillRemoteAsrModels(preset.Id, preset.DefaultModel);
         loading = prev;
         UpdateRemoteAsrFieldStates();
         RemoteAsrStatus.Text = "";
@@ -1720,7 +1763,7 @@ public partial class SettingsWindow : Window
             Provider = string.IsNullOrWhiteSpace(TagOf(RemoteAsrProviderBox)) ? RemoteAsrPresets.DeepSeek : TagOf(RemoteAsrProviderBox),
             Protocol = RemoteAsrProtocols.Normalize(TagOf(RemoteAsrProtocolBox)),
             BaseUrl = RemoteAsrUrlBox.Text.Trim(),
-            Model = RemoteAsrModelBox.Text.Trim(),
+            Model = ReadSelectedRemoteAsrModel(),
             Language = string.IsNullOrWhiteSpace(TagOf(RemoteAsrLangBox)) ? "auto" : TagOf(RemoteAsrLangBox),
             TimeoutSeconds = timeoutSec,
             FallbackToLocal = RemoteAsrFallbackOn.IsChecked == true,

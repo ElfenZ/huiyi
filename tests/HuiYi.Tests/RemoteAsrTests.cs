@@ -147,4 +147,25 @@ public sealed class RemoteAsrTests
         Assert.Equal("Bearer sk-sf-test", seenAuths[1]);
         Assert.Contains("FunAudioLLM/SenseVoiceSmall", seenBodies[1]);
     }
+
+    [Fact]
+    public void Presets_ProvideOfficialModelListsForOpenAiProviders()
+    {
+        var ds = RemoteAsrPresets.Find(RemoteAsrPresets.DeepSeek);
+        Assert.Empty(ds.Models);
+
+        var sf = RemoteAsrPresets.Find(RemoteAsrPresets.SiliconFlow);
+        Assert.Contains(sf.Models, m => m.Id == "FunAudioLLM/SenseVoiceSmall");
+        Assert.Contains(sf.Models, m => m.Id == "TeleAI/TeleSpeechASR");
+
+        var groq = RemoteAsrPresets.Find(RemoteAsrPresets.Groq);
+        Assert.Contains(groq.Models, m => m.Id == "whisper-large-v3-turbo");
+        Assert.Contains(groq.Models, m => m.Id == "whisper-large-v3");
+
+        var openai = RemoteAsrPresets.Find(RemoteAsrPresets.OpenAi);
+        Assert.Contains(openai.Models, m => m.Id == "gpt-4o-mini-transcribe");
+        Assert.Contains(openai.Models, m => m.Id == "gpt-4o-transcribe");
+        Assert.Contains(openai.Models, m => m.Id == "gpt-transcribe");
+        Assert.Contains(openai.Models, m => m.Id == "whisper-1");
+    }
 }

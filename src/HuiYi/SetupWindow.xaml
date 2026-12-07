@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HuiYi.App"
         Foreground="#1E2235" FontFamily="Microsoft YaHei UI, Segoe UI"
-        Title="{local:Loc Key='开始使用'}" Width="720" Height="540" Background="White" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
+        Title="{local:Loc Key='开始使用'}" Width="720" Height="580" Background="White" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="220"/>
@@ -31,19 +31,60 @@
             </DockPanel>
             <Grid>
                 <!-- 1 -->
-                <StackPanel x:Name="Page0">
-                    <TextBlock Text="{local:Loc Key='第 1 步 · 准备识别模型'}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{local:Loc Key='选择本机语音识别模型'}" FontSize="22" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="ModelSummary" Style="{StaticResource Helper}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                    <StackPanel x:Name="SetupModelList" Margin="0,12,0,0"/>
-                    <TextBlock Style="{StaticResource Helper}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"
-                               Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>
-                    <ProgressBar x:Name="ModelProgress" Height="8" Margin="0,12,0,0" Foreground="#4F5BD5" Background="#ECEEFC" BorderThickness="0" Maximum="1"/>
-                    <DockPanel Margin="0,10,0,0">
-                        <Button x:Name="ModelBtn" DockPanel.Dock="Right" Content="{local:Loc Key='下载'}" Style="{StaticResource PrimaryBtn}" Click="Model_Click"/>
-                        <TextBlock x:Name="ModelText" VerticalAlignment="Center" FontSize="13" Foreground="#646B80" TextWrapping="Wrap"/>
-                    </DockPanel>
-                </StackPanel>
+                <ScrollViewer x:Name="Page0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="{local:Loc Key='第 1 步 · 准备识别模型'}" Style="{StaticResource Overline}"/>
+                        <TextBlock Text="{local:Loc Key='选择语音识别方式'}" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ModelSummary" Style="{StaticResource Helper}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="SetupModelList" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="SetupLocalHint" Style="{StaticResource Helper}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>
+                        <StackPanel x:Name="SetupLocalDownloadPanel">
+                            <ProgressBar x:Name="ModelProgress" Height="8" Margin="0,12,0,0" Foreground="#4F5BD5" Background="#ECEEFC" BorderThickness="0" Maximum="1"/>
+                            <DockPanel Margin="0,10,0,0">
+                                <Button x:Name="ModelBtn" DockPanel.Dock="Right" Content="{local:Loc Key='下载'}" Style="{StaticResource PrimaryBtn}" Click="Model_Click"/>
+                                <TextBlock x:Name="ModelText" VerticalAlignment="Center" FontSize="13" Foreground="#646B80" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <Border x:Name="SetupRemotePanel" Visibility="Collapsed" Background="#F5F6FA" BorderBrush="#E2E5EF" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="{local:Loc Key='启用远程识别后，本机仅运行轻量语音检测（几乎不占 CPU），语音片段将发往所选服务商完成转写；请注意隐私与接口费用。'}"/>
+                                <DockPanel Margin="0,4,0,0">
+                                    <ComboBox x:Name="SetupRemoteProviderBox" DockPanel.Dock="Right" Width="260" SelectionChanged="SetupRemoteProvider_Changed"/>
+                                    <TextBlock Text="{local:Loc Key='远程服务商'}" VerticalAlignment="Center" FontSize="13"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,0">
+                                    <ComboBox x:Name="SetupRemoteProtocolBox" DockPanel.Dock="Right" Width="260" SelectionChanged="SetupRemoteProtocol_Changed"/>
+                                    <TextBlock Text="{local:Loc Key='接口协议'}" VerticalAlignment="Center" FontSize="13"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,0">
+                                    <TextBox x:Name="SetupRemoteUrlBox" DockPanel.Dock="Right" Width="260"/>
+                                    <TextBlock Text="{local:Loc Key='接口地址'}" VerticalAlignment="Center" FontSize="13"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,0">
+                                    <PasswordBox x:Name="SetupRemoteKeyBox" DockPanel.Dock="Right" Width="260" PasswordChanged="SetupRemoteKey_Changed"/>
+                                    <TextBlock Text="{local:Loc Key='API Key'}" VerticalAlignment="Center" FontSize="13"/>
+                                </DockPanel>
+                                <StackPanel x:Name="SetupRemoteModelRow" Margin="0,8,0,0">
+                                    <DockPanel>
+                                        <ComboBox x:Name="SetupRemoteModelBox" DockPanel.Dock="Right" Width="260" SelectionChanged="SetupRemoteModel_Changed"/>
+                                        <TextBlock Text="{local:Loc Key='模型名称'}" VerticalAlignment="Center" FontSize="13"/>
+                                    </DockPanel>
+                                    <DockPanel x:Name="SetupRemoteCustomModelRow" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <TextBox x:Name="SetupRemoteCustomModelBox" DockPanel.Dock="Right" Width="260"/>
+                                        <TextBlock Text="{local:Loc Key='自定义模型 ID'}" VerticalAlignment="Center" FontSize="13"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button x:Name="SetupRemoteTestBtn" Content="{local:Loc Key='测试连接'}" Style="{StaticResource Btn}" Click="SetupRemoteTest_Click"/>
+                                    <Button x:Name="SetupRemoteSaveBtn" Content="{local:Loc Key='保存并启用'}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" Click="SetupRemoteSave_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SetupRemoteStatus" Margin="0,8,0,0" FontSize="12" Foreground="#646B80" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
                 <!-- 2 -->
                 <StackPanel x:Name="Page1" Visibility="Collapsed">
                     <TextBlock Text="{local:Loc Key='第 2 步 · 试听'}" Style="{StaticResource Overline}"/>

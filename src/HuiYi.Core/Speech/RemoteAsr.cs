@@ -17,13 +17,16 @@ public static class RemoteAsrProtocols
         string.Equals(protocol?.Trim(), DeepSeek, StringComparison.OrdinalIgnoreCase) ? DeepSeek : OpenAi;
 }
 
+public sealed record RemoteAsrModelOption(string Id, string LabelKey);
+
 public sealed record RemoteAsrPreset(
     string Id,
     string NameKey,
     string Protocol,
     string DefaultBaseUrl,
     string DefaultModel,
-    bool RequiresKey);
+    bool RequiresKey,
+    RemoteAsrModelOption[] Models);
 
 public static class RemoteAsrPresets
 {
@@ -35,11 +38,31 @@ public static class RemoteAsrPresets
 
     public static readonly RemoteAsrPreset[] All =
     [
-        new(DeepSeek, "DeepSeek ASR", RemoteAsrProtocols.DeepSeek, "https://api.deepseek.com", "", true),
-        new(SiliconFlow, "硅基流动（SenseVoice）", RemoteAsrProtocols.OpenAi, "https://api.siliconflow.cn/v1", "FunAudioLLM/SenseVoiceSmall", true),
-        new(Groq, "Groq（Whisper Turbo）", RemoteAsrProtocols.OpenAi, "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", true),
-        new(OpenAi, "OpenAI Transcribe", RemoteAsrProtocols.OpenAi, "https://api.openai.com/v1", "gpt-4o-mini-transcribe", true),
-        new(Custom, "OpenAI 兼容 / 自建服务", RemoteAsrProtocols.OpenAi, "http://127.0.0.1:8000/v1", "whisper-1", false),
+        new(DeepSeek, "DeepSeek ASR", RemoteAsrProtocols.DeepSeek, "https://api.deepseek.com", "", true, []),
+        new(SiliconFlow, "硅基流动（SenseVoice）", RemoteAsrProtocols.OpenAi, "https://api.siliconflow.cn/v1", "FunAudioLLM/SenseVoiceSmall", true,
+        [
+            new("FunAudioLLM/SenseVoiceSmall", "FunAudioLLM/SenseVoiceSmall（默认 · 极速多语）"),
+            new("TeleAI/TeleSpeechASR", "TeleAI/TeleSpeechASR（中文语音转写）"),
+        ]),
+        new(Groq, "Groq（Whisper Turbo）", RemoteAsrProtocols.OpenAi, "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", true,
+        [
+            new("whisper-large-v3-turbo", "whisper-large-v3-turbo（默认 · 极速多语）"),
+            new("whisper-large-v3", "whisper-large-v3（最高精度）"),
+        ]),
+        new(OpenAi, "OpenAI Transcribe", RemoteAsrProtocols.OpenAi, "https://api.openai.com/v1", "gpt-4o-mini-transcribe", true,
+        [
+            new("gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe（默认 · 轻量高性价比）"),
+            new("gpt-4o-transcribe", "gpt-4o-transcribe（高精度）"),
+            new("gpt-transcribe", "gpt-transcribe（最新文件转写）"),
+            new("whisper-1", "whisper-1（经典兼容）"),
+        ]),
+        new(Custom, "OpenAI 兼容 / 自建服务", RemoteAsrProtocols.OpenAi, "http://127.0.0.1:8000/v1", "whisper-1", false,
+        [
+            new("whisper-1", "whisper-1（通用默认）"),
+            new("Systran/faster-whisper-large-v3", "Systran/faster-whisper-large-v3（faster-whisper）"),
+            new("FunAudioLLM/SenseVoiceSmall", "FunAudioLLM/SenseVoiceSmall（SenseVoice）"),
+            new("whisper-large-v3-turbo", "whisper-large-v3-turbo（Whisper Turbo）"),
+        ]),
     ];
 
     public static RemoteAsrPreset Find(string? id) =>

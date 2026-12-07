@@ -71,10 +71,16 @@
                                     <TextBlock Text="{local:Loc Key='API Key'}" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <TextBlock x:Name="RemoteAsrKeyHint" Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                <DockPanel x:Name="RemoteAsrModelRow" Style="{StaticResource Row}" Margin="0,8,0,0">
-                                    <TextBox x:Name="RemoteAsrModelBox" DockPanel.Dock="Right" Width="280"/>
-                                    <TextBlock Text="{local:Loc Key='模型名称'}" VerticalAlignment="Center"/>
-                                </DockPanel>
+                                <StackPanel x:Name="RemoteAsrModelRow" Margin="0,8,0,0">
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <ComboBox x:Name="RemoteAsrModelBox" DockPanel.Dock="Right" Width="280" SelectionChanged="RemoteAsrModel_Changed"/>
+                                        <TextBlock Text="{local:Loc Key='模型名称'}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DockPanel x:Name="RemoteAsrCustomModelRow" Style="{StaticResource Row}" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <TextBox x:Name="RemoteAsrCustomModelBox" DockPanel.Dock="Right" Width="280"/>
+                                        <TextBlock Text="{local:Loc Key='自定义模型 ID'}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
                                 <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
                                     <ComboBox x:Name="RemoteAsrLangBox" DockPanel.Dock="Right" MinWidth="180"/>
                                     <TextBlock Text="{local:Loc Key='识别语言'}" VerticalAlignment="Center"/>
