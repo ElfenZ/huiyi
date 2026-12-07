@@ -115,6 +115,14 @@ public sealed class AiClient
 
     /// The service in use, from settings; nil when none is set up.
     public Func<AiProvider?> Provider = () => null;
+    /// Current app settings, used by voice cloning to resolve provider, model, voice_id and fallback AI credentials.
+    public Func<AppSettings?> Settings = () => null;
+    private VoiceCloneClient? voiceClone;
+    internal VoiceCloneClient VoiceClone
+    {
+        get => voiceClone ??= new VoiceCloneClient(Http);
+        set => voiceClone = value;
+    }
 
     public KeyState State { get; private set; } = KeyState.Unchecked;
     public double CheckSeconds { get; private set; }
@@ -128,6 +136,19 @@ public sealed class AiClient
     public bool HasKey => Current is { } p && (p.Info.KeyOptional || AIKey.Read(p.Id) != null);
     public bool Usable => HasKey && State != KeyState.Invalid;
     public bool HasMingVoices => Current?.Info.HasMingVoices == true && Usable;
+    /// True when cloud voice cloning ("我的声音") is enabled, has an enrolled voice_id, and resolves credentials.
+    public bool CanUseVoiceClone
+    {
+        get
+        {
+            var settings = Settings();
+            var vc = settings?.VoiceClone;
+            if (vc is not { Enabled: true }) return false;
+            var info = VoiceCloneProvider.Find(vc.Provider);
+            return !string.IsNullOrWhiteSpace(vc.VoiceIdFor(info.Id))
+                && VoiceCloneClient.ResolveCredentials(settings, info.Id) != null;
+        }
+    }
     /// "DeepSeek · deepseek-chat", for the UI.
     public string Describe => Current is { } p ? $"{p.Name} · {p.Model}" : "未设置";
 
@@ -370,6 +391,53 @@ public sealed class AiClient
             if (obj?["type"]?.GetValue<string>() == "speech.audio.done") break;
             if (obj?["audio"]?.GetValue<string>() is { } b64) yield return Convert.FromBase64String(b64);
         }
+        }
+        finally { Release(); }
+    }
+
+    /// Uploads a reference voice sample to enroll a cloned voice through the start gate and returns its voice_id / URI.
+    public async Task<string> EnrollVoiceAsync(
+        string provider,
+        byte[] audioBytes,
+        string fileName,
+        string? sampleText,
+        CancellationToken ct = default)
+    {
+        var settings = Settings();
+        var info = VoiceCloneProvider.Find(provider);
+        var creds = VoiceCloneClient.ResolveCredentials(settings, info.Id) ?? throw new AiException(AiFailure.NoKey);
+        var model = settings?.VoiceClone.ModelFor(info.Id) ?? info.Models[0];
+        await Acquire(Priority.Speak, ProviderPreset.Find(info.Id).Spacing, ct);
+        try
+        {
+            return await VoiceClone.EnrollAsync(info.Id, creds.Key, creds.BaseUrl, model, audioBytes, fileName, sampleText, ct);
+        }
+        finally { Release(); }
+    }
+
+    /// Streams cloned speech for `text` as raw 24 kHz mono 16-bit PCM chunks through the start gate.
+    /// Set `requireEnabled = false` when previewing an enrolled voice before enabling global cloned-voice playback.
+    public async IAsyncEnumerable<byte[]> CloneSpeech(
+        string text,
+        string language,
+        bool requireEnabled = true,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var settings = Settings();
+        var vc = settings?.VoiceClone;
+        if (vc == null || (requireEnabled && !vc.Enabled)) throw new AiException(AiFailure.NoKey);
+        var info = VoiceCloneProvider.Find(vc.Provider);
+        var voiceId = vc.VoiceIdFor(info.Id);
+        if (string.IsNullOrWhiteSpace(voiceId)) throw new AiException(AiFailure.NoKey);
+        var creds = VoiceCloneClient.ResolveCredentials(settings, info.Id) ?? throw new AiException(AiFailure.NoKey);
+        var model = vc.ModelFor(info.Id);
+        await Acquire(Priority.Speak, ProviderPreset.Find(info.Id).Spacing, ct);
+        try
+        {
+            await foreach (var chunk in VoiceClone.SynthesizeAsync(info.Id, creds.Key, creds.BaseUrl, model, voiceId, text, language, ct))
+            {
+                yield return chunk;
+            }
         }
         finally { Release(); }
     }

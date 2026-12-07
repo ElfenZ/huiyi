@@ -11,6 +11,7 @@ public sealed class MediaImportWindow : Window
 {
     private readonly AppModel model;
     private readonly TextBox link = new();
+    private readonly CheckBox keepAudio = new() { IsChecked = true, FontSize = 12, Foreground = Theme.Grey, Margin = new(2, 12, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Grey, FontSize = 12, Margin = new(2, 14, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 1, Height = 5, Margin = new(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button file = new() { Padding = new(22, 8, 22, 8), HorizontalAlignment = HorizontalAlignment.Center };
@@ -104,6 +105,9 @@ public sealed class MediaImportWindow : Window
         linkRow.Children.Add(link);
         panel.Children.Add(linkRow);
 
+        UiText.Set(keepAudio, "Content", () => L.T("保留本地音频，支持点击逐字稿回听"));
+        panel.Children.Add(keepAudio);
+
         panel.Children.Add(status);
         panel.Children.Add(progress);
         cancel.Style = (Style)FindResource("Btn");
@@ -147,7 +151,8 @@ public sealed class MediaImportWindow : Window
         if (cancellation != null) return;
         cancellation = new();
         var token = cancellation.Token;
-        file.IsEnabled = download.IsEnabled = link.IsEnabled = false;
+        var saveAudio = keepAudio.IsChecked == true;
+        file.IsEnabled = download.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = false;
         status.Visibility = Visibility.Visible;
         drop.AllowDrop = false;
         UiText.Set(cancel, "Content", () => L.T("取消"));
@@ -155,6 +160,7 @@ public sealed class MediaImportWindow : Window
         progress.Visibility = Visibility.Visible;
         progress.Value = 0;
         string? directory = null;
+        string? tempWav = saveAudio ? Path.Combine(Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}.wav") : null;
         try
         {
             var path = input;
@@ -170,11 +176,30 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await model.TranscribeMedia(path, reporter, token);
+            var session = await model.TranscribeMedia(path, reporter, token, tempWav);
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
             ImportedId = await Task.Run(() => model.Store.Import(session));
+            if (tempWav != null && File.Exists(tempWav) && !token.IsCancellationRequested)
+            {
+                UiText.Set(status, "Text", () => L.T("正在保存本地音频…"));
+                progress.IsIndeterminate = true;
+                try
+                {
+                    var folder = model.Store.SessionFolder(ImportedId);
+                    var archived = await Task.Run(() => WindowsAudioArchive.CompressToLocalArchive(folder, [tempWav]));
+                    if (!string.IsNullOrEmpty(archived))
+                        model.Store.SetHasAudio(ImportedId, true);
+                    else
+                        Log.Debug("import: audio archive skipped (empty)");
+                }
+                catch (Exception ex)
+                {
+                    // Archiving failure never blocks an already-imported meeting; keep private paths out of logs.
+                    Log.Debug($"import: audio archive skipped ({ex.GetType().Name})");
+                }
+            }
         }
         catch (OperationCanceledException) { UiText.Set(status, "Text", () => L.T("已取消导入")); }
         catch (Exception error)
@@ -185,9 +210,10 @@ public sealed class MediaImportWindow : Window
         }
         finally
         {
+            try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
             if (directory != null) { try { Directory.Delete(directory, true); } catch { } }
             cancellation.Dispose(); cancellation = null;
-            file.IsEnabled = link.IsEnabled = true;
+            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = true;
             download.IsEnabled = link.Text.Trim().Length > 0;
             drop.AllowDrop = true;
             progress.IsIndeterminate = false;

@@ -14,7 +14,7 @@ public sealed partial class AppModel
     internal bool CanDeleteAsrModel(AsrModel model) => !AsrBusy && model != ActiveAsrModel
         && model != Settings.ExplicitTranscribeModel();
 
-    internal async Task<Session> TranscribeMedia(string path, IProgress<double> progress, CancellationToken token)
+    internal async Task<Session> TranscribeMedia(string path, IProgress<double> progress, CancellationToken token, string? saveAudioWavPath)
     {
         var explicitModel = Settings.ExplicitTranscribeModel();
         var target = Settings.LocalTranscribeModel();
@@ -44,7 +44,7 @@ public sealed partial class AppModel
                 token.ThrowIfCancellationRequested();
                 using var owned = separate ? LoadLocal(target, language) : null;
                 return await WindowsMediaImport.Recognize(path, reusable ?? owned!, Models,
-                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token);
+                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath);
             }, token);
         }
         finally { EndTranscribing(); }

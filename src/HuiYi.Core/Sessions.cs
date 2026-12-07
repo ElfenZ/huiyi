@@ -465,6 +465,62 @@ public sealed partial class SessionStore
         return changed;
     }
 
+    /// Updates a single transcript line's source text (and optionally translation), clearing stale
+    /// glossary highlight spans when `Src` changes. Rejects blank `Src` and skips disk writes on no-op.
+    public bool UpdateLineText(string id, string lineId, string src, string? dst = null)
+    {
+        if (string.IsNullOrWhiteSpace(lineId)) return false;
+        var cleanSrc = src?.Trim() ?? "";
+        if (cleanSrc.Length == 0) return false;
+        var changed = false;
+        lock (gate)
+        {
+            var s = sessions.FirstOrDefault(x => x.Id == id);
+            var line = s?.Lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return false;
+            if (!string.Equals(line.Src, cleanSrc, StringComparison.Ordinal))
+            {
+                line.Src = cleanSrc;
+                // Source text was edited manually; old glossary fix spans no longer match.
+                line.Fixes = null;
+                changed = true;
+            }
+            if (dst != null)
+            {
+                var cleanDst = dst.Trim();
+                var nextDst = cleanDst.Length == 0 ? null : cleanDst;
+                if (!string.Equals(line.Dst, nextDst, StringComparison.Ordinal))
+                {
+                    line.Dst = nextDst;
+                    changed = true;
+                }
+            }
+            if (changed) dirty.Add(id);
+        }
+        if (!changed) return false;
+        SaveNow(id);
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// Removes a single transcript line by id and persists immediately when removed.
+    public bool DeleteLine(string id, string lineId)
+    {
+        if (string.IsNullOrWhiteSpace(lineId)) return false;
+        var removed = false;
+        lock (gate)
+        {
+            var s = sessions.FirstOrDefault(x => x.Id == id);
+            if (s == null) return false;
+            removed = s.Lines.RemoveAll(l => l.Id == lineId) > 0;
+            if (removed) dirty.Add(id);
+        }
+        if (!removed) return false;
+        SaveNow(id);
+        Changed?.Invoke();
+        return true;
+    }
+
     /// Stores a guessed speaker name (e.g. from the global voiceprint library) unless overridden by user.
     public void SetVoiceGuess(string id, int voice, VoiceGuess guess) => Mutate(id, s =>
     {

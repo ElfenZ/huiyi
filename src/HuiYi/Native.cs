@@ -38,66 +38,73 @@ internal static class Native
 
     // MARK: Push-to-talk key
 
-    private const int WH_KEYBOARD_LL = 13;
-    private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
     public const int VK_RCONTROL = 0xA3, VK_RMENU = 0xA5;
 
-    private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
-    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-    [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? lpModuleName);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KBDLLHOOKSTRUCT { public int vkCode, scanCode, flags, time; public IntPtr dwExtraInfo; }
-
-    /// Watches one key system-wide (listen-only: the key still reaches other apps). Down fires once
-    /// per press, not on auto-repeat. Must be created on a thread with a message loop (the UI thread).
+    /// Watches one push-to-talk key system-wide without installing a global WH_KEYBOARD_LL hook
+    /// (which Windows silently drops on UI stalls and antivirus tools often block on unsigned builds).
+    /// Polls GetAsyncKeyState every 20 ms on a lightweight background thread.
     public sealed class KeyWatch : IDisposable
     {
-        private readonly HookProc proc;
-        private IntPtr hook;
-        private bool down;
-        public int Key { get; set; }
+        private readonly ManualResetEventSlim stop = new();
+        private readonly Thread thread;
+        private volatile int key;
+        private volatile bool down;
+        private int disposed;
+
+        public int Key
+        {
+            get => key;
+            set
+            {
+                if (key != value)
+                {
+                    key = value;
+                    down = false;
+                    Log.Debug($"key: watch vk=0x{value:X2}");
+                }
+            }
+        }
+
         public event Action? Down;
         public event Action? Up;
 
         public KeyWatch(int key)
         {
-            Key = key;
-            proc = Callback;
-            using var module = Process.GetCurrentProcess().MainModule!;
-            hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(module.ModuleName), 0);
-            if (hook == IntPtr.Zero) Log.Debug($"key: hook failed {Marshal.GetLastWin32Error()}");
+            this.key = key;
+            Log.Debug($"key: watch ready vk=0x{key:X2}");
+            thread = new Thread(RunLoop) { IsBackground = true, Name = "HuiYi.KeyWatch" };
+            thread.Start();
         }
 
-        private IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
+        private void RunLoop()
         {
-            if (nCode >= 0)
+            while (!stop.Wait(20))
             {
-                var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-                if (info.vkCode == Key)
+                var vk = key;
+                var pressed = (GetAsyncKeyState(vk) & 0x8000) != 0;
+                if (pressed && !down)
                 {
-                    var msg = (int)wParam;
-                    if (msg is WM_KEYDOWN or WM_SYSKEYDOWN && !down)
-                    {
-                        down = true;
-                        Down?.Invoke();
-                    }
-                    else if (msg is WM_KEYUP or WM_SYSKEYUP && down)
-                    {
-                        down = false;
-                        Up?.Invoke();
-                    }
+                    down = true;
+                    Log.Debug($"key: down vk=0x{vk:X2}");
+                    Down?.Invoke();
+                }
+                else if (!pressed && down)
+                {
+                    down = false;
+                    Log.Debug($"key: up vk=0x{vk:X2}");
+                    Up?.Invoke();
                 }
             }
-            return CallNextHookEx(hook, nCode, wParam, lParam);
         }
 
         public void Dispose()
         {
-            if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
-            hook = IntPtr.Zero;
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            stop.Set();
+            if (thread.IsAlive && Thread.CurrentThread != thread) thread.Join(500);
+            stop.Dispose();
         }
     }
 

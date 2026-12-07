@@ -85,6 +85,18 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/detailLineEditBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:text="✎"
+            android:textColor="@color/huiyi_faint"
+            android:textSize="14sp" />
+
+        <TextView
             android:id="@+id/detailLineStarBtn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

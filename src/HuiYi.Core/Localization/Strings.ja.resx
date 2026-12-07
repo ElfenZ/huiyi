@@ -4164,4 +4164,223 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
     <value>有効な Model Studio のワークスペース ID を入力してください。</value>
   </data>
+  <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
+    <value>ダウンロード回線に接続中（{0}/{1}）…</value>
+  </data>
+  <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>すべてのダウンロード回線でタイムアウトまたは失敗しました。ネットワークを確認するか「ブラウザでダウンロード」をタップしてください。</value>
+  </data>
+  <data name="未找到可用的真实麦克风（已自动排除虚拟麦克风）" xml:space="preserve">
+    <value>使用可能な実マイクが見つかりません（仮想マイクは自動除外されます）</value>
+  </data>
+  <data name="麦克风音频格式不受支持：" xml:space="preserve">
+    <value>マイクの音声形式がサポートされていません：</value>
+  </data>
+  <data name="麦克风录音中断：" xml:space="preserve">
+    <value>マイク録音が中断されました：</value>
+  </data>
+  <data name="MiniMax" xml:space="preserve">
+    <value>MiniMax</value>
+  </data>
+  <data name="优先用我的声音播报（云端音色克隆）" xml:space="preserve">
+    <value>自分の声で優先的に読み上げる（クラウド音声クローン）</value>
+  </data>
+  <data name="获取 Key ↗" xml:space="preserve">
+    <value>Key を取得 ↗</value>
+  </data>
+  <data name="参考朗读文本" xml:space="preserve">
+    <value>参照用読み上げテキスト</value>
+  </data>
+  <data name="安静环境下朗读 10~15 秒后点击停止并自动复刻；导入硅基流动音频时请填入对应原文" xml:space="preserve">
+    <value>静かな環境で 10〜15 秒読み上げて停止すると自動でクローンします。SiliconFlow 用の音声を読み込む場合は対応する原文を入力してください。</value>
+  </data>
+  <data name="音色 ID" xml:space="preserve">
+    <value>音声 ID</value>
+  </data>
+  <data name="复刻后自动填入，也可粘贴已有音色 ID" xml:space="preserve">
+    <value>クローン後に自動入力されます。既存の音声 ID を貼り付けることもできます</value>
+  </data>
+  <data name="🎙 录制复刻" xml:space="preserve">
+    <value>🎙 録音してクローン</value>
+  </data>
+  <data name="导入音频" xml:space="preserve">
+    <value>音声を読み込む</value>
+  </data>
+  <data name="▶ 试听我的声音" xml:space="preserve">
+    <value>▶ 自分の声を試聴</value>
+  </data>
+  <data name="✓ 已保存独立 Key" xml:space="preserve">
+    <value>✓ 個別 Key を保存済み</value>
+  </data>
+  <data name="✓ 已复用 AI 服务中的 {0} Key" xml:space="preserve">
+    <value>✓ AI サービスの {0} Key を共用中</value>
+  </data>
+  <data name="未配置 Key，请先填写或到「AI 服务」添加" xml:space="preserve">
+    <value>Key が未設定です。下に入力するか「AI サービス」で追加してください</value>
+  </data>
+  <data name="⏹ 停止并复刻 ({0}:{1:00})" xml:space="preserve">
+    <value>⏹ 停止してクローン ({0}:{1:00})</value>
+  </data>
+  <data name="试听中…" xml:space="preserve">
+    <value>試聴中…</value>
+  </data>
+  <data name="请先输入 API Key" xml:space="preserve">
+    <value>先に API Key を入力してください</value>
+  </data>
+  <data name="保存 API Key 失败，请重试" xml:space="preserve">
+    <value>API Key の保存に失敗しました。もう一度お試しください</value>
+  </data>
+  <data name="✓ 已保存独立 API Key" xml:space="preserve">
+    <value>✓ 個別 API Key を保存しました</value>
+  </data>
+  <data name="已清除独立 API Key" xml:space="preserve">
+    <value>個別 API Key を削除しました</value>
+  </data>
+  <data name="请先配置 API Key，或到「AI 服务」添加对应平台" xml:space="preserve">
+    <value>先に API Key を設定するか、「AI サービス」で対応プラットフォームを追加してください</value>
+  </data>
+  <data name="硅基流动复刻音色需要填写参考音频对应的原文" xml:space="preserve">
+    <value>SiliconFlow の音声クローンには参照音声の原文が必要です</value>
+  </data>
+  <data name="正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）" xml:space="preserve">
+    <value>参照音声を録音中… {0}:{1:00}（10〜15 秒推奨、最大 30 秒）</value>
+  </data>
+  <data name="停止录音失败，请重试" xml:space="preserve">
+    <value>録音の停止に失敗しました。もう一度お試しください</value>
+  </data>
+  <data name="录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试" xml:space="preserve">
+    <value>録音が {0:0} 秒未満です。3 秒以上読み上げてからやり直してください</value>
+  </data>
+  <data name="选择参考音频文件" xml:space="preserve">
+    <value>参照音声ファイルを選択</value>
+  </data>
+  <data name="音频文件" xml:space="preserve">
+    <value>音声ファイル</value>
+  </data>
+  <data name="未找到所选音频文件" xml:space="preserve">
+    <value>選択した音声ファイルが見つかりません</value>
+  </data>
+  <data name="所选音频文件为空" xml:space="preserve">
+    <value>選択した音声ファイルが空です</value>
+  </data>
+  <data name="音频文件不能超过 10 MB，请剪短后重试" xml:space="preserve">
+    <value>音声ファイルは 10 MB 以下にしてください。短くしてやり直してください</value>
+  </data>
+  <data name="读取音频文件失败，请检查文件权限后重试" xml:space="preserve">
+    <value>音声ファイルの読み込みに失敗しました。権限を確認してやり直してください</value>
+  </data>
+  <data name="正在上传参考音频并复刻音色，请稍候…" xml:space="preserve">
+    <value>参照音声をアップロードして音声をクローンしています…</value>
+  </data>
+  <data name="✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果" xml:space="preserve">
+    <value>✓ 音声のクローンが完了しました。「▶ 自分の声を試聴」で確認できます</value>
+  </data>
+  <data name="已取消音色复刻" xml:space="preserve">
+    <value>音声クローンをキャンセルしました</value>
+  </data>
+  <data name="请先录制/导入复刻音色，或粘贴已有音色 ID" xml:space="preserve">
+    <value>先に録音または音声読み込みでクローンするか、既存の音声 ID を貼り付けてください</value>
+  </data>
+  <data name="正在合成试听语音…" xml:space="preserve">
+    <value>試聴音声を合成中…</value>
+  </data>
+  <data name="播报引擎尚未就绪，请先完成识别模型下载" xml:space="preserve">
+    <value>読み上げエンジンの準備ができていません。先に音声認識モデルのダウンロードを完了してください</value>
+  </data>
+  <data name="✓ 试听播放完成" xml:space="preserve">
+    <value>✓ 試聴の再生が完了しました</value>
+  </data>
+  <data name="未配置 API Key 或音色 ID，请检查后重试" xml:space="preserve">
+    <value>API Key または音声 ID が未設定です。確認してやり直してください</value>
+  </data>
+  <data name="API Key 无效或没有权限，请检查后重新填写" xml:space="preserve">
+    <value>API Key が無効か権限がありません。確認して再入力してください</value>
+  </data>
+  <data name="请求过于频繁或额度不足，请稍后再试" xml:space="preserve">
+    <value>リクエストが多すぎるか残高不足です。しばらくしてから再試行してください</value>
+  </data>
+  <data name="请求超时，请检查网络连接后重试" xml:space="preserve">
+    <value>リクエストがタイムアウトしました。ネットワーク接続を確認して再試行してください</value>
+  </data>
+  <data name="无法连接到云端服务，请检查网络或代理设置" xml:space="preserve">
+    <value>クラウドサービスに接続できません。ネットワークまたはプロキシ設定を確認してください</value>
+  </data>
+  <data name="云端复刻请求被拒绝，请检查模型、音频格式或音色配额" xml:space="preserve">
+    <value>クラウド側のクローン要求が拒否されました。モデル、音声形式、または音声枠を確認してください</value>
+  </data>
+  <data name="云端合成请求被拒绝，请检查模型与音色 ID 是否匹配" xml:space="preserve">
+    <value>クラウド側の音声合成要求が拒否されました。モデルと音声 ID が一致しているか確認してください</value>
+  </data>
+  <data name="云端返回格式异常，请稍后重试" xml:space="preserve">
+    <value>クラウドからの応答形式が不正です。しばらくしてから再試行してください</value>
+  </data>
+  <data name="云端未返回有效音频，请检查音色 ID 与模型" xml:space="preserve">
+    <value>クラウドから有効な音声が返されませんでした。音声 ID とモデルを確認してください</value>
+  </data>
+  <data name="音色复刻失败，请检查网络、Key 与参考音频后重试" xml:space="preserve">
+    <value>音声クローンに失敗しました。ネットワーク、Key、参照音声を確認して再試行してください</value>
+  </data>
+  <data name="试听失败，请检查网络、Key 与音色 ID 后重试" xml:space="preserve">
+    <value>試聴に失敗しました。ネットワーク、Key、音声 ID を確認して再試行してください</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。" xml:space="preserve">
+    <value>「自分の声」が有効です。オフライン時のフォールバック用に、Windows 標準の{0}音声パックをインストールできます（Windows Update から数十 MB ダウンロード、管理者権限が必要）。</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
+    <value>「自分の声」が有効です。クラウド音声が使えない場合、この Windows {0}音声へ自動的にフォールバックします。</value>
+  </data>
+  <data name="GitHub 开源仓库 ↗" xml:space="preserve">
+    <value>GitHub リポジトリ ↗</value>
+  </data>
+  <data name="GitHub 开源仓库" xml:space="preserve">
+    <value>GitHub リポジトリ</value>
+  </data>
+  <data name="无法打开浏览器" xml:space="preserve">
+    <value>ブラウザを開けません</value>
+  </data>
+  <data name="保留本地音频，支持点击逐字稿回听" xml:space="preserve">
+    <value>ローカル音声を保存し、文字起こしからクリック再生できるようにする</value>
+  </data>
+  <data name="正在保存本地音频…" xml:space="preserve">
+    <value>ローカル音声を保存中…</value>
+  </data>
+  <data name="点击从此句原声回听" xml:space="preserve">
+    <value>クリックしてこの発言から音声再生</value>
+  </data>
+  <data name="编辑逐字稿" xml:space="preserve">
+    <value>文字起こしを編集</value>
+  </data>
+  <data name="原文" xml:space="preserve">
+    <value>原文</value>
+  </data>
+  <data name="译文" xml:space="preserve">
+    <value>訳文</value>
+  </data>
+  <data name="输入原文内容" xml:space="preserve">
+    <value>原文を入力</value>
+  </data>
+  <data name="留空可清除译文" xml:space="preserve">
+    <value>空欄にすると訳文を削除</value>
+  </data>
+  <data name="编辑此句…" xml:space="preserve">
+    <value>この発言を編集…</value>
+  </data>
+  <data name="删除此句" xml:space="preserve">
+    <value>この発言を削除</value>
+  </data>
+  <data name="删除此句？" xml:space="preserve">
+    <value>この発言を削除しますか？</value>
+  </data>
+  <data name="这句逐字稿将从本场会议中删除，删除后无法恢复。" xml:space="preserve">
+    <value>この発言はこの会議の文字起こしから削除され、元に戻せません。</value>
+  </data>
+  <data name="已保存修改" xml:space="preserve">
+    <value>変更を保存しました</value>
+  </data>
+  <data name="已删除该句" xml:space="preserve">
+    <value>発言を削除しました</value>
+  </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>原文は空にできません</value>
+  </data>
 </root>

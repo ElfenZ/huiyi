@@ -361,10 +361,11 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="20,0,20,14" LayoutTransform="{StaticResource ReadingTransform}">
+                                        <Grid x:Name="lineRow" Background="Transparent" Margin="20,0,20,14" LayoutTransform="{StaticResource ReadingTransform}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="92"/>
                                                 <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <Border x:Name="whoChip" CornerRadius="4" Padding="4,1,4,1" Margin="-4,-1,4,0" Background="Transparent"
@@ -375,8 +376,47 @@
                                                     </StackPanel>
                                                 </Border>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                    <TextBlock Text="{Binding Time}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"
-                                                               Cursor="Hand" ToolTip="{local:Loc Key='点此从该句原声回听（开启本机录音留存后可用）'}" MouseLeftButtonUp="PlayLine_Click"/>
+                                                    <Border x:Name="replayChip" CornerRadius="4" Padding="3,1,4,1" Margin="-3,-1,0,-1"
+                                                            Cursor="Hand" MouseLeftButtonUp="PlayLine_Click">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent"/>
+                                                                <Setter Property="ToolTip" Value="{local:Loc Key='点此从该句原声回听（开启本机录音留存后可用）'}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding CanReplay}" Value="True">
+                                                                        <Setter Property="ToolTip" Value="{local:Loc Key='点击从此句原声回听'}"/>
+                                                                    </DataTrigger>
+                                                                    <MultiDataTrigger>
+                                                                        <MultiDataTrigger.Conditions>
+                                                                            <Condition Binding="{Binding CanReplay}" Value="True"/>
+                                                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                                        </MultiDataTrigger.Conditions>
+                                                                        <Setter Property="Background" Value="#ECEEFC"/>
+                                                                    </MultiDataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock x:Name="replayGlyph" Text="▶" Foreground="#4F5BD5" FontSize="9" Margin="0,0,3,0"
+                                                                       VerticalAlignment="Center" Visibility="{Binding ReplayVisibility}"/>
+                                                            <TextBlock x:Name="timeText" Text="{Binding Time}" FontSize="11" VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                        <Setter Property="Foreground" Value="#9AA1B2"/>
+                                                                        <Style.Triggers>
+                                                                            <MultiDataTrigger>
+                                                                                <MultiDataTrigger.Conditions>
+                                                                                    <Condition Binding="{Binding CanReplay}" Value="True"/>
+                                                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True"/>
+                                                                                </MultiDataTrigger.Conditions>
+                                                                                <Setter Property="Foreground" Value="#4F5BD5"/>
+                                                                            </MultiDataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
                                                     <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrush}" Opacity="{Binding StarOpacity}"
                                                                FontSize="12" Margin="6,0,0,0" Cursor="Hand" VerticalAlignment="Center"
                                                                ToolTip="{local:Loc Key='标星重点（AI 整理纪要时优先纳入）'}" MouseLeftButtonUp="StarLine_Click"/>
@@ -388,11 +428,24 @@
                                                 <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="#646B80" FontSize="13" Margin="0,3,0,0"
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>
+                                            <Border x:Name="editLineBtn" Grid.Column="2" CornerRadius="4" Padding="5,2" Margin="8,-2,0,0"
+                                                    Background="Transparent" VerticalAlignment="Top" Cursor="Hand" Opacity="0"
+                                                    ToolTip="{local:Loc Key='编辑逐字稿'}" MouseLeftButtonUp="EditLine_Click">
+                                                <TextBlock x:Name="editLineGlyph" Text="✎" Foreground="#9AA1B2" FontSize="13" VerticalAlignment="Center"/>
+                                            </Border>
                                         </Grid>
                                         <DataTemplate.Triggers>
                                             <Trigger SourceName="whoChip" Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="whoChip" Property="Background" Value="#ECEEFC"/>
                                                 <Setter TargetName="whoDrop" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger SourceName="lineRow" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="editLineBtn" Property="Opacity" Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger SourceName="editLineBtn" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="editLineBtn" Property="Background" Value="#ECEEFC"/>
+                                                <Setter TargetName="editLineBtn" Property="Opacity" Value="1"/>
+                                                <Setter TargetName="editLineGlyph" Property="Foreground" Value="#4F5BD5"/>
                                             </Trigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

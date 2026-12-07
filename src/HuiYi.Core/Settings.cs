@@ -82,6 +82,13 @@ public sealed class AppSettings
     public string? SpeakMicId { get; set; }
     /// The default microphone the switch replaced, kept on disk so a crash still gets it back next start.
     public string? SpeakSavedMicId { get; set; }
+    private VoiceCloneSettings voiceClone = new();
+    /// Cloud voice cloning ("我的声音") preferences for simultaneous interpretation; API keys live only in AIKey.
+    public VoiceCloneSettings VoiceClone
+    {
+        get => voiceClone;
+        set => voiceClone = value ?? new();
+    }
 
     public bool FollowMeetingApps { get; set; } = true;
     public MeetingEndWatch.Silence SilenceEnd { get; set; } = MeetingEndWatch.Silence.Prompt;

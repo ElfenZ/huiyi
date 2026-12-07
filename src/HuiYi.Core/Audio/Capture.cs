@@ -189,12 +189,15 @@ public interface IFiniteAudioSource : IAudioSource
 /// round one mic). ListenEngine hears them as two channels, each recognized on its own, so two
 /// people talking at once both land in the transcript. `MuteMic`: the microphone is silenced while
 /// it returns true (my words while I hold the interpreting key become a 我 line of their own).
+/// `MutePc`: PC loopback is silenced while it returns true (e.g. while speak-back monitoring plays
+/// our own translated voice to local speakers/headphones, preventing self-echo as a new speaker).
 /// Not a source to read samples from: Start/Stop only pass through.
-public sealed class BothEnds(IAudioSource pc, IAudioSource? mic, Func<bool>? muteMic = null) : IAudioSource
+public sealed class BothEnds(IAudioSource pc, IAudioSource? mic, Func<bool>? muteMic = null, Func<bool>? mutePc = null) : IAudioSource
 {
     public IAudioSource Pc { get; } = pc;
     public IAudioSource? Mic { get; } = mic;
     public Func<bool>? MuteMic { get; } = muteMic;
+    public Func<bool>? MutePc { get; } = mutePc;
 #pragma warning disable CS0067 // the channels raise their own
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;

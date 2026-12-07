@@ -14,7 +14,11 @@ public sealed class LineVM : INotifyPropertyChanged
 {
     public string Id { get; }
     public double T { get; }
-    public string Time { get; }
+    private readonly string clockTime;
+    private readonly string audioTime;
+    /// Shows relative audio offset (mm:ss) when local audio replay is available so clicking a line
+    /// matches the bottom player clock; otherwise shows the wall-clock time (HH:mm) it was said.
+    public string Time => canReplay ? audioTime : clockTime;
     private bool isMe;
     public bool IsMe
     {
@@ -92,12 +96,28 @@ public sealed class LineVM : INotifyPropertyChanged
     }
     public Visibility DstVisibility => string.IsNullOrEmpty(dst) ? Visibility.Collapsed : Visibility.Visible;
 
+    private bool canReplay;
+    public bool CanReplay
+    {
+        get => canReplay;
+        set
+        {
+            if (canReplay == value) return;
+            canReplay = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ReplayVisibility));
+            OnPropertyChanged(nameof(Time));
+        }
+    }
+    public Visibility ReplayVisibility => canReplay ? Visibility.Visible : Visibility.Collapsed;
+
     /// `start`: the meeting's start, so the line shows the real time it was said.
     public LineVM(TranscriptLine l, DateTime start)
     {
         Id = l.Id;
         T = l.T;
-        Time = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
+        clockTime = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
+        audioTime = TranscriptExport.Clock(l.T);
         isMe = l.Speaker == "me";
         src = l.Src;
         dst = l.Dst;
@@ -106,7 +126,7 @@ public sealed class LineVM : INotifyPropertyChanged
     }
 
     public void Update(TranscriptLine l, string? rawName, int? number, bool showDst = true,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, string? shownDst = null)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, string? shownDst = null, bool canReplay = false)
     {
         Src = l.Src;
         if (!SameFixes(fixes, l.Fixes)) Fixes = l.Fixes?.ToList();
@@ -122,6 +142,7 @@ public sealed class LineVM : INotifyPropertyChanged
         Voice = l.Voice;
         Number = number;
         WhoBrush = IsMe ? Theme.Primary : number is { } n ? Theme.Speaker(n) : Theme.Grey2;
+        CanReplay = canReplay;
     }
 
     private static bool SameFixes(IReadOnlyList<LineFix>? a, IReadOnlyList<LineFix>? b) =>
@@ -141,10 +162,14 @@ public sealed class LineVM : INotifyPropertyChanged
     /// `showDst`: false hides translations (the live panel with translation switched off).
     /// `shown`: the live panel's translations as on screen (see MeetingController.Shown).
     public static void Sync(ObservableCollection<LineVM> list, Session s, bool showDst = true,
-        Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
+        Func<string, string?>? shown = null, SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name,
+        bool canReplay = false)
     {
         var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
+        var present = s.Lines.Select(l => l.Id).ToHashSet();
+        for (var i = list.Count - 1; i >= 0; i--)
+            if (!present.Contains(list[i].Id)) list.RemoveAt(i);
         var known = list.ToDictionary(v => v.Id);
         foreach (var l in s.Lines)
         {
@@ -155,7 +180,7 @@ public sealed class LineVM : INotifyPropertyChanged
             }
             var number = numbers.TryGetValue(l.Id, out var n) ? n : (int?)null;
             var rawName = number is { } speaker && names.TryGetValue(speaker, out var nm) ? nm : null;
-            vm.Update(l, rawName, number, showDst, displayMode, shown?.Invoke(l.Id));
+            vm.Update(l, rawName, number, showDst, displayMode, shown?.Invoke(l.Id), canReplay);
         }
     }
 }

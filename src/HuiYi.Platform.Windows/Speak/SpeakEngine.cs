@@ -96,6 +96,12 @@ public sealed class SpeakEngine
     private DateTime pressedAt;
 
     private readonly AiClient? ai;
+    private volatile bool monitorPlaying;
+    private long monitorTailUntilTick;
+    /// True while translated speak-back or voice preview is playing to the local speakers/headphones
+    /// (plus a short drain tail so WASAPI loopback does not re-capture our own voice as a new speaker).
+    public bool IsMonitoringPlayback =>
+        monitorPlaying || Environment.TickCount64 < Interlocked.Read(ref monitorTailUntilTick);
     /// The microphone I speak into (never the cable, which may be the system default while interpreting).
     public Func<string?> MyMic { get; set; } = () => null;
 
@@ -146,6 +152,7 @@ public sealed class SpeakEngine
         mic.Samples += s => { lock (gate) recorded.AddRange(s); };
         mic.Failed += m => Problem?.Invoke(m);
         mic.Start();
+        Log.Debug("speak: press");
         Set(State.Recording);
     }
 
@@ -156,7 +163,9 @@ public sealed class SpeakEngine
         mic = null;
         float[] audio;
         lock (gate) audio = recorded.ToArray();
-        if (DateTime.Now - pressedAt < TimeSpan.FromMilliseconds(400) || audio.Length < Recognizer.SampleRate / 3)
+        var held = DateTime.Now - pressedAt;
+        Log.Debug($"speak: release {held.TotalMilliseconds:0} ms, {audio.Length} samples");
+        if (held < TimeSpan.FromMilliseconds(400) || audio.Length < Recognizer.SampleRate / 3)
         {
             Set(State.Idle);
             return;
@@ -269,16 +278,58 @@ public sealed class SpeakEngine
         return devices;
     }
 
-    /// Speaks `text` into the virtual mic: Ming with an Ant Ling service (natural voices, every language it
-    /// has), else a Windows voice.
+    /// Optional test hook replacing WASAPI playback in unit tests without touching real audio hardware.
+    internal Func<IAsyncEnumerable<byte[]>, bool, CancellationToken, Task>? PlayStreamOverride { get; set; }
+
+    private async Task RunWithMonitorGuard(bool intoRoom, Func<Task> play)
+    {
+        var monitoring = !intoRoom || settings.SpeakMonitor;
+        if (!monitoring)
+        {
+            await play();
+            return;
+        }
+        monitorPlaying = true;
+        try
+        {
+            await play();
+        }
+        finally
+        {
+            // Keep loopback/mic muted briefly after WASAPI returns so hardware render buffers drain cleanly.
+            Interlocked.Exchange(ref monitorTailUntilTick, Environment.TickCount64 + 450);
+            monitorPlaying = false;
+        }
+    }
+
+    private Task PlayChunks(IAsyncEnumerable<byte[]> chunks, bool intoRoom, CancellationToken ct = default) =>
+        RunWithMonitorGuard(intoRoom, () => PlayStreamOverride != null
+            ? PlayStreamOverride(chunks, intoRoom, ct)
+            : PlayStream(chunks, Outputs(intoRoom), ct));
+
+    /// Speaks `text` into the virtual mic: cloud cloned voice ("我的声音") when enabled, else Ming
+    /// with an Ant Ling service (natural voices, every language it has), else a Windows voice.
     public async Task SayIntoRoom(string text, string language, bool intoRoom = true)
     {
+        if (settings.VoiceClone.Enabled && ai?.CanUseVoiceClone == true)
+        {
+            try
+            {
+                await PlayChunks(ai.CloneSpeech(text, language), intoRoom);
+                Log.Debug("speak: voiced by voice-clone");
+                return;
+            }
+            catch (Exception e)
+            {
+                Log.Debug($"speak: voice-clone failed {e.GetType().Name}, falling back");
+            }
+        }
         var useWindowsVoice = settings.Voices.ContainsKey(language) && Voices.For(language, settings.Voices[language]) != null;
         if (!useWindowsVoice && ai?.HasMingVoices == true && MingVoice(language) is { } ming)
         {
             try
             {
-                await PlayStream(ai.Speech(text, ming.Voice, ming.Language), Outputs(intoRoom));
+                await PlayChunks(ai.Speech(text, ming.Voice, ming.Language), intoRoom);
                 Log.Debug("speak: voiced by ming");
                 return;
             }
@@ -301,11 +352,18 @@ public sealed class SpeakEngine
             await reader.LoadAsync((uint)stream.Size);
             reader.ReadBytes(bytes);
         }
-        await Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d)));
+        await RunWithMonitorGuard(intoRoom, () => Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d))));
+    }
+
+    /// Streams the enrolled cloned voice directly to local speakers for Settings preview without silent fallback.
+    public async Task PreviewClonedVoiceAsync(string text, string language, CancellationToken ct = default)
+    {
+        if (ai == null) throw new InvalidOperationException("AI client is not configured.");
+        await PlayChunks(ai.CloneSpeech(text, language, requireEnabled: false, ct), intoRoom: false, ct);
     }
 
     /// Plays streamed 24 kHz mono PCM as it arrives (the first words start before the rest exist).
-    private static async Task PlayStream(IAsyncEnumerable<byte[]> chunks, List<MMDevice> devices)
+    private static async Task PlayStream(IAsyncEnumerable<byte[]> chunks, List<MMDevice> devices, CancellationToken ct = default)
     {
         var format = new WaveFormat(24000, 16, 1);
         var outs = devices.Select(d =>
@@ -319,8 +377,9 @@ public sealed class SpeakEngine
         var any = false;
         try
         {
-            await foreach (var chunk in chunks)
+            await foreach (var chunk in chunks.WithCancellation(ct))
             {
+                if (chunk.Length == 0) continue;
                 any = true;
                 foreach (var (buffer, _) in outs) buffer.AddSamples(chunk, 0, chunk.Length);
                 if (!started)
@@ -329,10 +388,10 @@ public sealed class SpeakEngine
                     foreach (var (_, player) in outs) player.Play();
                 }
             }
-            if (!any) throw new InvalidDataException("ming: no audio");
+            if (!any) throw new InvalidDataException("speech: no audio");
             // Let what is buffered play out.
-            while (outs.Any(o => o.buffer.BufferedDuration > TimeSpan.Zero)) await Task.Delay(50);
-            await Task.Delay(150);
+            while (outs.Any(o => o.buffer.BufferedDuration > TimeSpan.Zero)) await Task.Delay(50, ct);
+            await Task.Delay(150, ct);
         }
         finally
         {

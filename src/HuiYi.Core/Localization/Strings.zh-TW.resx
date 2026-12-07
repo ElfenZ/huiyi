@@ -4164,4 +4164,223 @@
   <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
     <value>請填寫有效的百煉工作區 ID。</value>
   </data>
+  <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
+    <value>正在連線下載線路（{0}/{1}）…</value>
+  </data>
+  <data name="全部下载线路均超时或失败，请检查网络或点「浏览器下载」" xml:space="preserve">
+    <value>全部下載線路均逾時或失敗，請檢查網路或點「瀏覽器下載」</value>
+  </data>
+  <data name="未找到可用的真实麦克风（已自动排除虚拟麦克风）" xml:space="preserve">
+    <value>找不到可用的真實麥克風（已自動排除虛擬麥克風）</value>
+  </data>
+  <data name="麦克风音频格式不受支持：" xml:space="preserve">
+    <value>麥克風音訊格式不受支援：</value>
+  </data>
+  <data name="麦克风录音中断：" xml:space="preserve">
+    <value>麥克風錄音中斷：</value>
+  </data>
+  <data name="MiniMax" xml:space="preserve">
+    <value>MiniMax</value>
+  </data>
+  <data name="优先用我的声音播报（云端音色克隆）" xml:space="preserve">
+    <value>優先用我的聲音播報（雲端音色複製）</value>
+  </data>
+  <data name="获取 Key ↗" xml:space="preserve">
+    <value>取得 Key ↗</value>
+  </data>
+  <data name="参考朗读文本" xml:space="preserve">
+    <value>參考朗讀文字</value>
+  </data>
+  <data name="安静环境下朗读 10~15 秒后点击停止并自动复刻；导入硅基流动音频时请填入对应原文" xml:space="preserve">
+    <value>安靜環境下朗讀 10~15 秒後點擊停止並自動複製；匯入硅基流動音訊時請填入對應原文</value>
+  </data>
+  <data name="音色 ID" xml:space="preserve">
+    <value>音色 ID</value>
+  </data>
+  <data name="复刻后自动填入，也可粘贴已有音色 ID" xml:space="preserve">
+    <value>複製後自動填入，也可貼上已有音色 ID</value>
+  </data>
+  <data name="🎙 录制复刻" xml:space="preserve">
+    <value>🎙 錄製複製</value>
+  </data>
+  <data name="导入音频" xml:space="preserve">
+    <value>匯入音訊</value>
+  </data>
+  <data name="▶ 试听我的声音" xml:space="preserve">
+    <value>▶ 試聽我的聲音</value>
+  </data>
+  <data name="✓ 已保存独立 Key" xml:space="preserve">
+    <value>✓ 已儲存獨立 Key</value>
+  </data>
+  <data name="✓ 已复用 AI 服务中的 {0} Key" xml:space="preserve">
+    <value>✓ 已共用 AI 服務中的 {0} Key</value>
+  </data>
+  <data name="未配置 Key，请先填写或到「AI 服务」添加" xml:space="preserve">
+    <value>未設定 Key，請先填寫或到「AI 服務」新增</value>
+  </data>
+  <data name="⏹ 停止并复刻 ({0}:{1:00})" xml:space="preserve">
+    <value>⏹ 停止並複製 ({0}:{1:00})</value>
+  </data>
+  <data name="试听中…" xml:space="preserve">
+    <value>試聽中…</value>
+  </data>
+  <data name="请先输入 API Key" xml:space="preserve">
+    <value>請先輸入 API Key</value>
+  </data>
+  <data name="保存 API Key 失败，请重试" xml:space="preserve">
+    <value>儲存 API Key 失敗，請重試</value>
+  </data>
+  <data name="✓ 已保存独立 API Key" xml:space="preserve">
+    <value>✓ 已儲存獨立 API Key</value>
+  </data>
+  <data name="已清除独立 API Key" xml:space="preserve">
+    <value>已清除獨立 API Key</value>
+  </data>
+  <data name="请先配置 API Key，或到「AI 服务」添加对应平台" xml:space="preserve">
+    <value>請先設定 API Key，或到「AI 服務」新增對應平台</value>
+  </data>
+  <data name="硅基流动复刻音色需要填写参考音频对应的原文" xml:space="preserve">
+    <value>硅基流動複製音色需要填寫參考音訊對應的原文</value>
+  </data>
+  <data name="正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）" xml:space="preserve">
+    <value>正在錄製參考音訊… {0}:{1:00}（建議朗讀 10~15 秒，最長 30 秒）</value>
+  </data>
+  <data name="停止录音失败，请重试" xml:space="preserve">
+    <value>停止錄音失敗，請重試</value>
+  </data>
+  <data name="录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试" xml:space="preserve">
+    <value>錄音時長不足 {0:0} 秒，請至少朗讀 3 秒後重試</value>
+  </data>
+  <data name="选择参考音频文件" xml:space="preserve">
+    <value>選擇參考音訊檔案</value>
+  </data>
+  <data name="音频文件" xml:space="preserve">
+    <value>音訊檔案</value>
+  </data>
+  <data name="未找到所选音频文件" xml:space="preserve">
+    <value>找不到所選音訊檔案</value>
+  </data>
+  <data name="所选音频文件为空" xml:space="preserve">
+    <value>所選音訊檔案為空</value>
+  </data>
+  <data name="音频文件不能超过 10 MB，请剪短后重试" xml:space="preserve">
+    <value>音訊檔案不能超過 10 MB，請剪短後重試</value>
+  </data>
+  <data name="读取音频文件失败，请检查文件权限后重试" xml:space="preserve">
+    <value>讀取音訊檔案失敗，請檢查檔案權限後重試</value>
+  </data>
+  <data name="正在上传参考音频并复刻音色，请稍候…" xml:space="preserve">
+    <value>正在上傳參考音訊並複製音色，請稍候…</value>
+  </data>
+  <data name="✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果" xml:space="preserve">
+    <value>✓ 音色複製成功，可點擊「▶ 試聽我的聲音」確認效果</value>
+  </data>
+  <data name="已取消音色复刻" xml:space="preserve">
+    <value>已取消音色複製</value>
+  </data>
+  <data name="请先录制/导入复刻音色，或粘贴已有音色 ID" xml:space="preserve">
+    <value>請先錄製/匯入複製音色，或貼上已有音色 ID</value>
+  </data>
+  <data name="正在合成试听语音…" xml:space="preserve">
+    <value>正在合成試聽語音…</value>
+  </data>
+  <data name="播报引擎尚未就绪，请先完成识别模型下载" xml:space="preserve">
+    <value>播報引擎尚未就緒，請先完成辨識模型下載</value>
+  </data>
+  <data name="✓ 试听播放完成" xml:space="preserve">
+    <value>✓ 試聽播放完成</value>
+  </data>
+  <data name="未配置 API Key 或音色 ID，请检查后重试" xml:space="preserve">
+    <value>未設定 API Key 或音色 ID，請檢查後重試</value>
+  </data>
+  <data name="API Key 无效或没有权限，请检查后重新填写" xml:space="preserve">
+    <value>API Key 無效或沒有權限，請檢查後重新填寫</value>
+  </data>
+  <data name="请求过于频繁或额度不足，请稍后再试" xml:space="preserve">
+    <value>請求過於頻繁或額度不足，請稍後再試</value>
+  </data>
+  <data name="请求超时，请检查网络连接后重试" xml:space="preserve">
+    <value>請求逾時，請檢查網路連線後重試</value>
+  </data>
+  <data name="无法连接到云端服务，请检查网络或代理设置" xml:space="preserve">
+    <value>無法連線到雲端服務，請檢查網路或代理設定</value>
+  </data>
+  <data name="云端复刻请求被拒绝，请检查模型、音频格式或音色配额" xml:space="preserve">
+    <value>雲端複製請求被拒絕，請檢查模型、音訊格式或音色配額</value>
+  </data>
+  <data name="云端合成请求被拒绝，请检查模型与音色 ID 是否匹配" xml:space="preserve">
+    <value>雲端合成請求被拒絕，請檢查模型與音色 ID 是否相符</value>
+  </data>
+  <data name="云端返回格式异常，请稍后重试" xml:space="preserve">
+    <value>雲端傳回格式異常，請稍後重試</value>
+  </data>
+  <data name="云端未返回有效音频，请检查音色 ID 与模型" xml:space="preserve">
+    <value>雲端未傳回有效音訊，請檢查音色 ID 與模型</value>
+  </data>
+  <data name="音色复刻失败，请检查网络、Key 与参考音频后重试" xml:space="preserve">
+    <value>音色複製失敗，請檢查網路、Key 與參考音訊後重試</value>
+  </data>
+  <data name="试听失败，请检查网络、Key 与音色 ID 后重试" xml:space="preserve">
+    <value>試聽失敗，請檢查網路、Key 與音色 ID 後重試</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可安装 Windows 自带的{0}语音包（从 Windows 更新下载，约几十 MB，需要管理员权限）。" xml:space="preserve">
+    <value>已開啟「我的聲音」。如需離線備援，可安裝 Windows 內建的{0}語音套件（從 Windows 更新下載，約數十 MB，需要管理員權限）。</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此 Windows {0}语音。" xml:space="preserve">
+    <value>已開啟「我的聲音」：雲端音色無法使用時，自動退回至此 Windows {0}語音。</value>
+  </data>
+  <data name="GitHub 开源仓库 ↗" xml:space="preserve">
+    <value>GitHub 開源倉庫 ↗</value>
+  </data>
+  <data name="GitHub 开源仓库" xml:space="preserve">
+    <value>GitHub 開源倉庫</value>
+  </data>
+  <data name="无法打开浏览器" xml:space="preserve">
+    <value>無法開啟瀏覽器</value>
+  </data>
+  <data name="保留本地音频，支持点击逐字稿回听" xml:space="preserve">
+    <value>保留本機音訊，支援點擊逐字稿回聽</value>
+  </data>
+  <data name="正在保存本地音频…" xml:space="preserve">
+    <value>正在儲存本機音訊…</value>
+  </data>
+  <data name="点击从此句原声回听" xml:space="preserve">
+    <value>點擊從此句原聲回聽</value>
+  </data>
+  <data name="编辑逐字稿" xml:space="preserve">
+    <value>編輯逐字稿</value>
+  </data>
+  <data name="原文" xml:space="preserve">
+    <value>原文</value>
+  </data>
+  <data name="译文" xml:space="preserve">
+    <value>譯文</value>
+  </data>
+  <data name="输入原文内容" xml:space="preserve">
+    <value>輸入原文內容</value>
+  </data>
+  <data name="留空可清除译文" xml:space="preserve">
+    <value>留空可清除譯文</value>
+  </data>
+  <data name="编辑此句…" xml:space="preserve">
+    <value>編輯此句…</value>
+  </data>
+  <data name="删除此句" xml:space="preserve">
+    <value>刪除此句</value>
+  </data>
+  <data name="删除此句？" xml:space="preserve">
+    <value>刪除此句？</value>
+  </data>
+  <data name="这句逐字稿将从本场会议中删除，删除后无法恢复。" xml:space="preserve">
+    <value>這句逐字稿將從本場會議中刪除，刪除後無法恢復。</value>
+  </data>
+  <data name="已保存修改" xml:space="preserve">
+    <value>已儲存修改</value>
+  </data>
+  <data name="已删除该句" xml:space="preserve">
+    <value>已刪除該句</value>
+  </data>
+  <data name="原文不能为空" xml:space="preserve">
+    <value>原文不能為空</value>
+  </data>
 </root>

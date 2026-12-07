@@ -291,7 +291,9 @@ public static class AndroidUpdateDialog
         {
             browserBtn.Click += (_, _) =>
             {
-                var url = release.ApkAsset?.DownloadUrl ?? release.HtmlUrl;
+                var url = release.ApkAsset is { DownloadUrl: var direct }
+                    ? ReleaseCheck.BuildBrowserDownloadUrl(direct, updater.PreferChinaMirror, release.Mirrors)
+                    : release.HtmlUrl;
                 AndroidUpdater.OpenReleasePage(activity, url);
             };
         }
@@ -320,7 +322,7 @@ public static class AndroidUpdateDialog
                     case ApkDownloadStage.Connecting:
                         primaryBtn.Text = L.T("连接中…");
                         stageText.SetTextColor(new Color(ColorInk));
-                        stageText.Text = L.T("正在连接下载服务器…");
+                        stageText.Text = p.StageMessage ?? L.T("正在连接下载服务器…");
                         pctText.Text = "";
                         if (!progressBar.Indeterminate)
                         {

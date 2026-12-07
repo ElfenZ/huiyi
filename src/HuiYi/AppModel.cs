@@ -111,6 +111,7 @@ public sealed partial class AppModel
             try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
         }
         Ai.Provider = Settings.ActiveProvider;
+        Ai.Settings = () => Settings;
         Ai.Refresh();
         Translator = new TranslationService(Ai);
         Notes = new NotesEngine(Ai, Store)
@@ -310,7 +311,11 @@ public sealed partial class AppModel
             // while closed the device is let go and the channel hears silence, on the same clock.
             micSwitch = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
             var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
-            source = new BothEnds(new SteadySource(new LoopbackSource()), mic, () => Speak?.Status == SpeakEngine.State.Recording);
+            source = new BothEnds(
+                new SteadySource(new LoopbackSource()),
+                mic,
+                muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
+                mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
         lock (transcribeGate)
         {
@@ -527,6 +532,30 @@ public sealed partial class AppModel
         return changed;
     }
 
+    /// Updates a single transcript line's text (and optionally translation), notifies live views, and schedules cloud sync.
+    public bool UpdateLineText(string sessionId, string lineId, string src, string? dst = null)
+    {
+        var changed = Store.UpdateLineText(sessionId, lineId, src, dst);
+        if (changed)
+        {
+            LineChanged?.Invoke(lineId);
+            Sync.RequestAutoSync(3000);
+        }
+        return changed;
+    }
+
+    /// Deletes a single transcript line, notifies live views, and schedules cloud sync.
+    public bool DeleteLine(string sessionId, string lineId)
+    {
+        var removed = Store.DeleteLine(sessionId, lineId);
+        if (removed)
+        {
+            LineChanged?.Invoke(lineId);
+            Sync.RequestAutoSync(3000);
+        }
+        return removed;
+    }
+
     public void SaveSettings()
     {
         Settings.Save();
@@ -566,10 +595,24 @@ public sealed partial class AppModel
         if (keyWatch == null)
         {
             keyWatch = new Native.KeyWatch(key);
-            keyWatch.Down += () => _ = PressSpeak();
-            keyWatch.Up += () => Speak?.Release();
+            keyWatch.Down += BeginHoldSpeak;
+            keyWatch.Up += EndHoldSpeak;
         }
         keyWatch.Key = key;
+    }
+
+    private volatile bool speakKeyDown;
+
+    public void BeginHoldSpeak()
+    {
+        speakKeyDown = true;
+        Ui(() => _ = PressSpeak());
+    }
+
+    public void EndHoldSpeak()
+    {
+        speakKeyDown = false;
+        Ui(() => Speak?.Release());
     }
 
     private async Task PressSpeak()
@@ -582,6 +625,7 @@ public sealed partial class AppModel
                 Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return;
             }
+            if (!speakKeyDown) return;
             Speak?.Press();
         }
     }
