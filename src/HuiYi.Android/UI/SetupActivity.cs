@@ -962,6 +962,11 @@ public sealed class SetupActivity : AppCompatActivity
             if (selectedPresetId == expectedPresetId)
                 transientModelHint = L.T("key 不对或没有权限，请检查");
         }
+        catch (AiException ex) when (ex.Failure == AiFailure.Forbidden)
+        {
+            if (selectedPresetId == expectedPresetId)
+                transientModelHint = AiClient.FormatForbiddenError(ex.Detail);
+        }
         catch
         {
             if (selectedPresetId == expectedPresetId)

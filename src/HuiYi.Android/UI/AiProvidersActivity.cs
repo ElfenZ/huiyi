@@ -877,6 +877,15 @@ public sealed class AiProvidersActivity : AppCompatActivity
                     modelHint.SetTextColor(new Color(ColorWarn));
                 }
             }
+            catch (AiException ex) when (ex.Failure == AiFailure.Forbidden)
+            {
+                if (!IsDestroyed && !IsFinishing && dialog.IsShowing)
+                {
+                    customModelHint = AiClient.FormatForbiddenError(ex.Detail);
+                    modelHint.Text = customModelHint;
+                    modelHint.SetTextColor(new Color(ColorWarn));
+                }
+            }
             catch
             {
                 if (!IsDestroyed && !IsFinishing && dialog.IsShowing)

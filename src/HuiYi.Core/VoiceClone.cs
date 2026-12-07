@@ -131,7 +131,7 @@ public sealed record VoiceCloneResolvedCredentials(string Key, string BaseUrl, b
 /// Streams 24 kHz mono 16-bit little-endian PCM chunks without logging keys or text.
 public sealed class VoiceCloneClient
 {
-    private static readonly HttpClient DefaultHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient DefaultHttp = AiClient.CreateDefaultHttpClient();
 
     private readonly HttpClient http;
 

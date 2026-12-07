@@ -4176,4 +4176,10 @@
   <data name="原文不能为空" xml:space="preserve">
     <value>原文不能為空</value>
   </data>
+  <data name="服务拒绝访问（403），可能是客户端限制、地区或额度问题" xml:space="preserve">
+    <value>服務拒絕存取（403），可能是用戶端限制、地區或額度問題</value>
+  </data>
+  <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
+    <value>服務拒絕存取（403）：{0}</value>
+  </data>
 </root>

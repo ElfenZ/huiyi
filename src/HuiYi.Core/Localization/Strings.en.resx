@@ -4176,4 +4176,10 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="原文不能为空" xml:space="preserve">
     <value>Original text cannot be empty</value>
   </data>
+  <data name="服务拒绝访问（403），可能是客户端限制、地区或额度问题" xml:space="preserve">
+    <value>Access denied (403); this may be due to client, region, or quota restrictions</value>
+  </data>
+  <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
+    <value>Access denied (403): {0}</value>
+  </data>
 </root>

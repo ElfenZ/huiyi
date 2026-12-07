@@ -4176,4 +4176,10 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="原文不能为空" xml:space="preserve">
     <value>원문은 비워둘 수 없습니다</value>
   </data>
+  <data name="服务拒绝访问（403），可能是客户端限制、地区或额度问题" xml:space="preserve">
+    <value>접근이 거부되었습니다(403). 클라이언트·지역 또는 한도 제한을 확인하세요</value>
+  </data>
+  <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
+    <value>접근이 거부되었습니다(403): {0}</value>
+  </data>
 </root>
