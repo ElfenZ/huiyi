@@ -233,6 +233,19 @@ public sealed class TranscriptEditAndImportAudioTests
         }
     }
 
+    [Fact]
+    public void ResolveImportedDuration_PrefersActualDecodedLengthOverUnderReportedHeader()
+    {
+        // VBR MP3 / phone recording header says 60s, but decoder decoded 600s (+ 2s trailing silence).
+        Assert.Equal(600.0, MediaImport.ResolveImportedDuration(estimatedDuration: 60.0, fedSeconds: 602.0, lastSegmentEnd: 598.5), precision: 3);
+        // Normal file with trailing music after last word.
+        Assert.Equal(300.0, MediaImport.ResolveImportedDuration(estimatedDuration: 300.0, fedSeconds: 302.0, lastSegmentEnd: 285.0), precision: 3);
+        // Very short clip below 2.2s keeps raw fed seconds.
+        Assert.Equal(1.8, MediaImport.ResolveImportedDuration(estimatedDuration: 1.8, fedSeconds: 1.8, lastSegmentEnd: 1.5), precision: 3);
+        // Speech timestamp beyond decodedSeconds still wins.
+        Assert.Equal(605.0, MediaImport.ResolveImportedDuration(estimatedDuration: 60.0, fedSeconds: 602.0, lastSegmentEnd: 605.0), precision: 3);
+    }
+
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
     {
         public void Report(T value) => onReport(value);

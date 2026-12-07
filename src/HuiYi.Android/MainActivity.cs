@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.OS;
 using Android.Util;
@@ -23,7 +24,7 @@ namespace HuiYi.App;
     Name = "io.github.lingyichen.huiyi.MainActivity",
     MainLauncher = true,
     Exported = true,
-    LaunchMode = LaunchMode.SingleTop,
+    LaunchMode = LaunchMode.SingleTask,
     Theme = "@style/Theme.HuiYi",
     ConfigurationChanges = ConfigChanges.Orientation
         | ConfigChanges.ScreenSize
@@ -59,6 +60,9 @@ public sealed class MainActivity : AppCompatActivity
     private int currentTabId = Resource.Id.nav_meeting;
     private bool setupLaunched;
     private bool isResumed;
+    private AssetFileDescriptor? pendingSharedAfd;
+    private ParcelFileDescriptor? pendingSharedFd;
+    private string? pendingSharedTitle;
     private AndroidX.AppCompat.App.AlertDialog? updateDialog;
     private static bool keyStoreSelfTested;
     private static bool startupUpdateChecked;
@@ -214,32 +218,50 @@ public sealed class MainActivity : AppCompatActivity
 
         // Open the descriptor immediately while the Activity holds the temporary URI grant
         // so OEM ROMs (MIUI/HyperOS, etc.) cannot revoke permission before background decoding starts.
+        AssetFileDescriptor? afd = null;
         ParcelFileDescriptor? fd = null;
         var title = L.T("导入音视频");
         try
         {
             title = AndroidMediaDecoder.ResolveTitle(this, uri);
-            fd = ContentResolver?.OpenFileDescriptor(uri, "r");
+            afd = ContentResolver?.OpenAssetFileDescriptor(uri, "r");
+            if (afd == null)
+                fd = ContentResolver?.OpenFileDescriptor(uri, "r");
         }
         catch (Exception ex)
         {
             Log.Debug($"share: open failed ({ex.GetType().Name})");
         }
 
-        if (fd == null)
+        if (afd == null && fd == null)
         {
             Model.Say(L.T("无法读取所选文件，请重新选择"));
             return;
         }
 
-        SelectTab(Resource.Id.nav_records);
-        if (SupportFragmentManager.IsDestroyed)
-        {
-            try { fd.Close(); } catch { }
-            try { fd.Dispose(); } catch { }
-            return;
-        }
+        ClearPendingSharedMedia();
+        pendingSharedAfd = afd;
+        pendingSharedFd = fd;
+        pendingSharedTitle = title;
+        TryDispatchPendingSharedMedia();
+    }
 
+    /// Dispatches a queued shared media import once the Activity is resumed and FragmentManager
+    /// state is unlocked (OnNewIntent runs while IsStateSaved == true after returning from WeChat).
+    private void TryDispatchPendingSharedMedia()
+    {
+        if (pendingSharedAfd == null && pendingSharedFd == null) return;
+        if (!isResumed || IsDestroyed || IsFinishing || SupportFragmentManager.IsDestroyed || SupportFragmentManager.IsStateSaved)
+            return;
+
+        var afd = pendingSharedAfd;
+        var fd = pendingSharedFd;
+        var title = pendingSharedTitle ?? L.T("导入音视频");
+        pendingSharedAfd = null;
+        pendingSharedFd = null;
+        pendingSharedTitle = null;
+
+        SelectTab(Resource.Id.nav_records);
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is not RecordsFragment)
         {
             currentTabId = Resource.Id.nav_records;
@@ -250,13 +272,26 @@ public sealed class MainActivity : AppCompatActivity
 
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is RecordsFragment records)
         {
-            records.ImportSharedMedia(fd, title);
+            records.ImportSharedMedia(afd, fd, title);
         }
         else
         {
-            try { fd.Close(); } catch { }
-            try { fd.Dispose(); } catch { }
+            try { afd?.Close(); } catch { }
+            try { afd?.Dispose(); } catch { }
+            try { fd?.Close(); } catch { }
+            try { fd?.Dispose(); } catch { }
         }
+    }
+
+    private void ClearPendingSharedMedia()
+    {
+        try { pendingSharedAfd?.Close(); } catch { }
+        try { pendingSharedAfd?.Dispose(); } catch { }
+        try { pendingSharedFd?.Close(); } catch { }
+        try { pendingSharedFd?.Dispose(); } catch { }
+        pendingSharedAfd = null;
+        pendingSharedFd = null;
+        pendingSharedTitle = null;
     }
 
     private static Android.Net.Uri? ExtractSharedMediaUri(Intent intent)
@@ -339,6 +374,12 @@ public sealed class MainActivity : AppCompatActivity
         ApplyLanguage();
     }
 
+    protected override void OnPostResume()
+    {
+        base.OnPostResume();
+        TryDispatchPendingSharedMedia();
+    }
+
     protected override void OnPause()
     {
         isResumed = false;
@@ -354,6 +395,7 @@ public sealed class MainActivity : AppCompatActivity
 
     protected override void OnDestroy()
     {
+        ClearPendingSharedMedia();
         updateDialog?.Dismiss();
         updateDialog = null;
         L.Changed -= OnLanguageChanged;

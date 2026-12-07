@@ -1,5 +1,6 @@
 using System.Globalization;
 using Android.Content;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.OS;
@@ -1358,16 +1359,24 @@ public sealed class RecordsFragment : Fragment
     }
 
     /// Entry point for external Android Share / Open-With intents routed from `MainActivity`.
-    /// Takes ownership of `preopenedFd` and always closes it if rejected or after decoding completes.
-    public void ImportSharedMedia(ParcelFileDescriptor preopenedFd, string title)
+    /// Takes ownership of `preopenedAfd` / `preopenedFd` and always closes them if rejected or after decoding completes.
+    public void ImportSharedMedia(AssetFileDescriptor? preopenedAfd, ParcelFileDescriptor? preopenedFd, string title)
     {
-        ArgumentNullException.ThrowIfNull(preopenedFd);
+        if (preopenedAfd == null && preopenedFd == null) return;
         if (!CheckCanImportMedia())
         {
+            DisposeAfdQuietly(preopenedAfd);
             DisposeFdQuietly(preopenedFd);
             return;
         }
-        BeginMediaImport(uri: null, preopenedFd: preopenedFd, preopenedTitle: title);
+        BeginMediaImport(uri: null, preopenedAfd: preopenedAfd, preopenedFd: preopenedFd, preopenedTitle: title);
+    }
+
+    private static void DisposeAfdQuietly(AssetFileDescriptor? afd)
+    {
+        if (afd == null) return;
+        try { afd.Close(); } catch { }
+        try { afd.Dispose(); } catch { }
     }
 
     private static void DisposeFdQuietly(ParcelFileDescriptor? fd)
@@ -1377,7 +1386,11 @@ public sealed class RecordsFragment : Fragment
         try { fd.Dispose(); } catch { }
     }
 
-    private void BeginMediaImport(Uri? uri, ParcelFileDescriptor? preopenedFd = null, string? preopenedTitle = null)
+    private void BeginMediaImport(
+        Uri? uri,
+        AssetFileDescriptor? preopenedAfd = null,
+        ParcelFileDescriptor? preopenedFd = null,
+        string? preopenedTitle = null)
     {
         var appCtx = RequireContext().ApplicationContext!;
         var previewTitle = !string.IsNullOrWhiteSpace(preopenedTitle)
@@ -1392,6 +1405,7 @@ public sealed class RecordsFragment : Fragment
             if (activeMediaImport != null)
             {
                 state.DisposeCts();
+                DisposeAfdQuietly(preopenedAfd);
                 DisposeFdQuietly(preopenedFd);
                 ShowToast(L.T("当前有后台任务正在处理，请稍后再试"));
                 return;
@@ -1401,6 +1415,7 @@ public sealed class RecordsFragment : Fragment
 
         SyncMediaImportDialog();
 
+        var ownedAfd = preopenedAfd;
         var ownedFd = preopenedFd;
         var model = Model;
         MeetingForegroundService.RunBackgroundTask(
@@ -1415,13 +1430,17 @@ public sealed class RecordsFragment : Fragment
                 {
                     ct.ThrowIfCancellationRequested();
 
+                    var afdToOpen = Interlocked.Exchange(ref ownedAfd, null);
                     var fdToOpen = Interlocked.Exchange(ref ownedFd, null);
-                    // When pre-opened, ownership moves to AndroidMediaDecoder.Open (which closes fdToOpen on failure).
-                    var (title, duration, source) = fdToOpen != null
-                        ? AndroidMediaDecoder.Open(fdToOpen, previewTitle)
-                        : uri != null
-                            ? AndroidMediaDecoder.Open(appCtx, uri)
-                            : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+                    // When pre-opened, ownership moves to AndroidMediaDecoder.Open (which closes it on failure).
+                    var (title, duration, source) = afdToOpen != null
+                        ? AndroidMediaDecoder.Open(afdToOpen, previewTitle)
+                        : fdToOpen != null
+                            ? AndroidMediaDecoder.Open(fdToOpen, previewTitle)
+                            : uri != null
+                                ? AndroidMediaDecoder.Open(appCtx, uri)
+                                : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+                    if (afdToOpen != null) DisposeFdQuietly(fdToOpen);
                     state.SetTitle(title, model);
 
                     Session recognized;
@@ -1505,6 +1524,7 @@ public sealed class RecordsFragment : Fragment
                 }
                 finally
                 {
+                    DisposeAfdQuietly(Interlocked.Exchange(ref ownedAfd, null));
                     DisposeFdQuietly(Interlocked.Exchange(ref ownedFd, null));
                     try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
                     state.DisposeCts();
@@ -1512,6 +1532,7 @@ public sealed class RecordsFragment : Fragment
             },
             onCancel: () =>
             {
+                DisposeAfdQuietly(Interlocked.Exchange(ref ownedAfd, null));
                 DisposeFdQuietly(Interlocked.Exchange(ref ownedFd, null));
                 state.RequestCancel();
                 CompleteMediaImportOutcome(model, state, L.T("已取消导入"));
