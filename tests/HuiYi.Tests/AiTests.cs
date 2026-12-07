@@ -11,7 +11,7 @@ namespace HuiYi.Tests;
 [Collection("AI key store")]
 public sealed class AiTests : IDisposable
 {
-    private readonly HttpListener listener = new();
+    private readonly HttpListener listener;
     private readonly string baseUrl;
     private readonly List<(string Path, string? Auth, JsonObject? Body)> seen = [];
     private Func<string, (int Status, string Body)> reply = _ => (200, "{}");
@@ -20,20 +20,9 @@ public sealed class AiTests : IDisposable
     {
         // Keys go to a temporary folder, never the user's.
         Paths.Roaming = Path.Combine(Path.GetTempPath(), "huiyi-ai-test-" + Guid.NewGuid().ToString("N"));
-        var port = FreePort();
-        baseUrl = $"http://localhost:{port}/v1";
-        listener.Prefixes.Add($"http://localhost:{port}/");
-        listener.Start();
+        listener = TestHttpListener.Start(out var prefix, host: "localhost");
+        baseUrl = prefix + "v1";
         _ = Task.Run(Serve);
-    }
-
-    private static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
     }
 
     /// How long the stand-in takes to answer, and how many requests it held at once at most.

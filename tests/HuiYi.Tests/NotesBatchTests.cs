@@ -228,7 +228,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "huiyi-notes-" + Guid.NewGuid().ToString("N"));
     private readonly string roaming = Paths.Roaming;
-    private readonly System.Net.HttpListener listener = new();
+    private readonly System.Net.HttpListener listener;
     private readonly AiClient client;
     private readonly List<string> prompts = [];
     private Func<string, string> reply = _ => "{\"summary\":\"Meeting summary\"}";
@@ -242,13 +242,8 @@ public sealed class NotesBatchIntegrationTests : IDisposable
     public NotesBatchIntegrationTests()
     {
         Paths.Roaming = Path.Combine(folder, "keys");
-        var socket = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((System.Net.IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        listener.Prefixes.Add($"http://localhost:{port}/");
-        listener.Start();
-        var provider = new AiProvider { Preset = "custom", BaseUrl = $"http://localhost:{port}/v1", Model = "test" };
+        listener = TestHttpListener.Start(out var prefix, host: "localhost");
+        var provider = new AiProvider { Preset = "custom", BaseUrl = prefix + "v1", Model = "test" };
         AIKey.Save(provider.Id, "test-key");
         client = new AiClient { Provider = () => provider };
         client.Refresh();

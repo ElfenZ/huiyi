@@ -386,30 +386,7 @@ public class SpeakerTests
 
             // Stub HTTP server returning a speaker guess JSON and recording the prompt sent.
             string? capturedBody = null;
-            System.Net.HttpListener? listener = null;
-            string prefix = "";
-            for (var attempt = 0; attempt < 16; attempt++)
-            {
-                using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-                probe.Start();
-                var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-                probe.Stop();
-                var candidate = new System.Net.HttpListener();
-                var candidatePrefix = $"http://127.0.0.1:{port}/";
-                candidate.Prefixes.Add(candidatePrefix);
-                try
-                {
-                    candidate.Start();
-                    listener = candidate;
-                    prefix = candidatePrefix;
-                    break;
-                }
-                catch (System.Net.HttpListenerException) when (attempt < 15)
-                {
-                    candidate.Close();
-                }
-            }
-            using var activeListener = listener!;
+            using var activeListener = TestHttpListener.Start(out var prefix);
             var serverTask = Task.Run(async () =>
             {
                 var ctx = await activeListener.GetContextAsync();
