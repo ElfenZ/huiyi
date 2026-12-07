@@ -17,8 +17,8 @@ public sealed class AndroidMediaDecoder
 {
     private const int Pcm24BitPackedEncodingValue = 21; // AudioFormat.ENCODING_PCM_24BIT_PACKED (API 31+)
     private const int Pcm32BitEncodingValue = 22;       // AudioFormat.ENCODING_PCM_32BIT (API 31+)
-    private const long CodecTimeoutUs = 10_000;
-    private const int MaxEosDrainTimeouts = 1_000;      // 10s guard after input EOS
+    private const long CodecTimeoutUs = 1_000;
+    private const int MaxEosDrainTimeouts = 10_000;     // 10s guard after input EOS
 
     private AndroidMediaDecoder() { }
 
@@ -63,6 +63,167 @@ public sealed class AndroidMediaDecoder
         }
 
         return L.T("导入音视频");
+    }
+
+    /// Decodes the entire audio track into a 16 kHz mono 16-bit PCM WAV file at full native speed
+    /// and immediately releases MediaCodec, MediaExtractor, and the source file descriptor before ASR
+    /// begins. This prevents OEM hardware codecs from stalling behind SenseVoice or dropping frames.
+    public static (string Title, double Duration) DecodeToWav(
+        Context context,
+        Uri uri,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(uri);
+        var appContext = context.ApplicationContext ?? context;
+        var resolver = appContext.ContentResolver
+            ?? throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+        var title = ResolveTitle(appContext, uri);
+        var afd = resolver.OpenAssetFileDescriptor(uri, "r");
+        if (afd != null) return DecodeToWav(afd, title, outputWavPath, token);
+        var fd = resolver.OpenFileDescriptor(uri, "r")
+            ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
+        return DecodeToWav(fd, title, outputWavPath, token);
+    }
+
+    public static (string Title, double Duration) DecodeToWav(
+        AssetFileDescriptor afd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(afd);
+        return DecodeToWavCore(afd, fd: null, title, outputWavPath, token);
+    }
+
+    public static (string Title, double Duration) DecodeToWav(
+        ParcelFileDescriptor fd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(fd);
+        return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
+    }
+
+    private static (string Title, double Duration) DecodeToWavCore(
+        AssetFileDescriptor? afd,
+        ParcelFileDescriptor? fd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputWavPath);
+        token.ThrowIfCancellationRequested();
+
+        var (resolvedTitle, _, source) = OpenCore(afd, fd, title);
+        var dir = Path.GetDirectoryName(outputWavPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? failure = null;
+        long totalSamples = 0;
+        long activeSamples = 0;
+
+        try
+        {
+            using (source)
+            using (var writer = new Pcm16WavWriter(outputWavPath, Recognizer.SampleRate))
+            {
+                void OnSamples(float[] chunk)
+                {
+                    if (chunk.Length == 0 || token.IsCancellationRequested) return;
+                    writer.Write(chunk);
+                    totalSamples += chunk.Length;
+                    // Track non-silent samples (~>-50 dB) for diagnostics.
+                    for (var i = 0; i < chunk.Length; i++)
+                    {
+                        if (Math.Abs(chunk[i]) > 0.003f)
+                        {
+                            activeSamples += chunk.Length;
+                            break;
+                        }
+                    }
+                }
+                void OnFailed(string msg) { failure = msg; done.TrySetResult(); }
+                void OnFinished() => done.TrySetResult();
+
+                source.Samples += OnSamples;
+                source.Failed += OnFailed;
+                source.Finished += OnFinished;
+                try
+                {
+                    if (source is AndroidMediaFileSource mediaSource)
+                        mediaSource.AppendTrailingSilence = false;
+                    using var reg = token.Register(() =>
+                    {
+                        source.Stop();
+                        done.TrySetCanceled(token);
+                    });
+                    source.Start();
+                    done.Task.GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    source.Samples -= OnSamples;
+                    source.Failed -= OnFailed;
+                    source.Finished -= OnFinished;
+                }
+            }
+
+            token.ThrowIfCancellationRequested();
+            if (failure != null) throw new InvalidOperationException(failure);
+            if (totalSamples <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+
+            var actualSec = totalSamples / (double)Recognizer.SampleRate;
+            var activeSec = activeSamples / (double)Recognizer.SampleRate;
+            Log.Debug($"media-decoder: wav ready total={actualSec:F1}s active={activeSec:F1}s");
+            return (resolvedTitle, actualSec);
+        }
+        catch
+        {
+            try { if (File.Exists(outputWavPath)) File.Delete(outputWavPath); } catch { }
+            throw;
+        }
+    }
+
+    /// Prefers Android's reference software audio decoder (c2.android.* / OMX.google.*) for offline
+    /// transcription: software audio decoding runs >100x faster than real time and avoids vendor DSP bugs.
+    private static MediaCodec CreateAudioDecoder(string mime)
+    {
+        try
+        {
+            var list = new MediaCodecList(MediaCodecListKind.RegularCodecs);
+            string? preferred = null;
+            foreach (var codecInfo in list.GetCodecInfos() ?? [])
+            {
+                if (codecInfo.IsEncoder) continue;
+                var name = codecInfo.Name ?? "";
+                var isGoogleSw = name.StartsWith("c2.android.", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("OMX.google.", StringComparison.OrdinalIgnoreCase);
+                if (!isGoogleSw) continue;
+                foreach (var type in codecInfo.GetSupportedTypes() ?? [])
+                {
+                    if (string.Equals(type, mime, StringComparison.OrdinalIgnoreCase))
+                    {
+                        preferred = name;
+                        break;
+                    }
+                }
+                if (preferred != null) break;
+            }
+            if (preferred != null)
+            {
+                Log.Debug($"media-decoder: using sw codec {preferred}");
+                return MediaCodec.CreateByCodecName(preferred);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"media-decoder: sw codec lookup skipped ({ex.GetType().Name})");
+        }
+        return MediaCodec.CreateDecoderByType(mime);
     }
 
     /// Probes the first audio track from `uri` and returns its display title, duration in seconds,
@@ -263,6 +424,7 @@ public sealed class AndroidMediaDecoder
         bool isFloat) : IFiniteAudioSource
     {
         public bool CanWait => true;
+        public bool AppendTrailingSilence { get; set; } = true;
         public event Action<float[]>? Samples;
         public event Action<string>? Failed;
         public event Action? Finished;
@@ -332,7 +494,7 @@ public sealed class AndroidMediaDecoder
                 if (extractor == null || format == null || (afd == null && fd == null))
                     throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
 
-                codec = MediaCodec.CreateDecoderByType(mime);
+                codec = CreateAudioDecoder(mime);
                 codec.Configure(format, surface: null, crypto: null, flags: MediaCodecConfigFlags.None);
                 codec.Start();
                 codecStarted = true;
@@ -354,37 +516,31 @@ public sealed class AndroidMediaDecoder
                 while (!outputDone && !token.IsCancellationRequested)
                 {
                     var fedInput = false;
-                    if (!inputDone)
+                    while (!inputDone && !token.IsCancellationRequested)
                     {
                         var inIdx = codec.DequeueInputBuffer(0);
-                        if (inIdx >= 0)
+                        if (inIdx < 0) break;
+                        using var inputBuffer = codec.GetInputBuffer(inIdx);
+                        if (inputBuffer == null)
                         {
-                            using var inputBuffer = codec.GetInputBuffer(inIdx);
-                            if (inputBuffer == null)
-                            {
-                                // Never mistake a transient null input buffer for stream EOF.
-                                codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.None);
-                            }
-                            else
-                            {
-                                fedInput = true;
-                                inputBuffer.Clear();
-                                var sampleSize = extractor.ReadSampleData(inputBuffer, 0);
-                                if (sampleSize < 0)
-                                {
-                                    codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
-                                    inputDone = true;
-                                }
-                                else
-                                {
-                                    var pts = extractor.SampleTime;
-                                    if (pts < 0) pts = 0;
-                                    codec.QueueInputBuffer(inIdx, 0, sampleSize, pts, MediaCodecBufferFlags.None);
-                                    inputFrames++;
-                                    extractor.Advance();
-                                }
-                            }
+                            // Never mistake a transient null input buffer for stream EOF.
+                            codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.None);
+                            break;
                         }
+                        fedInput = true;
+                        inputBuffer.Clear();
+                        var sampleSize = extractor.ReadSampleData(inputBuffer, 0);
+                        if (sampleSize < 0)
+                        {
+                            codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
+                            inputDone = true;
+                            break;
+                        }
+                        var pts = extractor.SampleTime;
+                        if (pts < 0) pts = 0;
+                        codec.QueueInputBuffer(inIdx, 0, sampleSize, pts, MediaCodecBufferFlags.None);
+                        inputFrames++;
+                        extractor.Advance();
                     }
 
                     var waitUs = fedInput ? 0L : CodecTimeoutUs;
@@ -466,10 +622,13 @@ public sealed class AndroidMediaDecoder
                 if (outputDone && !token.IsCancellationRequested)
                 {
                     Log.Debug($"media-decoder: finished decoded={decodedSamples16k / (double)Recognizer.SampleRate:F1}s frames={inputFrames}");
-                    // Append 2 seconds of silence so ListenEngine flushes the final sentence.
-                    for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+                    if (AppendTrailingSilence)
                     {
-                        Samples?.Invoke(new float[Recognizer.SampleRate / 10]);
+                        // Append 2 seconds of silence so ListenEngine flushes the final sentence.
+                        for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+                        {
+                            Samples?.Invoke(new float[Recognizer.SampleRate / 10]);
+                        }
                     }
                     if (!token.IsCancellationRequested)
                     {
@@ -531,6 +690,14 @@ public sealed class AndroidMediaDecoder
             var span = scratch.AsSpan(0, readable);
             var mono = ConvertToMonoFloat(span, channels, bits, floatPcm);
             if (mono.Length == 0) return null;
+
+            for (var i = 0; i < mono.Length; i++)
+            {
+                var v = mono[i];
+                if (!float.IsFinite(v)) mono[i] = 0f;
+                else if (v > 1f) mono[i] = 1f;
+                else if (v < -1f) mono[i] = -1f;
+            }
 
             var resampled = resampler.Process(mono);
             return resampled.Length > 0 ? resampled : null;

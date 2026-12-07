@@ -126,6 +126,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private Java.Lang.Runnable? audioTickRunnable;
     private MediaPlayer? audioPlayer;
     private string? loadedAudioPath;
+    private int probedAudioDurationMs;
     private bool audioSeeking;
 
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
@@ -348,7 +349,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
             audioSeekBar.StopTrackingTouch += (_, args) =>
             {
                 audioSeeking = false;
-                if (audioPlayer != null && audioPlayer.Duration > 0 && args.SeekBar != null)
+                if (args.SeekBar == null) return;
+                if (audioPlayer == null && !EnsureAudioPlayerReady()) return;
+                if (audioPlayer != null && audioPlayer.Duration > 0)
                 {
                     var targetMs = (int)((long)audioPlayer.Duration * args.SeekBar.Progress / 1000L);
                     try { audioPlayer.SeekTo(targetMs); } catch { }
@@ -1373,8 +1376,48 @@ public sealed class SessionDetailActivity : AppCompatActivity
         {
             ReleaseAudioPlayer();
             loadedAudioPath = path;
+            probedAudioDurationMs = ProbeLocalAudioDurationMs(path!);
+        }
+        else if (probedAudioDurationMs <= 0)
+        {
+            probedAudioDurationMs = ProbeLocalAudioDurationMs(path!);
         }
         UpdateAudioBarUi();
+    }
+
+    /// Reads the duration of a local `.wav` (fast header probe) or `.m4a` file without
+    /// instantiating MediaPlayer so the replay bar shows the real total duration immediately.
+    private static int ProbeLocalAudioDurationMs(string path)
+    {
+        try
+        {
+            if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 44)
+                {
+                    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    Span<byte> hdr = stackalloc byte[44];
+                    if (fs.Read(hdr) == 44)
+                    {
+                        var byteRate = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(hdr[28..32]);
+                        var dataSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(hdr[40..44]);
+                        var effectiveData = dataSize > 0 && dataSize <= info.Length - 44 ? (long)dataSize : info.Length - 44;
+                        if (byteRate > 0 && effectiveData > 0)
+                            return (int)Math.Min(int.MaxValue, effectiveData * 1000L / byteRate);
+                    }
+                }
+            }
+
+            using var retriever = new MediaMetadataRetriever();
+            retriever.SetDataSource(path);
+            var raw = retriever.ExtractMetadata(MetadataKey.Duration);
+            return int.TryParse(raw, out var ms) && ms > 0 ? ms : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private bool EnsureAudioPlayerReady()
@@ -1465,6 +1508,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             audioPlayer = null;
         }
         loadedAudioPath = null;
+        probedAudioDurationMs = 0;
     }
 
     private void StartAudioTicker()
@@ -1504,9 +1548,15 @@ public sealed class SessionDetailActivity : AppCompatActivity
         {
             var pos = Math.Max(0, audioPlayer.CurrentPosition);
             var dur = audioPlayer.Duration;
+            probedAudioDurationMs = dur;
             if (!audioSeeking)
                 audioSeekBar.Progress = (int)Math.Clamp(pos * 1000L / dur, 0, 1000);
             audioTimeText.Text = $"{TranscriptExport.Clock(pos / 1000.0)} / {TranscriptExport.Clock(dur / 1000.0)}";
+        }
+        else if (probedAudioDurationMs > 0)
+        {
+            if (!audioSeeking) audioSeekBar.Progress = 0;
+            audioTimeText.Text = $"00:00 / {TranscriptExport.Clock(probedAudioDurationMs / 1000.0)}";
         }
         else
         {

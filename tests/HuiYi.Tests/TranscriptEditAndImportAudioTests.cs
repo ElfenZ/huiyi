@@ -246,6 +246,41 @@ public sealed class TranscriptEditAndImportAudioTests
         Assert.Equal(605.0, MediaImport.ResolveImportedDuration(estimatedDuration: 60.0, fedSeconds: 602.0, lastSegmentEnd: 605.0), precision: 3);
     }
 
+    [Fact]
+    public async Task Pcm16WavSource_StreamsWrittenSamplesAndAppendsTrailingSilence()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "HuiYi-wavsrc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var wav = Path.Combine(dir, "clip.wav");
+            var input = new float[4000]; // 0.25 s at 16 kHz
+            for (var i = 0; i < input.Length; i++) input[i] = i % 2 == 0 ? 0.5f : -0.5f;
+            using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(input);
+
+            var received = new List<float>();
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string? err = null;
+            using var src = new Pcm16WavSource(wav);
+            src.Samples += chunk => { lock (received) received.AddRange(chunk); };
+            src.Failed += m => { err = m; done.TrySetResult(); };
+            src.Finished += () => done.TrySetResult();
+            src.Start();
+
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Null(err);
+            // 4000 written samples + 32000 trailing silence samples (2.0 s at 16 kHz)
+            Assert.Equal(4000 + 32000, received.Count);
+            Assert.InRange(received[0], 0.49f, 0.51f);
+            Assert.InRange(received[1], -0.51f, -0.49f);
+            Assert.Equal(0f, received[^1]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
     {
         public void Report(T value) => onReport(value);

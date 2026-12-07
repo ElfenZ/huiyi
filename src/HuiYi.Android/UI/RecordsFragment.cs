@@ -21,6 +21,7 @@ using Google.Android.Material.ProgressIndicator;
 using Google.Android.Material.TextField;
 using HuiYi.App.Core;
 using HuiYi.App.Platform;
+using HuiYi.Audio;
 using HuiYi.Localization;
 using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
@@ -1430,39 +1431,42 @@ public sealed class RecordsFragment : Fragment
                 {
                     ct.ThrowIfCancellationRequested();
 
+                    state.Update(L.T("正在准备识别模型…"), indeterminate: true, progress: 0, model);
+                    fgsProgress.Report(-1);
+
                     var afdToOpen = Interlocked.Exchange(ref ownedAfd, null);
                     var fdToOpen = Interlocked.Exchange(ref ownedFd, null);
-                    // When pre-opened, ownership moves to AndroidMediaDecoder.Open (which closes it on failure).
-                    var (title, duration, source) = afdToOpen != null
-                        ? AndroidMediaDecoder.Open(afdToOpen, previewTitle)
+                    // Stage 1: Decode the full audio track to a local 16 kHz mono WAV at full native speed
+                    // and immediately close MediaCodec + source file descriptors before SenseVoice begins.
+                    var (title, duration) = afdToOpen != null
+                        ? AndroidMediaDecoder.DecodeToWav(afdToOpen, previewTitle, tempWav, ct)
                         : fdToOpen != null
-                            ? AndroidMediaDecoder.Open(fdToOpen, previewTitle)
+                            ? AndroidMediaDecoder.DecodeToWav(fdToOpen, previewTitle, tempWav, ct)
                             : uri != null
-                                ? AndroidMediaDecoder.Open(appCtx, uri)
+                                ? AndroidMediaDecoder.DecodeToWav(appCtx, uri, tempWav, ct)
                                 : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
                     if (afdToOpen != null) DisposeFdQuietly(fdToOpen);
                     state.SetTitle(title, model);
 
-                    Session recognized;
-                    using (source)
+                    if (!await model.EnsureEnginesAsync() || model.Recognizer == null)
+                        throw new InvalidOperationException(L.T("识别模型加载失败"));
+                    ct.ThrowIfCancellationRequested();
+
+                    state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: 0, model);
+                    fgsProgress.Report(0);
+
+                    var combinedProgress = new InlineProgress<double>(value =>
                     {
-                        state.Update(L.T("正在准备识别模型…"), indeterminate: true, progress: 0, model);
-                        fgsProgress.Report(-1);
+                        var clamped = Math.Clamp(value, 0.0, 1.0);
+                        state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: clamped, model);
+                        fgsProgress.Report(clamped);
+                    });
 
-                        if (!await model.EnsureEnginesAsync() || model.Recognizer == null)
-                            throw new InvalidOperationException(L.T("识别模型加载失败"));
-                        ct.ThrowIfCancellationRequested();
-
-                        state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: 0, model);
-                        fgsProgress.Report(0);
-
-                        var combinedProgress = new InlineProgress<double>(value =>
-                        {
-                            var clamped = Math.Clamp(value, 0.0, 1.0);
-                            state.Update(L.T("正在识别音轨…"), indeterminate: false, progress: clamped, model);
-                            fgsProgress.Report(clamped);
-                        });
-
+                    // Stage 2: Feed the already-decoded local WAV deterministically into MediaImport.
+                    // Pass saveAudioWavPath: null because tempWav is already our complete local audio file.
+                    Session recognized;
+                    using (var source = new Pcm16WavSource(tempWav))
+                    {
                         recognized = await MediaImport.Recognize(
                             title,
                             duration,
@@ -1472,7 +1476,7 @@ public sealed class RecordsFragment : Fragment
                             model.Settings.SpeakerVoices,
                             combinedProgress,
                             ct,
-                            saveAudioWavPath: tempWav);
+                            saveAudioWavPath: null);
                     }
 
                     recognized.TemplateId = model.Settings.DefaultTemplateId;

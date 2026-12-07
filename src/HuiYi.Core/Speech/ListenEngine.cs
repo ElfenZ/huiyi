@@ -422,9 +422,10 @@ public sealed class ListenEngine : IDisposable
 
         try
         {
-            foreach (var chunk in c.Queue.GetConsumingEnumerable(token))
+            foreach (var rawChunk in c.Queue.GetConsumingEnumerable(token))
             {
-                Interlocked.Add(ref c.QueuedSamples, -chunk.Length);
+                Interlocked.Add(ref c.QueuedSamples, -rawChunk.Length);
+                var chunk = SanitizeChunk(rawChunk);
                 Audio?.Invoke(c.Index, chunk);
                 for (var i = 0; i < chunk.Length; i++) history[(fed + i) % history.Length] = chunk[i];
                 fed += chunk.Length;
@@ -608,6 +609,25 @@ public sealed class ListenEngine : IDisposable
         {
             vad.Dispose();
         }
+    }
+
+    /// Replaces non-finite samples (NaN/Infinity) with silence so a single bad decoder frame
+    /// can never poison Silero VAD's recurrent LSTM state for the rest of a recording.
+    private static float[] SanitizeChunk(float[] chunk)
+    {
+        var dirty = false;
+        for (var i = 0; i < chunk.Length; i++)
+        {
+            if (!float.IsFinite(chunk[i])) { dirty = true; break; }
+        }
+        if (!dirty) return chunk;
+        var clean = new float[chunk.Length];
+        for (var i = 0; i < chunk.Length; i++)
+        {
+            var v = chunk[i];
+            clean[i] = float.IsFinite(v) ? Math.Clamp(v, -1f, 1f) : 0f;
+        }
+        return clean;
     }
 
     private static float[] Slice(float[] history, long from, long to)
