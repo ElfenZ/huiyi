@@ -14,7 +14,11 @@ public sealed class LineVM : INotifyPropertyChanged
 {
     public string Id { get; }
     public double T { get; }
-    public string Time { get; }
+    private readonly string clockTime;
+    private readonly string audioTime;
+    /// Shows relative audio offset (mm:ss) when local audio replay is available so clicking a line
+    /// matches the bottom player clock; otherwise shows the wall-clock time (HH:mm) it was said.
+    public string Time => canReplay ? audioTime : clockTime;
     private bool isMe;
     public bool IsMe
     {
@@ -102,6 +106,7 @@ public sealed class LineVM : INotifyPropertyChanged
             canReplay = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ReplayVisibility));
+            OnPropertyChanged(nameof(Time));
         }
     }
     public Visibility ReplayVisibility => canReplay ? Visibility.Visible : Visibility.Collapsed;
@@ -111,7 +116,8 @@ public sealed class LineVM : INotifyPropertyChanged
     {
         Id = l.Id;
         T = l.T;
-        Time = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
+        clockTime = NotesPrompt.ClockAt(start.ToLocalTime(), l.T);
+        audioTime = TranscriptExport.Clock(l.T);
         isMe = l.Speaker == "me";
         src = l.Src;
         dst = l.Dst;

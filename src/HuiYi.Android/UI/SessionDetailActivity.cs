@@ -1627,7 +1627,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
             items.Add(new DetailLineItem(
                 line.Id,
-                NotesPrompt.ClockAt(localStart, line.T),
+                hasAudio ? TranscriptExport.Clock(line.T) : NotesPrompt.ClockAt(localStart, line.T),
                 line.T,
                 hasAudio,
                 who,
