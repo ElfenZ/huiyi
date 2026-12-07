@@ -247,6 +247,23 @@ public sealed class TranscriptEditAndImportAudioTests
     }
 
     [Fact]
+    public void LooksPartiallyCached_DetectsSparseTailSilenceWithoutFalsePositives()
+    {
+        // WeChat 10:30 video with only the first 56.7 s cached.
+        Assert.True(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 56.7, lastActiveSeconds: 56.7));
+        // WeChat 10:30 video scrubbed up to 5:00 with uncached gaps inside.
+        Assert.True(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 215.0, lastActiveSeconds: 300.0));
+        // Full 10:30 video with normal speech throughout.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 630.1, lastActiveSeconds: 630.1));
+        // 10-min lecture with 7.5 min talk and 2.5 min trailing silence (active ratio >= 60%).
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 600.0, activeSeconds: 450.0, lastActiveSeconds: 450.0));
+        // Short clip (< 90s) never triggers.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 60.0, activeSeconds: 10.0, lastActiveSeconds: 10.0));
+        // Completely silent file falls through to normal empty-speech error.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 300.0, activeSeconds: 0.0, lastActiveSeconds: 0.0));
+    }
+
+    [Fact]
     public async Task Pcm16WavSource_StreamsWrittenSamplesAndAppendsTrailingSilence()
     {
         var dir = Path.Combine(Path.GetTempPath(), "HuiYi-wavsrc-" + Guid.NewGuid().ToString("N"));

@@ -4182,4 +4182,19 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
     <value>アクセスが拒否されました（403）：{0}</value>
   </data>
+  <data name="视频可能未完整缓存" xml:space="preserve">
+    <value>動画が完全にキャッシュされていない可能性があります</value>
+  </data>
+  <data name="检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。" xml:space="preserve">
+    <value>後半が無音です（全体 {0}、音声は最初の {1} のみ）。WeChat などで動画全体が未ダウンロードの可能性があります。先に「動画を保存」してから再度インポートしてください。</value>
+  </data>
+  <data name="取消导入" xml:space="preserve">
+    <value>インポートをキャンセル</value>
+  </data>
+  <data name="仅识别前段" xml:space="preserve">
+    <value>前半のみ文字起こし</value>
+  </data>
+  <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
+    <value>最初の {0} のみ音声を検出しました。先に動画を完全保存してから再インポートしてください</value>
+  </data>
 </root>

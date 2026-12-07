@@ -4182,4 +4182,19 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
     <value>Access denied (403): {0}</value>
   </data>
+  <data name="视频可能未完整缓存" xml:space="preserve">
+    <value>Video may not be fully downloaded</value>
+  </data>
+  <data name="检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。" xml:space="preserve">
+    <value>The rest of this media is completely silent ({0} total, audio only in the first {1}). Apps like WeChat may only cache the beginning until saved. Save the full video to your gallery first, then import again.</value>
+  </data>
+  <data name="取消导入" xml:space="preserve">
+    <value>Cancel import</value>
+  </data>
+  <data name="仅识别前段" xml:space="preserve">
+    <value>Transcribe partial audio</value>
+  </data>
+  <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
+    <value>Only the first {0} has audio; save the full video first before importing</value>
+  </data>
 </root>

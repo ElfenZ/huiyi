@@ -95,6 +95,14 @@ public static class MediaImport
         return Math.Max(Math.Max(0, lastSegmentEnd), baseDuration);
     }
 
+    /// Detects partially-cached streaming videos (such as WeChat sparse MP4 caches where only the
+    /// initial ~1 min was buffered and the remaining tail decodes as pure digital silence).
+    public static bool LooksPartiallyCached(double totalSeconds, double activeSeconds, double lastActiveSeconds) =>
+        totalSeconds >= 90.0
+        && activeSeconds > 0.5
+        && totalSeconds - lastActiveSeconds >= 60.0
+        && activeSeconds / totalSeconds < 0.60;
+
     /// Side-taps 16 kHz mono samples into a PCM16 WAV file during media import.
     /// Keeps the finalized file only after `Complete()`; otherwise closes the handle and deletes it.
     internal sealed class AudioTap : IDisposable

@@ -4182,4 +4182,19 @@
   <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
     <value>服务拒绝访问（403）：{0}</value>
   </data>
+  <data name="视频可能未完整缓存" xml:space="preserve">
+    <value>视频可能未完整缓存</value>
+  </data>
+  <data name="检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。" xml:space="preserve">
+    <value>检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。</value>
+  </data>
+  <data name="取消导入" xml:space="preserve">
+    <value>取消导入</value>
+  </data>
+  <data name="仅识别前段" xml:space="preserve">
+    <value>仅识别前段</value>
+  </data>
+  <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
+    <value>检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入</value>
+  </data>
 </root>

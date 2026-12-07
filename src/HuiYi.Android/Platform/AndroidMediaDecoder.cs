@@ -68,7 +68,7 @@ public sealed class AndroidMediaDecoder
     /// Decodes the entire audio track into a 16 kHz mono 16-bit PCM WAV file at full native speed
     /// and immediately releases MediaCodec, MediaExtractor, and the source file descriptor before ASR
     /// begins. This prevents OEM hardware codecs from stalling behind SenseVoice or dropping frames.
-    public static (string Title, double Duration) DecodeToWav(
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
         Context context,
         Uri uri,
         string outputWavPath,
@@ -87,7 +87,7 @@ public sealed class AndroidMediaDecoder
         return DecodeToWav(fd, title, outputWavPath, token);
     }
 
-    public static (string Title, double Duration) DecodeToWav(
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
         AssetFileDescriptor afd,
         string title,
         string outputWavPath,
@@ -97,7 +97,7 @@ public sealed class AndroidMediaDecoder
         return DecodeToWavCore(afd, fd: null, title, outputWavPath, token);
     }
 
-    public static (string Title, double Duration) DecodeToWav(
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
         ParcelFileDescriptor fd,
         string title,
         string outputWavPath,
@@ -107,7 +107,7 @@ public sealed class AndroidMediaDecoder
         return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
     }
 
-    private static (string Title, double Duration) DecodeToWavCore(
+    private static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWavCore(
         AssetFileDescriptor? afd,
         ParcelFileDescriptor? fd,
         string title,
@@ -125,6 +125,7 @@ public sealed class AndroidMediaDecoder
         string? failure = null;
         long totalSamples = 0;
         long activeSamples = 0;
+        long lastActiveSamples = 0;
 
         try
         {
@@ -136,12 +137,13 @@ public sealed class AndroidMediaDecoder
                     if (chunk.Length == 0 || token.IsCancellationRequested) return;
                     writer.Write(chunk);
                     totalSamples += chunk.Length;
-                    // Track non-silent samples (~>-50 dB) for diagnostics.
+                    // Track non-silent samples (~>-50 dB) for diagnostics and sparse-cache detection.
                     for (var i = 0; i < chunk.Length; i++)
                     {
                         if (Math.Abs(chunk[i]) > 0.003f)
                         {
                             activeSamples += chunk.Length;
+                            lastActiveSamples = totalSamples;
                             break;
                         }
                     }
@@ -178,8 +180,9 @@ public sealed class AndroidMediaDecoder
 
             var actualSec = totalSamples / (double)Recognizer.SampleRate;
             var activeSec = activeSamples / (double)Recognizer.SampleRate;
-            Log.Debug($"media-decoder: wav ready total={actualSec:F1}s active={activeSec:F1}s");
-            return (resolvedTitle, actualSec);
+            var lastActiveSec = lastActiveSamples / (double)Recognizer.SampleRate;
+            Log.Debug($"media-decoder: wav ready total={actualSec:F1}s active={activeSec:F1}s lastActive={lastActiveSec:F1}s");
+            return (resolvedTitle, actualSec, activeSec, lastActiveSec);
         }
         catch
         {

@@ -1438,7 +1438,7 @@ public sealed class RecordsFragment : Fragment
                     var fdToOpen = Interlocked.Exchange(ref ownedFd, null);
                     // Stage 1: Decode the full audio track to a local 16 kHz mono WAV at full native speed
                     // and immediately close MediaCodec + source file descriptors before SenseVoice begins.
-                    var (title, duration) = afdToOpen != null
+                    var (title, duration, activeSec, lastActiveSec) = afdToOpen != null
                         ? AndroidMediaDecoder.DecodeToWav(afdToOpen, previewTitle, tempWav, ct)
                         : fdToOpen != null
                             ? AndroidMediaDecoder.DecodeToWav(fdToOpen, previewTitle, tempWav, ct)
@@ -1447,6 +1447,16 @@ public sealed class RecordsFragment : Fragment
                                 : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
                     if (afdToOpen != null) DisposeFdQuietly(fdToOpen);
                     state.SetTitle(title, model);
+
+                    if (MediaImport.LooksPartiallyCached(duration, activeSec, lastActiveSec))
+                    {
+                        var shouldContinue = await ConfirmContinuePartiallyCachedAsync(model, duration, lastActiveSec, ct);
+                        if (!shouldContinue)
+                        {
+                            state.RequestCancel();
+                            throw new System.OperationCanceledException(ct);
+                        }
+                    }
 
                     if (!await model.EnsureEnginesAsync() || model.Recognizer == null)
                         throw new InvalidOperationException(L.T("识别模型加载失败"));
@@ -1541,6 +1551,58 @@ public sealed class RecordsFragment : Fragment
                 state.RequestCancel();
                 CompleteMediaImportOutcome(model, state, L.T("已取消导入"));
             });
+    }
+
+    private Task<bool> ConfirmContinuePartiallyCachedAsync(
+        AndroidAppModel model,
+        double totalSeconds,
+        double lastActiveSeconds,
+        CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var totalClock = TranscriptExport.Clock(totalSeconds);
+        var activeClock = TranscriptExport.Clock(lastActiveSeconds);
+
+        model.Ui(() =>
+        {
+            if (ct.IsCancellationRequested)
+            {
+                tcs.TrySetCanceled(ct);
+                return;
+            }
+            if (!IsAlive() || Activity is not { IsFinishing: false, IsDestroyed: false } act)
+            {
+                model.Say(L.F("检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入", activeClock));
+                tcs.TrySetResult(true);
+                return;
+            }
+
+            activeDialog?.Dismiss();
+            var dialog = new MaterialAlertDialogBuilder(act)
+                .SetTitle(L.T("视频可能未完整缓存"))!
+                .SetMessage(L.F("检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。", totalClock, activeClock))!
+                .SetCancelable(false)!
+                .SetPositiveButton(L.T("取消导入"), (_, _) => tcs.TrySetResult(false))!
+                .SetNegativeButton(L.T("仅识别前段"), (_, _) => tcs.TrySetResult(true))!
+                .Create();
+            activeDialog = dialog;
+
+            var reg = ct.Register(() => model.Ui(() =>
+            {
+                try { dialog.Dismiss(); } catch { }
+                tcs.TrySetCanceled(ct);
+            }));
+            dialog.DismissEvent += (_, _) =>
+            {
+                reg.Dispose();
+                if (ReferenceEquals(activeDialog, dialog)) activeDialog = null;
+                // If dismissed unexpectedly (e.g. Activity destroyed), fail safe by canceling instead of hanging.
+                tcs.TrySetResult(false);
+            };
+            dialog.Show();
+        });
+
+        return tcs.Task;
     }
 
     private static string ResolveSafeImportErrorMessage(Exception ex)
