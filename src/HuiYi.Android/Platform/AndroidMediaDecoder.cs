@@ -107,6 +107,18 @@ public sealed class AndroidMediaDecoder
         return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
     }
 
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
+        string filePath,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var fd = ParcelFileDescriptor.Open(new Java.IO.File(filePath), ParcelFileMode.ReadOnly)
+            ?? throw new FileNotFoundException("Unable to open local media file.", filePath);
+        return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
+    }
+
     private static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWavCore(
         AssetFileDescriptor? afd,
         ParcelFileDescriptor? fd,

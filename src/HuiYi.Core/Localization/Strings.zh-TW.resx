@@ -4197,4 +4197,52 @@
   <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
     <value>偵測到後半段純靜音（僅前 {0} 有聲），建議先儲存完整影片後再匯入</value>
   </data>
+  <data name="导入 B 站链接" xml:space="preserve">
+    <value>匯入 B 站連結</value>
+  </data>
+  <data name="导入 B 站视频" xml:space="preserve">
+    <value>匯入 B 站影片</value>
+  </data>
+  <data name="粘贴 B 站视频链接或分享文案" xml:space="preserve">
+    <value>貼上 B 站影片連結或分享文案</value>
+  </data>
+  <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
+    <value>支援 B 站公開影片連結、b23.tv 短網址或直接從 B 站分享到會譯。</value>
+  </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>開始匯入</value>
+  </data>
+  <data name="正在解析 B 站视频…" xml:space="preserve">
+    <value>正在解析 B 站影片…</value>
+  </data>
+  <data name="正在下载 B 站音频…" xml:space="preserve">
+    <value>正在下載 B 站音訊…</value>
+  </data>
+  <data name="正在解码音频…" xml:space="preserve">
+    <value>正在解碼音訊…</value>
+  </data>
+  <data name="未检测到有效的 B 站视频链接" xml:space="preserve">
+    <value>未偵測到有效的 B 站影片連結</value>
+  </data>
+  <data name="找不到该 B 站视频或视频已下架" xml:space="preserve">
+    <value>找不到該 B 站影片或影片已下架</value>
+  </data>
+  <data name="该 B 站视频需要登录、大会员或地区限制，暂不支持导入" xml:space="preserve">
+    <value>該 B 站影片需要登入、大會員或地區限制，暫不支援匯入</value>
+  </data>
+  <data name="暂不支持番剧或付费课程，仅支持公开投稿视频" xml:space="preserve">
+    <value>暫不支援番劇或付費課程，僅支援公開投稿影片</value>
+  </data>
+  <data name="B 站视频解析失败，请稍后重试" xml:space="preserve">
+    <value>B 站影片解析失敗，請稍後重試</value>
+  </data>
+  <data name="B 站接口请求失败（HTTP {0}），请稍后重试" xml:space="preserve">
+    <value>B 站介面請求失敗（HTTP {0}），請稍後重試</value>
+  </data>
+  <data name="B 站音频下载失败，请检查网络后重试" xml:space="preserve">
+    <value>B 站音訊下載失敗，請檢查網路後重試</value>
+  </data>
+  <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
+    <value>B 站音訊檔案過大，暫不支援匯入</value>
+  </data>
 </root>

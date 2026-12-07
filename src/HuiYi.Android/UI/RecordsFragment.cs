@@ -466,11 +466,13 @@ public sealed class RecordsFragment : Fragment
         activePopup?.Dismiss();
         var menu = new PopupMenu(RequireContext(), anchor);
         menu.Menu.Add(0, 1, 0, L.T("导入音视频"));
-        menu.Menu.Add(0, 2, 1, L.T("导入会话"));
+        menu.Menu.Add(0, 2, 1, L.T("导入 B 站链接"));
+        menu.Menu.Add(0, 3, 2, L.T("导入会话"));
         menu.MenuItemClick += (_, args) =>
         {
             if (args.Item?.ItemId == 1) OnImportMediaButtonClicked();
-            else if (args.Item?.ItemId == 2) LaunchImportPackagePicker();
+            else if (args.Item?.ItemId == 2) ShowImportBilibiliLinkDialog();
+            else if (args.Item?.ItemId == 3) LaunchImportPackagePicker();
         };
         activePopup = menu;
         menu.Show();
@@ -1373,6 +1375,123 @@ public sealed class RecordsFragment : Fragment
         BeginMediaImport(uri: null, preopenedAfd: preopenedAfd, preopenedFd: preopenedFd, preopenedTitle: title);
     }
 
+    /// Entry point for shared Bilibili links (ACTION_SEND text/plain) or manually pasted Bilibili URLs.
+    public void ImportBilibiliLink(string linkOrShareText)
+    {
+        if (!BilibiliAudio.TryExtractReference(linkOrShareText, out _))
+        {
+            ShowToast(L.T("未检测到有效的 B 站视频链接"));
+            return;
+        }
+        if (!CheckCanImportMedia()) return;
+        BeginMediaImport(uri: null, bilibiliLinkText: linkOrShareText.Trim());
+    }
+
+    private void ShowImportBilibiliLinkDialog()
+    {
+        if (!CheckCanImportMedia()) return;
+
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        var body = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        body.SetPadding((int)(20 * dp), (int)(12 * dp), (int)(20 * dp), (int)(4 * dp));
+
+        var inputLayout = new TextInputLayout(ctx)
+        {
+            BoxBackgroundMode = TextInputLayout.BoxBackgroundOutline,
+            Hint = L.T("粘贴 B 站视频链接或分享文案"),
+        };
+        inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
+
+        var initialText = TryReadClipboardBilibiliLink(ctx) ?? "";
+        var input = new TextInputEditText(inputLayout.Context!)
+        {
+            Text = initialText,
+            InputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine,
+        };
+        input.SetMinLines(2);
+        input.SetMaxLines(4);
+        if (initialText.Length > 0)
+            input.SetSelection(initialText.Length);
+        inputLayout.AddView(input);
+        body.AddView(inputLayout);
+
+        var errorText = new TextView(ctx)
+        {
+            TextSize = 12.5f,
+            Visibility = ViewStates.Gone,
+        };
+        errorText.SetTextColor(new Color(ColorWarn));
+        errorText.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(8 * dp),
+        };
+        body.AddView(errorText);
+
+        var helper = new TextView(ctx)
+        {
+            Text = L.T("支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。"),
+            TextSize = 12.5f,
+        };
+        helper.SetTextColor(new Color(ColorMuted));
+        helper.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(8 * dp),
+        };
+        body.AddView(helper);
+
+        activeDialog?.Dismiss();
+        var dialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.T("导入 B 站视频"))!
+            .SetView(body)!
+            .SetPositiveButton(L.T("开始导入"), (_, _) => { })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show()!;
+
+        activeDialog = dialog;
+
+        var startBtn = dialog.GetButton((int)DialogButtonType.Positive);
+        if (startBtn != null)
+        {
+            startBtn.Click += (_, _) =>
+            {
+                var value = input.Text?.Trim() ?? "";
+                if (!BilibiliAudio.TryExtractReference(value, out _))
+                {
+                    errorText.Text = L.T("未检测到有效的 B 站视频链接");
+                    errorText.Visibility = ViewStates.Visible;
+                    return;
+                }
+                errorText.Visibility = ViewStates.Gone;
+                HideKeyboard(input);
+                dialog.Dismiss();
+                ImportBilibiliLink(value);
+            };
+        }
+    }
+
+    private static string? TryReadClipboardBilibiliLink(Context ctx)
+    {
+        try
+        {
+            var clipboard = ctx.GetSystemService(Context.ClipboardService) as Android.Content.ClipboardManager;
+            var clip = clipboard?.PrimaryClip;
+            if (clip == null || clip.ItemCount <= 0) return null;
+            var text = clip.GetItemAt(0)?.CoerceToText(ctx)?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(text) && BilibiliAudio.TryExtractReference(text, out _))
+                return text;
+        }
+        catch
+        {
+            // Clipboard access can be restricted when unfocused; ignore cleanly.
+        }
+        return null;
+    }
+
     private static void DisposeAfdQuietly(AssetFileDescriptor? afd)
     {
         if (afd == null) return;
@@ -1391,14 +1510,17 @@ public sealed class RecordsFragment : Fragment
         Uri? uri,
         AssetFileDescriptor? preopenedAfd = null,
         ParcelFileDescriptor? preopenedFd = null,
-        string? preopenedTitle = null)
+        string? preopenedTitle = null,
+        string? bilibiliLinkText = null)
     {
         var appCtx = RequireContext().ApplicationContext!;
-        var previewTitle = !string.IsNullOrWhiteSpace(preopenedTitle)
-            ? preopenedTitle.Trim()
-            : uri != null
-                ? AndroidMediaDecoder.ResolveTitle(appCtx, uri)
-                : L.T("导入音视频");
+        var previewTitle = !string.IsNullOrWhiteSpace(bilibiliLinkText)
+            ? L.T("导入 B 站视频")
+            : !string.IsNullOrWhiteSpace(preopenedTitle)
+                ? preopenedTitle.Trim()
+                : uri != null
+                    ? AndroidMediaDecoder.ResolveTitle(appCtx, uri)
+                    : L.T("导入音视频");
         var state = new MediaImportState(previewTitle);
 
         lock (mediaImportGate)
@@ -1421,40 +1543,81 @@ public sealed class RecordsFragment : Fragment
         var model = Model;
         MeetingForegroundService.RunBackgroundTask(
             appCtx,
-            L.T("导入音视频"),
+            !string.IsNullOrWhiteSpace(bilibiliLinkText) ? L.T("导入 B 站视频") : L.T("导入音视频"),
             async (fgsProgress, fgsToken) =>
             {
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(fgsToken, state.Token);
                 var ct = linkedCts.Token;
-                var tempWav = Path.Combine(appCtx.CacheDir?.AbsolutePath ?? Path.GetTempPath(), $"huiyi-import-{Guid.NewGuid():N}.wav");
+                var cacheDir = appCtx.CacheDir?.AbsolutePath ?? Path.GetTempPath();
+                var tempWav = Path.Combine(cacheDir, $"huiyi-import-{Guid.NewGuid():N}.wav");
+                string? tempDownloadedAudio = null;
                 try
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    state.Update(L.T("正在准备识别模型…"), indeterminate: true, progress: 0, model);
-                    fgsProgress.Report(-1);
-
                     var afdToOpen = Interlocked.Exchange(ref ownedAfd, null);
                     var fdToOpen = Interlocked.Exchange(ref ownedFd, null);
-                    // Stage 1: Decode the full audio track to a local 16 kHz mono WAV at full native speed
-                    // and immediately close MediaCodec + source file descriptors before SenseVoice begins.
-                    var (title, duration, activeSec, lastActiveSec) = afdToOpen != null
-                        ? AndroidMediaDecoder.DecodeToWav(afdToOpen, previewTitle, tempWav, ct)
-                        : fdToOpen != null
-                            ? AndroidMediaDecoder.DecodeToWav(fdToOpen, previewTitle, tempWav, ct)
-                            : uri != null
-                                ? AndroidMediaDecoder.DecodeToWav(appCtx, uri, tempWav, ct)
-                                : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
-                    if (afdToOpen != null) DisposeFdQuietly(fdToOpen);
-                    state.SetTitle(title, model);
 
-                    if (MediaImport.LooksPartiallyCached(duration, activeSec, lastActiveSec))
+                    string title;
+                    double duration;
+                    double activeSec;
+                    double lastActiveSec;
+
+                    if (!string.IsNullOrWhiteSpace(bilibiliLinkText))
                     {
-                        var shouldContinue = await ConfirmContinuePartiallyCachedAsync(model, duration, lastActiveSec, ct);
-                        if (!shouldContinue)
+                        state.Update(L.T("正在解析 B 站视频…"), indeterminate: true, progress: 0, model);
+                        fgsProgress.Report(-1);
+
+                        var downloadProgress = new InlineProgress<double>(value =>
                         {
-                            state.RequestCancel();
-                            throw new System.OperationCanceledException(ct);
+                            var clamped = Math.Clamp(value, 0.0, 1.0);
+                            state.Update(L.T("正在下载 B 站音频…"), indeterminate: false, progress: clamped, model);
+                            fgsProgress.Report(clamped);
+                        });
+
+                        var downloaded = await BilibiliAudio.DownloadAudioAsync(
+                            bilibiliLinkText,
+                            cacheDir,
+                            downloadProgress,
+                            ct);
+                        tempDownloadedAudio = downloaded.FilePath;
+                        state.SetTitle(downloaded.Title, model);
+                        state.Update(L.T("正在解码音频…"), indeterminate: true, progress: 0, model);
+                        fgsProgress.Report(-1);
+
+                        (title, duration, activeSec, lastActiveSec) = AndroidMediaDecoder.DecodeToWav(
+                            downloaded.FilePath,
+                            downloaded.Title,
+                            tempWav,
+                            ct);
+                        try { File.Delete(downloaded.FilePath); } catch { }
+                        tempDownloadedAudio = null;
+                    }
+                    else
+                    {
+                        state.Update(L.T("正在准备识别模型…"), indeterminate: true, progress: 0, model);
+                        fgsProgress.Report(-1);
+
+                        // Stage 1: Decode the full audio track to a local 16 kHz mono WAV at full native speed
+                        // and immediately close MediaCodec + source file descriptors before SenseVoice begins.
+                        (title, duration, activeSec, lastActiveSec) = afdToOpen != null
+                            ? AndroidMediaDecoder.DecodeToWav(afdToOpen, previewTitle, tempWav, ct)
+                            : fdToOpen != null
+                                ? AndroidMediaDecoder.DecodeToWav(fdToOpen, previewTitle, tempWav, ct)
+                                : uri != null
+                                    ? AndroidMediaDecoder.DecodeToWav(appCtx, uri, tempWav, ct)
+                                    : throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+                        if (afdToOpen != null) DisposeFdQuietly(fdToOpen);
+                        state.SetTitle(title, model);
+
+                        if (MediaImport.LooksPartiallyCached(duration, activeSec, lastActiveSec))
+                        {
+                            var shouldContinue = await ConfirmContinuePartiallyCachedAsync(model, duration, lastActiveSec, ct);
+                            if (!shouldContinue)
+                            {
+                                state.RequestCancel();
+                                throw new System.OperationCanceledException(ct);
+                            }
                         }
                     }
 
@@ -1540,6 +1703,7 @@ public sealed class RecordsFragment : Fragment
                 {
                     DisposeAfdQuietly(Interlocked.Exchange(ref ownedAfd, null));
                     DisposeFdQuietly(Interlocked.Exchange(ref ownedFd, null));
+                    try { if (!string.IsNullOrEmpty(tempDownloadedAudio) && File.Exists(tempDownloadedAudio)) File.Delete(tempDownloadedAudio); } catch { }
                     try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
                     state.DisposeCts();
                 }
@@ -1607,6 +1771,12 @@ public sealed class RecordsFragment : Fragment
 
     private static string ResolveSafeImportErrorMessage(Exception ex)
     {
+        if (ex is BilibiliAudioException bili)
+            return bili.Message;
+
+        if (ex is System.Net.Http.HttpRequestException)
+            return L.T("B 站音频下载失败，请检查网络后重试");
+
         if (ex is InvalidOperationException)
         {
             var msg = ex.Message;

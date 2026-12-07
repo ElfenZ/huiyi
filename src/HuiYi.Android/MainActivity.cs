@@ -16,6 +16,7 @@ using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.App.UI;
 using HuiYi.Localization;
+using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
 
 namespace HuiYi.App;
@@ -33,7 +34,7 @@ namespace HuiYi.App;
 [IntentFilter(
     [Intent.ActionSend],
     Categories = [Intent.CategoryDefault],
-    DataMimeTypes = ["audio/*", "video/*", "application/ogg"])]
+    DataMimeTypes = ["audio/*", "video/*", "application/ogg", "text/plain"])]
 [IntentFilter(
     [Intent.ActionView],
     Categories = [Intent.CategoryDefault],
@@ -63,6 +64,7 @@ public sealed class MainActivity : AppCompatActivity
     private AssetFileDescriptor? pendingSharedAfd;
     private ParcelFileDescriptor? pendingSharedFd;
     private string? pendingSharedTitle;
+    private string? pendingSharedBilibiliText;
     private AndroidX.AppCompat.App.AlertDialog? updateDialog;
     private static bool keyStoreSelfTested;
     private static bool startupUpdateChecked;
@@ -187,11 +189,45 @@ public sealed class MainActivity : AppCompatActivity
     private void HandleIncomingMediaIntent(Intent intent)
     {
         var uri = ExtractSharedMediaUri(intent);
-        // Consume immediately so rotation or Activity recreation never re-imports the same shared file.
+        var sharedText = ExtractSharedText(intent);
+        // Consume immediately so rotation or Activity recreation never re-imports the same shared item.
         intent.SetAction(null);
         intent.SetData(null);
         intent.RemoveExtra(Intent.ExtraStream);
+        intent.RemoveExtra(Intent.ExtraText);
+        intent.RemoveExtra(Intent.ExtraSubject);
         intent.ClipData = null;
+
+        if (uri == null && !string.IsNullOrWhiteSpace(sharedText))
+        {
+            if (!BilibiliAudio.TryExtractReference(sharedText, out _))
+            {
+                Model.Say(L.T("未检测到有效的 B 站视频链接"));
+                return;
+            }
+
+            if (Model.IsListening)
+            {
+                Model.Say(L.T("请先结束当前会议再导入音视频"));
+                return;
+            }
+
+            if (!Model.Settings.OnboardingDone || !Model.Models.Ready)
+            {
+                Model.Say(L.T("请先完成识别模型下载"));
+                if (!setupLaunched)
+                {
+                    setupLaunched = true;
+                    OpenSetup();
+                }
+                return;
+            }
+
+            ClearPendingSharedMedia();
+            pendingSharedBilibiliText = sharedText;
+            TryDispatchPendingSharedMedia();
+            return;
+        }
 
         if (uri == null || !IsAllowedExternalMediaUri(uri))
         {
@@ -250,16 +286,18 @@ public sealed class MainActivity : AppCompatActivity
     /// state is unlocked (OnNewIntent runs while IsStateSaved == true after returning from WeChat).
     private void TryDispatchPendingSharedMedia()
     {
-        if (pendingSharedAfd == null && pendingSharedFd == null) return;
+        if (pendingSharedAfd == null && pendingSharedFd == null && string.IsNullOrWhiteSpace(pendingSharedBilibiliText)) return;
         if (!isResumed || IsDestroyed || IsFinishing || SupportFragmentManager.IsDestroyed || SupportFragmentManager.IsStateSaved)
             return;
 
         var afd = pendingSharedAfd;
         var fd = pendingSharedFd;
         var title = pendingSharedTitle ?? L.T("导入音视频");
+        var bilibiliText = pendingSharedBilibiliText;
         pendingSharedAfd = null;
         pendingSharedFd = null;
         pendingSharedTitle = null;
+        pendingSharedBilibiliText = null;
 
         SelectTab(Resource.Id.nav_records);
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is not RecordsFragment)
@@ -272,7 +310,10 @@ public sealed class MainActivity : AppCompatActivity
 
         if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is RecordsFragment records)
         {
-            records.ImportSharedMedia(afd, fd, title);
+            if (!string.IsNullOrWhiteSpace(bilibiliText))
+                records.ImportBilibiliLink(bilibiliText);
+            else
+                records.ImportSharedMedia(afd, fd, title);
         }
         else
         {
@@ -292,6 +333,18 @@ public sealed class MainActivity : AppCompatActivity
         pendingSharedAfd = null;
         pendingSharedFd = null;
         pendingSharedTitle = null;
+        pendingSharedBilibiliText = null;
+    }
+
+    private static string? ExtractSharedText(Intent intent)
+    {
+        if (intent.Action != Intent.ActionSend) return null;
+        var extraText = intent.GetStringExtra(Intent.ExtraText);
+        if (!string.IsNullOrWhiteSpace(extraText)) return extraText.Trim();
+        var clipText = intent.ClipData is { ItemCount: > 0 } clip ? clip.GetItemAt(0)?.Text?.ToString() : null;
+        if (!string.IsNullOrWhiteSpace(clipText)) return clipText.Trim();
+        var subject = intent.GetStringExtra(Intent.ExtraSubject);
+        return !string.IsNullOrWhiteSpace(subject) ? subject.Trim() : null;
     }
 
     private static Android.Net.Uri? ExtractSharedMediaUri(Intent intent)

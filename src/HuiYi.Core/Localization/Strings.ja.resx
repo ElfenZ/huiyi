@@ -4197,4 +4197,52 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
     <value>最初の {0} のみ音声を検出しました。先に動画を完全保存してから再インポートしてください</value>
   </data>
+  <data name="导入 B 站链接" xml:space="preserve">
+    <value>Bilibili リンクをインポート</value>
+  </data>
+  <data name="导入 B 站视频" xml:space="preserve">
+    <value>Bilibili 動画をインポート</value>
+  </data>
+  <data name="粘贴 B 站视频链接或分享文案" xml:space="preserve">
+    <value>Bilibili 動画リンクまたは共有テキストを貼り付け</value>
+  </data>
+  <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
+    <value>Bilibili 公開動画の URL、b23.tv 短縮リンク、または Bilibili からの直接共有に対応しています。</value>
+  </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>インポート開始</value>
+  </data>
+  <data name="正在解析 B 站视频…" xml:space="preserve">
+    <value>Bilibili 動画を解析中…</value>
+  </data>
+  <data name="正在下载 B 站音频…" xml:space="preserve">
+    <value>Bilibili 音声をダウンロード中…</value>
+  </data>
+  <data name="正在解码音频…" xml:space="preserve">
+    <value>音声をデコード中…</value>
+  </data>
+  <data name="未检测到有效的 B 站视频链接" xml:space="preserve">
+    <value>有効な Bilibili 動画リンクが見つかりません</value>
+  </data>
+  <data name="找不到该 B 站视频或视频已下架" xml:space="preserve">
+    <value>Bilibili 動画が見つからないか削除されています</value>
+  </data>
+  <data name="该 B 站视频需要登录、大会员或地区限制，暂不支持导入" xml:space="preserve">
+    <value>この Bilibili 動画はログイン・会員限定または地域制限のためインポートできません</value>
+  </data>
+  <data name="暂不支持番剧或付费课程，仅支持公开投稿视频" xml:space="preserve">
+    <value>番劇・有料講座には対応していません（公開投稿動画のみ対応）</value>
+  </data>
+  <data name="B 站视频解析失败，请稍后重试" xml:space="preserve">
+    <value>Bilibili 動画の解析に失敗しました。後ほど再試行してください</value>
+  </data>
+  <data name="B 站接口请求失败（HTTP {0}），请稍后重试" xml:space="preserve">
+    <value>Bilibili リクエストに失敗しました（HTTP {0}）。後ほど再試行してください</value>
+  </data>
+  <data name="B 站音频下载失败，请检查网络后重试" xml:space="preserve">
+    <value>Bilibili 音声のダウンロードに失敗しました。ネットワークを確認して再試行してください</value>
+  </data>
+  <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
+    <value>Bilibili 音声ファイルが大きすぎるためインポートできません</value>
+  </data>
 </root>

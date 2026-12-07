@@ -4197,4 +4197,52 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
     <value>앞 {0}에만 음성이 있습니다. 전체 동영상을 저장한 뒤 다시 가져와 주세요</value>
   </data>
+  <data name="导入 B 站链接" xml:space="preserve">
+    <value>Bilibili 링크 가져오기</value>
+  </data>
+  <data name="导入 B 站视频" xml:space="preserve">
+    <value>Bilibili 동영상 가져오기</value>
+  </data>
+  <data name="粘贴 B 站视频链接或分享文案" xml:space="preserve">
+    <value>Bilibili 동영상 링크 또는 공유 텍스트 붙여넣기</value>
+  </data>
+  <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
+    <value>Bilibili 공개 동영상 링크, b23.tv 단축 링크 또는 Bilibili에서 직접 공유를 지원합니다.</value>
+  </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>가져오기 시작</value>
+  </data>
+  <data name="正在解析 B 站视频…" xml:space="preserve">
+    <value>Bilibili 동영상 분석 중…</value>
+  </data>
+  <data name="正在下载 B 站音频…" xml:space="preserve">
+    <value>Bilibili 오디오 다운로드 중…</value>
+  </data>
+  <data name="正在解码音频…" xml:space="preserve">
+    <value>오디오 디코딩 중…</value>
+  </data>
+  <data name="未检测到有效的 B 站视频链接" xml:space="preserve">
+    <value>유효한 Bilibili 동영상 링크를 찾을 수 없습니다</value>
+  </data>
+  <data name="找不到该 B 站视频或视频已下架" xml:space="preserve">
+    <value>Bilibili 동영상을 찾을 수 없거나 삭제되었습니다</value>
+  </data>
+  <data name="该 B 站视频需要登录、大会员或地区限制，暂不支持导入" xml:space="preserve">
+    <value>로그인·멤버십 전용이거나 지역 제한된 Bilibili 동영상은 가져올 수 없습니다</value>
+  </data>
+  <data name="暂不支持番剧或付费课程，仅支持公开投稿视频" xml:space="preserve">
+    <value>애니메이션 및 유료 강의는 지원하지 않으며 공개 동영상만 지원합니다</value>
+  </data>
+  <data name="B 站视频解析失败，请稍后重试" xml:space="preserve">
+    <value>Bilibili 동영상 분석에 실패했습니다. 잠시 후 다시 시도하세요</value>
+  </data>
+  <data name="B 站接口请求失败（HTTP {0}），请稍后重试" xml:space="preserve">
+    <value>Bilibili 요청에 실패했습니다(HTTP {0}). 잠시 후 다시 시도하세요</value>
+  </data>
+  <data name="B 站音频下载失败，请检查网络后重试" xml:space="preserve">
+    <value>Bilibili 오디오 다운로드에 실패했습니다. 네트워크를 확인하고 다시 시도하세요</value>
+  </data>
+  <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
+    <value>Bilibili 오디오 파일이 너무 커서 가져올 수 없습니다</value>
+  </data>
 </root>
