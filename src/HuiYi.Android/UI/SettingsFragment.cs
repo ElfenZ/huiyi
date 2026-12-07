@@ -448,7 +448,8 @@ public sealed class SettingsFragment : Fragment
                 }
                 Model.Settings.AndroidFloatingSubtitles = args.IsChecked;
                 Model.SaveSettings();
-                FloatingSubtitleOverlay.Refresh();
+                if (args.IsChecked) FloatingSubtitleOverlay.ShowForSession();
+                else FloatingSubtitleOverlay.Refresh();
             };
         }
         if (rowFloatingOpacity != null) rowFloatingOpacity.Click += (_, _) => ShowFloatingOpacityDialog();

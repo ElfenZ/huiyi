@@ -7,6 +7,7 @@ using Android.Text;
 using Android.Views;
 using Android.Widget;
 using HuiYi.App.Core;
+using HuiYi.App.UI;
 using HuiYi.Localization;
 using Orientation = Android.Widget.Orientation;
 using SettingsProvider = Android.Provider.Settings;
@@ -19,16 +20,37 @@ public sealed class FloatingSubtitleOverlay
 {
     private static FloatingSubtitleOverlay? instance;
 
+    private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
+    private static readonly int ColorOnAir = Color.Rgb(0x22, 0xB0, 0x7D);
+    private static readonly int ColorPause = Color.Rgb(0xE6, 0xA2, 0x3C);
+    private static readonly int ColorPauseBg = Color.Rgb(0x3A, 0x2F, 0x22);
+    private static readonly int ColorPauseText = Color.Rgb(0xF3, 0xC9, 0x95);
+    private static readonly int ColorMicOff = Color.Rgb(0xFF, 0x6B, 0x78);
+    private static readonly int ColorBadgeBg = Color.Rgb(0x26, 0x2B, 0x3E);
+    private static readonly int ColorBadgeBorder = Color.Rgb(0x3D, 0x44, 0x5E);
+    private static readonly int ColorBadgeText = Color.Rgb(0xF0, 0xF2, 0xFA);
+
     private readonly Context appContext;
     private readonly AndroidAppModel model;
     private readonly IWindowManager? windowManager;
 
     private View? overlayView;
+    private View? accentStrip;
+    private LinearLayout? speakerBadge;
+    private View? speakerDot;
+    private TextView? speakerText;
+    private TextView? statusText;
+    private TextView? micMiniBtn;
+    private TextView? pauseMiniBtn;
     private WindowManagerLayoutParams? layoutParams;
     private TextView? primaryText;
     private TextView? secondaryText;
+    private MeetingController.Subtitle? lastSubtitle;
     private float fontSp = 15f;
     private bool dismissedForSession;
+
+    public static bool IsShowing => instance?.overlayView != null;
+    public static event Action? VisibilityChanged;
 
     private FloatingSubtitleOverlay(Context context, AndroidAppModel model)
     {
@@ -37,6 +59,9 @@ public sealed class FloatingSubtitleOverlay
         windowManager = appContext.GetSystemService(Context.WindowService).JavaCast<IWindowManager>();
         this.model.StateChanged += OnStateChanged;
         this.model.Subtitle += OnSubtitle;
+        this.model.LineChanged += OnLineChanged;
+        this.model.Store.Changed += OnStoreChanged;
+        L.Changed += OnLanguageChanged;
     }
 
     public static void Attach(Context context, AndroidAppModel model)
@@ -47,18 +72,74 @@ public sealed class FloatingSubtitleOverlay
 
     public static void Refresh() => instance?.SyncVisibility();
 
+    /// Re-opens the floating subtitle overlay during an active session (clearing any previous × dismiss).
+    public static void ShowForSession()
+    {
+        if (instance == null) return;
+        instance.dismissedForSession = false;
+        instance.SyncVisibility();
+    }
+
+    /// Hides the floating subtitle overlay for the rest of the current session (can be reopened anytime).
+    public static void HideForSession()
+    {
+        if (instance == null) return;
+        instance.dismissedForSession = true;
+        instance.HideOverlay();
+    }
+
     public static bool HasOverlayPermission(Context context) =>
         Build.VERSION.SdkInt < BuildVersionCodes.M || SettingsProvider.CanDrawOverlays(context);
 
     private void OnStateChanged()
     {
-        if (!model.IsListening) dismissedForSession = false;
+        if (!model.IsListening)
+        {
+            dismissedForSession = false;
+            lastSubtitle = null;
+        }
         SyncVisibility();
+        if (overlayView != null) RenderHeaderControlsAndState();
     }
+
+    private void OnLanguageChanged() => model.Ui(() =>
+    {
+        if (overlayView != null) RenderHeaderControlsAndState();
+    });
+
+    private void OnLineChanged(string _) => model.Ui(() =>
+    {
+        if (overlayView != null && lastSubtitle != null && !model.IsPaused)
+            ApplySpeakerBadge(lastSubtitle);
+    });
+
+    private void OnStoreChanged() => model.Ui(() =>
+    {
+        if (overlayView != null && lastSubtitle != null && !model.IsPaused)
+            ApplySpeakerBadge(lastSubtitle);
+    });
 
     private void OnSubtitle(MeetingController.Subtitle sub)
     {
         if (overlayView == null || primaryText == null || secondaryText == null) return;
+        if (model.IsPaused)
+        {
+            RenderHeaderControlsAndState();
+            return;
+        }
+
+        var hasText = !string.IsNullOrWhiteSpace(sub.Source) || !string.IsNullOrWhiteSpace(sub.Translation);
+        lastSubtitle = hasText ? sub : null;
+
+        if (!hasText)
+        {
+            ApplyIdleBadge();
+            primaryText.Text = model.IsMicMuted ? L.T("已闭麦 · 暂停拾音") : L.T("正在收听…");
+            secondaryText.Visibility = ViewStates.Gone;
+            return;
+        }
+
+        ApplySpeakerBadge(sub);
         var hasTrans = model.Settings.TranslationOn && !string.IsNullOrWhiteSpace(sub.Translation);
         var main = hasTrans ? sub.Translation : sub.Source;
         var aux = hasTrans ? sub.Source : "";
@@ -84,7 +165,11 @@ public sealed class FloatingSubtitleOverlay
 
         if (shouldShow && overlayView == null) ShowOverlay();
         else if (!shouldShow && overlayView != null) HideOverlay();
-        else if (overlayView != null) ApplyOpacity();
+        else if (overlayView != null)
+        {
+            ApplyOpacity();
+            RenderHeaderControlsAndState();
+        }
     }
 
     private void ApplyOpacity()
@@ -104,6 +189,107 @@ public sealed class FloatingSubtitleOverlay
         ApplyOpacity();
     }
 
+    private void RenderHeaderControlsAndState()
+    {
+        if (overlayView == null) return;
+        var paused = model.IsPaused;
+        var muted = model.IsMicMuted;
+
+        if (micMiniBtn != null)
+        {
+            micMiniBtn.Text = muted ? "🔇" : "🎙";
+            micMiniBtn.SetTextColor(new Color(muted ? ColorMicOff : Color.Rgb(0xC8, 0xCD, 0xDE)));
+        }
+        if (pauseMiniBtn != null)
+        {
+            pauseMiniBtn.Text = paused ? "▶" : "⏸";
+            pauseMiniBtn.SetTextColor(new Color(paused ? ColorPauseText : Color.Rgb(0xC8, 0xCD, 0xDE)));
+        }
+
+        if (paused)
+        {
+            ApplyPausedBadge();
+            if (primaryText != null) primaryText.Text = L.T("会议已暂停");
+            if (secondaryText != null) secondaryText.Visibility = ViewStates.Gone;
+        }
+        else if (lastSubtitle is { } sub)
+        {
+            ApplySpeakerBadge(sub);
+        }
+        else
+        {
+            ApplyIdleBadge();
+            if (primaryText != null)
+                primaryText.Text = muted ? L.T("已闭麦 · 暂停拾音") : L.T("正在收听…");
+            if (secondaryText != null)
+                secondaryText.Visibility = ViewStates.Gone;
+        }
+    }
+
+    private void ApplyIdleBadge()
+    {
+        var dp = appContext.Resources!.DisplayMetrics!.Density;
+        var muted = model.IsMicMuted;
+        var accent = muted ? ColorMicOff : ColorPrimary;
+        SetStripColor(accent, dp);
+        SetBadgeStyle(ColorBadgeBg, muted ? ColorMicOff : ColorBadgeBorder, muted ? ColorMicOff : ColorOnAir, ColorBadgeText, dp);
+        if (speakerText != null) speakerText.Text = muted ? L.T("已闭麦") : L.T("悬浮字幕");
+        if (statusText != null) statusText.Text = "";
+    }
+
+    private void ApplyPausedBadge()
+    {
+        var dp = appContext.Resources!.DisplayMetrics!.Density;
+        SetStripColor(ColorPause, dp);
+        SetBadgeStyle(ColorPauseBg, ColorPause, ColorPause, ColorPauseText, dp);
+        if (speakerText != null) speakerText.Text = L.T("已暂停");
+        if (statusText != null) statusText.Text = "";
+    }
+
+    private void ApplySpeakerBadge(MeetingController.Subtitle sub)
+    {
+        var dp = appContext.Resources!.DisplayMetrics!.Density;
+        var (who, number) = model.SpeakerOf(sub.LineId);
+        var accent = number is { } n ? LiveNotesViewBuilder.SpeakerColor(n) : ColorPrimary;
+        SetStripColor(accent, dp);
+        SetBadgeStyle(ColorBadgeBg, accent, accent, ColorBadgeText, dp);
+        if (speakerText != null) speakerText.Text = who;
+        if (statusText != null)
+            statusText.Text = sub.Live ? L.T("正在说") : "";
+    }
+
+    private void SetStripColor(int color, float dp)
+    {
+        if (accentStrip == null) return;
+        var bg = new GradientDrawable();
+        bg.SetShape(ShapeType.Rectangle);
+        bg.SetCornerRadius(2 * dp);
+        bg.SetColor(new Color(color));
+        accentStrip.Background = bg;
+    }
+
+    private void SetBadgeStyle(int fillColor, int borderColor, int dotColor, int textColor, float dp)
+    {
+        if (speakerBadge != null)
+        {
+            var bg = new GradientDrawable();
+            bg.SetShape(ShapeType.Rectangle);
+            bg.SetCornerRadius(10 * dp);
+            bg.SetColor(new Color(fillColor));
+            bg.SetStroke(Math.Max(1, (int)Math.Round(dp)), new Color(borderColor));
+            speakerBadge.Background = bg;
+        }
+        if (speakerDot != null)
+        {
+            var dotBg = new GradientDrawable();
+            dotBg.SetShape(ShapeType.Oval);
+            dotBg.SetColor(new Color(dotColor));
+            speakerDot.Background = dotBg;
+        }
+        if (speakerText != null)
+            speakerText.SetTextColor(new Color(textColor));
+    }
+
     private void ShowOverlay()
     {
         if (windowManager == null || overlayView != null) return;
@@ -112,19 +298,34 @@ public sealed class FloatingSubtitleOverlay
             var dp = appContext.Resources!.DisplayMetrics!.Density;
             int Dp(float v) => (int)Math.Round(v * dp);
 
-            var card = new LinearLayout(appContext)
+            var shell = new LinearLayout(appContext)
             {
-                Orientation = Orientation.Vertical,
+                Orientation = Orientation.Horizontal,
             };
             var bg = new GradientDrawable();
             bg.SetShape(ShapeType.Rectangle);
             bg.SetCornerRadius(14 * dp);
-            bg.SetColor(Color.Argb(0xE6, 0x1B, 0x1E, 0x2B));
+            bg.SetColor(Color.Argb(0xEB, 0x1B, 0x1E, 0x2B));
             bg.SetStroke(Math.Max(1, Dp(1)), Color.Rgb(0x38, 0x3F, 0x58));
-            card.Background = bg;
-            card.SetPadding(Dp(14), Dp(8), Dp(12), Dp(10));
+            shell.Background = bg;
+            shell.SetPadding(Dp(6), Dp(8), Dp(10), Dp(10));
 
-            // Compact top handle bar: live dot + title + A-/A+ + close
+            accentStrip = new View(appContext)
+            {
+                LayoutParameters = new LinearLayout.LayoutParams(Dp(4), ViewGroup.LayoutParams.MatchParent)
+                {
+                    RightMargin = Dp(10),
+                },
+            };
+            shell.AddView(accentStrip);
+
+            var card = new LinearLayout(appContext)
+            {
+                Orientation = Orientation.Vertical,
+                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+            };
+
+            // Top bar: speaker pill badge + live status + quick controls (mic, pause, opacity, A-/A+, close)
             var bar = new LinearLayout(appContext)
             {
                 Orientation = Orientation.Horizontal,
@@ -132,18 +333,54 @@ public sealed class FloatingSubtitleOverlay
             };
             bar.SetGravity(GravityFlags.CenterVertical);
 
-            var dot = new TextView(appContext) { Text = "● ", TextSize = 10f };
-            dot.SetTextColor(Color.Rgb(0x22, 0xB0, 0x7D));
-            bar.AddView(dot);
+            var leftWrap = new LinearLayout(appContext)
+            {
+                Orientation = Orientation.Horizontal,
+                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+            };
+            leftWrap.SetGravity(GravityFlags.CenterVertical);
 
-            var title = new TextView(appContext)
+            speakerBadge = new LinearLayout(appContext)
+            {
+                Orientation = Orientation.Horizontal,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent),
+            };
+            speakerBadge.SetGravity(GravityFlags.CenterVertical);
+            speakerBadge.SetPadding(Dp(7), Dp(2), Dp(8), Dp(2));
+
+            speakerDot = new View(appContext)
+            {
+                LayoutParameters = new LinearLayout.LayoutParams(Dp(6), Dp(6))
+                {
+                    RightMargin = Dp(5),
+                },
+            };
+            speakerBadge.AddView(speakerDot);
+
+            speakerText = new TextView(appContext)
             {
                 Text = L.T("悬浮字幕"),
                 TextSize = 11f,
-                LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
+                Ellipsize = TextUtils.TruncateAt.End,
             };
-            title.SetTextColor(Color.Rgb(0x8E, 0x94, 0xA8));
-            bar.AddView(title);
+            speakerText.SetSingleLine(true);
+            speakerText.SetMaxWidth(Dp(120));
+            speakerText.SetTypeface(speakerText.Typeface, TypefaceStyle.Bold);
+            speakerBadge.AddView(speakerText);
+            leftWrap.AddView(speakerBadge);
+
+            statusText = new TextView(appContext)
+            {
+                Text = "",
+                TextSize = 10.5f,
+                Ellipsize = TextUtils.TruncateAt.End,
+            };
+            statusText.SetSingleLine(true);
+            statusText.SetTextColor(Color.Rgb(0x8E, 0x94, 0xA8));
+            statusText.SetPadding(Dp(6), 0, Dp(4), 0);
+            leftWrap.AddView(statusText);
+
+            bar.AddView(leftWrap);
 
             TextView MakeMiniBtn(string text, Action onClick)
             {
@@ -155,15 +392,19 @@ public sealed class FloatingSubtitleOverlay
                     Focusable = false,
                 };
                 tv.SetTextColor(Color.Rgb(0xC8, 0xCD, 0xDE));
-                tv.SetPadding(Dp(7), Dp(2), Dp(7), Dp(2));
+                tv.SetPadding(Dp(6), Dp(2), Dp(6), Dp(2));
                 tv.Click += (_, _) => onClick();
                 return tv;
             }
 
+            micMiniBtn = MakeMiniBtn("🎙", () => model.ToggleMicMuted());
+            pauseMiniBtn = MakeMiniBtn("⏸", () => model.TogglePaused());
+            bar.AddView(micMiniBtn);
+            bar.AddView(pauseMiniBtn);
             bar.AddView(MakeMiniBtn("◐", CycleOpacity));
             bar.AddView(MakeMiniBtn("A-", () => AdjustFont(-1.5f)));
             bar.AddView(MakeMiniBtn("A+", () => AdjustFont(+1.5f)));
-            bar.AddView(MakeMiniBtn("×", () => { dismissedForSession = true; HideOverlay(); }));
+            bar.AddView(MakeMiniBtn("×", HideForSession));
             card.AddView(bar);
 
             primaryText = new TextView(appContext)
@@ -175,7 +416,7 @@ public sealed class FloatingSubtitleOverlay
             primaryText.SetMaxLines(3);
             primaryText.SetTextColor(Color.Rgb(0xF2, 0xF3, 0xF8));
             primaryText.SetLineSpacing(0f, 1.25f);
-            primaryText.SetPadding(0, Dp(4), 0, 0);
+            primaryText.SetPadding(0, Dp(5), 0, 0);
             card.AddView(primaryText);
 
             secondaryText = new TextView(appContext)
@@ -189,9 +430,11 @@ public sealed class FloatingSubtitleOverlay
             secondaryText.SetPadding(0, Dp(3), 0, 0);
             card.AddView(secondaryText);
 
+            shell.AddView(card);
+
             var widthPx = Math.Min(
-                appContext.Resources.DisplayMetrics.WidthPixels - Dp(24),
-                Dp(420));
+                appContext.Resources.DisplayMetrics.WidthPixels - Dp(20),
+                Dp(440));
 
             var overlayType = Build.VERSION.SdkInt >= BuildVersionCodes.O
                 ? WindowManagerTypes.ApplicationOverlay
@@ -209,12 +452,14 @@ public sealed class FloatingSubtitleOverlay
                 Y = Dp(76),
             };
 
-            card.Alpha = (float)AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
-            card.SetOnTouchListener(new DragListener(windowManager, card, layoutParams));
-            windowManager.AddView(card, layoutParams);
-            overlayView = card;
+            shell.Alpha = (float)AppSettings.ClampOpacity(model.Settings.OverlayOpacity);
+            shell.SetOnTouchListener(new DragListener(windowManager, shell, layoutParams));
+            windowManager.AddView(shell, layoutParams);
+            overlayView = shell;
 
-            if (model.CurrentSubtitle is { } current) OnSubtitle(current);
+            RenderHeaderControlsAndState();
+            if (!model.IsPaused && model.CurrentSubtitle is { } current) OnSubtitle(current);
+            VisibilityChanged?.Invoke();
         }
         catch (Exception ex)
         {
@@ -235,8 +480,16 @@ public sealed class FloatingSubtitleOverlay
         if (overlayView == null) return;
         try { windowManager?.RemoveView(overlayView); } catch { }
         overlayView = null;
+        accentStrip = null;
+        speakerBadge = null;
+        speakerDot = null;
+        speakerText = null;
+        statusText = null;
+        micMiniBtn = null;
+        pauseMiniBtn = null;
         primaryText = null;
         secondaryText = null;
+        VisibilityChanged?.Invoke();
     }
 
     private static string Tail(string text, int maxChars)

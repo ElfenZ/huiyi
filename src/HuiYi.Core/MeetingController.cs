@@ -50,6 +50,20 @@ public sealed class MeetingController
 
     public string? SessionId { get; private set; }
     public bool IsListening => SessionId != null;
+    public bool IsPaused { get; private set; }
+    /// Active meeting duration in seconds, excluding any paused intervals.
+    public double ElapsedSeconds
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (SessionId == null) return 0;
+                var now = IsPaused && pausedSinceUtc.HasValue ? pausedSinceUtc.Value : DateTime.UtcNow;
+                return Math.Max(0, (now - startedAt - totalPausedDuration).TotalSeconds);
+            }
+        }
+    }
     /// The language the other side spoke last (for speak-back's "auto" target).
     public string? TheirLanguage { get; private set; }
 
@@ -90,6 +104,8 @@ public sealed class MeetingController
     }
 
     private DateTime startedAt;
+    private DateTime? pausedSinceUtc;
+    private TimeSpan totalPausedDuration;
     /// Per channel: the line a following piece may join, how it ended.
     private readonly string?[] lastThemId = new string?[2];
     private readonly bool[] lastCut = new bool[2];
@@ -169,6 +185,9 @@ public sealed class MeetingController
             {
                 SessionId = s.Id;
                 startedAt = s.StartedAt;
+                IsPaused = false;
+                pausedSinceUtc = null;
+                totalPausedDuration = TimeSpan.Zero;
                 TheirLanguage = null;
                 Array.Clear(lastThemId);
                 lastShownId = null;
@@ -221,7 +240,13 @@ public sealed class MeetingController
                             store.SetVoiceVector(id, v, vec);
                     }
                 }
-                lock (gate) SessionId = null;
+                lock (gate)
+                {
+                    SessionId = null;
+                    IsPaused = false;
+                    pausedSinceUtc = null;
+                    totalPausedDuration = TimeSpan.Zero;
+                }
                 store.End(at);
                 var audio = StopRecording();
                 if (id != null && store.Get(id) != null)
@@ -475,6 +500,52 @@ public sealed class MeetingController
         }
     }
 
+    /// Pauses or resumes the active meeting without ending the session.
+    public void SetPaused(bool paused)
+    {
+        string? id;
+        lock (lifecycleGate)
+        {
+            if (!IsListening || IsPaused == paused) return;
+            id = SessionId;
+            if (paused)
+            {
+                lock (gate)
+                {
+                    IsPaused = true;
+                    pausedSinceUtc = DateTime.UtcNow;
+                    Array.Clear(lastThemId);
+                    partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+                    lastDraftSent = "";
+                    partialEpoch++;
+                }
+                listen.SetPaused(true);
+                EndPending?.Invoke(null);
+                Log.Debug($"meeting: paused {id}");
+            }
+            else
+            {
+                lock (gate)
+                {
+                    if (pausedSinceUtc.HasValue)
+                    {
+                        var delta = DateTime.UtcNow - pausedSinceUtc.Value;
+                        if (delta > TimeSpan.Zero) totalPausedDuration += delta;
+                    }
+                    pausedSinceUtc = null;
+                    IsPaused = false;
+                }
+                endWatch?.Heard(DateTime.Now);
+                listen.SetPaused(false);
+                Log.Debug($"meeting: resumed {id}");
+            }
+        }
+        Render();
+        StateChanged?.Invoke();
+    }
+
+    public void TogglePaused() => SetPaused(!IsPaused);
+
     /// "继续记录": the end prompt was dismissed.
     public void KeepGoing()
     {
@@ -486,7 +557,7 @@ public sealed class MeetingController
     {
         var w = endWatch;
         var id = SessionId;
-        if (w == null || id == null) return;
+        if (w == null || id == null || IsPaused) return;
         w.Settings = EndConfig();
         var said = store.Get(id)?.Lines.Count > 0;
         var before = w.Waiting;
@@ -858,7 +929,7 @@ public sealed class MeetingController
         if (id == null) return;
         var line = new TranscriptLine
         {
-            Id = Guid.NewGuid().ToString("N")[..12], T = Math.Round((DateTime.UtcNow - startedAt).TotalSeconds, 2),
+            Id = Guid.NewGuid().ToString("N")[..12], T = Math.Round(ElapsedSeconds, 2),
             Speaker = "me", Src = src, SrcLang = srcLang, Dst = dst, DstLang = dstLang,
         };
         store.Mutate(id, s => s.Lines.Add(line));

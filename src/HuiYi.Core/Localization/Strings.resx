@@ -4245,4 +4245,67 @@
   <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
     <value>B 站音频文件过大，暂不支持导入</value>
   </data>
+  <data name="暂停" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="继续" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="已暂停" xml:space="preserve">
+    <value>已暂停</value>
+  </data>
+  <data name="暂停会议" xml:space="preserve">
+    <value>暂停会议</value>
+  </data>
+  <data name="继续会议" xml:space="preserve">
+    <value>继续会议</value>
+  </data>
+  <data name="会议已暂停" xml:space="preserve">
+    <value>会议已暂停</value>
+  </data>
+  <data name="暂停收听（不结束本场会议）" xml:space="preserve">
+    <value>暂停收听（不结束本场会议）</value>
+  </data>
+  <data name="继续收听本场会议" xml:space="preserve">
+    <value>继续收听本场会议</value>
+  </data>
+  <data name="会议已暂停，点「继续」恢复收听" xml:space="preserve">
+    <value>会议已暂停，点「继续」恢复收听</value>
+  </data>
+  <data name="有人说话时字幕会出现在这里" xml:space="preserve">
+    <value>有人说话时字幕会出现在这里</value>
+  </data>
+  <data name="正在说" xml:space="preserve">
+    <value>正在说</value>
+  </data>
+  <data name="{0} · 已暂停（单击打开面板，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 已暂停（单击打开面板，右键继续或结束）</value>
+  </data>
+  <data name=" · 已暂停" xml:space="preserve">
+    <value> · 已暂停</value>
+  </data>
+  <data name="闭麦" xml:space="preserve">
+    <value>闭麦</value>
+  </data>
+  <data name="已闭麦" xml:space="preserve">
+    <value>已闭麦</value>
+  </data>
+  <data name="已闭麦 · 暂停拾音" xml:space="preserve">
+    <value>已闭麦 · 暂停拾音</value>
+  </data>
+  <data name="麦克风已闭麦，点此取消闭麦" xml:space="preserve">
+    <value>麦克风已闭麦，点此取消闭麦</value>
+  </data>
+  <data name="开" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。" xml:space="preserve">
+    <value>开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。</value>
+  </data>
+  <data name="前往授权" xml:space="preserve">
+    <value>前往授权</value>
+  </data>
+  <data name="无法打开系统悬浮窗设置" xml:space="preserve">
+    <value>无法打开系统悬浮窗设置</value>
+  </data>
 </root>

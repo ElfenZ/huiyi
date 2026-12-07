@@ -42,7 +42,9 @@ public sealed class AndroidAppModel
         SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
 
     public bool IsListening => Meeting?.IsListening == true;
+    public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    public bool IsMicMuted { get; private set; }
     public bool IsMicSilenced { get; private set; }
     public MeetingController.Subtitle? CurrentSubtitle { get; private set; }
     public MeetingEndWatch.Pending? CurrentEndPending { get; private set; }
@@ -381,6 +383,26 @@ public sealed class AndroidAppModel
         OnStopMeetingRequested?.Invoke(context);
     }
 
+    public void SetPaused(bool paused)
+    {
+        Meeting?.SetPaused(paused);
+    }
+
+    public void TogglePaused()
+    {
+        Meeting?.TogglePaused();
+    }
+
+    public void SetMicMuted(bool muted)
+    {
+        if (IsMicMuted == muted) return;
+        IsMicMuted = muted;
+        Log.Debug($"mic: user mute {(muted ? "on" : "off")}");
+        Ui(() => StateChanged?.Invoke());
+    }
+
+    public void ToggleMicMuted() => SetMicMuted(!IsMicMuted);
+
     /// Loads engines if needed and begins listening on the supplied audio source.
     public async Task<bool> StartListeningInternalAsync(IAudioSource source)
     {
@@ -433,6 +455,7 @@ public sealed class AndroidAppModel
                 return false;
             }
 
+            IsMicMuted = false;
             ReportMicSilenced(false);
             meeting.Start(source);
 
@@ -469,6 +492,7 @@ public sealed class AndroidAppModel
             meeting = Meeting;
         }
         meeting?.Stop();
+        IsMicMuted = false;
         ReportMicSilenced(false);
         Ui(() =>
         {

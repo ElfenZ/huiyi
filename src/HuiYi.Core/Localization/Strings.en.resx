@@ -4245,4 +4245,67 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
     <value>Bilibili audio file is too large to import</value>
   </data>
+  <data name="暂停" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="继续" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="已暂停" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="暂停会议" xml:space="preserve">
+    <value>Pause meeting</value>
+  </data>
+  <data name="继续会议" xml:space="preserve">
+    <value>Resume meeting</value>
+  </data>
+  <data name="会议已暂停" xml:space="preserve">
+    <value>Meeting paused</value>
+  </data>
+  <data name="暂停收听（不结束本场会议）" xml:space="preserve">
+    <value>Pause listening without ending this meeting</value>
+  </data>
+  <data name="继续收听本场会议" xml:space="preserve">
+    <value>Resume listening to this meeting</value>
+  </data>
+  <data name="会议已暂停，点「继续」恢复收听" xml:space="preserve">
+    <value>Meeting paused. Click Resume to continue listening</value>
+  </data>
+  <data name="有人说话时字幕会出现在这里" xml:space="preserve">
+    <value>Subtitles appear here when someone speaks</value>
+  </data>
+  <data name="正在说" xml:space="preserve">
+    <value>Speaking</value>
+  </data>
+  <data name="{0} · 已暂停（单击打开面板，右键继续或结束）" xml:space="preserve">
+    <value>{0} · Paused (click for panel, right-click to resume or end)</value>
+  </data>
+  <data name=" · 已暂停" xml:space="preserve">
+    <value> · Paused</value>
+  </data>
+  <data name="闭麦" xml:space="preserve">
+    <value>Mute mic</value>
+  </data>
+  <data name="已闭麦" xml:space="preserve">
+    <value>Muted</value>
+  </data>
+  <data name="已闭麦 · 暂停拾音" xml:space="preserve">
+    <value>Mic muted</value>
+  </data>
+  <data name="麦克风已闭麦，点此取消闭麦" xml:space="preserve">
+    <value>Microphone muted. Tap to unmute</value>
+  </data>
+  <data name="开" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。" xml:space="preserve">
+    <value>Floating subtitles require "Display over other apps" permission. Return after granting to enable automatically.</value>
+  </data>
+  <data name="前往授权" xml:space="preserve">
+    <value>Grant permission</value>
+  </data>
+  <data name="无法打开系统悬浮窗设置" xml:space="preserve">
+    <value>Unable to open overlay permission settings</value>
+  </data>
 </root>

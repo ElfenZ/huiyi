@@ -119,7 +119,10 @@ public sealed class LiveFragment : Fragment
     private LinearLayout? liveTranslatePill;
     private TextView? liveTranslateLabel;
     private MaterialSwitch? liveTranslateSwitch;
+    private MaterialButton? livePauseBtn;
     private MaterialButton? liveStopBtn;
+    private TextView? liveMicBtn;
+    private TextView? liveOverlayBtn;
     private LinearLayout? liveMicSilencedBadge;
     private View? liveMicSilencedDot;
     private TextView? liveMicSilencedText;
@@ -151,6 +154,7 @@ public sealed class LiveFragment : Fragment
     private bool startingMeeting;
     private bool isStarted;
     private bool pendingQuickStart;
+    private bool pendingEnableOverlayOnResume;
     private bool autoFollow = true;
     private int linesScrollState = RecyclerView.ScrollStateIdle;
     private MeetingEndWatch.Pending? pendingEnd;
@@ -209,6 +213,16 @@ public sealed class LiveFragment : Fragment
     public override void OnResume()
     {
         base.OnResume();
+        if (pendingEnableOverlayOnResume && IsAdded && Context != null)
+        {
+            pendingEnableOverlayOnResume = false;
+            if (FloatingSubtitleOverlay.HasOverlayPermission(Context))
+            {
+                Model.Settings.AndroidFloatingSubtitles = true;
+                Model.SaveSettings();
+                FloatingSubtitleOverlay.ShowForSession();
+            }
+        }
         if (isStarted) SyncAll();
         if (pendingQuickStart && IsAdded)
         {
@@ -292,7 +306,10 @@ public sealed class LiveFragment : Fragment
         liveTranslatePill = null;
         liveTranslateLabel = null;
         liveTranslateSwitch = null;
+        livePauseBtn = null;
         liveStopBtn = null;
+        liveMicBtn = null;
+        liveOverlayBtn = null;
         liveMicSilencedBadge = null;
         liveMicSilencedDot = null;
         liveMicSilencedText = null;
@@ -383,7 +400,10 @@ public sealed class LiveFragment : Fragment
         liveTranslatePill = root.FindViewById<LinearLayout>(Resource.Id.liveTranslatePill);
         liveTranslateLabel = root.FindViewById<TextView>(Resource.Id.liveTranslateLabel);
         liveTranslateSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.liveTranslateSwitch);
+        livePauseBtn = root.FindViewById<MaterialButton>(Resource.Id.livePauseBtn);
         liveStopBtn = root.FindViewById<MaterialButton>(Resource.Id.liveStopBtn);
+        liveMicBtn = root.FindViewById<TextView>(Resource.Id.liveMicBtn);
+        liveOverlayBtn = root.FindViewById<TextView>(Resource.Id.liveOverlayBtn);
         liveMicSilencedBadge = root.FindViewById<LinearLayout>(Resource.Id.liveMicSilencedBadge);
         liveMicSilencedDot = root.FindViewById<View>(Resource.Id.liveMicSilencedDot);
         liveMicSilencedText = root.FindViewById<TextView>(Resource.Id.liveMicSilencedText);
@@ -558,8 +578,23 @@ public sealed class LiveFragment : Fragment
                 if (!updatingUi) Model.SetTranslation(args.IsChecked);
             };
 
+        if (livePauseBtn != null)
+            livePauseBtn.Click += (_, _) => Model.TogglePaused();
+
         if (liveStopBtn != null)
             liveStopBtn.Click += (_, _) => Model.StopMeeting(RequireContext());
+
+        if (liveMicBtn != null)
+            liveMicBtn.Click += (_, _) => Model.ToggleMicMuted();
+
+        if (liveOverlayBtn != null)
+            liveOverlayBtn.Click += (_, _) => OnFloatingOverlayButtonClicked();
+
+        if (liveMicSilencedBadge != null)
+            liveMicSilencedBadge.Click += (_, _) =>
+            {
+                if (Model.IsMicMuted) Model.SetMicMuted(false);
+            };
 
         if (liveKeepGoingBtn != null)
             liveKeepGoingBtn.Click += (_, _) =>
@@ -598,6 +633,7 @@ public sealed class LiveFragment : Fragment
             Model.EndPending += OnEndPending;
             Model.MicSilencedChanged += OnMicSilencedChanged;
             Model.Toast += OnModelToast;
+            FloatingSubtitleOverlay.VisibilityChanged += OnFloatingOverlayVisibilityChanged;
         }
         else
         {
@@ -610,6 +646,7 @@ public sealed class LiveFragment : Fragment
             Model.EndPending -= OnEndPending;
             Model.MicSilencedChanged -= OnMicSilencedChanged;
             Model.Toast -= OnModelToast;
+            FloatingSubtitleOverlay.VisibilityChanged -= OnFloatingOverlayVisibilityChanged;
         }
     }
 
@@ -683,6 +720,59 @@ public sealed class LiveFragment : Fragment
         if (!isStarted || !Model.IsListening) return;
         RenderMicSilenced();
     });
+
+    private void OnFloatingOverlayVisibilityChanged() => Model.Ui(() =>
+    {
+        if (!isStarted || !Model.IsListening) return;
+        RenderQuickControlPills();
+    });
+
+    private void OnFloatingOverlayButtonClicked()
+    {
+        if (!IsAdded || Context == null) return;
+        if (FloatingSubtitleOverlay.IsShowing)
+        {
+            FloatingSubtitleOverlay.HideForSession();
+            RenderQuickControlPills();
+            return;
+        }
+
+        if (!FloatingSubtitleOverlay.HasOverlayPermission(Context))
+        {
+            var ctx = RequireContext();
+            activeDialog?.Dismiss();
+            activeDialog = new MaterialAlertDialogBuilder(ctx)
+                .SetTitle(L.T("需要悬浮窗权限"))!
+                .SetMessage(L.T("开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。"))!
+                .SetPositiveButton(L.T("前往授权"), (_, _) =>
+                {
+                    pendingEnableOverlayOnResume = true;
+                    try
+                    {
+                        var intent = new Intent(
+                            global::Android.Provider.Settings.ActionManageOverlayPermission,
+                            Uri.Parse($"package:{ctx.PackageName}"));
+                        StartActivity(intent);
+                    }
+                    catch
+                    {
+                        pendingEnableOverlayOnResume = false;
+                        Model.Say(L.T("无法打开系统悬浮窗设置"));
+                    }
+                })!
+                .SetNegativeButton(L.T("取消"), (_, _) => { })!
+                .Show();
+            return;
+        }
+
+        if (!Model.Settings.AndroidFloatingSubtitles)
+        {
+            Model.Settings.AndroidFloatingSubtitles = true;
+            Model.SaveSettings();
+        }
+        FloatingSubtitleOverlay.ShowForSession();
+        RenderQuickControlPills();
+    }
 
     private void SyncAll()
     {
@@ -1067,7 +1157,40 @@ public sealed class LiveFragment : Fragment
     {
         if (!IsAdded || Context == null) return;
 
-        if (liveStateText != null) liveStateText.Text = L.T("收听中");
+        var dp = Resources.DisplayMetrics!.Density;
+        var paused = Model.IsPaused;
+
+        if (liveOnAirPill != null)
+        {
+            var bg = MakeRounded(paused ? Color.Rgb(0x3A, 0x2F, 0x22) : Color.Rgb(0x24, 0x29, 0x3B), 17 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), paused ? Color.Rgb(0x70, 0x55, 0x2E) : Color.Rgb(0x32, 0x38, 0x4E));
+            liveOnAirPill.Background = bg;
+        }
+        if (liveDot != null)
+        {
+            liveDot.Background = MakeCircle(paused ? ColorWarn : ColorOnAir);
+            if (paused) liveDot.Alpha = 1f;
+        }
+        if (liveStateText != null)
+        {
+            liveStateText.Text = paused ? L.T("已暂停") : L.T("收听中");
+            liveStateText.SetTextColor(new Color(paused ? Color.Rgb(0xF3, 0xC9, 0x95) : ColorNightText));
+        }
+        if (livePauseBtn != null)
+        {
+            livePauseBtn.Text = paused ? L.T("继续") : L.T("暂停");
+            livePauseBtn.BackgroundTintList = ColorStateList.ValueOf(
+                new Color(paused ? Color.Rgb(0x3A, 0x2F, 0x22) : ColorNightRaised));
+            livePauseBtn.StrokeColor = ColorStateList.ValueOf(
+                new Color(paused ? Color.Rgb(0xD9, 0x82, 0x2B) : Color.Rgb(0x3A, 0x40, 0x58)));
+            livePauseBtn.SetTextColor(new Color(paused ? Color.Rgb(0xF3, 0xC9, 0x95) : ColorNightText));
+        }
+        if (dotAnimator != null)
+        {
+            if (paused && dotAnimator.IsRunning) dotAnimator.Pause();
+            else if (!paused && dotAnimator.IsPaused) dotAnimator.Resume();
+        }
+
         if (liveTranslateLabel != null) liveTranslateLabel.Text = L.T("翻译");
         if (liveStopBtn != null) liveStopBtn.Text = L.T("结束");
         if (liveKeepGoingBtn != null) liveKeepGoingBtn.Text = L.T("继续记录");
@@ -1078,6 +1201,7 @@ public sealed class LiveFragment : Fragment
         if (liveLinesEmptyHint != null) liveLinesEmptyHint.Text = L.T("会议开始后，听到的对话会一句句出现在这里。");
         if (liveDraftWho != null) liveDraftWho.Text = L.T("正在说…");
 
+        RenderQuickControlPills();
         RenderTranslatePill();
         RenderClock();
         RenderMicSilenced();
@@ -1085,7 +1209,33 @@ public sealed class LiveFragment : Fragment
         SelectSubTab(showNotes);
         SyncLines(scrollIfNearBottom: true);
         RenderNotes();
-        RenderDraftBar(Model.CurrentSubtitle ?? new MeetingController.Subtitle("", "", false));
+        RenderDraftBar(paused ? new MeetingController.Subtitle("", "", false) : (Model.CurrentSubtitle ?? new MeetingController.Subtitle("", "", false)));
+    }
+
+    private void RenderQuickControlPills()
+    {
+        if (!IsAdded) return;
+        var dp = Resources.DisplayMetrics!.Density;
+
+        if (liveMicBtn != null)
+        {
+            var muted = Model.IsMicMuted;
+            liveMicBtn.Text = muted ? "🔇 " + L.T("已闭麦") : "🎙 " + L.T("闭麦");
+            var bg = MakeRounded(muted ? Color.Rgb(0x3B, 0x23, 0x2D) : Color.Rgb(0x24, 0x29, 0x3B), 16 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), muted ? Color.Rgb(0x8A, 0x3B, 0x4C) : Color.Rgb(0x32, 0x38, 0x4E));
+            liveMicBtn.Background = bg;
+            liveMicBtn.SetTextColor(new Color(muted ? Color.Rgb(0xFF, 0x80, 0x8B) : ColorNightText));
+        }
+
+        if (liveOverlayBtn != null)
+        {
+            var showing = FloatingSubtitleOverlay.IsShowing;
+            liveOverlayBtn.Text = showing ? "💬 " + L.T("悬浮字幕") + " · " + L.T("开") : "💬 " + L.T("悬浮字幕");
+            var bg = MakeRounded(showing ? Color.Rgb(0x28, 0x30, 0x56) : Color.Rgb(0x24, 0x29, 0x3B), 16 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(showing ? ColorPrimary : Color.Rgb(0x32, 0x38, 0x4E)));
+            liveOverlayBtn.Background = bg;
+            liveOverlayBtn.SetTextColor(new Color(showing ? Color.Rgb(0xC5, 0xCD, 0xFF) : ColorNightMuted));
+        }
     }
 
     private void RenderTranslatePill()
@@ -1129,9 +1279,32 @@ public sealed class LiveFragment : Fragment
 
     private void RenderMicSilenced()
     {
-        if (liveMicSilencedBadge == null || liveMicSilencedText == null) return;
-        liveMicSilencedText.Text = L.T("麦克风被系统静音");
-        liveMicSilencedBadge.Visibility = Model.IsMicSilenced ? ViewStates.Visible : ViewStates.Gone;
+        if (liveMicSilencedBadge == null || liveMicSilencedText == null || !IsAdded) return;
+        var dp = Resources.DisplayMetrics!.Density;
+        if (Model.IsMicMuted)
+        {
+            var bg = MakeRounded(Color.Rgb(0x3B, 0x23, 0x2D), 10 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0x6A, 0x34, 0x43));
+            liveMicSilencedBadge.Background = bg;
+            if (liveMicSilencedDot != null) liveMicSilencedDot.Background = MakeCircle(ColorDanger);
+            liveMicSilencedText.SetTextColor(new Color(Color.Rgb(0xFF, 0x9A, 0xA4)));
+            liveMicSilencedText.Text = L.T("麦克风已闭麦，点此取消闭麦");
+            liveMicSilencedBadge.Visibility = ViewStates.Visible;
+        }
+        else if (Model.IsMicSilenced)
+        {
+            var bg = MakeRounded(Color.Rgb(0x3A, 0x2F, 0x22), 10 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0x5E, 0x48, 0x2C));
+            liveMicSilencedBadge.Background = bg;
+            if (liveMicSilencedDot != null) liveMicSilencedDot.Background = MakeCircle(ColorWarn);
+            liveMicSilencedText.SetTextColor(new Color(Color.Rgb(0xF3, 0xC9, 0x95)));
+            liveMicSilencedText.Text = L.T("麦克风被系统静音");
+            liveMicSilencedBadge.Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            liveMicSilencedBadge.Visibility = ViewStates.Gone;
+        }
     }
 
     private void RenderEndBanner()
@@ -1154,9 +1327,8 @@ public sealed class LiveFragment : Fragment
     private void RenderClock()
     {
         if (liveClockText == null) return;
-        var session = Model.LiveSessionId is { } id ? Model.Store.Get(id) : null;
-        var seconds = session != null
-            ? Math.Max(0, (DateTime.UtcNow - session.StartedAt.ToUniversalTime()).TotalSeconds)
+        var seconds = Model.Meeting?.IsListening == true
+            ? Model.Meeting.ElapsedSeconds
             : 0;
         liveClockText.Text = TranscriptExport.Clock(seconds);
     }
@@ -1603,6 +1775,11 @@ public sealed class LiveFragment : Fragment
             dotAnimator.RepeatMode = ValueAnimatorRepeatMode.Reverse;
             dotAnimator.RepeatCount = ValueAnimator.Infinite;
             dotAnimator.Start();
+            if (Model.IsPaused)
+            {
+                dotAnimator.Pause();
+                liveDot.Alpha = 1f;
+            }
         }
     }
 

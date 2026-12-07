@@ -88,6 +88,7 @@
                             <TextBlock Text="{local:Loc Key='字幕'}" Margin="5,0,0,1" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="PauseBtn" Content="{local:Loc Key='暂停'}" Style="{StaticResource NightBtn}" Margin="0,0,6,0" Visibility="Collapsed" Click="Pause_Click"/>
                     <Button x:Name="StartBtn" Content="{local:Loc Key='开始新会议'}" Style="{StaticResource PrimaryBtn}" Padding="10,3" Visibility="Collapsed" Click="Start_Click"/>
                     <Button x:Name="StopBtn" Content="{local:Loc Key='结束会议'}" Style="{StaticResource NightBtn}" Click="Stop_Click"/>
                     <Button Content="{local:Loc Key='收起'}" Style="{StaticResource NightBtn}" Background="Transparent" BorderBrush="Transparent"

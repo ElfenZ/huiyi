@@ -4245,4 +4245,67 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
     <value>Bilibili 音声ファイルが大きすぎるためインポートできません</value>
   </data>
+  <data name="暂停" xml:space="preserve">
+    <value>一時停止</value>
+  </data>
+  <data name="继续" xml:space="preserve">
+    <value>再開</value>
+  </data>
+  <data name="已暂停" xml:space="preserve">
+    <value>一時停止中</value>
+  </data>
+  <data name="暂停会议" xml:space="preserve">
+    <value>会議を一時停止</value>
+  </data>
+  <data name="继续会议" xml:space="preserve">
+    <value>会議を再開</value>
+  </data>
+  <data name="会议已暂停" xml:space="preserve">
+    <value>会議は一時停止中です</value>
+  </data>
+  <data name="暂停收听（不结束本场会议）" xml:space="preserve">
+    <value>会議を終了せずに音声認識を一時停止</value>
+  </data>
+  <data name="继续收听本场会议" xml:space="preserve">
+    <value>この会議の音声認識を再開</value>
+  </data>
+  <data name="会议已暂停，点「继续」恢复收听" xml:space="preserve">
+    <value>一時停止中。「再開」を押してリスニングを再開します</value>
+  </data>
+  <data name="有人说话时字幕会出现在这里" xml:space="preserve">
+    <value>誰かが話すとここに字幕が表示されます</value>
+  </data>
+  <data name="正在说" xml:space="preserve">
+    <value>発話中</value>
+  </data>
+  <data name="{0} · 已暂停（单击打开面板，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 一時停止中（クリックでパネル、右クリックで再開・終了）</value>
+  </data>
+  <data name=" · 已暂停" xml:space="preserve">
+    <value> · 一時停止中</value>
+  </data>
+  <data name="闭麦" xml:space="preserve">
+    <value>ミュート</value>
+  </data>
+  <data name="已闭麦" xml:space="preserve">
+    <value>ミュート中</value>
+  </data>
+  <data name="已闭麦 · 暂停拾音" xml:space="preserve">
+    <value>マイクミュート中</value>
+  </data>
+  <data name="麦克风已闭麦，点此取消闭麦" xml:space="preserve">
+    <value>マイクはミュート中です。タップして解除</value>
+  </data>
+  <data name="开" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。" xml:space="preserve">
+    <value>フローティング字幕には「他のアプリの上に重ねて表示」権限が必要です。許可後に戻ると自動でオンになります。</value>
+  </data>
+  <data name="前往授权" xml:space="preserve">
+    <value>権限を許可</value>
+  </data>
+  <data name="无法打开系统悬浮窗设置" xml:space="preserve">
+    <value>オーバーレイ権限設定を開けません</value>
+  </data>
 </root>

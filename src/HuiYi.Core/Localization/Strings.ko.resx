@@ -4245,4 +4245,67 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
     <value>Bilibili 오디오 파일이 너무 커서 가져올 수 없습니다</value>
   </data>
+  <data name="暂停" xml:space="preserve">
+    <value>일시정지</value>
+  </data>
+  <data name="继续" xml:space="preserve">
+    <value>재개</value>
+  </data>
+  <data name="已暂停" xml:space="preserve">
+    <value>일시정지됨</value>
+  </data>
+  <data name="暂停会议" xml:space="preserve">
+    <value>회의 일시정지</value>
+  </data>
+  <data name="继续会议" xml:space="preserve">
+    <value>회의 재개</value>
+  </data>
+  <data name="会议已暂停" xml:space="preserve">
+    <value>회의가 일시정지되었습니다</value>
+  </data>
+  <data name="暂停收听（不结束本场会议）" xml:space="preserve">
+    <value>회의를 종료하지 않고 듣기 일시정지</value>
+  </data>
+  <data name="继续收听本场会议" xml:space="preserve">
+    <value>현재 회의 듣기 재개</value>
+  </data>
+  <data name="会议已暂停，点「继续」恢复收听" xml:space="preserve">
+    <value>일시정지됨. 「재개」를 눌러 다시 들으세요</value>
+  </data>
+  <data name="有人说话时字幕会出现在这里" xml:space="preserve">
+    <value>누군가 말하면 자막이 여기에 표시됩니다</value>
+  </data>
+  <data name="正在说" xml:space="preserve">
+    <value>말하는 중</value>
+  </data>
+  <data name="{0} · 已暂停（单击打开面板，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 일시정지됨(클릭하여 패널 열기, 우클릭하여 재개/종료)</value>
+  </data>
+  <data name=" · 已暂停" xml:space="preserve">
+    <value> · 일시정지됨</value>
+  </data>
+  <data name="闭麦" xml:space="preserve">
+    <value>음소거</value>
+  </data>
+  <data name="已闭麦" xml:space="preserve">
+    <value>음소거됨</value>
+  </data>
+  <data name="已闭麦 · 暂停拾音" xml:space="preserve">
+    <value>마이크 음소거됨</value>
+  </data>
+  <data name="麦克风已闭麦，点此取消闭麦" xml:space="preserve">
+    <value>마이크가 음소거되었습니다. 탭하여 해제</value>
+  </data>
+  <data name="开" xml:space="preserve">
+    <value>켜짐</value>
+  </data>
+  <data name="开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。" xml:space="preserve">
+    <value>플로팅 자막을 사용하려면 '다른 앱 위에 표시' 권한이 필요합니다. 허용 후 돌아오면 자동으로 켜집니다.</value>
+  </data>
+  <data name="前往授权" xml:space="preserve">
+    <value>권한 허용</value>
+  </data>
+  <data name="无法打开系统悬浮窗设置" xml:space="preserve">
+    <value>오버레이 권한 설정을 열 수 없습니다</value>
+  </data>
 </root>
