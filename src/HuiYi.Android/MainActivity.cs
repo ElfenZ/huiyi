@@ -29,6 +29,15 @@ namespace HuiYi.App;
         | ConfigChanges.ScreenSize
         | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize)]
+[IntentFilter(
+    [Intent.ActionSend],
+    Categories = [Intent.CategoryDefault],
+    DataMimeTypes = ["audio/*", "video/*", "application/ogg"])]
+[IntentFilter(
+    [Intent.ActionView],
+    Categories = [Intent.CategoryDefault],
+    DataSchemes = [ContentResolver.SchemeContent, ContentResolver.SchemeFile],
+    DataMimeTypes = ["audio/*", "video/*", "application/ogg"])]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
 public sealed class MainActivity : AppCompatActivity
 {
@@ -162,6 +171,149 @@ public sealed class MainActivity : AppCompatActivity
                     live.TriggerQuickStart();
                 }
             }
+            return;
+        }
+
+        if (action is Intent.ActionSend or Intent.ActionView)
+        {
+            HandleIncomingMediaIntent(intent!);
+        }
+    }
+
+    private void HandleIncomingMediaIntent(Intent intent)
+    {
+        var uri = ExtractSharedMediaUri(intent);
+        // Consume immediately so rotation or Activity recreation never re-imports the same shared file.
+        intent.SetAction(null);
+        intent.SetData(null);
+        intent.RemoveExtra(Intent.ExtraStream);
+        intent.ClipData = null;
+
+        if (uri == null || !IsAllowedExternalMediaUri(uri))
+        {
+            Model.Say(L.T("无法读取所选文件，请重新选择"));
+            return;
+        }
+
+        if (Model.IsListening)
+        {
+            Model.Say(L.T("请先结束当前会议再导入音视频"));
+            return;
+        }
+
+        if (!Model.Settings.OnboardingDone || !Model.Models.Ready)
+        {
+            Model.Say(L.T("请先完成识别模型下载"));
+            if (!setupLaunched)
+            {
+                setupLaunched = true;
+                OpenSetup();
+            }
+            return;
+        }
+
+        // Open the descriptor immediately while the Activity holds the temporary URI grant
+        // so OEM ROMs (MIUI/HyperOS, etc.) cannot revoke permission before background decoding starts.
+        ParcelFileDescriptor? fd = null;
+        var title = L.T("导入音视频");
+        try
+        {
+            title = AndroidMediaDecoder.ResolveTitle(this, uri);
+            fd = ContentResolver?.OpenFileDescriptor(uri, "r");
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"share: open failed ({ex.GetType().Name})");
+        }
+
+        if (fd == null)
+        {
+            Model.Say(L.T("无法读取所选文件，请重新选择"));
+            return;
+        }
+
+        SelectTab(Resource.Id.nav_records);
+        if (SupportFragmentManager.IsDestroyed)
+        {
+            try { fd.Close(); } catch { }
+            try { fd.Dispose(); } catch { }
+            return;
+        }
+
+        if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is not RecordsFragment)
+        {
+            currentTabId = Resource.Id.nav_records;
+            ShowTab(Resource.Id.nav_records);
+            CoordinateChrome();
+        }
+        SupportFragmentManager.ExecutePendingTransactions();
+
+        if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is RecordsFragment records)
+        {
+            records.ImportSharedMedia(fd, title);
+        }
+        else
+        {
+            try { fd.Close(); } catch { }
+            try { fd.Dispose(); } catch { }
+        }
+    }
+
+    private static Android.Net.Uri? ExtractSharedMediaUri(Intent intent)
+    {
+        if (intent.Action == Intent.ActionSend)
+        {
+            Android.Net.Uri? extra = null;
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                extra = intent.GetParcelableExtra(Intent.ExtraStream, Java.Lang.Class.FromType(typeof(Android.Net.Uri))) as Android.Net.Uri;
+            }
+            else
+            {
+#pragma warning disable CA1422
+                extra = intent.GetParcelableExtra(Intent.ExtraStream) as Android.Net.Uri;
+#pragma warning restore CA1422
+            }
+            if (extra != null) return extra;
+            return intent.ClipData is { ItemCount: > 0 } sendClip ? sendClip.GetItemAt(0)?.Uri : null;
+        }
+
+        if (intent.Action == Intent.ActionView)
+        {
+            if (intent.Data != null) return intent.Data;
+            return intent.ClipData is { ItemCount: > 0 } viewClip ? viewClip.GetItemAt(0)?.Uri : null;
+        }
+
+        return null;
+    }
+
+    private bool IsAllowedExternalMediaUri(Android.Net.Uri uri)
+    {
+        var scheme = uri.Scheme;
+        if (string.Equals(scheme, ContentResolver.SchemeContent, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.Equals(scheme, ContentResolver.SchemeFile, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var rawPath = uri.Path;
+        if (string.IsNullOrWhiteSpace(rawPath)) return false;
+        try
+        {
+            var canonical = new Java.IO.File(rawPath).CanonicalPath;
+            var privateRoot = ApplicationInfo?.DataDir is { Length: > 0 } dir
+                ? new Java.IO.File(dir).CanonicalPath
+                : null;
+            if (!string.IsNullOrEmpty(privateRoot)
+                && (canonical.Equals(privateRoot, StringComparison.Ordinal)
+                    || canonical.StartsWith(privateRoot + "/", StringComparison.Ordinal)))
+            {
+                return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 

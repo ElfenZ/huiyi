@@ -76,7 +76,19 @@ public sealed class AndroidMediaDecoder
             ?? throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
 
         var title = ResolveTitle(appContext, uri);
-        ParcelFileDescriptor? fd = null;
+        var fd = resolver.OpenFileDescriptor(uri, "r")
+            ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
+        return Open(fd, title);
+    }
+
+    /// Probes the first audio track from a pre-opened `ParcelFileDescriptor` (taking ownership of `fd`
+    /// and closing it on error or source disposal). Used for external share intents so temporary URI
+    /// grants captured on the Activity survive background handoff on OEM ROMs.
+    public static (string Title, double Duration, IFiniteAudioSource Source) Open(ParcelFileDescriptor fd, string title)
+    {
+        ArgumentNullException.ThrowIfNull(fd);
+        var resolvedTitle = string.IsNullOrWhiteSpace(title) ? L.T("导入音视频") : title.Trim();
+        ParcelFileDescriptor? ownedFd = fd;
         MediaExtractor? extractor = null;
         MediaFormat? selectedFormat = null;
         string? selectedMime = null;
@@ -84,9 +96,7 @@ public sealed class AndroidMediaDecoder
 
         try
         {
-            fd = resolver.OpenFileDescriptor(uri, "r")
-                ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
-            var nativeFd = fd.FileDescriptor
+            var nativeFd = ownedFd.FileDescriptor
                 ?? throw new IOException("Invalid native file descriptor.");
 
             extractor = new MediaExtractor();
@@ -132,7 +142,7 @@ public sealed class AndroidMediaDecoder
             var (bitsPerSample, isFloat) = ReadPcmFormat(selectedFormat, defaultBits: 16, defaultFloat: false);
 
             var source = new AndroidMediaFileSource(
-                fd,
+                ownedFd,
                 extractor,
                 selectedFormat,
                 selectedMime,
@@ -142,19 +152,19 @@ public sealed class AndroidMediaDecoder
                 isFloat);
 
             // Ownership transferred to AndroidMediaFileSource.
-            fd = null;
+            ownedFd = null;
             extractor = null;
             selectedFormat = null;
 
-            return (title, durationUs / 1_000_000.0, source);
+            return (resolvedTitle, durationUs / 1_000_000.0, source);
         }
         catch
         {
             try { selectedFormat?.Dispose(); } catch { }
             try { extractor?.Release(); } catch { }
             try { extractor?.Dispose(); } catch { }
-            try { fd?.Close(); } catch { }
-            try { fd?.Dispose(); } catch { }
+            try { ownedFd?.Close(); } catch { }
+            try { ownedFd?.Dispose(); } catch { }
             throw;
         }
     }
