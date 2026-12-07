@@ -10,7 +10,7 @@ public static class MediaImport
     /// WAV file and keeps it only on successful recognition (incomplete files are deleted on error,
     /// cancellation, or empty recognition).
     public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
-        Recognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token,
+        ISpeechRecognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token,
         string? saveAudioWavPath = null)
     {
         ArgumentNullException.ThrowIfNull(source);

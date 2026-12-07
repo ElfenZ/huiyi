@@ -842,13 +842,18 @@ public sealed class LiveFragment : Fragment
 
         // Tile 1: Speech Model
         if (readyTileModelLabel != null) readyTileModelLabel.Text = L.T("语音模型");
+        var useRemoteAsr = Model.Settings.UseRemoteAsr;
         if (readyTileModelValue != null)
-            readyTileModelValue.Text = ready ? ShortAsrName(active) : L.T("未下载");
+            readyTileModelValue.Text = useRemoteAsr
+                ? L.T(RemoteAsrPresets.Find(Model.Settings.RemoteAsr.Provider).NameKey)
+                : ready ? ShortAsrName(active) : L.T("未下载");
         if (readyTileModelDot != null)
             readyTileModelDot.Background = MakeCircle(ready ? ColorOnAir : ColorWarn);
         if (readyTileModelState != null)
         {
-            readyTileModelState.Text = ready ? L.T("已就绪") : L.T("去下载");
+            readyTileModelState.Text = useRemoteAsr
+                ? (ready ? L.T("远程 ASR") : L.T("待配置"))
+                : (ready ? L.T("已就绪") : L.T("去下载"));
             readyTileModelState.SetTextColor(new Color(ready ? ColorOnAir : ColorWarn));
         }
 

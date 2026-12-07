@@ -23,6 +23,8 @@ public partial class SettingsWindow : Window
     private bool cloneEnrolling;
     private bool clonePreviewing;
     private bool cloneVoiceIdDirty;
+    private bool remoteAsrKeyDirty;
+    private bool remoteAsrTesting;
     private bool closing;
 
     public SettingsWindow(AppModel model)
@@ -124,6 +126,7 @@ public partial class SettingsWindow : Window
         _ = RefreshDevices();
         RenderVoices();
         RenderVoiceClone(reloadFields: true);
+        InitRemoteAsrUi();
         RenderModels();
         InitSyncUi();
         loading = false;
@@ -1496,13 +1499,24 @@ public partial class SettingsWindow : Window
     {
         var active = model.ActiveAsrModel;
         var activeInfo = AsrModels.InfoOf(active);
-        UiText.Set(ModelState, "Text", () => model.ModelsReady
-            ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
-            : L.T("识别模型未下载，首次收听前会自动下载"));
+        var useRemote = model.Settings.UseRemoteAsr;
+        var remotePreset = RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider);
+        UiText.Set(ModelState, "Text", () => useRemote
+            ? L.F("当前模型：远程 · {0}", L.T(remotePreset.NameKey))
+            : model.ModelsReady
+                ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+                : L.T("识别模型未下载，首次收听前会自动下载"));
 
         var busy = model.IsListening;
         AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
+        AsrEngineLocal.IsEnabled = !busy && downloadingModel == null;
+        AsrEngineRemote.IsEnabled = !busy && downloadingModel == null;
+        var showingRemote = AsrEngineRemote.IsChecked == true;
+        LocalAsrPanel.Visibility = showingRemote ? Visibility.Collapsed : Visibility.Visible;
+        RemoteAsrPanel.Visibility = showingRemote ? Visibility.Visible : Visibility.Collapsed;
+        RemoteAsrSaveBtn.IsEnabled = !busy && !remoteAsrTesting;
+        RemoteAsrTestBtn.IsEnabled = !remoteAsrTesting;
+        AsrLangPanel.Visibility = !showingRemote && AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
 
         AsrModelList.Children.Clear();
@@ -1593,6 +1607,198 @@ public partial class SettingsWindow : Window
 
             card.Child = stack;
             AsrModelList.Children.Add(card);
+        }
+    }
+
+    private void InitRemoteAsrUi()
+    {
+        var prevLoading = loading;
+        loading = true;
+        var cfg = model.Settings.RemoteAsr;
+        AsrEngineLocal.IsChecked = !model.Settings.UseRemoteAsr;
+        AsrEngineRemote.IsChecked = model.Settings.UseRemoteAsr;
+
+        Fill(RemoteAsrProviderBox, RemoteAsrPresets.All.Select(p => (p.Id, L.T(p.NameKey))).ToArray(), cfg.Provider);
+        Fill(RemoteAsrProtocolBox, [
+            (RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"),
+            (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
+        ], RemoteAsrProtocols.Normalize(cfg.Protocol));
+        RemoteAsrUrlBox.Text = cfg.BaseUrl;
+        RemoteAsrModelBox.Text = cfg.Model;
+        Fill(RemoteAsrLangBox, [
+            ("auto", L.T("自动检测")),
+            ("zh", "中文 (zh)"),
+            ("en", "English (en)"),
+            ("ja", "日本語 (ja)"),
+            ("ko", "한국어 (ko)"),
+            ("yue", "粤语 (yue)"),
+            ("fr", "Français (fr)"),
+            ("de", "Deutsch (de)"),
+            ("es", "Español (es)"),
+            ("ru", "Русский (ru)"),
+        ], cfg.Language);
+        Fill(RemoteAsrTimeoutBox, new[] { 10, 15, 20, 30, 45 }.Select(sec => (sec.ToString(), L.F("{0} 秒", sec))).ToArray(), cfg.EffectiveTimeoutSeconds().ToString());
+        RemoteAsrFallbackOn.IsChecked = cfg.FallbackToLocal;
+        RemoteAsrKeyBox.Password = "";
+        remoteAsrKeyDirty = false;
+        UpdateRemoteAsrFieldStates();
+        RemoteAsrStatus.Text = "";
+        loading = prevLoading;
+    }
+
+    private void UpdateRemoteAsrFieldStates()
+    {
+        var proto = RemoteAsrProtocols.Normalize(TagOf(RemoteAsrProtocolBox));
+        var isDeepSeek = proto == RemoteAsrProtocols.DeepSeek;
+        RemoteAsrModelRow.Visibility = isDeepSeek ? Visibility.Collapsed : Visibility.Visible;
+
+        var preset = RemoteAsrPresets.Find(TagOf(RemoteAsrProviderBox));
+        var hasSavedKey = !string.IsNullOrWhiteSpace(AIKey.Read(RemoteAsrSettings.KeyId));
+        RemoteAsrKeyHint.Text = hasSavedKey
+            ? L.T("已保存加密密钥（留空则保持不变；输入新值保存可更新）。密钥仅加密存于本机，不会写入设置或日志。")
+            : preset.RequiresKey
+                ? L.T("密钥仅加密保存在本机，不会写入设置、日志或导出文件。")
+                : L.T("自建内网服务若无需鉴权可留空。");
+    }
+
+    private async void AsrEngine_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var wantRemote = AsrEngineRemote.IsChecked == true;
+        if (model.IsListening)
+        {
+            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            var prev = loading;
+            loading = true;
+            AsrEngineLocal.IsChecked = !model.Settings.UseRemoteAsr;
+            AsrEngineRemote.IsChecked = model.Settings.UseRemoteAsr;
+            loading = prev;
+            return;
+        }
+        RenderModels();
+        if (!wantRemote && model.Settings.UseRemoteAsr)
+        {
+            await model.ApplyRemoteAsrSettings(useRemote: false, model.Settings.RemoteAsr);
+            RenderModels();
+            model.Say(L.T("已切换回本机语音识别"));
+        }
+    }
+
+    private void RemoteAsrProvider_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        var preset = RemoteAsrPresets.Find(TagOf(RemoteAsrProviderBox));
+        var prev = loading;
+        loading = true;
+        Fill(RemoteAsrProtocolBox, [
+            (RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"),
+            (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
+        ], preset.Protocol);
+        RemoteAsrUrlBox.Text = preset.DefaultBaseUrl;
+        RemoteAsrModelBox.Text = preset.DefaultModel;
+        loading = prev;
+        UpdateRemoteAsrFieldStates();
+        RemoteAsrStatus.Text = "";
+    }
+
+    private void RemoteAsrProtocol_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        UpdateRemoteAsrFieldStates();
+    }
+
+    private void RemoteAsrKey_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!loading) remoteAsrKeyDirty = true;
+    }
+
+    private RemoteAsrSettings ReadRemoteAsrForm()
+    {
+        var timeoutSec = int.TryParse(TagOf(RemoteAsrTimeoutBox), out var sec) ? sec : 15;
+        return new RemoteAsrSettings
+        {
+            Provider = string.IsNullOrWhiteSpace(TagOf(RemoteAsrProviderBox)) ? RemoteAsrPresets.DeepSeek : TagOf(RemoteAsrProviderBox),
+            Protocol = RemoteAsrProtocols.Normalize(TagOf(RemoteAsrProtocolBox)),
+            BaseUrl = RemoteAsrUrlBox.Text.Trim(),
+            Model = RemoteAsrModelBox.Text.Trim(),
+            Language = string.IsNullOrWhiteSpace(TagOf(RemoteAsrLangBox)) ? "auto" : TagOf(RemoteAsrLangBox),
+            TimeoutSeconds = timeoutSec,
+            FallbackToLocal = RemoteAsrFallbackOn.IsChecked == true,
+        };
+    }
+
+    private string? EffectiveRemoteAsrKeyForForm()
+    {
+        var typed = RemoteAsrKeyBox.Password.Trim();
+        if (typed.Length > 0) return typed;
+        return AIKey.Read(RemoteAsrSettings.KeyId);
+    }
+
+    private async void RemoteAsrTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (remoteAsrTesting) return;
+        remoteAsrTesting = true;
+        RemoteAsrStatus.Foreground = Theme.Grey;
+        RemoteAsrStatus.Text = L.T("正在测试连接…");
+        RenderModels();
+        try
+        {
+            var cfg = ReadRemoteAsrForm();
+            var result = await RemoteAsrRecognizer.TestConnectionAsync(cfg, EffectiveRemoteAsrKeyForForm());
+            RemoteAsrStatus.Foreground = result.Ok ? Theme.OnAir : Theme.Warn;
+            RemoteAsrStatus.Text = result.Message;
+        }
+        finally
+        {
+            remoteAsrTesting = false;
+            RenderModels();
+        }
+    }
+
+    private async void RemoteAsrSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
+        var cfg = ReadRemoteAsrForm();
+        if (!cfg.HasValidEndpoint())
+        {
+            RemoteAsrStatus.Foreground = Theme.Warn;
+            RemoteAsrStatus.Text = L.T("请输入有效的远程 ASR 接口地址");
+            return;
+        }
+        var preset = RemoteAsrPresets.Find(cfg.Provider);
+        var effectiveKey = EffectiveRemoteAsrKeyForForm();
+        if (preset.RequiresKey && string.IsNullOrWhiteSpace(effectiveKey))
+        {
+            RemoteAsrStatus.Foreground = Theme.Warn;
+            RemoteAsrStatus.Text = L.T("请先填写远程 ASR 的 API Key");
+            return;
+        }
+
+        RemoteAsrSaveBtn.IsEnabled = false;
+        RemoteAsrStatus.Foreground = Theme.Grey;
+        RemoteAsrStatus.Text = L.T("正在保存并应用…");
+        try
+        {
+            var keyToSave = RemoteAsrKeyBox.Password.Trim();
+            var saveKey = remoteAsrKeyDirty && (keyToSave.Length > 0 || !preset.RequiresKey);
+            var ok = await model.ApplyRemoteAsrSettings(useRemote: true, cfg, keyToSave, apiKeyTouched: saveKey);
+            if (saveKey)
+            {
+                RemoteAsrKeyBox.Password = "";
+                remoteAsrKeyDirty = false;
+            }
+            UpdateRemoteAsrFieldStates();
+            RenderModels();
+            if (ok)
+            {
+                RemoteAsrStatus.Foreground = Theme.OnAir;
+                RemoteAsrStatus.Text = L.T("已启用远程 ASR");
+                model.Say(L.F("已切换为远程 ASR：{0}", L.T(preset.NameKey)));
+            }
+        }
+        finally
+        {
+            RemoteAsrSaveBtn.IsEnabled = !model.IsListening && !remoteAsrTesting;
         }
     }
 

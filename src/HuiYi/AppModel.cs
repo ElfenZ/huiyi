@@ -31,7 +31,7 @@ public sealed class AppModel
     public SpeakEngine? Speak { get; private set; }
     /// 同声传译's microphone switch: CABLE Output as the system mic while it is on.
     public MicRouting Routing { get; }
-    public Recognizer? Recognizer { get; private set; }
+    public ISpeechRecognizer? Recognizer { get; private set; }
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
@@ -93,7 +93,9 @@ public sealed class AppModel
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Models.IsReady(ActiveAsrModel);
+    public bool ModelsReady => Settings.UseRemoteAsr
+        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
+        : Models.IsReady(ActiveAsrModel);
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -176,20 +178,44 @@ public sealed class AppModel
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
-        var rec = new Recognizer(Models, model: asrModel, language: asrLang)
+        var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
+        ISpeechRecognizer rec;
+        TimeSpan? partialEvery;
+        float maxSpeech;
+        if (useRemote)
         {
-            Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
-        };
-        // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
-        // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
-        // and pace live drafts by model speed (backlog guard skips drafts if behind).
-        var partialEvery = asrModel switch
+            rec = new RemoteAsrRecognizer(
+                Settings.RemoteAsr,
+                localFallbackFactory: () => Models.IsReady(asrModel)
+                    ? new Recognizer(Models, model: asrModel, language: asrLang)
+                    : null,
+                onRemoteFailure: Say)
+            {
+                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
+            };
+            // Remote HTTP ASR runs once per completed sentence (or ~10 s acoustic energy valley) to avoid
+            // 0.6 s draft request storms while keeping latency ~0.5-1.2 s and local CPU near zero.
+            partialEvery = TimeSpan.Zero;
+            maxSpeech = 10f;
+        }
+        else
         {
-            AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
-            AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
-            _ => (TimeSpan?)null,
-        };
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f);
+            rec = new Recognizer(Models, model: asrModel, language: asrLang)
+            {
+                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
+            };
+            // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
+            // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
+            // and pace live drafts by model speed (backlog guard skips drafts if behind).
+            partialEvery = asrModel switch
+            {
+                AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
+                AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
+                _ => (TimeSpan?)null,
+            };
+            maxSpeech = 12f;
+        }
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: maxSpeech);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -233,7 +259,9 @@ public sealed class AppModel
         Recognizer = rec;
         Meeting = meeting;
         Speak = speak;
-        Log.Debug($"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
+        Log.Debug(useRemote
+            ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
+            : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
     }
 
     private void UnloadEngines()
@@ -252,10 +280,53 @@ public sealed class AppModel
         try { oldPrints?.Dispose(); } catch { }
     }
 
+    /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
+    public async Task<bool> ApplyRemoteAsrSettings(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
+    {
+        if (IsListening) return false;
+        if (apiKeyTouched)
+        {
+            if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
+            else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
+        }
+        Settings.UseRemoteAsr = useRemote;
+        Settings.RemoteAsr = config.Clone();
+        Settings.Save();
+
+        if (useRemote && !Models.IsVadReady)
+        {
+            try
+            {
+                await Models.EnsureVadAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"remote-asr: vad download failed ({ex.GetType().Name})");
+                Say(L.T("下载语音检测模型失败，请检查网络后重试"));
+                return false;
+            }
+        }
+
+        if (loading != null)
+        {
+            try { await loading; } catch { }
+        }
+        UnloadEngines();
+        StateChanged?.Invoke();
+        if (ModelsReady)
+        {
+            var ok = await EnsureEngines();
+            StateChanged?.Invoke();
+            return ok;
+        }
+        return true;
+    }
+
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
         if (IsListening) return false;
+        Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();

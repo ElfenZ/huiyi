@@ -46,7 +46,7 @@ public sealed class ListenEngine : IDisposable
     /// pauses) would cost more on every refresh, and the finished line is decoded whole anyway.
     private const int PartialSeconds = 6;
 
-    private readonly Recognizer recognizer;
+    private readonly ISpeechRecognizer recognizer;
     private readonly ModelStore models;
     private readonly TimeSpan partialEvery;
     private readonly float vadThreshold;
@@ -98,7 +98,7 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
-    public ListenEngine(Recognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f, float maxSpeech = MaxSpeech)
+    public ListenEngine(ISpeechRecognizer recognizer, ModelStore models, TimeSpan? partialEvery = null, float vadThreshold = 0.5f, float maxSpeech = MaxSpeech)
     {
         this.recognizer = recognizer;
         this.models = models;
@@ -522,7 +522,7 @@ public sealed class ListenEngine : IDisposable
                     {
                         var full = Slice(history, runStart, fed);
                         long cutAt;
-                        if (!AsrModels.IsWhisper(recognizer.Model))
+                        if (!recognizer.IsRemote && !AsrModels.IsWhisper(recognizer.Model))
                         {
                             var whole = recognizer.Recognize(full);
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)

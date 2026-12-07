@@ -177,8 +177,19 @@ public sealed class ModelStore
 
     /// Present with the right size; the hash is checked once after download and remembered.
     public bool Ready => IsReady(AsrModel.SenseVoice);
+    public bool IsVadReady => Files.First(f => f.RelativePath == "silero_vad.onnx") is var vad
+        && new FileInfo(PathOf(vad.RelativePath)) is { Exists: true } info
+        && vad.Fits(info.Length)
+        && File.Exists(PathOf(vad.RelativePath) + ".ok");
     public bool IsReady(AsrModel model) => FilesFor(model).All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
                                                                     && File.Exists(PathOf(f.RelativePath) + ".ok"));
+
+    /// Ensures only the lightweight (~1.8 MB) Silero VAD model is present, for remote ASR mode without local ASR weights.
+    public Task EnsureVadAsync(IProgress<(long Done, long Total)>? progress = null, CancellationToken ct = default)
+    {
+        var vadFiles = Files.Where(f => f.RelativePath == "silero_vad.onnx").ToArray();
+        return DownloadFilesAsync(vadFiles, progress, ct, PreferChinaMirror);
+    }
 
     /// Deletes only the ASR-specific files for `model`, keeping shared VAD & voiceprint models intact.
     public void DeleteAsr(AsrModel model)
@@ -200,10 +211,11 @@ public sealed class ModelStore
         Download(AsrModel.SenseVoice, progress, ct, preferChinaMirror);
 
     /// Downloads all required files for the chosen ASR model (including shared VAD & voiceprint models).
-    public async Task Download(AsrModel model, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool? preferChinaMirror = null)
+    public Task Download(AsrModel model, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool? preferChinaMirror = null) =>
+        DownloadFilesAsync(FilesFor(model), progress, ct, preferChinaMirror ?? PreferChinaMirror);
+
+    private async Task DownloadFilesAsync(IReadOnlyList<ModelFile> files, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool mirror)
     {
-        var mirror = preferChinaMirror ?? PreferChinaMirror;
-        var files = FilesFor(model);
         var totalBytes = files.Sum(f => f.Size);
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HuiYi/0.1");

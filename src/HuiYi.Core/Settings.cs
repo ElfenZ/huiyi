@@ -96,6 +96,15 @@ public sealed class AppSettings
     public string AsrModel { get; set; } = "sensevoice";
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
+    /// When true, replaces on-device ASR inference with a configured remote ASR HTTP API (local Silero VAD still segments speech).
+    public bool UseRemoteAsr { get; set; }
+    private Speech.RemoteAsrSettings remoteAsr = new();
+    /// Remote ASR configuration (DeepSeek ASR / OpenAI-compatible `/audio/transcriptions`); API key lives only in AIKey.
+    public Speech.RemoteAsrSettings RemoteAsr
+    {
+        get => remoteAsr;
+        set => remoteAsr = value ?? new();
+    }
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

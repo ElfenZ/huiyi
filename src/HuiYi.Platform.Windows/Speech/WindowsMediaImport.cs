@@ -7,7 +7,7 @@ namespace HuiYi.Speech;
 /// Windows media import backed by Media Foundation file probing and decoding.
 public static class WindowsMediaImport
 {
-    public static async Task<Session> Recognize(string path, Recognizer recognizer, ModelStore models,
+    public static async Task<Session> Recognize(string path, ISpeechRecognizer recognizer, ModelStore models,
         bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath = null)
     {
         token.ThrowIfCancellationRequested();
