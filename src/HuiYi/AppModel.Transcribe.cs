@@ -7,14 +7,39 @@ public sealed partial class AppModel
 {
     private readonly object transcribeGate = new();
     private int transcribing;
+    private readonly Dictionary<AsrModel, int> reservedImportModels = new();
+
+    internal IDisposable? ReserveImportWeights(MediaRecognitionRoute route)
+    {
+        AsrModel? target = route.Cloud == null ? route.LocalModel : route.ImportFallbackModel;
+        if (target is not { } model) return null;
+        lock (transcribeGate)
+        {
+            if (!Models.IsAsrReady(model)) throw new InvalidOperationException(L.T("请先完成识别模型下载"));
+            reservedImportModels[model] = reservedImportModels.GetValueOrDefault(model) + 1;
+            return new ImportWeights(this, model);
+        }
+    }
+
+    private sealed class ImportWeights(AppModel owner, AsrModel model) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (owner.transcribeGate)
+                if (--owner.reservedImportModels[model] == 0) owner.reservedImportModels.Remove(model);
+        }
+    }
     // Only additional local models prevent a new meeting or speak-back. Reusing the same recognizer
     // does not add another set of model weights to memory.
     private bool separateTranscriber;
 
-    internal bool CanDeleteAsrModel(AsrModel model) => !applyingWindowsAsr && loading is not { IsCompleted: false }
+    internal bool CanDeleteAsrModel(AsrModel model)
+    {
+        lock (transcribeGate) return !reservedImportModels.ContainsKey(model) && !applyingWindowsAsr && loading is not { IsCompleted: false }
         && loadingRealtimeChoice == null && Volatile.Read(ref transcribing) == 0 && Meeting?.IsRedoing != true
         && model != loadedLocalModel && model != AppSettings.AsrChoiceLocalModel(RealtimeChoice)
         && model != AppSettings.AsrChoiceLocalModel(TranscribeChoice);
+    }
 
     internal sealed record MediaRecognitionRoute(AsrModel LocalModel, string? LocalLanguage, CloudAsrRoute? Cloud)
     {
@@ -35,23 +60,25 @@ public sealed partial class AppModel
 
     internal static MediaRecognitionRoute CaptureMediaRecognitionRoute(AppSettings settings, string? choice = null)
     {
-        choice ??= settings.TranscribeAsrChoice();
+        choice = choice == null ? settings.TranscribeAsrChoice() : settings.ResolveAsrChoice(choice);
         var baseline = AsrModels.Parse(settings.AsrModel);
         var target = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
         var backend = AppSettings.AsrChoiceRemoteBackend(choice);
         return new(target, target == baseline ? settings.AsrLanguage : null,
-            backend == null ? null : CaptureCloudAsrRoute(settings, backend));
+            backend == null ? null : CaptureCloudAsrRoute(settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)));
     }
 
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
         CancellationToken token, string? saveAudioWavPath, bool archived = false)
     {
-        var fallbackTarget = !archived && route.ImportFallbackModel is { } fallbackModel && Models.IsAsrReady(fallbackModel) ? fallbackModel : (AsrModel?)null;
-        var reusable = !archived && route.Cloud == null && Recognizer is Recognizer local && local.Model == route.LocalModel ? local : null;
-        var separate = (route.Cloud == null && reusable == null) || fallbackTarget != null;
+        var fallbackTarget = archived ? null : route.ImportFallbackModel;
+        Recognizer? reusable;
+        bool separate;
         lock (transcribeGate)
         {
-            if (applyingWindowsAsr || transcribing != 0 || separate && LiveAsrBusy)
+            reusable = !archived && route.Cloud == null && Recognizer is Recognizer local && local.Matches(route.LocalModel, route.LocalLanguage) ? local : null;
+            separate = (route.Cloud == null && reusable == null) || fallbackTarget != null;
+            if (applyingWindowsAsr || loading != null || transcribing != 0 || separate && LiveAsrBusy)
                 throw new InvalidOperationException(L.T("请在会议、同声传译和其他转录结束后重试。"));
             transcribing = 1;
             separateTranscriber = separate;
@@ -67,7 +94,7 @@ public sealed partial class AppModel
                 token.ThrowIfCancellationRequested();
                 // Use the route the user confirmed, even if live settings changed during a download.
                 using ISpeechRecognizer? owned = route.Cloud is { } cloud
-                    ? LoadCloudRecognizer(cloud, fallbackTarget is { } fallback ? TryLoadLocalAsrFallback(fallback, fallback == route.LocalModel ? route.LocalLanguage : null) : null, failed: hasFallback =>
+                    ? LoadCloudRecognizer(cloud, fallbackTarget is { } fallback ? LoadLocal(fallback, fallback == route.LocalModel ? route.LocalLanguage : null) : null, failed: hasFallback =>
                     {
                         if (hasFallback) LiveCloudFailed(true);
                         else throw new InvalidOperationException(L.T("云识别失败，请检查设置或网络。"));

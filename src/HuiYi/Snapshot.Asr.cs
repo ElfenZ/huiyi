@@ -31,7 +31,7 @@ public static partial class Snapshot
         CopyAsrSnapshotModels(source);
         var local = AppSettings.LocalAsrChoice(AsrModel.SenseVoice);
         var soniox = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
-        var custom = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi);
+        var custom = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
         SyncCheck(model.IsAsrChoiceReady(local), "SenseVoice model files are not ready");
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", SonioxRecognizer.DefaultModel), "isolated-snapshot-soniox"), "cannot seed Soniox");
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.OpenAi, "en", "Systran/faster-whisper-large-v3", "http://127.0.0.1:19571/v1")
@@ -66,12 +66,17 @@ public static partial class Snapshot
             settings.Width = 1140;
             settings.Height = Math.Min(SystemParameters.WorkArea.Height * 0.95, 1080);
             settings.AsrScenesHost.BringIntoView();
-            Save(settings, folder, "settings-actual-2-local-remote", keepOpen: true);
+            settings.UpdateLayout();
+            var actualTwo = Math.Abs(((ScaleTransform)settings.Pages.LayoutTransform).ScaleX - 2) < 0.005;
+            var scaleGroup = actualTwo ? "settings-actual-2" : "settings-2-unverified";
+            if (!actualTwo) metrics.Add("UNVERIFIED: 2.0 does not fit the current work area.");
+            Save(settings, folder, scaleGroup + "-local-remote", keepOpen: true);
+            if (actualTwo) SyncCheck(Math.Abs(((ScaleTransform)settings.Pages.LayoutTransform).ScaleX - 2) < 0.005, "actual 2.0 group changed scale");
             Metric("settings widened", settings, settings.Pages);
             form.BringIntoView(new Rect(0, 0, form.ActualWidth, Math.Min(form.ActualHeight, 220)));
-            Save(settings, folder, "settings-actual-2-expanded", keepOpen: true);
+            Save(settings, folder, scaleGroup + "-expanded", keepOpen: true);
             form.SaveButton.BringIntoView();
-            Save(settings, folder, "settings-actual-2-actions", keepOpen: true);
+            Save(settings, folder, scaleGroup + "-actions", keepOpen: true);
             // Give the production fitter the client width a small display would allow, without changing the user's monitor.
             settings.MinWidth = 560;
             settings.Width = 800;
@@ -171,5 +176,66 @@ public static partial class Snapshot
         re.Close();
         records.Close();
         File.WriteAllLines(Path.Combine(folder, "layout.txt"), metrics);
+        await VerifyAsrInterleaving(model, folder, local, custom, wavFile);
+        VerifyDeliveLegacyAsrBinding(model, folder);
     }
+    private static async Task VerifyAsrInterleaving(AppModel model, string folder, string local, string custom, string wavFile)
+    {
+        var groq = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Groq);
+        var groqPreset = RemoteAsrPresets.Find(RemoteAsrPresets.Groq);
+        SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.OpenAi, "en", groqPreset.DefaultModel, groqPreset.DefaultBaseUrl)
+            { PresetId = groqPreset.Id }, "isolated-fixture-groq"), "cannot seed Groq");
+        SyncCheck(model.TrySetRealtimeChoice(groq) && model.TrySetTranscribeChoice(custom), "independent OpenAI presets could not be selected");
+        SyncCheck(model.TrySelectOpenAiPreset(RemoteAsrPresets.Custom), "cannot change the library preset");
+        SyncCheck(model.RealtimeChoice == groq && model.CaptureMediaRecognitionRoute().Cloud?.OpenAiSlot == RemoteAsrPresets.Custom,
+            "library selection coupled the two routes");
+        SyncCheck(model.TrySetRealtimeChoice(local), "cannot change the default while Groq loads");
+        model.FeedFile = wavFile;
+        SyncCheck(await model.StartListening() && model.EffectiveRealtimeChoice == local, "start did not wait for the new default");
+        model.StopListening(model.LiveSessionId!);
+        if (model.Meeting != null) await model.Meeting.WaitPostProcessAsync();
+        model.FeedFile = null;
+        var frozen = model.CaptureMediaRecognitionRoute(local);
+        SyncCheck(model.Recognizer is Recognizer rec && rec.Matches(frozen.LocalModel, frozen.LocalLanguage)
+            && !rec.Matches(frozen.LocalModel, "ja"), "local reuse ignores the captured language");
+        model.Settings.AsrRealtimeChoice = model.Settings.AsrTranscribeChoice = groq;
+        var fallback = frozen with { Cloud = model.CaptureMediaRecognitionRoute(custom).Cloud, ImportFallbackModel = frozen.LocalModel };
+        SyncCheck(model.CanDeleteAsrModel(frozen.LocalModel) == false, "loaded weights were not protected");
+        SyncCheck(model.TrySetRealtimeChoice(groq), "cannot start the next switch");
+        try
+        {
+            await model.TranscribeMedia(frozen, wavFile, new Progress<double>(), default, null);
+            throw new InvalidOperationException("transcription entered during engine replacement");
+        }
+        catch (InvalidOperationException e) when (e.Message == L.T("请在会议、同声传译和其他转录结束后重试。")) { }
+        SyncCheck(await model.EnsureEngines() && model.LoadedCloudAsrRoute?.OpenAiSlot == RemoteAsrPresets.Groq, "Groq was not installed");
+        var unloaded = new AppModel(preview: true);
+        unloaded.Settings.AsrRealtimeChoice = unloaded.Settings.AsrTranscribeChoice = groq;
+        SyncCheck(unloaded.CanDeleteAsrModel(frozen.LocalModel), "preview unexpectedly reserved weights");
+        using (unloaded.ReserveImportWeights(fallback))
+            SyncCheck(!unloaded.CanDeleteAsrModel(frozen.LocalModel), "confirmed fallback was deletable");
+        SyncCheck(unloaded.CanDeleteAsrModel(frozen.LocalModel), "import did not release its weight reservation");
+        File.WriteAllText(Path.Combine(folder, "asr-interleaving.txt"), "Independent presets, default changes while loading, transcription refusal while loading, frozen language and fallback reservation passed.");
+    }
+
+    private static void VerifyDeliveLegacyAsrBinding(AppModel model, string folder)
+    {
+        model.Settings.DashScopeAsrWorkspace = "ws-fixture";
+        const string key = "isolated-legacy-dashscope";
+        SyncCheck(AIKey.Save(DashScopeSpeechRecognizer.KeyId, key), "cannot seed legacy DashScope credential");
+        try
+        {
+            var live = model.Recognizer;
+            var (result, pending, saved) = model.ImportDeliveAsr([new(AsrBackends.DashScope, null, null, "ws-fixture", DashScopeSpeechRecognizer.Singapore)]);
+            var original = AppModel.DescribeCloudAsrRoute(model.Settings, AsrBackends.DashScope);
+            SyncCheck(saved && result.Conflicts.Contains(AsrBackends.DashScope) && pending.Contains(AsrBackends.DashScope)
+                && ReferenceEquals(live, model.Recognizer), "Delive moved a bound destination or refreshed the engine");
+            SyncCheck(AppModel.ReadBoundKey(model.Settings, original) == key &&
+                AppModel.ReadBoundKey(model.Settings, original with { Region = DashScopeSpeechRecognizer.Singapore }) == null,
+                "legacy credential was not restricted to the pre-import destination");
+            File.WriteAllText(Path.Combine(folder, "delive-legacy-binding.txt"), "Legacy DashScope key remained bound to the before-import destination. No request was made.");
+        }
+        finally { AIKey.Remove(DashScopeSpeechRecognizer.KeyId); }
+    }
+
 }

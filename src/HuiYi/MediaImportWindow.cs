@@ -214,6 +214,7 @@ public sealed class MediaImportWindow : Window
         var archiveFailed = false;
         try
         {
+            using var weights = model.ReserveImportWeights(route);
             var path = input;
             string? title = null;
             if (remote)

@@ -34,7 +34,7 @@ public sealed partial class AppModel
     {
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return Models.IsReady(local);
         if (AppSettings.AsrChoiceRemoteBackend(choice) is not { } backend) return false;
-        return IsAsrProviderReady(backend);
+        return IsAsrProviderReady(backend, AppSettings.AsrChoiceOpenAiPreset(choice));
     }
 
     internal bool IsAsrProviderReady(string backend, string? presetId = null)
@@ -48,6 +48,7 @@ public sealed partial class AppModel
 
     public bool TrySetTranscribeChoice(string choice)
     {
+        choice = Settings.ResolveAsrChoice(choice);
         if (!IsAsrChoiceReady(choice)) return false;
         var copy = Settings.CopyForAsrEdit();
         copy.AsrTranscribeChoice = choice;
@@ -59,6 +60,7 @@ public sealed partial class AppModel
 
     public bool TrySetRealtimeChoice(string choice, bool initializeTranscription = false)
     {
+        choice = Settings.ResolveAsrChoice(choice);
         if (!IsAsrChoiceReady(choice)) return false;
         var copy = Settings.CopyForAsrEdit();
         copy.AsrTranscribeChoice ??= initializeTranscription ? choice : TranscribeChoice;
@@ -82,11 +84,6 @@ public sealed partial class AppModel
         next.WindowsOpenAiPreset = presetId;
         if (!next.TrySave()) return false;
         Settings.WindowsOpenAiPreset = presetId;
-        if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == AsrBackends.OpenAi)
-        {
-            refreshRealtime = true;
-            RefreshRealtimeWhenIdle();
-        }
         NotifyAsrConfigurationState();
         return true;
     }
@@ -94,36 +91,62 @@ public sealed partial class AppModel
     private void RefreshRealtimeWhenIdle()
     {
         if (AsrBusy || loadingRealtimeChoice != null || loading is { IsCompleted: false } || (loadedRealtimeChoice == RealtimeChoice && !refreshRealtime)) return;
-        _ = EnsureRealtimeEngines(RealtimeChoice);
+        _ = EnsureRealtimeEngines();
     }
 
-    private async Task<bool> EnsureRealtimeEngines(string choice)
+    private async Task<bool> EnsureRealtimeEngines(string? requested = null)
     {
-        if (loading is { IsCompleted: false } pending)
+        while (true)
         {
-            try { await pending; } catch { }
+            Task attempt;
+            string choice;
+            bool owner;
+            lock (transcribeGate)
+            {
+                choice = requested ?? RealtimeChoice;
+                if (loading is { } pending) { attempt = pending; owner = false; }
+                else
+                {
+                    if (Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy)) return true;
+                    if (AsrBusy || !IsAsrChoiceReady(choice) || !Models.IsVadReady) return false;
+                    refreshRealtime = false;
+                    loadingRealtimeChoice = choice;
+                    attempt = loading = LoadRealtimeEngines(choice);
+                    owner = true;
+                }
+            }
+            try { await attempt; }
+            catch (Exception e)
+            {
+                Log.Debug($"asr: waiting recognizer load failed ({e.GetType().Name})");
+                if (owner) return false;
+            }
         }
-        if (MeetingsUseChoice()) return true;
-        if (AsrBusy || !IsAsrChoiceReady(choice)) return false;
-        if (!Models.IsVadReady) return false;
-        var loadingDefault = choice == RealtimeChoice;
-        UnloadEngines();
-        refreshRealtime = false;
-        loadingRealtimeChoice = choice;
-        loading = Task.Run(() => LoadRealtimeEngines(choice));
-        try { await loading; return MeetingsUseChoice(); }
-        catch (Exception e)
+    }
+
+    private async Task LoadRealtimeEngines(string choice)
+    {
+        // Keep publication on the dispatcher and yield until the shared task has been recorded.
+        await Task.Yield();
+        try
         {
-            Log.Debug($"asr: recognizer load failed ({e.GetType().Name})");
-            return false;
+            var backend = AppSettings.AsrChoiceRemoteBackend(choice);
+            var route = backend == null ? null : CaptureCloudAsrRoute(Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice));
+            var candidate = await Task.Run(() => PrepareEngines(route, choice));
+            lock (transcribeGate)
+            {
+                UnloadEngines();
+                InstallEngines(candidate);
+            }
         }
         finally
         {
-            loadingRealtimeChoice = null;
-            if (loadingDefault && (choice != RealtimeChoice || refreshRealtime)) RefreshRealtimeWhenIdle();
+            lock (transcribeGate)
+            {
+                loading = null;
+                loadingRealtimeChoice = null;
+            }
             NotifyAsrConfigurationState();
         }
-
-        bool MeetingsUseChoice() => Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy);
     }
 }

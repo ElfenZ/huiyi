@@ -164,7 +164,7 @@ public sealed partial class AppModel
         {
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-            if (ModelsReady) _ = EnsureRealtimeEngines(RealtimeChoice);
+            if (ModelsReady) _ = EnsureRealtimeEngines();
             ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
@@ -184,15 +184,9 @@ public sealed partial class AppModel
         public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
     }
 
-    private void LoadRealtimeEngines(string choice)
-    {
-        var backend = AppSettings.AsrChoiceRemoteBackend(choice);
-        InstallEngines(PrepareEngines(backend == null ? null : CaptureCloudAsrRoute(Settings, backend), choice));
-    }
-
     private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
     {
-        choice ??= route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend);
+        choice ??= route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
         var baseline = AsrModels.Parse(Settings.AsrModel);
         var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
         var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
@@ -286,7 +280,6 @@ public sealed partial class AppModel
         voiceprints = null;
         Meeting = null;
         Speak = null;
-        loading = null;
         try { oldListen?.Dispose(); } catch { }
         try { oldRec?.Dispose(); } catch { }
         try { oldPrints?.Dispose(); } catch { }
@@ -321,7 +314,7 @@ public sealed partial class AppModel
     /// Makes sure the engines exist: false when the models still need downloading.
     public Task<bool> EnsureEngines() => applyingWindowsAsr ? Task.FromResult(false)
         : (IsListening || AsrBusy) && Meeting != null ? Task.FromResult(true)
-        : EnsureRealtimeEngines(RealtimeChoice);
+        : EnsureRealtimeEngines();
 
     /// Developer switch (--feed): listen to this audio file instead of the PC, at real speed.
     public string? FeedFile { get; set; }
@@ -333,7 +326,7 @@ public sealed partial class AppModel
     {
         if (IsListening) return true;
         if (choice != null && !IsAsrChoiceReady(choice)) return false;
-        if (!await EnsureRealtimeEngines(choice ?? RealtimeChoice)) return false;
+        if (!await EnsureRealtimeEngines(choice)) return false;
         if (IsListening) return true;
         IAudioSource source;
         if (FeedFile != null)
@@ -357,7 +350,7 @@ public sealed partial class AppModel
         }
         lock (transcribeGate)
         {
-            if (separateTranscriber || applyingWindowsAsr)
+            if (separateTranscriber || applyingWindowsAsr || loading != null || loadedRealtimeChoice != (choice ?? RealtimeChoice))
             {
                 source.Dispose();
                 micSwitch = null;
@@ -695,10 +688,10 @@ public sealed partial class AppModel
 
     private async Task PressSpeak()
     {
-        if (!(IsListening ? await EnsureEngines() : await EnsureRealtimeEngines(RealtimeChoice))) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
+        if (!(IsListening ? await EnsureEngines() : await EnsureRealtimeEngines())) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
         lock (transcribeGate)
         {
-            if (separateTranscriber || applyingWindowsAsr)
+            if (separateTranscriber || applyingWindowsAsr || loading != null || !IsListening && loadedRealtimeChoice != RealtimeChoice)
             {
                 Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return;

@@ -117,20 +117,28 @@ public sealed class AppSettings
     public string? AsrTranscribeChoice { get; set; }
 
     public static string LocalAsrChoice(Speech.AsrModel model) => "local:" + Speech.AsrModels.IdOf(model);
-    public static string RemoteAsrChoice(string backend) => "remote:" + backend;
+    public static string RemoteAsrChoice(string backend, string? preset = null) => "remote:" + backend + (preset == null ? "" : ":" + preset);
     public static Speech.AsrModel? AsrChoiceLocalModel(string? choice) => Speech.AsrModels.All
         .FirstOrDefault(m => choice == "local:" + m.Id)?.Model;
-    public static string? AsrChoiceRemoteBackend(string? choice) => choice?.StartsWith("remote:", StringComparison.Ordinal) == true
-        && Speech.AsrBackends.Normalize(choice[7..]) != Speech.AsrBackends.Local ? choice[7..] : null;
+    public static string? AsrChoiceOpenAiPreset(string? choice) => Speech.RemoteAsrPresets.All
+        .FirstOrDefault(p => p.Id != Speech.RemoteAsrPresets.DeepSeek && choice == RemoteAsrChoice(Speech.AsrBackends.OpenAi, p.Id))?.Id;
+    public static string? AsrChoiceRemoteBackend(string? choice) => AsrChoiceOpenAiPreset(choice) != null ? Speech.AsrBackends.OpenAi
+        : choice?.StartsWith("remote:", StringComparison.Ordinal) == true && Speech.AsrBackends.Normalize(choice[7..]) != Speech.AsrBackends.Local ? choice[7..] : null;
+
+    public string ResolveAsrChoice(string choice)
+    {
+        if (choice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) return RemoteAsrChoice(Speech.AsrBackends.OpenAi, SelectedOpenAiPreset());
+        return AsrChoiceLocalModel(choice) != null || AsrChoiceRemoteBackend(choice) != null ? choice : LocalAsrChoice(Speech.AsrModels.Parse(AsrModel));
+    }
 
     public string RealtimeAsrChoice()
     {
         var backend = Speech.AsrBackends.Normalize(AsrBackend);
-        return AsrRealtimeChoice ?? (backend == Speech.AsrBackends.Local
-            ? LocalAsrChoice(Speech.AsrModels.Parse(AsrModel)) : RemoteAsrChoice(backend));
+        return ResolveAsrChoice(AsrRealtimeChoice ?? (backend == Speech.AsrBackends.Local
+            ? LocalAsrChoice(Speech.AsrModels.Parse(AsrModel)) : RemoteAsrChoice(backend)));
     }
-    public string TranscribeAsrChoice() => AsrTranscribeChoice ?? (ExplicitTranscribeModel() is { } local
-        ? LocalAsrChoice(local) : RealtimeAsrChoice());
+    public string TranscribeAsrChoice() => ResolveAsrChoice(AsrTranscribeChoice ?? (ExplicitTranscribeModel() is { } local
+        ? LocalAsrChoice(local) : RealtimeAsrChoice()));
 
     public void SyncLegacyWindowsAsr()
     {
@@ -144,6 +152,9 @@ public sealed class AppSettings
         var changed = false;
         if (!source.TryGetProperty("asrRealtimeChoice", out _)) { AsrRealtimeChoice = RealtimeAsrChoice(); changed = true; }
         if (!source.TryGetProperty("asrTranscribeChoice", out _)) { AsrTranscribeChoice = TranscribeAsrChoice(); changed = true; }
+        if (AsrRealtimeChoice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) { AsrRealtimeChoice = ResolveAsrChoice(AsrRealtimeChoice); changed = true; }
+        if (AsrTranscribeChoice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) { AsrTranscribeChoice = ResolveAsrChoice(AsrTranscribeChoice); changed = true; }
+        changed |= BindLegacyDashScope();
         if (WindowsAsrTimeouts == null)
         {
             WindowsAsrTimeouts = Speech.AsrBackends.Remote.ToDictionary(id => id, _ => WindowsAsrTimeoutSeconds);
@@ -233,9 +244,24 @@ public sealed class AppSettings
     /// Optional WebDAV cloud sync configuration (passwords and E2EE passphrases live only in AIKey).
     public Sync.SyncSettings Sync { get; set; } = new();
 
+    internal bool BindLegacyDashScope()
+    {
+        if (WindowsAsrCredentials?.ContainsKey(Speech.AsrBackends.DashScope) == true ||
+            Speech.DashScopeSpeechRecognizer.WorkspaceEndpoint(DashScopeAsrWorkspace.ToLowerInvariant(), DashScopeAsrRegion) is not { } endpoint) return false;
+        WindowsAsrCredentials = WindowsAsrCredentials == null ? new() : new(WindowsAsrCredentials);
+        WindowsAsrCredentials[Speech.AsrBackends.DashScope] = new(Speech.DashScopeSpeechRecognizer.KeyId, endpoint.AbsoluteUri);
+        return true;
+    }
+
+    private static readonly object SettingsGate = new();
     private static string File => Path.Combine(Paths.Roaming, "settings.json");
 
-    public static AppSettings Load()
+    public static AppSettings Load(bool writeMigration = true)
+    {
+        lock (SettingsGate) return LoadCore(writeMigration);
+    }
+
+    private static AppSettings LoadCore(bool writeMigration)
     {
         try
         {
@@ -244,7 +270,7 @@ public sealed class AppSettings
                 using var source = JsonDocument.Parse(System.IO.File.ReadAllText(File));
                 var settings = source.RootElement.Deserialize<AppSettings>(Json.Options) ?? new();
                 if (OperatingSystem.IsWindows() && source.RootElement.ValueKind == JsonValueKind.Object && settings.MigrateWindowsAsr(source.RootElement))
-                    settings.TrySave();
+                    if (writeMigration) settings.TrySave();
                 return settings;
             }
         }
@@ -260,6 +286,11 @@ public sealed class AppSettings
     public AppSettings CopyForAsrEdit() => (AppSettings)MemberwiseClone();
 
     public bool TrySave()
+    {
+        lock (SettingsGate) return TrySaveCore();
+    }
+
+    private bool TrySaveCore()
     {
         string? pending = null;
         try

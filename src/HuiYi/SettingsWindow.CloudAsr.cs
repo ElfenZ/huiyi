@@ -271,7 +271,7 @@ internal sealed class AsrRouteForm : StackPanel
                     UiText.Set(status, "Text", () => L.T("正在下载轻量语音检测模型（约 1.8 MB）…"));
                     await model.Models.EnsureVadAsync(ct: cts.Token);
                 }
-                var selectPreset = route.Backend == AsrBackends.OpenAi && (setup || !model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(route.Backend)));
+                var selectPreset = route.Backend == AsrBackends.OpenAi && setup;
                 var saved = model.TrySaveAsrProvider(route, key, selectOpenAiPreset: selectPreset);
                 if (saved)
                 {
@@ -279,7 +279,7 @@ internal sealed class AsrRouteForm : StackPanel
                     password.Clear();
                     appId.Clear();
                 }
-                if (saved && setup) saved = model.TrySetRealtimeChoice(AppSettings.RemoteAsrChoice(backend), initializeTranscription: true);
+                if (saved && setup) saved = model.TrySetRealtimeChoice(AppSettings.RemoteAsrChoice(backend, backend == AsrBackends.OpenAi ? route.OpenAiSlot : null), initializeTranscription: true);
                 UiText.Set(status, "Text", () => L.T(saved ? "已保存" : "设置未保存，请重试"));
             }
         }

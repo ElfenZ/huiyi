@@ -3,6 +3,7 @@ using HuiYi.Speech;
 
 namespace HuiYi.Tests;
 
+[Collection("AI key store")]
 public sealed class DeliveAsrParameterTests
 {
     [Fact]

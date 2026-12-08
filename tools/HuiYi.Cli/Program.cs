@@ -27,7 +27,7 @@ Log.Echo = l => Console.Error.WriteLine("  · " + l);
 if (Environment.GetEnvironmentVariable("HUIYI_DATA") is { Length: > 0 } dataDir) Paths.Roaming = dataDir;
 WindowsPlatform.EnsureRegistered();
 var cmd = args.FirstOrDefault() ?? "help";
-var cliSettings = AppSettings.Load();
+var cliSettings = AppSettings.Load(writeMigration: false);
 var models = new ModelStore { PreferChinaMirror = cliSettings.ChinaMirror };
 var modelOverride = Environment.GetEnvironmentVariable("HUIYI_ASR");
 // Transcribe is always on-device; a cloud selection resolves to the local baseline.
@@ -582,7 +582,7 @@ static string Tail(string s) => s.Length > 60 ? "…" + s[^60..] : s;
 // The app's own AI service (its settings and key store), for commands that call it.
 static AiClient AppAi()
 {
-    var settings = AppSettings.Load();
+    var settings = AppSettings.Load(writeMigration: false);
     // HUIYI_MODEL=<model>: the app's service with another of its models (not saved), for trying the
     // model someone reports with.
     if (Environment.GetEnvironmentVariable("HUIYI_MODEL") is { Length: > 0 } model && settings.ActiveProvider() is { } p) p.Model = model;

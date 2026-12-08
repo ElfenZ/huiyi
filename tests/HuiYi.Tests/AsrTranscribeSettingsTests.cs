@@ -94,6 +94,44 @@ public class AsrTranscribeSettingsTests : IDisposable
         Assert.Equal(expected, settings.LocalRedoModel(currentLocal));
     }
 
+    [Fact]
+    public void ReadOnlyMigrationPinsPresetWithoutChangingFile()
+    {
+        const string old = """{"asrRealtimeChoice":"remote:openai-compatible","asrTranscribeChoice":"unknown","openAiAsrBaseUrl":"https://api.groq.com/openai/v1"}""";
+        File.WriteAllText(FilePath, old);
+        var cli = AppSettings.Load(writeMigration: false);
+        Assert.Equal("remote:openai-compatible:groq", cli.RealtimeAsrChoice());
+        Assert.Equal("local:sensevoice", cli.TranscribeAsrChoice());
+        Assert.Equal(old, File.ReadAllText(FilePath));
+        var desktop = AppSettings.Load();
+        desktop.WindowsOpenAiPreset = RemoteAsrPresets.Custom;
+        Assert.Equal("remote:openai-compatible:groq", desktop.RealtimeAsrChoice());
+        Assert.Equal("unknown", desktop.AsrTranscribeChoice);
+    }
+
+    [Fact]
+    public void DeliveCannotMoveAnUnboundLegacyDashScopeDestination()
+    {
+        var settings = new AppSettings { DashScopeAsrWorkspace = "ws-fixture" };
+        var result = DeliveImport.MergeAsrParameters(settings, [new(AsrBackends.DashScope, null, null, "ws-fixture", DashScopeSpeechRecognizer.Singapore)]);
+        Assert.Contains(AsrBackends.DashScope, result.Conflicts);
+        Assert.Equal(DashScopeSpeechRecognizer.Beijing, settings.DashScopeAsrRegion);
+        Assert.Equal(new AppSettings.AsrCredentialBinding(DashScopeSpeechRecognizer.KeyId,
+            DashScopeSpeechRecognizer.WorkspaceEndpoint("ws-fixture", DashScopeSpeechRecognizer.Beijing)!.AbsoluteUri),
+            settings.WindowsAsrCredentials![AsrBackends.DashScope]);
+    }
+
+    [Fact]
+    public void ImportedWorkspaceDoesNotBindLegacyKeyOnRestart()
+    {
+        var settings = new AppSettings();
+        DeliveImport.MergeAsrParameters(settings, [new(AsrBackends.DashScope, null, null, "ws-new", DashScopeSpeechRecognizer.Singapore)]);
+        Assert.True(settings.TrySave());
+        var loaded = AppSettings.Load();
+        Assert.Equal("ws-new", loaded.DashScopeAsrWorkspace);
+        Assert.Equal("", loaded.WindowsAsrCredentials![AsrBackends.DashScope].Destination);
+    }
+
     private void WriteOld(string? backend, string? transcribe)
     {
         var values = new Dictionary<string, string> { ["asrModel"] = "whisper-small", ["asrLanguage"] = "ja" };

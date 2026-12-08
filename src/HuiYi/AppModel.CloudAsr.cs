@@ -86,9 +86,9 @@ public sealed partial class AppModel
             ? $"{AsrBackendName(Backend)} ({endpoint})" : AsrBackendName(Backend);
     }
 
-    private static CloudAsrRoute CaptureCloudAsrRoute(AppSettings settings, string backend)
+    private static CloudAsrRoute CaptureCloudAsrRoute(AppSettings settings, string backend, string? preset = null)
     {
-        var route = DescribeCloudAsrRoute(settings, backend);
+        var route = DescribeCloudAsrRoute(settings, backend, preset);
         var key = ReadBoundKey(settings, route);
         return route with
         {
@@ -203,7 +203,7 @@ public sealed partial class AppModel
             AsrBackends.Soniox => SonioxRecognizer.KeyId,
             AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
             AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
-            AsrBackends.DashScope => DashScopeSpeechRecognizer.KeyId,
+
             AsrBackends.OpenAi => OpenAiSpeechRecognizer.KeyId,
             _ => null,
         };
@@ -227,7 +227,7 @@ public sealed partial class AppModel
         }
         ConfigureAsr(Settings, route, id, selectRealtime: false, selectOpenAiPreset);
         if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == route.Backend
-            && (route.Backend != AsrBackends.OpenAi || Settings.SelectedOpenAiPreset() == route.OpenAiSlot))
+            && (route.Backend != AsrBackends.OpenAi || AppSettings.AsrChoiceOpenAiPreset(RealtimeChoice) == route.OpenAiSlot))
         {
             refreshRealtime = true;
             RefreshRealtimeWhenIdle();
@@ -240,7 +240,7 @@ public sealed partial class AppModel
     {
         lock (transcribeGate)
         {
-            if (AsrBusy) return false;
+            if (AsrBusy || loading != null) return false;
             applyingWindowsAsr = true;
         }
         AsrEngines? candidate = null;
@@ -309,7 +309,7 @@ public sealed partial class AppModel
         if (selectRealtime)
         {
             var previousTranscribe = settings.TranscribeAsrChoice();
-            settings.AsrRealtimeChoice = route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend);
+            settings.AsrRealtimeChoice = route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
             settings.AsrTranscribeChoice ??= settings.OnboardingDone ? previousTranscribe : settings.AsrRealtimeChoice;
             settings.SyncLegacyWindowsAsr();
         }
@@ -366,32 +366,22 @@ public sealed partial class AppModel
         {
             if (applyingWindowsAsr || !next.TrySave()) return (result, [], false);
             DeliveImport.MergeAsrParameters(Settings, parameters);
-            // An in-use recognizer keeps its captured route; normal idle refresh handles any changed defaults.
-            if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) != null)
-            {
-                refreshRealtime = true;
-                RefreshRealtimeWhenIdle();
-            }
-            NotifyAsrConfigurationState();
         }
         var pending = result.Providers.Select(p => p.Provider).Distinct().Where(id =>
-            AsrBackends.Remote.Contains(id) ? !IsAsrProviderReady(id) : !IsAsrProviderReady(AsrBackends.OpenAi, id)).ToArray();
+        {
+            var route = AsrBackends.Remote.Contains(id) ? DescribeCloudAsrRoute(Settings, id) : DescribeCloudAsrRoute(Settings, AsrBackends.OpenAi, id);
+            var binding = route.Backend == AsrBackends.OpenAi
+                ? Settings.WindowsOpenAiSlots?.GetValueOrDefault(id)?.Credential
+                : Settings.WindowsAsrCredentials?.GetValueOrDefault(id);
+            return result.Conflicts.Contains(id) || binding == null || binding.Destination != route.CredentialDestination;
+        }).ToArray();
         return (result, pending, true);
     }
 
-    internal async Task<bool> ReloadAsr()
+    internal Task<bool> ReloadAsr()
     {
-        if (AsrBusy) return false;
-        if (loading != null)
-        {
-            try { await loading; } catch { }
-        }
-        if (AsrBusy) return false;
-        UnloadEngines();
-        StateChanged?.Invoke();
-        if (!ModelsReady) return true;
-        var ok = await EnsureEngines();
-        StateChanged?.Invoke();
-        return ok;
+        if (AsrBusy) return Task.FromResult(false);
+        refreshRealtime = true;
+        return ModelsReady ? EnsureRealtimeEngines() : Task.FromResult(true);
     }
 }

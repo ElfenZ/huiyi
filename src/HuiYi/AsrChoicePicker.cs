@@ -39,7 +39,8 @@ internal sealed class AsrChoicePicker : ComboBox
     internal void Refresh(AppModel model, string desired)
     {
         var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
-            .Concat(AsrBackends.Remote.Select(AppSettings.RemoteAsrChoice))
+            .Concat(AsrBackends.Remote.Where(id => id != AsrBackends.OpenAi).Select(id => AppSettings.RemoteAsrChoice(id)))
+            .Concat(RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, p.Id)))
             .Where(model.IsAsrChoiceReady)
             .Select(choice => new Option(choice, ModelNameOf(model, choice), L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
             .ToArray();
@@ -62,11 +63,11 @@ internal sealed class AsrChoicePicker : ComboBox
     {
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return L.T(AsrModels.InfoOf(local).NameKey);
         return AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
-            ? ProviderName(backend, model.Settings.SelectedOpenAiPreset()) : choice;
+            ? ProviderName(backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : choice;
     }
 
     internal static string ModelNameOf(AppModel model, string choice) => AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
-        ? RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend)) : NameOf(model, choice);
+        ? RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice))) : NameOf(model, choice);
 
     internal static string RouteName(AppModel.CloudAsrRoute route)
     {

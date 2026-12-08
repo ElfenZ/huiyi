@@ -97,7 +97,7 @@ public static partial class DeliveImport
     {
         var conflicts = new HashSet<string>();
         var providers = parameters.Where(p => p.Supported).ToArray();
-        bool changed = false;
+        bool changed = providers.Any(p => p.Provider == AsrBackends.DashScope) && settings.BindLegacyDashScope();
         foreach (var p in providers)
         {
             var wasConfigured = settings.WindowsAsrCredentials?.ContainsKey(p.Provider) == true
@@ -138,9 +138,24 @@ public static partial class DeliveImport
                     settings.DeepSeekAsrLanguage = Merge(p.Language, settings.DeepSeekAsrLanguage, "auto");
                     break;
                 case AsrBackends.DashScope:
+                    if (settings.WindowsAsrCredentials?.GetValueOrDefault(AsrBackends.DashScope) is { } binding &&
+                        DashScopeSpeechRecognizer.WorkspaceEndpoint((p.Address ?? settings.DashScopeAsrWorkspace).ToLowerInvariant(),
+                            p.Region ?? settings.DashScopeAsrRegion)?.AbsoluteUri != binding.Destination)
+                    {
+                        conflicts.Add(p.Provider);
+                        break;
+                    }
                     settings.DashScopeAsrWorkspace = Merge(p.Address, settings.DashScopeAsrWorkspace);
                     settings.DashScopeAsrRegion = Merge(p.Region, settings.DashScopeAsrRegion, DashScopeSpeechRecognizer.Beijing);
                     settings.DashScopeAsrLanguage = Merge(p.Language, settings.DashScopeAsrLanguage, "auto");
+                    // An imported workspace is not evidence that an unbound legacy key belongs to it.
+                    if (settings.WindowsAsrCredentials?.ContainsKey(AsrBackends.DashScope) != true &&
+                        DashScopeSpeechRecognizer.WorkspaceEndpoint(settings.DashScopeAsrWorkspace, settings.DashScopeAsrRegion) != null)
+                    {
+                        settings.WindowsAsrCredentials = settings.WindowsAsrCredentials == null ? new() : new(settings.WindowsAsrCredentials);
+                        settings.WindowsAsrCredentials[AsrBackends.DashScope] = new(DashScopeSpeechRecognizer.KeyId, "");
+                        changed = true;
+                    }
                     break;
                 default:
                     var preset = RemoteAsrPresets.Find(p.Provider);

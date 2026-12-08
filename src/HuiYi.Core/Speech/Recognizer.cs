@@ -43,6 +43,11 @@ public sealed class Recognizer : ISpeechRecognizer
     private bool disposed;
 
     public AsrModel Model { get; }
+    public bool Matches(AsrModel model, string? language) => Model == model &&
+        (AsrModels.IsQwen(model) || StringComparer.OrdinalIgnoreCase.Equals(forcedLanguage, NormalizeLanguage(language)));
+
+    private static string? NormalizeLanguage(string? language) => string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+        ? null : language.Trim();
     public SpeechCapabilities Capabilities => CapabilitiesFor(Model);
     internal static SpeechCapabilities CapabilitiesFor(AsrModel model) => AsrModels.IsQwen(model)
         ? Qwen3AsrRecognizer.SupportedCapabilities
@@ -52,9 +57,7 @@ public sealed class Recognizer : ISpeechRecognizer
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
     {
         Model = model;
-        forcedLanguage = string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : language.Trim();
+        forcedLanguage = NormalizeLanguage(language);
         if (AsrModels.IsQwen(model))
         {
             qwen = new Qwen3AsrRecognizer(models, model, threads, forcedLanguage) { Hotwords = () => Hotwords?.Invoke() ?? [] };
