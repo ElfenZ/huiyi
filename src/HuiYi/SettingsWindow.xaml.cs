@@ -964,8 +964,11 @@ public partial class SettingsWindow : Window
         var provider = CurrentCloneProvider();
         var m = TagOf(CloneModelBox);
         if (m.Length == 0) return;
+        FlushCloneVoiceId();
         model.Settings.VoiceClone.SetModel(provider, m);
         model.SaveSettings();
+        ClearCloneStatus();
+        RenderVoiceClone(reloadFields: true);
     }
 
     private void CloneKeySave_Click(object sender, RoutedEventArgs e)
@@ -1518,6 +1521,7 @@ public partial class SettingsWindow : Window
         RemoteAsrTestBtn.IsEnabled = !remoteAsrTesting;
         AsrLangPanel.Visibility = !showingRemote && AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
+        UpdateLocalRemoteRefineHint();
 
         AsrModelList.Children.Clear();
         foreach (var info in AsrModels.All)
@@ -1639,11 +1643,49 @@ public partial class SettingsWindow : Window
         ], cfg.Language);
         Fill(RemoteAsrTimeoutBox, new[] { 10, 15, 20, 30, 45 }.Select(sec => (sec.ToString(), L.F("{0} 秒", sec))).ToArray(), cfg.EffectiveTimeoutSeconds().ToString());
         RemoteAsrFallbackOn.IsChecked = cfg.FallbackToLocal;
+        LocalRemoteRefineOn.IsChecked = model.Settings.RefineWithRemoteAsr;
         RemoteAsrKeyBox.Password = "";
         remoteAsrKeyDirty = false;
         UpdateRemoteAsrFieldStates();
+        UpdateLocalRemoteRefineHint();
         RemoteAsrStatus.Text = "";
         loading = prevLoading;
+    }
+
+    private void UpdateLocalRemoteRefineHint()
+    {
+        var on = model.Settings.RefineWithRemoteAsr;
+        var configured = model.Settings.RemoteAsr.IsConfigured();
+        if (!on)
+        {
+            LocalRemoteRefineWarnRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+        LocalRemoteRefineWarnRow.Visibility = Visibility.Visible;
+        if (configured)
+        {
+            var preset = RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider);
+            UiText.Set(LocalRemoteRefineHint, "Text", () => L.F("✓ 将在后台使用 {0} 进行精修复核", L.T(preset.NameKey)));
+            LocalRemoteRefineHint.Foreground = Theme.OnAir;
+        }
+        else
+        {
+            UiText.Set(LocalRemoteRefineHint, "Text", () => L.T("尚未配置远程 ASR，请先填写服务商与 API Key"));
+            LocalRemoteRefineHint.Foreground = Theme.Warn;
+        }
+    }
+
+    private void LocalRemoteRefine_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        model.Settings.RefineWithRemoteAsr = LocalRemoteRefineOn.IsChecked == true;
+        model.SaveSettings();
+        UpdateLocalRemoteRefineHint();
+    }
+
+    private void GoRemoteAsrConfig_Click(object sender, RoutedEventArgs e)
+    {
+        AsrEngineRemote.IsChecked = true;
     }
 
     private const string CustomModelTag = "__custom__";

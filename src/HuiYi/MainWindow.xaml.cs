@@ -192,6 +192,8 @@ public partial class MainWindow : Window
         var generating = model.Notes.GeneratingId == id;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
+        ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
+        InsertLinesBtn.IsEnabled = s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
@@ -437,6 +439,35 @@ public partial class MainWindow : Window
     {
         await ((App)Application.Current).ToggleListening();
         Refresh();
+    }
+
+    private async void ResumeMeeting_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected == null) return;
+        await ResumeSessionAsync(selected);
+    }
+
+    private async Task ResumeSessionAsync(string sessionId)
+    {
+        if (model.IsListening) return;
+        await ((App)Application.Current).ResumeMeeting(sessionId);
+        Refresh();
+    }
+
+    private void InsertLines_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected == null || selected == model.LiveSessionId) return;
+        var snap = model.Store.Snapshot(selected);
+        if (snap == null) return;
+        var entries = InsertLinesWindow.Ask(this, snap, model.Settings.SpeakerDisplay);
+        if (entries == null || entries.Count == 0) return;
+        var added = model.Store.InsertLines(selected, entries);
+        if (added > 0)
+        {
+            ShowDetail(selected, keepTab: true);
+            TabLines.IsChecked = true;
+            model.Say(L.F("已补录 {0} 句内容，可点击「生成纪要」更新纪要", added));
+        }
     }
 
     private bool fillingTemplates;

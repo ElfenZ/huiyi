@@ -34,6 +34,12 @@ public sealed class MeetingController
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
     /// or null. Runs in the background; the line is updated when it answers.
     public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
+    /// Optional background remote ASR refinement for finished local-ASR segments (off unless enabled in settings).
+    /// Runs asynchronously without blocking local subtitles; when text improves, updates transcript, translation and notes.
+    public Func<float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
+    private readonly SemaphoreSlim refineSlots = new(2, 2);
+    private int refinePending;
+    private const int MaxRefinePending = 12;
     /// Meeting apps currently using a microphone (id → display name); overridden per platform.
     public static Func<Dictionary<string, string>> DefaultMeetingApps { get; set; } = () => new();
     /// Per-instance override for active meeting app detection; falls back to DefaultMeetingApps.
@@ -60,7 +66,7 @@ public sealed class MeetingController
             {
                 if (SessionId == null) return 0;
                 var now = IsPaused && pausedSinceUtc.HasValue ? pausedSinceUtc.Value : DateTime.UtcNow;
-                return Math.Max(0, (now - startedAt - totalPausedDuration).TotalSeconds);
+                return Math.Max(0, priorDurationSeconds + (now - startedAt - totalPausedDuration).TotalSeconds);
             }
         }
     }
@@ -106,6 +112,9 @@ public sealed class MeetingController
     private DateTime startedAt;
     private DateTime? pausedSinceUtc;
     private TimeSpan totalPausedDuration;
+    private double timeOffsetSeconds;
+    private double priorDurationSeconds;
+    private bool isResumedSession;
     /// Per channel: the line a following piece may join, how it ended.
     private readonly string?[] lastThemId = new string?[2];
     private readonly bool[] lastCut = new bool[2];
@@ -175,16 +184,38 @@ public sealed class MeetingController
     /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
     public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
 
-    public void Start(IAudioSource source)
+    public void Start(IAudioSource source, string? resumeSessionId = null)
     {
         lock (lifecycleGate)
         {
             if (IsListening) return;
-            var s = store.Begin();
+            var resuming = !string.IsNullOrWhiteSpace(resumeSessionId);
+            Session s;
+            double offsetSec = 0;
+            double priorSec = 0;
+            if (resuming)
+            {
+                var before = store.Snapshot(resumeSessionId!)
+                    ?? throw new ArgumentException("Unknown meeting.", nameof(resumeSessionId));
+                var lastLineEnd = before.Lines.Count > 0
+                    ? Math.Max(0, before.Lines[^1].End ?? before.Lines[^1].T)
+                    : 0;
+                var wallOffset = Math.Max(0, (DateTime.UtcNow - before.StartedAt.ToUniversalTime()).TotalSeconds);
+                offsetSec = Math.Round(Math.Max(wallOffset, lastLineEnd + 1.0), 2);
+                priorSec = Math.Max(0, ((before.EndedAt ?? DateTime.UtcNow).ToUniversalTime() - before.StartedAt.ToUniversalTime()).TotalSeconds);
+                s = store.Resume(resumeSessionId!);
+            }
+            else
+            {
+                s = store.Begin();
+            }
             lock (gate)
             {
                 SessionId = s.Id;
-                startedAt = s.StartedAt;
+                startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
+                timeOffsetSeconds = offsetSec;
+                priorDurationSeconds = priorSec;
+                isResumedSession = resuming;
                 IsPaused = false;
                 pausedSinceUtc = null;
                 totalPausedDuration = TimeSpan.Zero;
@@ -197,14 +228,15 @@ public sealed class MeetingController
                 voiceSampleCounts.Clear();
                 partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
             }
-            speakers?.Reset();
-            StartRecording(s.Id);
+            if (resuming) speakers?.Seed(s);
+            else speakers?.Reset();
+            if (!resuming) StartRecording(s.Id);
             notes.Language = NotesLanguage;
             notes.Begin(s.Id);
             listen.Start(source);
             endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
             endTimer = new Timer(_ => TickEnd(), null, 5000, 5000);
-            Log.Debug($"meeting: started {s.Id}");
+            Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
         }
         StateChanged?.Invoke();
     }
@@ -661,8 +693,9 @@ public sealed class MeetingController
         // hardly a letter (a breath, a click) gets no voiceprint.
         int? voice = settings.SpeakerVoices && speakers != null && seg.Samples != null && seg.Text.Count(char.IsLetter) >= 2
             ? speakers.Voice(seg.Samples) : null;
-        // Seconds since the meeting started, from the audio clock (it started with the meeting).
-        var t = seg.Start;
+        // Seconds since the meeting started, from the audio clock (plus resume offset when continuing an ended meeting).
+        var t = timeOffsetSeconds + seg.Start;
+        var segEnd = timeOffsetSeconds + seg.End;
         string lineId;
         bool joined;
         string draft, draftFrom, endedSrc, endedDst;
@@ -682,9 +715,9 @@ public sealed class MeetingController
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
             var prevCut = lastCut[ch];
             joined = prev != null && !seg.NewSpeaker && prev.SrcLang == seg.Lang && (voice == null || prev.Voice == null || voice == prev.Voice)
-                     && HeardText.Continues(prev.Src, seg.Text, seg.Start - lastEnd[ch], prevCut);
+                     && HeardText.Continues(prev.Src, seg.Text, t - lastEnd[ch], prevCut);
             lastCut[ch] = seg.Cut;
-            lastEnd[ch] = seg.End;
+            lastEnd[ch] = segEnd;
             if (joined)
             {
                 lineId = prev!.Id;
@@ -692,7 +725,7 @@ public sealed class MeetingController
                 store.Mutate(id, _ =>
                 {
                     prev.Src = text;
-                    prev.End = seg.End;
+                    prev.End = Math.Round(segEnd, 2);
                     prev.Fixes = LineFix.Merge(prev.Fixes, seg.Fixes);
                 });
             }
@@ -701,7 +734,7 @@ public sealed class MeetingController
                 lineId = Guid.NewGuid().ToString("N")[..12];
                 var line = new TranscriptLine
                 {
-                    Id = lineId, T = Math.Round(t, 2), End = Math.Round(seg.End, 2), Speaker = "them",
+                    Id = lineId, T = Math.Round(t, 2), End = Math.Round(segEnd, 2), Speaker = "them",
                     Src = seg.Text, SrcLang = seg.Lang, DstLang = target, Voice = voice, Fixes = seg.Fixes?.ToList(),
                 };
                 // Two channels hand lines over out of order: keep the transcript in time order.
@@ -773,6 +806,9 @@ public sealed class MeetingController
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
         if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
+        if (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr && RefineLine is { } refine
+            && seg.Samples is { Length: >= 4800 })
+            QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null);
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
         namer?.OnLine(id, seg.Text, voice != null);
     }
@@ -838,6 +874,97 @@ public sealed class MeetingController
             TranslateLine(sessionId, lineId);
         }
         catch (Exception e) { Log.Debug($"glossary: AI check failed {e.Message}"); }
+    }
+
+    private void QueueRefine(Func<float[], CancellationToken, Task<Recognized?>> refine, string sessionId, string lineId,
+        string localSegmentText, float[] samples, bool hasVoice)
+    {
+        // Cap queued audio segments so a slow network can never accumulate unbounded PCM buffers.
+        if (Interlocked.Increment(ref refinePending) > MaxRefinePending)
+        {
+            Interlocked.Decrement(ref refinePending);
+            Log.Debug("remote-asr: refine queue full, skipping segment");
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            var acquired = false;
+            try
+            {
+                await refineSlots.WaitAsync().ConfigureAwait(false);
+                acquired = true;
+                var refined = await refine(samples, CancellationToken.None).ConfigureAwait(false);
+                if (refined == null || string.IsNullOrWhiteSpace(refined.Text)) return;
+
+                var cleanRefined = refined.Text.Trim();
+                var cleanLocal = localSegmentText.Trim();
+                if (cleanRefined.Length == 0 || string.Equals(cleanRefined, cleanLocal, StringComparison.Ordinal))
+                    return;
+
+                var refinedFixes = LineFix.Kept(refined.Fixes, cleanRefined);
+                var changed = false;
+                var langChanged = false;
+                string? updatedSrc = null;
+
+                store.Mutate(sessionId, s =>
+                {
+                    if (s.Lines.FirstOrDefault(l => l.Id == lineId) is not { } line) return;
+                    string nextSrc;
+                    if (string.Equals(line.Src.Trim(), cleanLocal, StringComparison.Ordinal))
+                    {
+                        nextSrc = cleanRefined;
+                        line.Fixes = refinedFixes;
+                    }
+                    else
+                    {
+                        var idx = line.Src.IndexOf(localSegmentText, StringComparison.Ordinal);
+                        if (idx < 0) idx = line.Src.IndexOf(cleanLocal, StringComparison.Ordinal);
+                        if (idx < 0) return;
+                        var replaceLen = line.Src.IndexOf(localSegmentText, StringComparison.Ordinal) >= 0
+                            ? localSegmentText.Length
+                            : cleanLocal.Length;
+                        nextSrc = string.Concat(line.Src.AsSpan(0, idx), cleanRefined, line.Src.AsSpan(idx + replaceLen));
+                        line.Fixes = LineFix.Merge(line.Fixes, refinedFixes);
+                    }
+                    if (string.Equals(line.Src, nextSrc, StringComparison.Ordinal)) return;
+                    line.Src = nextSrc;
+                    updatedSrc = nextSrc;
+                    if (!string.IsNullOrWhiteSpace(refined.Lang)
+                        && !refined.Lang.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(line.SrcLang, refined.Lang, StringComparison.OrdinalIgnoreCase))
+                    {
+                        line.SrcLang = refined.Lang;
+                        line.DstLang = TargetFor(refined.Lang);
+                        langChanged = true;
+                    }
+                    if (Languages.SameLanguage(line.SrcLang, line.DstLang))
+                        line.Dst = null;
+                    changed = true;
+                });
+
+                if (!changed) return;
+                lock (gate)
+                {
+                    settled.Remove(lineId);
+                    standIns.Remove(lineId);
+                }
+                if (SessionId != sessionId) store.SaveNow(sessionId);
+                Log.Debug($"remote-asr: refined line {lineId}{(langChanged ? " (lang updated)" : "")}");
+                LineChanged?.Invoke(lineId);
+                Render();
+                TranslateLine(sessionId, lineId);
+                if (!string.IsNullOrEmpty(updatedSrc)) namer?.OnLine(sessionId, updatedSrc, hasVoice);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"remote-asr: background refine failed ({ex.GetType().Name})");
+            }
+            finally
+            {
+                if (acquired) refineSlots.Release();
+                Interlocked.Decrement(ref refinePending);
+            }
+        });
     }
 
     /// The words the draft lacked when the line ended, translated and added after what is on screen.
@@ -927,9 +1054,10 @@ public sealed class MeetingController
     {
         var id = SessionId;
         if (id == null) return;
+        var t = isResumedSession ? timeOffsetSeconds + listen.FedSeconds : ElapsedSeconds;
         var line = new TranscriptLine
         {
-            Id = Guid.NewGuid().ToString("N")[..12], T = Math.Round(ElapsedSeconds, 2),
+            Id = Guid.NewGuid().ToString("N")[..12], T = Math.Round(t, 2),
             Speaker = "me", Src = src, SrcLang = srcLang, Dst = dst, DstLang = dstLang,
         };
         store.Mutate(id, s => s.Lines.Add(line));

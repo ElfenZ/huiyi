@@ -90,8 +90,18 @@
                     </Border>
                     <DockPanel Margin="4,14,0,0">
                         <Button DockPanel.Dock="Right" Content="＋" Width="26" FontSize="17" Padding="2" Style="{StaticResource GhostBtn}" Foreground="#646B80" ToolTip="{local:Loc Key='新建分组'}" AutomationProperties.Name="{local:Loc Key='新建分组'}" Click="NewGroup_Click"/>
+                        <Button x:Name="MergeModeBtn" DockPanel.Dock="Right" Content="{local:Loc Key='多选合并'}" FontSize="11" Padding="6,2" Margin="0,0,4,0" Style="{StaticResource GhostBtn}" Foreground="#646B80" ToolTip="{local:Loc Key='勾选多条中断的会议记录合并为一场完整会议'}" Click="MergeMode_Click"/>
                         <TextBlock Text="{local:Loc Key='分组'}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <Border x:Name="MergeBar" Background="#ECEEFC" BorderBrush="#D5DAFA" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,8,0,0" Visibility="Collapsed">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="MergeConfirmBtn" Content="{local:Loc Key='合并'}" Style="{StaticResource PrimaryBtn}" FontSize="11.5" Padding="10,3" IsEnabled="False" Click="MergeSelected_Click"/>
+                                <Button Content="{local:Loc Key='取消'}" Style="{StaticResource GhostBtn}" FontSize="11.5" Padding="7,3" Margin="4,0,0,0" Click="CancelMergeMode_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="MergeCountText" FontSize="11.5" FontWeight="SemiBold" Foreground="#4F5BD5" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
                 </StackPanel>
                 <!-- What the tray menu offers, here too: the translation switch and settings. -->
                 <Border DockPanel.Dock="Bottom" BorderBrush="#EEF0F5" BorderThickness="0,1,0,0" Margin="4,8,6,0" Padding="0,12,0,0">
@@ -152,16 +162,24 @@
                             </Grid>
                         </HierarchicalDataTemplate>
                         <DataTemplate DataType="{x:Type local:SessionRow}">
-                            <StackPanel Margin="1,1,0,1">
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Right" Background="#EEF0F5" CornerRadius="3" Padding="4,1" Margin="5,0,0,0" VerticalAlignment="Center">
-                                        <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Archived}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                                        <TextBlock Text="{local:Loc Key='已归档'}" FontSize="10" Foreground="#646B80"/>
-                                    </Border>
-                                    <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
-                                </DockPanel>
-                                <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#9AA1B2" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                            <Grid Margin="1,1,0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Visibility="{Binding CheckVisibility}"
+                                          VerticalAlignment="Center" Margin="0,0,6,0" Click="RowCheck_Click"/>
+                                <StackPanel Grid.Column="1">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Background="#EEF0F5" CornerRadius="3" Padding="4,1" Margin="5,0,0,0" VerticalAlignment="Center">
+                                            <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Archived}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                            <TextBlock Text="{local:Loc Key='已归档'}" FontSize="10" Foreground="#646B80"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#9AA1B2" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </TreeView.Resources>
                 </TreeView>
@@ -185,6 +203,8 @@
                         <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" FontSize="22" Margin="-7,0,16,0"
                                  Foreground="#1E2235" LostFocus="Title_LostFocus" KeyDown="Title_KeyDown" ToolTip="{local:Loc Key='点击修改标题'}"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="ResumeBtn" Content="{local:Loc Key='继续会议'}" Style="{StaticResource Btn}" Foreground="#22B07D" Background="#EDF9F3" BorderBrush="#CBEEDD"
+                                    Padding="10,5" Margin="0,0,8,0" Click="ResumeMeeting_Click" ToolTip="{local:Loc Key='在当前会议记录基础上继续录音与转写'}" Visibility="Collapsed"/>
                             <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA"
                                     Padding="10,5" Margin="0,0,8,0" Click="AskMeeting_Click" ToolTip="{local:Loc Key='针对本场或同分组会议向 AI 追问细节'}"/>
                             <Button Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource GhostBtn}" Click="Export_Click"/>
@@ -295,6 +315,14 @@
                     </ScrollViewer>
                     <Border x:Name="LinesScroll" Style="{StaticResource Panel}" Padding="0" Margin="0" Visibility="Collapsed">
                         <DockPanel>
+                            <Border DockPanel.Dock="Top" Background="#FAFBFE" BorderBrush="#EEF0F5" BorderThickness="0,0,0,1" Padding="18,8">
+                                <DockPanel>
+                                    <Button x:Name="InsertLinesBtn" DockPanel.Dock="Right" Content="{local:Loc Key='＋ 补录内容'}" Style="{StaticResource GhostBtn}" FontSize="12" Padding="8,3"
+                                            Foreground="#4F5BD5" Click="InsertLines_Click" ToolTip="{local:Loc Key='手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容'}"/>
+                                    <TextBlock x:Name="LinesToolbarHint" VerticalAlignment="Center" FontSize="11.5" Foreground="#9AA1B2"
+                                               Text="{local:Loc Key='点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段'}"/>
+                                </DockPanel>
+                            </Border>
                             <Border x:Name="AudioReplayBar" DockPanel.Dock="Bottom" Background="#F8F9FC" BorderBrush="#E6E9F2" BorderThickness="0,1,0,0"
                                     Padding="16,10" Visibility="Collapsed">
                                 <Grid>

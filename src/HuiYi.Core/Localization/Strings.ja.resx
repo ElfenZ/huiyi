@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -4517,5 +4517,133 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>軽量音声検出モデル（約 1.8 MB）をダウンロード中…</value>
+  </data>
+  <data name="＋ 补录内容" xml:space="preserve">
+    <value>＋ 内容を追加</value>
+  </data>
+  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
+    <value>✓ バックグラウンドで {0} により高精度補正します</value>
+  </data>
+  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
+    <value>ローカルの低遅延字幕を保ちつつ、発話完了ごとにバックグラウンドでリモート ASR による高精度補正を行い、翻訳・話者・議事録へ反映します。</value>
+  </data>
+  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
+    <value>ローカル認識後にリモート ASR で高精度補正</value>
+  </data>
+  <data name="补录文本" xml:space="preserve">
+    <value>追加するテキスト</value>
+  </data>
+  <data name="补录逐字稿内容" xml:space="preserve">
+    <value>文字起こしを追加</value>
+  </data>
+  <data name="插入时间点" xml:space="preserve">
+    <value>挿入時刻</value>
+  </data>
+  <data name="插入逐字稿" xml:space="preserve">
+    <value>追加する</value>
+  </data>
+  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
+    <value>各行右側の ✎ で編集、右上の「内容を追加」で欠落部分を補完できます</value>
+  </data>
+  <data name="多选合并" xml:space="preserve">
+    <value>複数選択・結合</value>
+  </data>
+  <data name="发言人（默认）" xml:space="preserve">
+    <value>発言者（既定）</value>
+  </data>
+  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
+    <value>話者処理：選択した記録には複数話者ラベルがありません。</value>
+  </data>
+  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
+    <value>話者整合：計 {0} 名（うち {1} 名を氏名または声紋で自動統合）。未一致の話者は混同防止のため別番号を保持します。</value>
+  </data>
+  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
+    <value>話者混同防止：計 {0} 名。異なる断片の無名話者には別番号を割り当てます。結合後に「話者」画面でいつでも統合できます。</value>
+  </data>
+  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
+    <value>形式：05:20 または 1:02:15（会議開始からの経過時間）</value>
+  </data>
+  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
+    <value>中断した複数の会議記録を選択して 1 つに結合します</value>
+  </data>
+  <data name="合并" xml:space="preserve">
+    <value>結合</value>
+  </data>
+  <data name="合并 {0} 场会议记录" xml:space="preserve">
+    <value>{0} 件の会議記録を結合</value>
+  </data>
+  <data name="合并后的会议标题" xml:space="preserve">
+    <value>結合後の会議タイトル</value>
+  </data>
+  <data name="合并会议记录" xml:space="preserve">
+    <value>会議記録を結合</value>
+  </data>
+  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
+    <value>結合に失敗しました。選択した会議の状態を確認して再試行してください。</value>
+  </data>
+  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
+    <value>選択中の {0} 件の会議を結合…</value>
+  </data>
+  <data name="继续此会议" xml:space="preserve">
+    <value>この会議を再開</value>
+  </data>
+  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
+    <value>時系列順に 1 つの会議として結合します（計 {0} 行）。</value>
+  </data>
+  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
+    <value>中断中に抜けた発言を手動で補完できます。「話者名: 内容」形式で複数行の一括挿入に対応し、後から AI 議事録を再生成できます。</value>
+  </data>
+  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
+    <value>例：
+田中: 停電中に来週水曜のリリースで合意しました
+佐藤: 結合テストは私が担当します</value>
+  </data>
+  <data name="录制中的会议无法合并" xml:space="preserve">
+    <value>録音中の会議は結合できません</value>
+  </data>
+  <data name="默认发言人" xml:space="preserve">
+    <value>既定の話者</value>
+  </data>
+  <data name="请输入要补录的内容" xml:space="preserve">
+    <value>追加する内容を入力してください</value>
+  </data>
+  <data name="去配置远程 ASR" xml:space="preserve">
+    <value>リモート ASR を設定</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>結合する</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
+    <value>リモート ASR が未設定です。先にプロバイダーと API Key を設定してください。</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
+    <value>リモート ASR が未設定です。上でプロバイダーと API Key を設定してください。</value>
+  </data>
+  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
+    <value>手動入力または「話者: 内容」形式で欠落した発言を一括補完します</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
+    <value>注意：結合後、元の断片記録は削除され元に戻せません。部分議事録はクリアされるため、結合後に「議事録を生成」を実行してください。</value>
+  </data>
+  <data name="选择并合并会议…" xml:space="preserve">
+    <value>会議を選択して結合…</value>
+  </data>
+  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
+    <value>{0} 行を追加しました。「議事録を生成」で要約を更新できます。</value>
+  </data>
+  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
+    <value>{0} 件の会議を結合しました。「議事録を生成」で全体の要約を作成できます。</value>
+  </data>
+  <data name="已选 {0} 场" xml:space="preserve">
+    <value>{0} 件選択</value>
+  </data>
+  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
+    <value>この会議記録に続けて録音・文字起こしを再開します</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
+    <value>各行の「話者: 内容」と行頭時刻を自動認識</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
+    <value>各行の「話者: 内容」と行頭時刻を自動認識（例：[05:20] 田中: ...）</value>
   </data>
 </root>

@@ -298,6 +298,17 @@ public partial class App : Application
         if (await Model.StartListening()) ShowLive();
     }
 
+    public async Task ResumeMeeting(string sessionId)
+    {
+        if (Model.IsListening) return;
+        if (!Model.ModelsReady)
+        {
+            OpenSetup();
+            return;
+        }
+        if (await Model.ResumeMeeting(sessionId)) ShowLive();
+    }
+
     public void ShowLive()
     {
         if (Model.Settings.Display == DisplayMode.Notes)

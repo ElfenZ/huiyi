@@ -106,6 +106,10 @@ public sealed class RecordsFragment : Fragment
     private RecyclerView? recycler;
     private LinearLayoutManager? layoutManager;
     private SessionCardAdapter? adapter;
+    private LinearLayout? mergeBar;
+    private TextView? mergeCountText;
+    private MaterialButton? mergeConfirmBtn;
+    private MaterialButton? mergeCancelBtn;
     private View? emptyView;
     private TextView? emptyTitleText;
     private TextView? emptyHintText;
@@ -116,6 +120,8 @@ public sealed class RecordsFragment : Fragment
     private bool isStarted;
     private bool isImportingPackage;
     private bool suppressSearchChange;
+    private bool mergeMode;
+    private readonly HashSet<string> mergeCheckedIds = new(StringComparer.Ordinal);
     private List<SessionCardItem> currentItems = [];
 
     public override void OnCreate(Bundle? savedInstanceState)
@@ -223,6 +229,10 @@ public sealed class RecordsFragment : Fragment
         recycler = null;
         layoutManager = null;
         adapter = null;
+        mergeBar = null;
+        mergeCountText = null;
+        mergeConfirmBtn = null;
+        mergeCancelBtn = null;
         emptyView = null;
         emptyTitleText = null;
         emptyHintText = null;
@@ -255,6 +265,10 @@ public sealed class RecordsFragment : Fragment
         scopeChipText = root.FindViewById<TextView>(Resource.Id.recordsScopeChipText);
         scopeChipChevron = root.FindViewById<ImageView>(Resource.Id.recordsScopeChipChevron);
         recycler = root.FindViewById<RecyclerView>(Resource.Id.recordsRecycler);
+        mergeBar = root.FindViewById<LinearLayout>(Resource.Id.recordsMergeBar);
+        mergeCountText = root.FindViewById<TextView>(Resource.Id.recordsMergeCountText);
+        mergeConfirmBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsMergeConfirmBtn);
+        mergeCancelBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsMergeCancelBtn);
         emptyView = root.FindViewById<View>(Resource.Id.recordsEmptyView);
         emptyTitleText = root.FindViewById<TextView>(Resource.Id.recordsEmptyTitle);
         emptyHintText = root.FindViewById<TextView>(Resource.Id.recordsEmptyHint);
@@ -313,6 +327,8 @@ public sealed class RecordsFragment : Fragment
         if (groupChip != null) groupChip.Click += (_, _) => ShowGroupBottomSheet();
         if (groupClearBtn != null) groupClearBtn.Click += (_, _) => SelectGroupFilter(GroupFilterAll);
         if (scopeChip != null) scopeChip.Click += (_, _) => ShowScopeMenu(scopeChip);
+        if (mergeCancelBtn != null) mergeCancelBtn.Click += (_, _) => SetMergeMode(false);
+        if (mergeConfirmBtn != null) mergeConfirmBtn.Click += (_, _) => ShowMergeConfirmDialog();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -895,6 +911,8 @@ public sealed class RecordsFragment : Fragment
             var meta = $"{when} · {clock} · {countPart}";
             var preview = BuildPreviewText(session);
 
+            var showCheck = mergeMode && !isLive;
+            var isChecked = showCheck && mergeCheckedIds.Contains(session.Id);
             filtered.Add(new SessionCardItem(
                 session.Id,
                 localizedTitle,
@@ -903,9 +921,12 @@ public sealed class RecordsFragment : Fragment
                 groupName,
                 isLive,
                 archived,
-                L.Language));
+                L.Language,
+                showCheck,
+                isChecked));
         }
 
+        UpdateMergeBar();
         currentItems = filtered;
         adapter.Submit(filtered);
 
@@ -986,9 +1007,148 @@ public sealed class RecordsFragment : Fragment
 
     // MARK: Navigation & Card Actions
 
+    private void SetMergeMode(bool enabled, string? precheckId = null)
+    {
+        mergeMode = enabled;
+        mergeCheckedIds.Clear();
+        var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
+        if (enabled && !string.IsNullOrEmpty(precheckId) && precheckId != liveId)
+            mergeCheckedIds.Add(precheckId);
+        RefreshSessionList();
+    }
+
+    private void UpdateMergeBar()
+    {
+        if (mergeBar == null) return;
+        var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
+        mergeCheckedIds.RemoveWhere(id => id == liveId || Model.Store.Get(id) == null);
+        mergeBar.Visibility = mergeMode ? ViewStates.Visible : ViewStates.Gone;
+        if (mergeCountText != null) mergeCountText.Text = L.F("已选 {0} 场", mergeCheckedIds.Count);
+        if (mergeCancelBtn != null) mergeCancelBtn.Text = L.T("取消");
+        if (mergeConfirmBtn != null)
+        {
+            mergeConfirmBtn.Text = L.T("合并");
+            mergeConfirmBtn.Enabled = mergeCheckedIds.Count >= 2;
+        }
+    }
+
+    private void ShowMergeConfirmDialog()
+    {
+        if (!IsAlive()) return;
+        var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
+        var ids = mergeCheckedIds.Where(id => id != liveId && Model.Store.Get(id) != null).ToList();
+        if (ids.Count < 2) return;
+
+        SessionMergePreview preview;
+        try { preview = Model.Store.ComputeMergePreview(ids); }
+        catch
+        {
+            ShowToast(L.T("合并失败，请检查所选会议状态后重试。"));
+            return;
+        }
+
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
+
+        var scroll = new ScrollView(ctx);
+        var body = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        body.SetPadding(Dp(20), Dp(12), Dp(20), Dp(4));
+        scroll.AddView(body);
+
+        var summary = new TextView(ctx)
+        {
+            Text = L.F("将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。", preview.TotalLines),
+            TextSize = 13f,
+        };
+        summary.SetTextColor(new Color(ColorMuted));
+        body.AddView(summary);
+
+        var listBox = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+        listBox.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
+        listBox.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
+        var listLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        listLp.SetMargins(0, Dp(10), 0, Dp(10));
+        listBox.LayoutParameters = listLp;
+        for (var i = 0; i < preview.Sources.Count; i++)
+        {
+            var src = preview.Sources[i];
+            var rowTv = new TextView(ctx)
+            {
+                Text = $"{i + 1}. {src.Title}（{src.StartedAt.ToLocalTime():MM-dd HH:mm} · {L.F("{0} 句", src.LineCount)}）",
+                TextSize = 12.5f,
+            };
+            rowTv.SetTextColor(new Color(ColorInk));
+            if (i > 0) rowTv.SetPadding(0, Dp(4), 0, 0);
+            listBox.AddView(rowTv);
+        }
+        body.AddView(listBox);
+
+        var titleLabel = new TextView(ctx) { Text = L.T("合并后的会议标题"), TextSize = 12f };
+        titleLabel.SetTextColor(new Color(ColorMuted));
+        titleLabel.SetTypeface(null, TypefaceStyle.Bold);
+        body.AddView(titleLabel);
+
+        var titleInput = new EditText(ctx) { Text = preview.SuggestedTitle, TextSize = 14f };
+        titleInput.SetSingleLine(true);
+        body.AddView(titleInput);
+
+        var spNote = preview.TotalSpeakers == 0
+            ? L.T("发言人处理：当前记录未包含多发言人标签。")
+            : preview.MatchedSpeakerCount > 0
+                ? L.F("发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。", preview.TotalSpeakers, preview.MatchedSpeakerCount)
+                : L.F("发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。", preview.TotalSpeakers);
+        var spTv = new TextView(ctx) { Text = spNote, TextSize = 12f };
+        spTv.SetTextColor(new Color(ColorMuted));
+        spTv.SetPadding(0, Dp(8), 0, Dp(8));
+        body.AddView(spTv);
+
+        var warnTv = new TextView(ctx)
+        {
+            Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。"),
+            TextSize = 12f,
+        };
+        warnTv.SetTextColor(new Color(ColorWarn));
+        body.AddView(warnTv);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(ctx)
+            .SetTitle(L.F("合并 {0} 场会议记录", preview.Sources.Count))!
+            .SetView(scroll)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("确认合并"), (_, _) =>
+            {
+                try
+                {
+                    var chosen = string.IsNullOrWhiteSpace(titleInput.Text) ? preview.SuggestedTitle : titleInput.Text.Trim();
+                    Model.Store.MergeSessions(ids, chosen);
+                    SetMergeMode(false);
+                    RefreshAll();
+                    ShowToast(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+                }
+                catch
+                {
+                    ShowToast(L.T("合并失败，请检查所选会议状态后重试。"));
+                }
+            })!
+            .Create();
+        activeDialog.Show();
+    }
+
     private void OnSessionCardClicked(SessionCardItem item)
     {
         if (!IsAlive()) return;
+        if (mergeMode)
+        {
+            if (item.IsLive)
+            {
+                ShowToast(L.T("录制中的会议无法合并"));
+                return;
+            }
+            if (!mergeCheckedIds.Add(item.Id)) mergeCheckedIds.Remove(item.Id);
+            RefreshSessionList();
+            return;
+        }
         StartActivity(SessionDetailActivity.CreateIntent(RequireContext(), item.Id, searchQuery));
     }
 
@@ -1007,16 +1167,39 @@ public sealed class RecordsFragment : Fragment
         var isLive = session.Id == (Model.Store.LiveId ?? Model.LiveSessionId);
         var isArchived = Model.Store.IsArchived(session.Id);
 
-        menu.Menu.Add(0, 1, 0, L.T("移动到分组"));
-        var archiveItem = menu.Menu.Add(0, 2, 1, isArchived ? L.T("恢复") : L.T("归档"))!;
+        if (!isLive)
+        {
+            if (mergeMode && mergeCheckedIds.Count >= 2 && mergeCheckedIds.Contains(session.Id))
+                menu.Menu.Add(0, 10, 0, L.F("合并已选的 {0} 场会议…", mergeCheckedIds.Count));
+            else
+                menu.Menu.Add(0, 11, 0, L.T("选择并合并会议…"));
+            if (!Model.IsListening)
+                menu.Menu.Add(0, 12, 1, L.T("继续此会议"));
+        }
+        menu.Menu.Add(0, 1, 2, L.T("移动到分组"));
+        var archiveItem = menu.Menu.Add(0, 2, 3, isArchived ? L.T("恢复") : L.T("归档"))!;
         archiveItem.SetEnabled(!isLive);
-        var deleteItem = menu.Menu.Add(0, 3, 2, L.T("删除"))!;
+        var deleteItem = menu.Menu.Add(0, 3, 4, L.T("删除"))!;
         deleteItem.SetEnabled(!isLive);
 
         menu.MenuItemClick += (_, args) =>
         {
             switch (args.Item?.ItemId)
             {
+                case 10:
+                    ShowMergeConfirmDialog();
+                    break;
+                case 11:
+                    if (!mergeMode) SetMergeMode(true, precheckId: session.Id);
+                    else { mergeCheckedIds.Add(session.Id); RefreshSessionList(); }
+                    break;
+                case 12:
+                    if (!Model.IsListening)
+                    {
+                        (Activity as MainActivity)?.SelectTab(Resource.Id.nav_meeting);
+                        _ = Model.ResumeMeeting(RequireContext(), session.Id);
+                    }
+                    break;
                 case 1:
                     ShowMoveToGroupDialog(session);
                     break;
@@ -2285,7 +2468,9 @@ public sealed class RecordsFragment : Fragment
         string? GroupName,
         bool IsLive,
         bool IsArchived,
-        string Language)
+        string Language,
+        bool ShowCheck = false,
+        bool IsChecked = false)
     {
         public bool Equals(SessionCardItem? other)
         {
@@ -2297,11 +2482,26 @@ public sealed class RecordsFragment : Fragment
                 && GroupName == other.GroupName
                 && IsLive == other.IsLive
                 && IsArchived == other.IsArchived
-                && Language == other.Language;
+                && Language == other.Language
+                && ShowCheck == other.ShowCheck
+                && IsChecked == other.IsChecked;
         }
 
-        public override int GetHashCode() =>
-            HashCode.Combine(Id, Title, Meta, Preview, GroupName, IsLive, IsArchived, Language);
+        public override int GetHashCode()
+        {
+            var hc = new HashCode();
+            hc.Add(Id);
+            hc.Add(Title);
+            hc.Add(Meta);
+            hc.Add(Preview);
+            hc.Add(GroupName);
+            hc.Add(IsLive);
+            hc.Add(IsArchived);
+            hc.Add(Language);
+            hc.Add(ShowCheck);
+            hc.Add(IsChecked);
+            return hc.ToHashCode();
+        }
     }
 
     private sealed class SessionCardAdapter(
@@ -2339,6 +2539,7 @@ public sealed class RecordsFragment : Fragment
         private sealed class CardViewHolder : RecyclerView.ViewHolder
         {
             private readonly MaterialCardView card;
+            private readonly CheckBox checkBox;
             private readonly TextView titleText;
             private readonly TextView metaText;
             private readonly ImageButton moreBtn;
@@ -2357,6 +2558,7 @@ public sealed class RecordsFragment : Fragment
                 : base(itemView)
             {
                 card = itemView.FindViewById<MaterialCardView>(Resource.Id.sessionCard)!;
+                checkBox = itemView.FindViewById<CheckBox>(Resource.Id.sessionCardCheck)!;
                 titleText = itemView.FindViewById<TextView>(Resource.Id.sessionCardTitle)!;
                 metaText = itemView.FindViewById<TextView>(Resource.Id.sessionCardMeta)!;
                 moreBtn = itemView.FindViewById<ImageButton>(Resource.Id.sessionCardMoreBtn)!;
@@ -2389,6 +2591,8 @@ public sealed class RecordsFragment : Fragment
 
             public void Bind(SessionCardItem item)
             {
+                checkBox.Visibility = item.ShowCheck ? ViewStates.Visible : ViewStates.Gone;
+                checkBox.Checked = item.IsChecked;
                 titleText.Text = item.Title;
                 metaText.Text = item.Meta;
                 moreBtn.ContentDescription = L.T("更多操作");
@@ -2425,8 +2629,8 @@ public sealed class RecordsFragment : Fragment
                 badgesRow.Visibility = anyBadge ? ViewStates.Visible : ViewStates.Gone;
 
                 var dp = ItemView.Resources!.DisplayMetrics!.Density;
-                card.StrokeColor = item.IsLive ? ColorOnAir : ColorLine;
-                card.StrokeWidth = (int)Math.Max(1, (item.IsLive ? 1.5f : 1f) * dp);
+                card.StrokeColor = item.IsChecked ? ColorPrimary : (item.IsLive ? ColorOnAir : ColorLine);
+                card.StrokeWidth = (int)Math.Max(1, (item.IsChecked || item.IsLive ? 1.5f : 1f) * dp);
             }
         }
 

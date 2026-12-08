@@ -50,6 +50,20 @@
                                     </DockPanel>
                                     <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准'}"/>
                                 </StackPanel>
+                                <Border Background="#F5F6FA" BorderBrush="#E5E8F0" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <CheckBox x:Name="LocalRemoteRefineOn" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="LocalRemoteRefine_Changed" Unchecked="LocalRemoteRefine_Changed"/>
+                                            <TextBlock Text="{local:Loc Key='本地识别后用远程 ASR 后台精修'}" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   Text="{local:Loc Key='保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。'}"/>
+                                        <DockPanel x:Name="LocalRemoteRefineWarnRow" Margin="0,6,0,0" Visibility="Collapsed">
+                                            <Button DockPanel.Dock="Right" Content="{local:Loc Key='去配置远程 ASR'}" Style="{StaticResource GhostBtn}" Padding="8,2" FontSize="11.5" Click="GoRemoteAsrConfig_Click"/>
+                                            <TextBlock x:Name="LocalRemoteRefineHint" VerticalAlignment="Center" FontSize="11.5" Foreground="#C07A22" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                             <StackPanel x:Name="RemoteAsrPanel" Visibility="Collapsed" Margin="0,4,0,0">
                                 <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Margin="0,0,0,10"

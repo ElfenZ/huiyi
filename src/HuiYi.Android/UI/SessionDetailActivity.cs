@@ -110,6 +110,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private ScrollView? notesScroll;
     private LinearLayout? notesContainer;
     private View? linesPane;
+    private LinearLayout? linesActionBar;
+    private MaterialButton? resumeBtn;
+    private MaterialButton? insertLinesBtn;
     private LinearLayout? audioBar;
     private View? audioDivider;
     private TextView? audioPlayBtn;
@@ -261,6 +264,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         notesScroll = FindViewById<ScrollView>(Resource.Id.detailNotesScroll);
         notesContainer = FindViewById<LinearLayout>(Resource.Id.detailNotesContainer);
         linesPane = FindViewById<View>(Resource.Id.detailLinesPane);
+        linesActionBar = FindViewById<LinearLayout>(Resource.Id.detailLinesActionBar);
+        resumeBtn = FindViewById<MaterialButton>(Resource.Id.detailResumeBtn);
+        insertLinesBtn = FindViewById<MaterialButton>(Resource.Id.detailInsertLinesBtn);
         audioBar = FindViewById<LinearLayout>(Resource.Id.detailAudioBar);
         audioDivider = FindViewById<View>(Resource.Id.detailAudioDivider);
         audioPlayBtn = FindViewById<TextView>(Resource.Id.detailAudioPlayBtn);
@@ -338,6 +344,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (generateBtn != null) generateBtn.Click += (_, _) => OnGenerateNotesClicked();
         if (tabNotes != null) tabNotes.Click += (_, _) => SelectTab(notes: true, byUser: true);
         if (tabLines != null) tabLines.Click += (_, _) => SelectTab(notes: false, byUser: true);
+        if (resumeBtn != null) resumeBtn.Click += (_, _) => OnResumeMeetingClicked();
+        if (insertLinesBtn != null) insertLinesBtn.Click += (_, _) => ShowInsertLinesDialog();
         if (searchPrevBtn != null) searchPrevBtn.Click += (_, _) => MoveSearch(-1);
         if (searchNextBtn != null) searchNextBtn.Click += (_, _) => MoveSearch(1);
         if (searchClearBtn != null) searchClearBtn.Click += (_, _) => ClearSearch();
@@ -451,6 +459,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (templatePrefix != null) templatePrefix.Text = L.T("模板");
         if (tabNotes != null) tabNotes.Text = L.T("纪要");
         if (tabLines != null) tabLines.Text = L.T("逐字稿");
+        if (resumeBtn != null) resumeBtn.Text = L.T("继续会议");
+        if (insertLinesBtn != null) insertLinesBtn.Text = L.T("＋ 补录内容");
         if (searchPrevBtn != null) searchPrevBtn.ContentDescription = L.T("上一个匹配");
         if (searchNextBtn != null) searchNextBtn.ContentDescription = L.T("下一个匹配");
         if (searchClearBtn != null) searchClearBtn.ContentDescription = L.T("清除搜索");
@@ -474,6 +484,11 @@ public sealed class SessionDetailActivity : AppCompatActivity
             metaText.Text = L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}",
                 session.StartedAt.ToLocalTime(), durationLabel, session.Lines.Count, liveSuffix) + groupSuffix + archiveSuffix;
         }
+
+        var isLive = session.Id == (Model.Store.LiveId ?? Model.LiveSessionId);
+        if (linesActionBar != null) linesActionBar.Visibility = isLive ? ViewStates.Gone : ViewStates.Visible;
+        if (resumeBtn != null) resumeBtn.Visibility = !isLive && !Model.IsListening ? ViewStates.Visible : ViewStates.Gone;
+        if (insertLinesBtn != null) insertLinesBtn.Enabled = !isLive;
     }
 
     private void RenderSpeakers(Session session)
@@ -2343,6 +2358,139 @@ public sealed class SessionDetailActivity : AppCompatActivity
                     actions[args.Which].Run();
             })!
             .Show();
+    }
+
+    private void OnResumeMeetingClicked()
+    {
+        if (!IsAlive() || Model.IsListening || string.IsNullOrEmpty(sessionId)) return;
+        _ = Model.ResumeMeeting(this, sessionId);
+        var intent = new Intent(this, typeof(MainActivity));
+        intent.AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop);
+        StartActivity(intent);
+        Finish();
+    }
+
+    private void ShowInsertLinesDialog()
+    {
+        if (!IsAlive()) return;
+        var session = Model.Store.Snapshot(sessionId);
+        if (session == null || session.Id == (Model.Store.LiveId ?? Model.LiveSessionId)) return;
+
+        var dp = Resources!.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
+
+        var fallbackSeconds = session.Lines.Count > 0
+            ? Math.Round((session.Lines[^1].End ?? session.Lines[^1].T) + 1.0, 0)
+            : 0;
+
+        var scroll = new ScrollView(this);
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding(Dp(20), Dp(12), Dp(20), Dp(4));
+        scroll.AddView(body);
+
+        var hint = new TextView(this)
+        {
+            Text = L.T("可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。"),
+            TextSize = 12f,
+        };
+        hint.SetTextColor(new Color(ColorMuted));
+        body.AddView(hint);
+
+        var timeLabel = new TextView(this) { Text = L.T("插入时间点"), TextSize = 12f };
+        timeLabel.SetTextColor(new Color(ColorMuted));
+        timeLabel.SetTypeface(null, TypefaceStyle.Bold);
+        timeLabel.SetPadding(0, Dp(10), 0, Dp(4));
+        body.AddView(timeLabel);
+
+        var timeInput = new EditText(this)
+        {
+            Text = TranscriptExport.Clock(fallbackSeconds),
+            Hint = "05:20",
+            TextSize = 14f,
+        };
+        timeInput.SetSingleLine(true);
+        body.AddView(timeInput);
+
+        var spLabel = new TextView(this) { Text = L.T("默认发言人"), TextSize = 12f };
+        spLabel.SetTextColor(new Color(ColorMuted));
+        spLabel.SetTypeface(null, TypefaceStyle.Bold);
+        spLabel.SetPadding(0, Dp(8), 0, Dp(4));
+        body.AddView(spLabel);
+
+        var speakerOptions = new List<(string Speaker, int? Voice, string Label)>
+        {
+            ("them", null, L.T("发言人（默认）")),
+            ("me", null, L.T("我")),
+        };
+        var mode = Model.SpeakerDisplayFor(session);
+        var names = SpeakerLabels.Names(session);
+        foreach (var (voice, num) in SpeakerLabels.VoiceNumbers(session).OrderBy(kv => kv.Value))
+        {
+            var label = SpeakerLabels.Format(num, names.GetValueOrDefault(num), mode, n => L.F("发言人 {0}", n));
+            speakerOptions.Add(("them", voice, label));
+        }
+        var spSpinner = new Spinner(this, SpinnerMode.Dropdown);
+        var spAdapter = new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleSpinnerItem, speakerOptions.Select(o => o.Label).ToList());
+        spAdapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);
+        spSpinner.Adapter = spAdapter;
+        body.AddView(spSpinner);
+
+        var templateCheck = new CheckBox(this)
+        {
+            Text = L.T("自动识别每行「发言人: 内容」及行首时间"),
+            Checked = true,
+            TextSize = 12.5f,
+        };
+        templateCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        body.AddView(templateCheck);
+
+        var contentLabel = new TextView(this) { Text = L.T("补录文本"), TextSize = 12f };
+        contentLabel.SetTextColor(new Color(ColorMuted));
+        contentLabel.SetTypeface(null, TypefaceStyle.Bold);
+        contentLabel.SetPadding(0, Dp(6), 0, Dp(4));
+        body.AddView(contentLabel);
+
+        var contentInput = new EditText(this)
+        {
+            Hint = L.T("例如：\n张三: 刚才断电期间确定下周三发布\n李四: 我这边负责联调测试"),
+            TextSize = 14f,
+            InputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine,
+        };
+        contentInput.SetMinLines(5);
+        contentInput.SetMaxLines(10);
+        contentInput.Gravity = GravityFlags.Top | GravityFlags.Start;
+        body.AddView(contentInput);
+
+        activeDialog?.Dismiss();
+        activeDialog = new MaterialAlertDialogBuilder(this)
+            .SetTitle(L.T("补录逐字稿内容"))!
+            .SetView(scroll)!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .SetPositiveButton(L.T("插入逐字稿"), (_, _) =>
+            {
+                var idx = spSpinner.SelectedItemPosition;
+                var picked = idx >= 0 && idx < speakerOptions.Count ? speakerOptions[idx] : ("them", (int?)null, "");
+                var startT = TranscriptInsert.ParseTimestamp(timeInput.Text, fallbackSeconds);
+                var entries = TranscriptInsert.Parse(
+                    contentInput.Text,
+                    startT,
+                    defaultSpeaker: picked.Item1,
+                    defaultVoice: picked.Item2,
+                    parseSpeakerPrefix: templateCheck.Checked);
+                if (entries.Count == 0)
+                {
+                    ShowToast(L.T("请输入要补录的内容"));
+                    return;
+                }
+                var added = Model.Store.InsertLines(sessionId, entries);
+                if (added > 0)
+                {
+                    RefreshAll(allowSearchJump: false);
+                    ShowToast(L.F("已补录 {0} 句内容，可点击「生成纪要」更新纪要", added));
+                }
+            })!
+            .Create();
+        activeDialog.Show();
     }
 
     private void ShowEditLineDialog(DetailLineItem item)

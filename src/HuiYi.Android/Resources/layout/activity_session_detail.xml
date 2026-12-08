@@ -392,6 +392,54 @@
         android:orientation="vertical"
         android:visibility="gone">
 
+      <!-- Quick actions: resume ended meeting & manually insert gap-fill transcript -->
+      <LinearLayout
+          android:id="@+id/detailLinesActionBar"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="@color/huiyi_ground"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingHorizontal="14dp"
+          android:paddingVertical="8dp"
+          android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/detailResumeBtn"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="32dp"
+            android:paddingHorizontal="12dp"
+            android:text="继续会议"
+            android:textColor="@color/huiyi_on_air"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="#EDF9F3"
+            app:cornerRadius="16dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/detailInsertLinesBtn"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="32dp"
+            android:paddingHorizontal="12dp"
+            android:text="＋ 补录内容"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/huiyi_primary_soft"
+            app:cornerRadius="16dp" />
+      </LinearLayout>
+
       <!-- Optional local audio replay bar (shown only when audio file exists locally) -->
       <LinearLayout
           android:id="@+id/detailAudioBar"

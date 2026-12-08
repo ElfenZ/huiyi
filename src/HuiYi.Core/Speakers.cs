@@ -92,11 +92,51 @@ public sealed class VoiceClusterer
     private readonly List<int> lastLine = [];
     private int lineNo;
 
+    /// Pre-populates existing speaker slots when resuming an ended meeting so previous speakers
+    /// keep their voice IDs and new speakers never collide with them.
+    public void Seed(int minSlots, IReadOnlyDictionary<int, float[]>? centroids = null)
+    {
+        Sums.Clear();
+        counts.Clear();
+        lastLine.Clear();
+        lineNo = 0;
+
+        var maxSlot = minSlots;
+        if (centroids != null)
+        {
+            foreach (var key in centroids.Keys)
+                if (key + 1 > maxSlot) maxSlot = key + 1;
+        }
+        if (maxSlot <= 0) return;
+
+        var dim = centroids?.Values.FirstOrDefault(v => v is { Length: > 0 })?.Length ?? 0;
+        for (var i = 0; i < maxSlot; i++)
+        {
+            if (centroids != null && centroids.TryGetValue(i, out var raw) && VoiceLibrary.Normalize(raw) is { } norm)
+            {
+                // Scale by 3 so seeded voices count as established speakers for FoldStrays / Nearest.
+                var sum = new float[norm.Length];
+                for (var k = 0; k < norm.Length; k++) sum[k] = norm[k] * 3f;
+                Sums.Add(sum);
+                counts.Add(3);
+                lastLine.Add(0);
+            }
+            else
+            {
+                // Placeholder slot with zero vector: never matches incoming audio, reserves the ID.
+                Sums.Add(dim > 0 ? new float[dim] : []);
+                counts.Add(0);
+                lastLine.Add(0);
+            }
+        }
+    }
+
     /// The user said two voices are one: later lines like either go to `into`.
     public void Merge(int from, int into)
     {
         if (from == into || from < 0 || into < 0 || from >= Sums.Count || into >= Sums.Count) return;
-        for (var i = 0; i < Sums[into].Length; i++) Sums[into][i] += Sums[from][i];
+        if (Sums[into].Length == Sums[from].Length)
+            for (var i = 0; i < Sums[into].Length; i++) Sums[into][i] += Sums[from][i];
         Sums[from] = new float[Sums[from].Length];   // never the closest again
         counts[into] += counts[from];
         counts[from] = 0;
@@ -164,12 +204,14 @@ public sealed class VoiceClusterer
         for (var i = 0; i < Sums.Count; i++)
         {
             var s = Sums[i];
+            if (s.Length != v.Length) continue;
             float dot = 0, sq = 0;
             for (var k = 0; k < v.Length; k++)
             {
                 dot += v[k] * s[k];
                 sq += s[k] * s[k];
             }
+            if (sq <= 1e-12f) continue;
             var sim = dot / Math.Max(MathF.Sqrt(sq), float.Epsilon);
             if (sim > bestSim) { bestSim = sim; best = i; }
         }
@@ -393,6 +435,25 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
     public void Reset()
     {
         lock (gate) clusterer = new VoiceClusterer();
+    }
+
+    /// Resuming an existing ended meeting: reserve existing speaker IDs and preload saved voiceprints.
+    public void Seed(Session session)
+    {
+        var nextId = SpeakerLabels.NextVoiceId(session);
+        Dictionary<int, float[]>? centroids = null;
+        if (session.VoiceVectors is { Count: > 0 })
+        {
+            centroids = new Dictionary<int, float[]>();
+            foreach (var (k, vec) in session.VoiceVectors)
+                if (int.TryParse(k, out var id) && id >= 0 && vec is { Length: > 0 })
+                    centroids[id] = vec;
+        }
+        lock (gate)
+        {
+            clusterer = new VoiceClusterer();
+            clusterer.Seed(nextId, centroids);
+        }
     }
 
     public void Merge(int from, int into)

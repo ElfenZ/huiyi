@@ -1126,4 +1126,139 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.False(duringCableOnly);
         Assert.False(speak.IsMonitoringPlayback);
     }
+
+    [Fact]
+    public void BailianIncludesMiniMax28ModelsAndIsolatesVoiceSlots()
+    {
+        var bailian = VoiceCloneProvider.Find(VoiceCloneProvider.Bailian);
+        Assert.Contains("qwen3-tts-vc", bailian.Models);
+        Assert.Contains("MiniMax/speech-2.8-turbo", bailian.Models);
+        Assert.Contains("MiniMax/speech-2.8-hd", bailian.Models);
+
+        var vc = new VoiceCloneSettings { Provider = VoiceCloneProvider.Bailian };
+        vc.SetModel(VoiceCloneProvider.Bailian, "qwen3-tts-vc");
+        vc.SetVoiceId(VoiceCloneProvider.Bailian, "qwen-voice-01");
+        Assert.Equal("qwen-voice-01", vc.VoiceIdFor(VoiceCloneProvider.Bailian));
+
+        vc.SetModel(VoiceCloneProvider.Bailian, "MiniMax/speech-2.8-turbo");
+        Assert.Null(vc.VoiceIdFor(VoiceCloneProvider.Bailian));
+        vc.SetVoiceId(VoiceCloneProvider.Bailian, "minimax-voice-02");
+        Assert.Equal("minimax-voice-02", vc.VoiceIdFor(VoiceCloneProvider.Bailian));
+
+        // Switching between turbo and hd shares the Bailian MiniMax voice slot, while Qwen stays isolated.
+        vc.SetModel(VoiceCloneProvider.Bailian, "MiniMax/speech-2.8-hd");
+        Assert.Equal("minimax-voice-02", vc.VoiceIdFor(VoiceCloneProvider.Bailian));
+
+        vc.SetModel(VoiceCloneProvider.Bailian, "qwen3-tts-vc");
+        Assert.Equal("qwen-voice-01", vc.VoiceIdFor(VoiceCloneProvider.Bailian));
+    }
+
+    [Fact]
+    public async Task BailianMiniMaxEnrollAndSynthesizeFollowDashScopeProtocol()
+    {
+        var calls = new List<(HttpMethod Method, string Url, bool HasAuth, bool HasOssResolve, bool HasSse)>();
+        string? cloneAudioUrl = null;
+        string? cloneModel = null;
+        string? synthModel = null;
+        string? synthVoiceId = null;
+
+        using var http = new HttpClient(new StubHttpHandler(async (req, _) =>
+        {
+            var url = req.RequestUri!.ToString();
+            var hasAuth = req.Headers.Authorization != null;
+            var hasOssResolve = req.Headers.TryGetValues("X-DashScope-OssResourceResolve", out var ossVals)
+                && ossVals.Contains("enable");
+            var hasSse = req.Headers.TryGetValues("X-DashScope-SSE", out var sseVals)
+                && sseVals.Contains("enable");
+            calls.Add((req.Method, url, hasAuth, hasOssResolve, hasSse));
+
+            if (req.Method == HttpMethod.Get && url.Contains("/api/v1/uploads?action=getPolicy"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""
+                    {
+                      "data": {
+                        "upload_host": "https://dashscope-temp.oss-cn-beijing.aliyuncs.com",
+                        "upload_dir": "dashscope-instant/testdir",
+                        "oss_access_key_id": "LTAI-test",
+                        "policy": "cG9saWN5",
+                        "signature": "sig123",
+                        "x_oss_object_acl": "private",
+                        "x_oss_forbid_overwrite": "true"
+                      }
+                    }
+                    """, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (req.Method == HttpMethod.Post && url.StartsWith("https://dashscope-temp.oss-cn-beijing.aliyuncs.com"))
+            {
+                Assert.False(hasAuth);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            var bodyText = await req.Content!.ReadAsStringAsync();
+            var json = JsonNode.Parse(bodyText)!;
+            var action = json["input"]?["action"]?.GetValue<string>();
+            if (action == "voice_clone")
+            {
+                cloneModel = json["model"]?.GetValue<string>();
+                cloneAudioUrl = json["input"]?["audio_url"]?.GetValue<string>();
+                var requestedVoiceId = json["input"]?["voice_id"]?.GetValue<string>();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""
+                    {
+                      "output": {
+                        "base_resp": { "status_code": 0, "status_msg": "success" },
+                        "voice_id": "{{requestedVoiceId}}"
+                      }
+                    }
+                    """, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            synthModel = json["model"]?.GetValue<string>();
+            synthVoiceId = json["input"]?["voice_setting"]?["voice_id"]?.GetValue<string>();
+            var sse = "data: {\"output\":{\"base_resp\":{\"status_code\":0},\"data\":{\"status\":1,\"audio\":\"01020304\"}}}\n\n"
+                + "data: {\"output\":{\"base_resp\":{\"status_code\":0},\"data\":{\"status\":2,\"audio\":\"01020304\"}}}\n\n";
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+            };
+            return resp;
+        }));
+
+        var client = new VoiceCloneClient(http);
+        var voiceId = await client.EnrollAsync(
+            VoiceCloneProvider.Bailian,
+            "sk-dash-test",
+            "https://dashscope.aliyuncs.com",
+            "MiniMax/speech-2.8-turbo",
+            BuildWav([1, 2, 3, 4]),
+            "ref.wav");
+
+        Assert.StartsWith("huiyi_v_", voiceId);
+        Assert.Equal("MiniMax/speech-2.8-turbo", cloneModel);
+        Assert.Equal("oss://dashscope-instant/testdir/ref.wav", cloneAudioUrl);
+        Assert.Contains(calls, c => c.Url.Contains("/multimodal-generation/generation") && c.HasOssResolve && c.HasAuth);
+
+        var pcm = new List<byte>();
+        await foreach (var chunk in client.SynthesizeAsync(
+            VoiceCloneProvider.Bailian,
+            "sk-dash-test",
+            "https://dashscope.aliyuncs.com",
+            "MiniMax/speech-2.8-hd",
+            voiceId,
+            "你好百炼"))
+        {
+            pcm.AddRange(chunk);
+        }
+
+        Assert.Equal("MiniMax/speech-2.8-hd", synthModel);
+        Assert.Equal(voiceId, synthVoiceId);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, pcm.ToArray());
+        Assert.Contains(calls, c => c.Url.Contains("/multimodal-generation/generation") && c.HasSse && c.HasAuth);
+    }
 }

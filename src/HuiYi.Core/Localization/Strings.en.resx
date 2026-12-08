@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -4517,5 +4517,133 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>Downloading lightweight voice detection model (~1.8 MB)…</value>
+  </data>
+  <data name="＋ 补录内容" xml:space="preserve">
+    <value>+ Insert Lines</value>
+  </data>
+  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
+    <value>✓ Will refine utterances in background with {0}</value>
+  </data>
+  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
+    <value>Keep low-latency local subtitles, then refine each finished sentence in the background via remote ASR and sync translations, speakers, and notes.</value>
+  </data>
+  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
+    <value>Refine local ASR with remote ASR in background</value>
+  </data>
+  <data name="补录文本" xml:space="preserve">
+    <value>Transcript to insert</value>
+  </data>
+  <data name="补录逐字稿内容" xml:space="preserve">
+    <value>Insert Transcript Lines</value>
+  </data>
+  <data name="插入时间点" xml:space="preserve">
+    <value>Timestamp</value>
+  </data>
+  <data name="插入逐字稿" xml:space="preserve">
+    <value>Insert</value>
+  </data>
+  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
+    <value>Click ✎ on any line to edit, or click Insert Lines to fill missing gaps</value>
+  </data>
+  <data name="多选合并" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="发言人（默认）" xml:space="preserve">
+    <value>Speaker (Default)</value>
+  </data>
+  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
+    <value>Speakers: no multi-speaker labels found in these meetings.</value>
+  </data>
+  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
+    <value>Speaker alignment: {0} speakers total ({1} auto-unified by name or voiceprint). Unmatched speakers keep separate numbers to prevent mix-ups.</value>
+  </data>
+  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
+    <value>Speaker separation: {0} speakers total. Unnamed speakers from different fragments get separate numbers to avoid mix-ups; rename them anytime to merge.</value>
+  </data>
+  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
+    <value>Format: 05:20 or 1:02:15 (offset from meeting start)</value>
+  </data>
+  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
+    <value>Select interrupted meeting fragments to merge into one complete meeting</value>
+  </data>
+  <data name="合并" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="合并 {0} 场会议记录" xml:space="preserve">
+    <value>Merge {0} Meetings</value>
+  </data>
+  <data name="合并后的会议标题" xml:space="preserve">
+    <value>Merged meeting title</value>
+  </data>
+  <data name="合并会议记录" xml:space="preserve">
+    <value>Merge Meetings</value>
+  </data>
+  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
+    <value>Merge failed. Please check the selected meetings and try again.</value>
+  </data>
+  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
+    <value>Merge {0} selected meetings…</value>
+  </data>
+  <data name="继续此会议" xml:space="preserve">
+    <value>Resume this meeting</value>
+  </data>
+  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
+    <value>Will combine chronologically into 1 complete meeting ({0} lines total).</value>
+  </data>
+  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
+    <value>Manually insert speech missed during an outage. Supports one line per utterance in 'Speaker: text' format, then regenerate AI notes.</value>
+  </data>
+  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
+    <value>Example:
+Alice: We confirmed release for next Wednesday
+Bob: I will handle integration testing</value>
+  </data>
+  <data name="录制中的会议无法合并" xml:space="preserve">
+    <value>A live meeting cannot be merged</value>
+  </data>
+  <data name="默认发言人" xml:space="preserve">
+    <value>Default speaker</value>
+  </data>
+  <data name="请输入要补录的内容" xml:space="preserve">
+    <value>Please enter text to insert</value>
+  </data>
+  <data name="去配置远程 ASR" xml:space="preserve">
+    <value>Configure Remote ASR</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
+    <value>Remote ASR is not configured yet. Please set provider and API Key first.</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
+    <value>Remote ASR is not configured yet. Please configure provider and API Key above.</value>
+  </data>
+  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
+    <value>Manually insert or batch-paste missed transcript lines using 'Speaker: text' format</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
+    <value>Note: Original fragments will be permanently deleted and cannot be undone. Partial notes will be cleared; click Generate Notes afterward.</value>
+  </data>
+  <data name="选择并合并会议…" xml:space="preserve">
+    <value>Select &amp; merge meetings…</value>
+  </data>
+  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
+    <value>Inserted {0} line(s). Click Generate Notes to update summary.</value>
+  </data>
+  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
+    <value>Merged {0} meetings. Click Generate Notes for a unified summary.</value>
+  </data>
+  <data name="已选 {0} 场" xml:space="preserve">
+    <value>{0} selected</value>
+  </data>
+  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
+    <value>Continue recording and transcribing directly into this meeting</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
+    <value>Auto-detect 'Speaker: text' and leading timestamps per line</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
+    <value>Auto-detect 'Speaker: text' and leading timestamps (e.g. [05:20] Alice: ...)</value>
   </data>
 </root>

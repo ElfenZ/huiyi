@@ -1530,6 +1530,69 @@ public sealed class SettingsFragment : Fragment
                 cardsHost.AddView(remoteCard);
             }
 
+            if (!useRemote)
+            {
+                var refineCard = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+                var rfBg = new Android.Graphics.Drawables.GradientDrawable();
+                rfBg.SetColor(Color.ParseColor("#F5F6FA"));
+                rfBg.SetCornerRadius(12f * dp);
+                rfBg.SetStroke(Dp(1), Color.ParseColor("#E2E5EF"));
+                refineCard.Background = rfBg;
+                refineCard.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
+                var rfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                rfLp.SetMargins(0, 0, 0, Dp(10));
+                refineCard.LayoutParameters = rfLp;
+
+                var rfSwitch = new Google.Android.Material.MaterialSwitch.MaterialSwitch(ctx)
+                {
+                    Text = L.T("本地识别后用远程 ASR 后台精修"),
+                    TextSize = 13.5f,
+                    Checked = Model.Settings.RefineWithRemoteAsr,
+                };
+                rfSwitch.SetTextColor(new Color(ColorInk));
+                rfSwitch.SetTypeface(null, TypefaceStyle.Bold);
+                rfSwitch.CheckedChange += (_, args) =>
+                {
+                    Model.Settings.RefineWithRemoteAsr = args.IsChecked;
+                    Model.SaveSettings();
+                    if (args.IsChecked && !Model.Settings.RemoteAsr.IsConfigured())
+                        remoteExpanded = true;
+                    RenderDialog();
+                };
+                refineCard.AddView(rfSwitch);
+
+                var rfDesc = new TextView(ctx)
+                {
+                    Text = L.T("保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。"),
+                    TextSize = 11.5f,
+                };
+                rfDesc.SetTextColor(new Color(ColorMuted));
+                var rfdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                rfdLp.SetMargins(0, Dp(4), 0, 0);
+                rfDesc.LayoutParameters = rfdLp;
+                refineCard.AddView(rfDesc);
+
+                if (Model.Settings.RefineWithRemoteAsr)
+                {
+                    var configured = Model.Settings.RemoteAsr.IsConfigured();
+                    var preset = RemoteAsrPresets.Find(Model.Settings.RemoteAsr.Provider);
+                    var rfStatus = new TextView(ctx)
+                    {
+                        Text = configured
+                            ? L.F("✓ 将在后台使用 {0} 进行精修复核", L.T(preset.NameKey))
+                            : L.T("尚未配置远程 ASR，请先在上方填写服务商与 API Key"),
+                        TextSize = 11.5f,
+                    };
+                    rfStatus.SetTextColor(new Color(configured ? ColorOnAir : ColorWarn));
+                    var rfsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                    rfsLp.SetMargins(0, Dp(4), 0, 0);
+                    rfStatus.LayoutParameters = rfsLp;
+                    refineCard.AddView(rfStatus);
+                }
+
+                cardsHost.AddView(refineCard);
+            }
+
             foreach (var info in AsrModels.All)
             {
                 var isActive = !useRemote && info.Model == active;
