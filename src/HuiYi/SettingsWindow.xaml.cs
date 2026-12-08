@@ -13,9 +13,6 @@ public partial class SettingsWindow : Window
 {
     private readonly AppModel model;
     private bool loading = true;
-    private AsrModel? downloadingModel;
-    private int downloadPercent;
-    private CancellationTokenSource? modelDownloadCts;
     private VoiceSampleRecorder? voiceRecorder;
     private VoiceSampleRecorder? failedVoiceRecorder;
     private string? failedVoiceRecorderError;
@@ -60,7 +57,7 @@ public partial class SettingsWindow : Window
         RenderVoiceLibraryCount();
         FillAsrLanguages();
         FillAsrThreads();
-        InitCloudAsr();
+        InitAsrChoices();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
@@ -125,7 +122,7 @@ public partial class SettingsWindow : Window
         {
             model.Voices.Changed -= OnVoicesChanged;
             model.SubtitleSizeChanged -= RefreshSubtitleSize;
-            modelDownloadCts?.Cancel();
+            asrLibrary.Cancel();
         };
         Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderVoiceClone(); RenderVoiceLibraryCount(); RenderModels(); RenderSyncStatus(); };
         ClonePromptBox.Text = VoiceCloneProvider.DefaultSampleText;
@@ -214,7 +211,7 @@ public partial class SettingsWindow : Window
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
-        asrForm?.Localize();
+        asrLibrary.Localize();
         RenderModels();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);
         Fill(SpeakTargetBox, [("auto", L.T("自动（对方用的语言）")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.SpeakTarget);
@@ -1541,9 +1538,9 @@ public partial class SettingsWindow : Window
         if (!int.TryParse(TagOf(AsrThreadsBox), out var threads)) return;
         threads = AppSettings.ClampAsrThreads(threads);
         if (threads == AppSettings.ClampAsrThreads(model.Settings.AsrThreads)) return;
-        if (model.IsListening)
+        if (model.AsrBusy)
         {
-            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            model.Say(L.T("请等当前识别结束后再改设置。"));
             var was = loading;
             loading = true;
             FillAsrThreads();
@@ -1551,8 +1548,8 @@ public partial class SettingsWindow : Window
             return;
         }
         model.Settings.AsrThreads = threads;
-        // Reloads the recognizer so the new thread count takes effect.
-        await model.SwitchAsrModel(model.ActiveAsrModel);
+        model.SaveSettings();
+        await model.ReloadAsr();
         RenderModels();
     }
 
@@ -1561,197 +1558,19 @@ public partial class SettingsWindow : Window
         if (loading) return;
         var lang = TagOf(AsrLangBox);
         if (lang.Length == 0 || lang == model.Settings.AsrLanguage) return;
-        if (model.IsListening)
+        if (model.AsrBusy)
         {
-            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            model.Say(L.T("请等当前识别结束后再改设置。"));
             var was = loading;
             loading = true;
             FillAsrLanguages();
             loading = was;
             return;
         }
-        await model.SwitchAsrModel(model.ActiveAsrModel, lang);
+        model.Settings.AsrLanguage = lang;
+        model.SaveSettings();
+        await model.ReloadAsr();
         RenderModels();
-    }
-
-    private void RenderModels()
-    {
-        var active = model.ActiveAsrModel;
-        var activeInfo = AsrModels.InfoOf(active);
-        UiText.Set(ModelState, "Text", () => model.ActiveAsrBackend != AsrBackends.Local
-            ? L.F("当前模型：{0}", AppModel.AsrBackendName(model.ActiveAsrBackend))
-            : model.ModelsReady ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
-            : L.T("识别模型未下载，首次收听前会自动下载"));
-        RenderAsrAbout();
-        RenderCloudAsrControls();
-        RenderTranscribeModel();
-
-        var local = model.ActiveAsrBackend == AsrBackends.Local;
-        var busy = model.AsrBusy;
-        AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
-        AsrLangBox.IsEnabled = !busy && downloadingModel == null;
-        AsrThreadsBox.IsEnabled = !busy && downloadingModel == null;
-
-        AsrModelList.Children.Clear();
-        foreach (var info in AsrModels.All)
-        {
-            var isActive = local && info.Model == active;
-            var installed = model.Models.IsReady(info.Model);
-            var isDownloading = downloadingModel == info.Model;
-
-            var card = new Border
-            {
-                Background = isActive ? DesktopTheme.Brush("PrimarySoft") : DesktopTheme.Brush("Surface"),
-                BorderBrush = isActive ? DesktopTheme.Brush("Primary") : DesktopTheme.Brush("Line"),
-                BorderThickness = new Thickness(isActive ? 1.5 : 1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 10, 12, 10),
-                Margin = new Thickness(0, 0, 0, 8),
-            };
-
-            var stack = new StackPanel();
-            var top = new DockPanel();
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            DockPanel.SetDock(actions, Dock.Right);
-
-            Button Action(string text, string style, bool enabled = true) => UiText.Bind(new Button
-            {
-                Style = (Style)FindResource(style),
-                FontSize = DesktopType.Label,
-                MinHeight = 30,
-                Padding = new Thickness(10, 4, 10, 4),
-                IsEnabled = enabled,
-            }, ("Content", () => L.T(text)));
-
-            var target = info.Model;
-            if (isDownloading)
-            {
-                actions.Children.Add(UiText.Bind(new TextBlock
-                {
-                    Foreground = DesktopTheme.Brush("Primary"),
-                    FontSize = DesktopType.Detail,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 8, 0),
-                }, ("Text", () => L.F("下载中 {0}%", downloadPercent))));
-                var cancelBtn = Action("取消", "GhostBtn");
-                cancelBtn.Click += (_, _) => modelDownloadCts?.Cancel();
-                actions.Children.Add(cancelBtn);
-            }
-            else if (isActive && installed)
-            {
-                actions.Children.Add(new Border
-                {
-                    Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xEC, 0xFF)),
-                    CornerRadius = new CornerRadius(10),
-                    Padding = new Thickness(10, 3, 10, 3),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Child = UiText.Bind(new TextBlock { Foreground = DesktopTheme.Brush("Primary"), FontSize = DesktopType.Detail, FontWeight = FontWeights.SemiBold },
-                        ("Text", () => L.T("使用中"))),
-                });
-            }
-            else if (installed)
-            {
-                if (local)
-                {
-                    var useBtn = Action("切换", "PrimaryBtn", !busy && downloadingModel == null);
-                    useBtn.Click += (_, _) => _ = SwitchModelAsync(target);
-                    actions.Children.Add(useBtn);
-                }
-
-                var delBtn = Action("删除", "GhostBtn", model.CanDeleteAsrModel(target) && downloadingModel == null);
-                if (local) delBtn.Margin = new Thickness(4, 0, 0, 0);
-                delBtn.Click += (_, _) => DeleteModel(target);
-                actions.Children.Add(delBtn);
-            }
-            else
-            {
-                var dlBtn = Action("下载", "Btn", !busy && downloadingModel == null);
-                dlBtn.Click += (_, _) => _ = DownloadModelAsync(target);
-                actions.Children.Add(dlBtn);
-            }
-
-            top.Children.Add(actions);
-
-            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Body, FontWeight = FontWeights.SemiBold, Foreground = DesktopTheme.Brush("Ink"), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.NameKey))));
-            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("Muted"), LineHeight = 19, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.DescKey))));
-            top.Children.Add(labels);
-            stack.Children.Add(top);
-
-            if (isDownloading)
-            {
-                stack.Children.Add(new ProgressBar
-                {
-                    Height = 5,
-                    Margin = new Thickness(0, 8, 0, 0),
-                    Maximum = 100,
-                    Value = downloadPercent,
-                    Foreground = DesktopTheme.Brush("Primary"),
-                    Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xFC)),
-                    BorderThickness = new Thickness(0),
-                });
-            }
-
-            card.Child = stack;
-            AsrModelList.Children.Add(card);
-        }
-    }
-
-    private async Task SwitchModelAsync(AsrModel target)
-    {
-        if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
-        var ok = await model.SwitchAsrModel(target);
-        RenderModels();
-        if (ok) model.Say(L.F("已切换为 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
-    }
-
-    private void DeleteModel(AsrModel target)
-    {
-        if (model.IsListening) { model.Say(L.T("结束当前会议后可切换或删除模型")); return; }
-        if (!model.CanDeleteAsrModel(target)) { model.Say(L.T("无法删除当前正在使用的模型")); return; }
-        if (model.DeleteAsrModel(target))
-        {
-            RenderModels();
-            model.Say(L.F("已删除 {0}", L.T(AsrModels.InfoOf(target).NameKey)));
-        }
-    }
-
-    private async Task DownloadModelAsync(AsrModel target)
-    {
-        if (model.AsrBusy || downloadingModel != null) return;
-        downloadingModel = target;
-        downloadPercent = 0;
-        var cts = new CancellationTokenSource();
-        modelDownloadCts = cts;
-        RenderModels();
-        var lastPct = -1;
-        var progress = new Progress<(long Done, long Total)>(p =>
-        {
-            if (downloadingModel != target) return;
-            var pct = (int)Math.Clamp(p.Done * 100L / Math.Max(1, p.Total), 0, 100);
-            if (pct == lastPct) return;
-            lastPct = pct;
-            downloadPercent = pct;
-            RenderModels();
-        });
-        try
-        {
-            await model.Models.Download(target, progress, cts.Token);
-            if (!cts.IsCancellationRequested && target == model.ActiveAsrModel)
-                await model.ReloadAsr();
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception e)
-        {
-            model.Say(L.F("切换模型失败：{0}", e.InnerException?.Message ?? e.Message));
-        }
-        finally
-        {
-            if (modelDownloadCts == cts) modelDownloadCts = null;
-            downloadingModel = null;
-            RenderModels();
-        }
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) => Native.Open(Paths.Roaming);

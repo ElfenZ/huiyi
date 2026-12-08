@@ -46,7 +46,7 @@ public partial class App : Application
             // --demo: made-up meetings (for the README's screenshots) instead of a copy of the real ones.
             if (!e.Args.Contains("--sync-acceptance"))
             {
-                if (e.Args.Contains("--demo") || e.Args.Contains("--theme-acceptance")) Demo.Write(Path.Combine(copy, "Sessions"));
+                if (e.Args.Contains("--demo") || e.Args.Contains("--theme-acceptance") || e.Args.Contains("--asr-ui-acceptance")) Demo.Write(Path.Combine(copy, "Sessions"));
                 else CopyFolder(Path.Combine(Paths.Roaming, "Sessions"), Path.Combine(copy, "Sessions"));
             }
             Paths.Roaming = copy;
@@ -110,13 +110,19 @@ public partial class App : Application
                 try
                 {
                     if (e.Args.Contains("--sync-acceptance")) await Snapshot.VerifySync(Model, shots, Arg("--vad-model"), Arg("--synthetic-voice"));
+                    else if (e.Args.Contains("--asr-ui-acceptance"))
+                        await Snapshot.VerifyAsrUi(Model, shots, Arg("--asr-model-source") ?? throw new ArgumentException("Supply --asr-model-source"));
                     else if (e.Args.Contains("--theme-acceptance")) Snapshot.VerifyDesktopTheme(Model, shots);
-                    else await Snapshot.Run(Model, shots, demo: e.Args.Contains("--demo"));
+                    else
+                    {
+                        if (Arg("--asr-model-source") is { } source) Snapshot.CopyAsrSnapshotModels(source);
+                        await Snapshot.Run(Model, shots, demo: e.Args.Contains("--demo"));
+                    }
                 }
                 catch (Exception ex)
                 {
                     Log.Debug($"snapshot failed {ex}");
-                    if (e.Args.Contains("--theme-acceptance") || e.Args.Contains("--sync-acceptance")) File.WriteAllText(Path.Combine(shots, "failure.txt"), ex.ToString());
+                    if (e.Args.Contains("--theme-acceptance") || e.Args.Contains("--sync-acceptance") || e.Args.Contains("--asr-ui-acceptance")) File.WriteAllText(Path.Combine(shots, "failure.txt"), ex.ToString());
                 }
                 Model.Sync.Dispose();
                 Model.Store.Flush();

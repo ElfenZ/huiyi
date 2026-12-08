@@ -30,37 +30,27 @@
                     </Border>
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
-                            <DockPanel x:Name="AsrCardHeader" Margin="0,0,0,8">
-                                <Decorator x:Name="AsrModeHost" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='语音识别模型'}" Style="{StaticResource DesktopSectionLabel}"
-                                           Margin="0,0,8,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            </DockPanel>
-                            <Decorator x:Name="AsrFormHost"/>
-                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
-                                <ComboBox x:Name="AsrTranscribeBox" DockPanel.Dock="Right" MinWidth="180" SelectionChanged="AsrTranscribe_Changed"
-                                          AutomationProperties.Name="{local:Loc Key='转录使用的模型'}"/>
-                                <TextBlock Text="{local:Loc Key='转录使用的模型'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap"
-                                       Text="{local:Loc Key='适用于导入音视频和会后重标。选定本机模型后，转录音频不会发送给云识别服务。'}"/>
-                            <StackPanel x:Name="LocalAsrFields">
-                            <StackPanel x:Name="AsrModelList" Margin="0,8,0,0"/>
-                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                       Text="{local:Loc Key='推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。'}"/>
-                            <TextBlock x:Name="AsrBusyHint" Style="{StaticResource DesktopHelper}" Foreground="{DynamicResource PaperWarning}" Text="{local:Loc Key='结束当前会议后可切换或删除模型'}" Visibility="Collapsed"/>
+                            <TextBlock Text="{local:Loc Key='语音识别'}" Style="{StaticResource DesktopSectionLabel}"/>
+                            <StackPanel x:Name="AsrScenesHost" Margin="0,6,0,8"/>
+                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="{local:Loc Key='会后自动重标始终在本机，不上传音频。'}"/>
+                            <Decorator x:Name="AsrLibraryHost"/>
+                            <Decorator x:Name="AsrPreferencesHost">
+                            <StackPanel x:Name="AsrLocalPreferences">
                             <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
                                 <ComboBox x:Name="AsrThreadsBox" DockPanel.Dock="Right" MinWidth="80" SelectionChanged="AsrThreads_Changed"/>
                                 <TextBlock Text="{local:Loc Key='识别线程数'}" VerticalAlignment="Center"/>
                             </DockPanel>
                             <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型'}"/>
-                            <StackPanel x:Name="AsrLangPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                            <StackPanel Margin="0,8,0,0">
                                 <DockPanel Style="{StaticResource Row}">
                                     <ComboBox x:Name="AsrLangBox" DockPanel.Dock="Right" MinWidth="200" MaxDropDownHeight="320" SelectionChanged="AsrLang_Changed"/>
-                                    <TextBlock Text="{local:Loc Key='识别语言'}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{local:Loc Key='Whisper 语言'}" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='仅 Whisper 模型生效。听固定小语种会议时指定语种，识别更准'}"/>
                             </StackPanel>
                             </StackPanel>
+                            </Decorator>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">

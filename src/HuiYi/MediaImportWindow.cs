@@ -10,6 +10,7 @@ namespace HuiYi.App;
 public sealed class MediaImportWindow : Window
 {
     private readonly AppModel model;
+    internal AsrChoicePicker ModelPicker { get; } = new();
     private readonly TextBox link = new();
     private readonly CheckBox keepAudio = new() { IsChecked = true, FontSize = DesktopType.Detail, Foreground = Theme.Grey, Margin = new(2, 12, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
     private readonly TextBlock routeHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = DesktopType.Detail, Margin = new(0, 4, 0, 16) };
@@ -40,11 +41,17 @@ public sealed class MediaImportWindow : Window
         Foreground = Theme.Ink;
         UiText.Set(this, "Title", () => L.T("导入音视频"));
         var panel = new StackPanel { Margin = new(24, 22, 24, 20) };
-        var heading = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold };
+        var heading = new TextBlock { FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold };
         UiText.Set(heading, "Text", () => L.T("导入音视频"));
         panel.Children.Add(heading);
         routeHint.Style = (Style)FindResource("DesktopHelper");
-        ShowRoute(model.CaptureMediaRecognitionRoute());
+        var modelLabel = ModelPicker.MakeLabel("识别模型");
+        modelLabel.Margin = new(0, 8, 0, 0);
+        panel.Children.Add(modelLabel);
+        panel.Children.Add(ModelPicker);
+        ModelPicker.Refresh(model, model.TranscribeChoice);
+        ModelPicker.Picked += _ => PreviewRoute();
+        PreviewRoute();
         panel.Children.Add(routeHint);
 
         // The drop target: a dashed card that lights up while a file is dragged over it.
@@ -115,7 +122,11 @@ public sealed class MediaImportWindow : Window
         cancel.Style = (Style)FindResource("Btn");
         UiText.Set(cancel, "Content", () => L.T("关闭"));
         panel.Children.Add(cancel);
-        Content = panel;
+        var viewport = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Content = viewport;
+        ReadingScale.ApplyTo(this, viewport, panel, minWidth: 475);
+        Width = Math.Max(Width, MinWidth);
+        MaxHeight = SystemParameters.WorkArea.Height * 0.95;
         file.Click += async (_, _) =>
         {
             var picker = new OpenFileDialog
@@ -157,24 +168,41 @@ public sealed class MediaImportWindow : Window
         e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && File.Exists(files[0])
         && Kinds.Contains(Path.GetExtension(files[0]).ToLowerInvariant()) ? files[0] : null;
 
-    private static string RouteDescription(AppModel.MediaRecognitionRoute route) => route.Cloud is { } cloud
+    private static string RouteDescription(AppModel.CloudAsrRoute? cloud) => cloud != null
         ? L.F("云识别：{0}。音频将发送到此服务。", cloud.Destination)
         : L.T("在本机识别，不上传音频。");
 
-    private void ShowRoute(AppModel.MediaRecognitionRoute route) => UiText.Set(routeHint, "Text", () => RouteDescription(route));
+    private void PreviewRoute()
+    {
+        var choice = ModelPicker.Choice;
+        var route = AppSettings.AsrChoiceRemoteBackend(choice) is { } backend ? AppModel.DescribeCloudAsrRoute(model.Settings, backend) : null;
+        UiText.Set(routeHint, "Text", () => choice == null ? L.T("请选择一个已就绪的识别模型。") : RouteDescription(route));
+    }
 
-    private async Task Run(string input, bool remote)
+    internal async Task Run(string input, bool remote, Func<string, bool>? confirmation = null,
+        Func<AppModel.MediaRecognitionRoute, string, IProgress<double>, CancellationToken, string?, Task<Session>>? recognize = null)
     {
         if (cancellation != null || ImportedId != null) return;
-        var route = model.CaptureMediaRecognitionRoute();
-        ShowRoute(route);
-        if (route.Cloud != null && !Dialog.Confirm(this, L.T("发送音频进行云识别？"), L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", route.Cloud.Destination, route.Cloud.ModelLabel), L.T("发送并识别")))
+        if (ModelPicker.Choice is not { } choice || !model.IsAsrChoiceReady(choice))
+        {
+            ModelPicker.Refresh(model, model.TranscribeChoice);
+            PreviewRoute();
+            status.Visibility = Visibility.Visible;
+            UiText.Set(status, "Text", () => L.T("请选择一个已就绪的识别模型。"));
             return;
+        }
+        var route = model.CaptureMediaRecognitionRoute(choice);
+        UiText.Set(routeHint, "Text", () => RouteDescription(route.Cloud));
+        if (route.Cloud is { } cloud)
+        {
+            var message = L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
+            if (!(confirmation?.Invoke(message) ?? Dialog.Confirm(this, L.T("发送音频进行云识别？"), message, L.T("发送并识别")))) return;
+        }
 
         cancellation = new();
         var token = cancellation.Token;
         var saveAudio = keepAudio.IsChecked == true;
-        file.IsEnabled = download.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = false;
+        file.IsEnabled = download.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = ModelPicker.IsEnabled = false;
         status.Visibility = Visibility.Visible;
         drop.AllowDrop = false;
         UiText.Set(cancel, "Content", () => L.T("取消"));
@@ -199,7 +227,7 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await model.TranscribeMedia(route, path, reporter, token, tempWav);
+            var session = await (recognize == null ? model.TranscribeMedia(route, path, reporter, token, tempWav) : recognize(route, path, reporter, token, tempWav));
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
@@ -232,7 +260,7 @@ public sealed class MediaImportWindow : Window
             cancellation.Dispose(); cancellation = null;
             saving = false;
             var retry = ImportedId == null;
-            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = retry;
+            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = ModelPicker.IsEnabled = retry;
             download.IsEnabled = retry && link.Text.Trim().Length > 0;
             drop.AllowDrop = retry;
             progress.IsIndeterminate = false;

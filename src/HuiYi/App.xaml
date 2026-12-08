@@ -595,6 +595,20 @@
             <Setter Property="ItemContainerStyle" Value="{StaticResource DesktopPhraseComboItem}"/>
             <Setter Property="Padding" Value="11,3,30,3"/>
         </Style>
+        <DataTemplate x:Key="AsrChoiceText">
+            <TextBlock x:Name="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="True">
+                    <Setter TargetName="name" Property="TextWrapping" Value="Wrap"/>
+                    <Setter TargetName="name" Property="TextTrimming" Value="None"/>
+                    <Setter TargetName="name" Property="MaxWidth" Value="250"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="AsrChoiceGroup">
+            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource DesktopType.Detail}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Muted}" Margin="9,5,9,2"/>
+        </DataTemplate>
         <!-- A switch: a rounded track with a knob, indigo when on. Background is the track when off. -->
         <Style x:Key="Switch" TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>

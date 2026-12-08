@@ -11,6 +11,7 @@ namespace HuiYi.App;
 internal sealed class RecordingTranscriptWindow : Window
 {
     private readonly AppModel model;
+    internal AsrChoicePicker ModelPicker { get; } = new();
     private readonly Store.TranscriptPreview original;
     private readonly AudioArchive.Identity? archive;
     private readonly TextBlock routeText = Text(), status = Text(), sync = Text();
@@ -38,8 +39,12 @@ internal sealed class RecordingTranscriptWindow : Window
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         header.Children.Add(new TextBlock { Text = original.Meeting.DisplayTitle, FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        header.Children.Add(ModelPicker.MakeLabel("识别模型"));
+        header.Children.Add(ModelPicker);
+        ModelPicker.Refresh(model, model.TranscribeChoice);
+        ModelPicker.Picked += _ => PreviewRoute();
         header.Children.Add(routeText);
-        DescribeRoute(model.CaptureMediaRecognitionRoute(sessionId: SessionId));
+        PreviewRoute();
         header.Children.Add(UiText.Bind(Text(), ("Text", () => L.T("新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。"))));
         header.Children.Add(sync);
         var footer = new StackPanel { Margin = new(0, 10, 0, 0) };
@@ -111,6 +116,19 @@ internal sealed class RecordingTranscriptWindow : Window
     private static string Format(Session session) => string.Join("\n\n", session.Lines.Select(l =>
         $"{TranscriptExport.Clock(l.T)}  {l.Src}" + (string.IsNullOrWhiteSpace(l.Dst) ? "" : "\n" + l.Dst)));
 
+    private void PreviewRoute()
+    {
+        var choice = ModelPicker.Choice;
+        if (AppSettings.AsrChoiceRemoteBackend(choice) is { } backend)
+        {
+            var cloud = AppModel.DescribeCloudAsrRoute(model.Settings, backend);
+            UiText.Set(routeText, "Text", () => L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel));
+        }
+        else if (AppSettings.AsrChoiceLocalModel(choice) is { } local)
+            UiText.Set(routeText, "Text", () => L.F("本机 · {0}。音频不会上传。", L.T(AsrModels.InfoOf(local).NameKey)));
+        else UiText.Set(routeText, "Text", () => L.T("请选择一个已就绪的识别模型。"));
+    }
+
     private void DescribeRoute(AppModel.MediaRecognitionRoute use) => UiText.Set(routeText, "Text", () =>
         use.Cloud is { } cloud
             ? L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel)
@@ -135,6 +153,7 @@ internal sealed class RecordingTranscriptWindow : Window
         restore.Visibility = model.Store.CanRestoreTranscript(SessionId) ? Visibility.Visible : Visibility.Collapsed;
         restore.IsEnabled = idle && !stale && !blocked;
         retry.IsEnabled = idle && !stale;
+        ModelPicker.IsEnabled = idle && !stale;
         UiText.Set(close, "Content", () => L.T(idle ? "关闭" : "取消"));
     }
 
@@ -144,7 +163,15 @@ internal sealed class RecordingTranscriptWindow : Window
         if (closed || running != null || stale || archive == null) return;
         if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
-        var use = model.CaptureMediaRecognitionRoute(sessionId: SessionId, localOnly: local);
+        var choice = ModelPicker.Choice;
+        if (!local && (choice == null || !model.IsAsrChoiceReady(choice)))
+        {
+            ModelPicker.Refresh(model, model.TranscribeChoice);
+            PreviewRoute();
+            Status("请选择一个已就绪的识别模型。");
+            return;
+        }
+        var use = model.CaptureMediaRecognitionRoute(choice, sessionId: SessionId, localOnly: local);
         DescribeRoute(use);
         if (use.Cloud is { } cloud)
         {

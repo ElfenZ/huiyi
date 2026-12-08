@@ -228,19 +228,9 @@ public partial class NotesWindow : Window
         ReadyText.Text = model.Settings.ListenMic
             ? L.T("点「开始会议」后，会译同时收听电脑里的声音和你的麦克风，实时出字幕、整理纪要。")
             : L.T("点「开始会议」后，会译开始收听电脑里的声音，实时出字幕、整理纪要。");
-        var active = model.ActiveAsrModel;
-        if (model.ActiveAsrBackend != AsrBackends.Local || AsrModels.IsWhisper(active))
-        {
-            var preset = RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider);
-            ReadyModelBadge.Visibility = Visibility.Visible;
-            var name = model.ActiveAsrBackend == AsrBackends.Local
-                ? L.T(AsrModels.InfoOf(active).NameKey) : AppModel.AsrBackendName(model.ActiveAsrBackend);
-            ReadyModelText.Text = L.F("当前模型：{0}", name);
-        }
-        else
-        {
-            ReadyModelBadge.Visibility = Visibility.Collapsed;
-        }
+        ReadyModelBadge.Visibility = Visibility.Visible;
+        ReadyModelText.Text = model.LoadedCloudAsrRoute is { } route
+            ? AsrChoicePicker.RouteName(route) : AsrChoicePicker.ModelNameOf(model, model.EffectiveRealtimeChoice);
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e) => await ((App)Application.Current).StartListening();

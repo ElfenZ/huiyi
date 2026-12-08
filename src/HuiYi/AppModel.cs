@@ -179,7 +179,7 @@ public sealed partial class AppModel
 
     /// Loads the active speech recognizer and builds the engines that need it.
     private sealed record AsrEngines(ISpeechRecognizer Recognizer, Recognizer? EchoOnly,
-        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, AsrModel? HeldModel) : IDisposable
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, AsrModel? HeldModel, CloudAsrRoute? Route) : IDisposable
     {
         public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
     }
@@ -256,12 +256,13 @@ public sealed partial class AppModel
         speak.StateChanged += () => Ui(() => { SpeakChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak, choice, local?.Model);
+        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak, choice, local?.Model, route);
     }
 
     private void InstallEngines(AsrEngines engines)
     {
         loadedRealtimeChoice = engines.Choice;
+        loadedCloudAsrRoute = engines.Route is { } route ? route with { ConfirmedKey = null } : null;
         loadedLocalModel = engines.HeldModel;
         listenEngine = engines.Listen;
         echoOnlyRecognizer = engines.EchoOnly;
@@ -277,6 +278,7 @@ public sealed partial class AppModel
         var oldPrints = voiceprints;
         var oldEcho = echoOnlyRecognizer;
         loadedRealtimeChoice = null;
+        loadedCloudAsrRoute = null;
         loadedLocalModel = null;
         echoOnlyRecognizer = null;
         Recognizer = null;

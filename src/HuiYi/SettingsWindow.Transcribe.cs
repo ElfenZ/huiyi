@@ -1,44 +1,95 @@
+using System.Windows;
+using System.Windows.Controls;
 using HuiYi.Localization;
 using HuiYi.Speech;
-using System.Windows.Controls;
 
 namespace HuiYi.App;
 
 public partial class SettingsWindow
 {
-    private bool renderingTranscribe;
+    private AsrModelLibrary asrLibrary = null!;
+    private readonly AsrChoicePicker realtimeAsr = new(), transcribeAsr = new();
+    private readonly TextBlock realtimeAsrHint = AsrHint(), transcribeAsrHint = AsrHint(), asrError = AsrHint();
+    internal AsrChoicePicker RealtimeAsrPicker => realtimeAsr;
+    internal AsrChoicePicker TranscribeAsrPicker => transcribeAsr;
 
-    private void RenderTranscribeModel()
+    private void InitAsrChoices()
     {
-        AsrTranscribeBox.IsEnabled = !model.AsrBusy && downloadingModel == null;
-        if (AsrTranscribeBox.IsDropDownOpen) return;
-        renderingTranscribe = true;
-        try
-        {
-            AsrTranscribeBox.Items.Clear();
-            var selected = AppSettings.AsrChoiceLocalModel(model.TranscribeChoice);
-            Add(AppSettings.FollowLiveAsr, "跟随实时模型", model.TranscribeChoice == model.RealtimeChoice);
-            foreach (var info in AsrModels.All.Where(info => model.Models.IsAsrReady(info.Model) && model.Models.IsVadReady))
-                Add(info.Id, info.NameKey, selected == info.Model);
-            if (AsrTranscribeBox.SelectedItem == null)
-                AsrTranscribeBox.SelectedIndex = 0;
-        }
-        finally { renderingTranscribe = false; }
+        AsrPreferencesHost.Child = null;
+        asrLibrary = new(model, setup: false, AsrLocalPreferences);
+        AsrLibraryHost.Child = asrLibrary;
+        asrLibrary.Changed += RenderModels;
+        AddScene("实时识别", realtimeAsr, realtimeAsrHint, choice => model.TrySetRealtimeChoice(choice));
+        AddScene("转录（导入音视频、会后重转）", transcribeAsr, transcribeAsrHint, model.TrySetTranscribeChoice);
+        AsrScenesHost.Children.Add(asrError);
 
-        void Add(string id, string label, bool selected)
+        void AddScene(string title, AsrChoicePicker picker, TextBlock hint, Func<string, bool> save)
         {
-            var item = new ComboBoxItem { Tag = id };
-            UiText.Set(item, "Content", () => L.T(label));
-            AsrTranscribeBox.Items.Add(item);
-            if (selected) AsrTranscribeBox.SelectedItem = item;
+            var row = new Grid { Margin = new(0, 4, 0, 0) };
+            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            row.ColumnDefinitions.Add(new());
+            row.ColumnDefinitions.Add(new());
+            var label = picker.MakeLabel(title);
+            var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            UiText.Set(text, "Text", () => L.T(title));
+            label.Content = text;
+            label.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(label);
+            row.Children.Add(picker);
+            void Arrange(double width)
+            {
+                var narrow = width < 500;
+                Grid.SetRow(picker, narrow ? 1 : 0);
+                Grid.SetColumn(picker, narrow ? 0 : 1);
+                Grid.SetColumnSpan(picker, narrow ? 2 : 1);
+                Grid.SetColumnSpan(label, narrow ? 2 : 1);
+            }
+            Arrange(0);
+            row.SizeChanged += (_, e) => Arrange(e.NewSize.Width);
+            AsrScenesHost.Children.Add(row);
+            AsrScenesHost.Children.Add(hint);
+            picker.Picked += choice =>
+            {
+                var saved = save(choice);
+                ShowHint(asrError, saved ? null : () => L.T("设置未保存，请重试"));
+                RenderModels();
+            };
         }
     }
 
-    private void AsrTranscribe_Changed(object sender, SelectionChangedEventArgs e)
+    internal void PreviewAsrProvider(string? id) => asrLibrary.PreviewProvider(id);
+
+    private void RenderModels()
     {
-        if (loading || renderingTranscribe || model.AsrBusy || TagOf(AsrTranscribeBox) is not { Length: > 0 } selected) return;
-        var choice = selected == AppSettings.FollowLiveAsr ? model.RealtimeChoice : AppSettings.LocalAsrChoice(AsrModels.Parse(selected));
-        model.TrySetTranscribeChoice(choice);
-        RenderModels();
+        realtimeAsr.Refresh(model, model.RealtimeChoice);
+        transcribeAsr.Refresh(model, model.TranscribeChoice);
+        RenderScene(realtimeAsrHint, model.RealtimeChoice, model.IsListening);
+        RenderScene(transcribeAsrHint, model.TranscribeChoice, false);
+        AsrLangBox.IsEnabled = AsrThreadsBox.IsEnabled = !model.AsrBusy && !asrLibrary.Busy;
+        asrLibrary.Refresh();
+        RenderAsrAbout();
     }
+
+    private void RenderScene(TextBlock hint, string choice, bool afterMeeting)
+    {
+        bool remote = AppSettings.AsrChoiceRemoteBackend(choice) != null && model.IsAsrChoiceReady(choice);
+        ShowHint(hint, remote || afterMeeting ? () => string.Join("\n", new[]
+        {
+            remote ? L.F("音频会发送到 {0}；导入或重转每次发送前会确认。", AsrChoicePicker.NameOf(model, choice)) : null,
+            afterMeeting ? L.T("结束当前会议后生效。") : null,
+        }.OfType<string>()) : null);
+    }
+
+    private static TextBlock AsrHint() => new() { TextWrapping = TextWrapping.Wrap, FontSize = DesktopType.Detail, Margin = new(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+
+    private static void ShowHint(TextBlock hint, Func<string>? text)
+    {
+        hint.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        if (text != null) UiText.Set(hint, "Text", text);
+    }
+
+    private void RenderAsrAbout() => UiText.Set(AboutText, "Text", () => model.ActiveAsrBackend == AsrBackends.Local
+        ? L.T("语音识别与发言人区分都在本机完成。开源组件与许可见安装目录里的 NOTICE。")
+        : L.T("云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。"));
 }

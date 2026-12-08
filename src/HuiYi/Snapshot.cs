@@ -80,7 +80,14 @@ public static partial class Snapshot
                 using (var wav = new HuiYi.Audio.Pcm16WavWriter(file)) wav.Write(new float[16000]);
                 SaveExportMenu(main, folder, "export-menu-recording");
                 await VerifyRecordingExport(model, main, latest.Id, file, folder);
-                await VerifyRecordingTranscript(model, main, latest.Id, folder);
+                if (model.IsAsrChoiceReady(model.TranscribeChoice))
+                    await VerifyRecordingTranscript(model, main, latest.Id, folder);
+                else
+                {
+                    Save(main.OpenRecordingTranscript(latest.Id, show: false)!, folder, "retranscribe-model-missing");
+                    File.WriteAllText(Path.Combine(folder, "retranscribe-verification.txt"),
+                        "Visual preview only: pass --asr-model-source with a deployed SenseVoice model to verify the submission and rollback paths.");
+                }
                 Save(Dialog.MeetingDeletion(L.F("删除「{0}」？", latest.DisplayTitle),
                     L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", 1), hasRecording: true),
                     folder, "dialog-delete-recording");
@@ -95,7 +102,8 @@ public static partial class Snapshot
         if (latest != null) Save(new ScratchpadWindow(latest, _ => { }), folder, "scratchpad");
         Save(new TodoCenterWindow(model, _ => { }), folder, "todos");
         Save(new GroupNameWindow(model.Store), folder, "group-new");
-        Save(new MediaImportWindow(model), folder, "media-import");
+        var importWindow = new MediaImportWindow(model);
+        Save(importWindow, folder, "media-import");
         Save(new DeliveImportWindow(model), folder, "delive-import");
         // The AI page needs a service to show (snapshots work on a copy of the settings too).
         if (model.Settings.Providers.Count == 0)
@@ -108,11 +116,11 @@ public static partial class Snapshot
         if (demo && ReadingScale.Interface.Factor >= 1.5) settings.Width = settings.MinWidth;
         Save(settings, folder, "settings", keepOpen: true);
         var settingsZoom = ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX;
-        SaveElement(settings.AsrModelList, folder, "settings-asr-models", settings.Background, settingsZoom);
-        if (demo) SaveElement(settings.AsrCardHeader, folder, "settings-asr-header-local", settings.Background, settingsZoom);
+        settings.AsrScenesHost.BringIntoView();
+        settings.UpdateLayout();
+        Save(settings, folder, "settings-asr-scenes", keepOpen: true);
         settings.PreviewAsrProvider(AsrBackends.Soniox);
         Save(settings, folder, "settings-soniox", keepOpen: true);
-        if (demo) SaveElement(settings.AsrCardHeader, folder, "settings-asr-header-remote", settings.Background, settingsZoom);
         settings.Width = settingsWidth;
         settings.PreviewAsrProvider(RemoteAsrPresets.OpenAi);
         Save(settings, folder, "settings-openai-asr", keepOpen: true);

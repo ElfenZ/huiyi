@@ -1401,9 +1401,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分" xml:space="preserve">
     <value>認識モデルの準備完了：中国語・英語・日本語・韓国語・広東語、発言者の識別に対応</value>
   </data>
-  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
-    <value>認識モデルは未ダウンロードです。初回の聴取前に自動ダウンロードします</value>
-  </data>
   <data name="译成" xml:space="preserve">
     <value>翻訳先</value>
   </data>
@@ -2895,15 +2892,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="语音识别模型" xml:space="preserve">
     <value>音声認識モデル</value>
   </data>
-  <data name="转录使用的模型" xml:space="preserve">
-    <value>文字起こしモデル</value>
-  </data>
-  <data name="跟随实时模型" xml:space="preserve">
-    <value>リアルタイム認識に合わせる</value>
-  </data>
-  <data name="适用于导入音视频和会后重标。选定本机模型后，转录音频不会发送给云识别服务。" xml:space="preserve">
-    <value>音声・動画の読み込みと会議後の話者見直しに使用します。端末上のモデルを選ぶと音声はクラウド認識サービスに送信されません。</value>
-  </data>
   <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
     <value>会議、同時通訳、または別の文字起こしが終わってからやり直してください。</value>
   </data>
@@ -2960,9 +2948,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="切换模型失败：{0}" xml:space="preserve">
     <value>モデルの切替に失敗しました：{0}</value>
-  </data>
-  <data name="无法删除当前正在使用的模型" xml:space="preserve">
-    <value>使用中のモデルは削除できません</value>
   </data>
   <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
     <value>約 {0:0} MB・設定からいつでも切替・管理可能</value>
@@ -4092,9 +4077,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="识别方式" xml:space="preserve">
     <value>認識方式</value>
   </data>
-  <data name="云识别会发送会议和同声传译音频。导入选择跟随实时模型时，也会发送音频。字幕只在一句结束后显示。" xml:space="preserve">
-    <value>クラウド認識では会議と同時通訳の音声をサービスに送信します。読み込みがリアルタイム認識に従う場合も同様です。字幕は発話の終了後に表示されます。</value>
-  </data>
   <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
     <value>用語集が有効な場合、現在の会議に該当する用語も Soniox に送信します。</value>
   </data>
@@ -4139,9 +4121,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
     <value>用語集を有効にすると、この会議に関連する用語もサービスに送信されます。</value>
-  </data>
-  <data name="新版填写 API Key；旧版填写 APP ID:Access Token（英文冒号）。" xml:space="preserve">
-    <value>新しいコンソールでは API Key、旧コンソールでは APP ID:Access Token（半角コロン）を入力します。</value>
   </data>
   <data name="火山引擎不支持此语言代码。" xml:space="preserve">
     <value>Volcengine はこの言語コードに対応していません。</value>
@@ -4692,9 +4671,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="收起配置" xml:space="preserve">
     <value>設定を閉じる</value>
   </data>
-  <data name="选择语音识别方式" xml:space="preserve">
-    <value>音声認識方式を選択</value>
-  </data>
   <data name="保存并启用" xml:space="preserve">
     <value>保存して有効化</value>
   </data>
@@ -4706,9 +4682,6 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
     <value>約 1.8 MB の軽量音声検出のみ必要 · 低 CPU 負荷 · 設定からいつでもローカルに戻せます</value>
-  </data>
-  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
-    <value>リモート ASR を保存して有効化すると次へ進めます</value>
   </data>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>軽量音声検出モデル（約 1.8 MB）をダウンロード中…</value>
@@ -5018,5 +4991,33 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="设置未保存，请重试" xml:space="preserve"><value>設定を保存できませんでした。もう一度お試しください</value></data>
   <data name="已取消" xml:space="preserve"><value>キャンセルしました</value></data>
   <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>タイムアウトはリクエストごとに適用され、失敗時は最大１回再試行します。</value></data>
+  <data name="语音识别" xml:space="preserve"><value>音声認識</value></data>
+  <data name="实时识别" xml:space="preserve"><value>リアルタイム認識</value></data>
+  <data name="转录（导入音视频、会后重转）" xml:space="preserve"><value>文字起こし（音声・動画の取り込み、会議後の再処理）</value></data>
+  <data name="音频会发送到 {0}；导入或重转每次发送前会确认。" xml:space="preserve"><value>音声を {0} に送信します。取り込みや再処理では送信前に確認します。</value></data>
+  <data name="结束当前会议后生效。" xml:space="preserve"><value>現在の会議が終わると適用されます。</value></data>
+  <data name="会后自动重标始终在本机，不上传音频。" xml:space="preserve"><value>会議後の自動話者ラベル付けは常に端末上で行い、音声をアップロードしません。</value></data>
+  <data name="模型库" xml:space="preserve"><value>モデルライブラリ</value></data>
+  <data name="本机" xml:space="preserve"><value>ローカル</value></data>
+  <data name="远程" xml:space="preserve"><value>リモート</value></data>
+  <data name="已部署" xml:space="preserve"><value>インストール済み</value></data>
+  <data name="未部署" xml:space="preserve"><value>未インストール</value></data>
+  <data name="已配置" xml:space="preserve"><value>設定済み</value></data>
+  <data name="未配置" xml:space="preserve"><value>未設定</value></data>
+  <data name="模型正在使用，先改选或等待当前操作结束。" xml:space="preserve"><value>このモデルは使用中です。別のモデルを選ぶか、処理が終わるまでお待ちください。</value></data>
+  <data name="模型下载失败，请检查网络后重试。" xml:space="preserve"><value>モデルをダウンロードできませんでした。ネットワークを確認して再試行してください。</value></data>
+  <data name="远程失败时自动回退本机" xml:space="preserve"><value>リモート認識に失敗したらローカルモデルを使う</value></data>
+  <data name="Whisper 语言" xml:space="preserve"><value>Whisper の言語</value></data>
+  <data name="APP ID" xml:space="preserve"><value>APP ID</value></data>
+  <data name="Access Token / API Key" xml:space="preserve"><value>Access Token / API Key</value></data>
+  <data name="新版只填 API Key；旧版分别填 APP ID 和 Access Token。" xml:space="preserve"><value>新しい認証情報は API Key のみ、従来の認証情報は APP ID と Access Token を入力してください。</value></data>
+  <data name="设为兼容接口预设" xml:space="preserve"><value>OpenAI 互換のプリセットに設定</value></data>
+  <data name="实时用哪个模型？" xml:space="preserve"><value>リアルタイム認識に使うモデルは？</value></data>
+  <data name="下载本机模型，或保存远程服务商后继续。" xml:space="preserve"><value>ローカルモデルをダウンロードするか、リモートサービスの設定を保存してください。</value></data>
+  <data name="本次模型" xml:space="preserve"><value>この会議のモデル</value></data>
+  <data name="识别模型" xml:space="preserve"><value>認識モデル</value></data>
+  <data name="请选择一个已就绪的识别模型。" xml:space="preserve"><value>使用できる認識モデルを選んでください。</value></data>
+  <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>現在の認識処理が終わってから設定を変更してください。</value></data>
+  <data name="正在保存…" xml:space="preserve"><value>保存中…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>フォールバック用のローカルモデルがありません。</value></data>
 </root>

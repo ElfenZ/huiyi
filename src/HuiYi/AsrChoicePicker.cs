@@ -1,0 +1,80 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using HuiYi.Localization;
+using HuiYi.Speech;
+
+namespace HuiYi.App;
+
+internal sealed class AsrChoicePicker : ComboBox
+{
+    private sealed record Option(string Choice, string Name, string Group);
+    private Option[] options = [];
+    private bool updating;
+    internal string? Choice => SelectedValue as string;
+    internal event Action<string>? Picked;
+
+    internal AsrChoicePicker()
+    {
+        Style = (Style)Application.Current.FindResource("DesktopPhraseComboBox");
+        MinWidth = 0;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        MaxDropDownHeight = 360;
+        SelectedValuePath = nameof(Option.Choice);
+        TextSearch.SetTextPath(this, nameof(Option.Name));
+        ItemTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceText");
+        GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceGroup") });
+        SetBinding(ToolTipProperty, new Binding("SelectedItem.Name") { Source = this });
+        SelectionChanged += (_, _) => { if (!updating && Choice is { } choice) Picked?.Invoke(choice); };
+    }
+
+    internal Label MakeLabel(string key)
+    {
+        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UiText.Value)) { Source = new UiText(() => L.T(key)) });
+        return UiText.Bind(new Label { Target = this, Padding = new(0, 0, 0, 4), FontSize = DesktopType.Label },
+            ("Content", () => L.T(key)));
+    }
+
+    internal void Refresh(AppModel model, string desired)
+    {
+        var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
+            .Concat(AsrBackends.Remote.Select(AppSettings.RemoteAsrChoice))
+            .Where(model.IsAsrChoiceReady)
+            .Select(choice => new Option(choice, ModelNameOf(model, choice), L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
+            .ToArray();
+        updating = true;
+        try
+        {
+            if (!next.SequenceEqual(options))
+            {
+                options = next;
+                var view = new ListCollectionView(options);
+                view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Option.Group)));
+                ItemsSource = view;
+            }
+            SelectedValue = desired;
+        }
+        finally { updating = false; }
+    }
+
+    internal static string NameOf(AppModel model, string choice)
+    {
+        if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return L.T(AsrModels.InfoOf(local).NameKey);
+        return AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+            ? ProviderName(backend, model.Settings.SelectedOpenAiPreset()) : choice;
+    }
+
+    internal static string ModelNameOf(AppModel model, string choice) => AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+        ? RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend)) : NameOf(model, choice);
+
+    internal static string RouteName(AppModel.CloudAsrRoute route)
+    {
+        var provider = ProviderName(route.Backend, route.OpenAiSlot);
+        return provider == route.ModelLabel || string.IsNullOrWhiteSpace(route.ModelLabel) ? provider : $"{provider} · {route.ModelLabel}";
+    }
+
+    internal static string ProviderName(string backend, string? preset) => backend == AsrBackends.OpenAi
+        ? L.T(RemoteAsrPresets.Find(preset ?? RemoteAsrPresets.Custom).NameKey)
+        : AppModel.AsrBackendName(backend);
+}

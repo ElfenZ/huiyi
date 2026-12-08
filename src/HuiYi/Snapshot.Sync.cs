@@ -115,7 +115,8 @@ public static partial class Snapshot
             SyncCheck(remoteWizard.TryBtn.IsEnabled, "applied remote trial was disabled before StateChanged");
             model.SetTranslation(!model.Settings.TranslationOn);
             SyncCheck(remoteWizard.TryBtn.IsEnabled, "applied remote trial was disabled by StateChanged");
-            var edit = LogicalDescendants(remoteWizard.AsrFormHost.Child).OfType<ComboBox>().Single(c => c.IsEditable);
+            remoteWizard.PreviewAsrProvider(model.Settings.SelectedOpenAiPreset());
+            var edit = remoteWizard.ExpandedAsrForm!.ModelEditor;
             edit.Text = "unsaved-model";
             model.SetTranslation(!model.Settings.TranslationOn);
             SyncCheck(!remoteWizard.TryBtn.IsEnabled, "same-provider model draft could start the trial");

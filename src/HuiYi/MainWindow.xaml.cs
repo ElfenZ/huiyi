@@ -48,6 +48,9 @@ public partial class MainWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        ListenModelPanel.Children.Add(ListenModelPicker.MakeLabel("本次模型"));
+        ListenModelPanel.Children.Add(ListenModelPicker);
+        ListenModelPicker.Picked += choice => listenOverride = choice;
         DesktopTheme.Attach(this);
         DesktopTheme.Attach(ExportBtn.ContextMenu);
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
@@ -435,9 +438,14 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    internal AsrChoicePicker ListenModelPicker { get; } = new();
+    private string? listenOverride;
+
     private void RefreshListeningProject()
     {
-        ListenProjectPanel.Visibility = model.IsListening ? Visibility.Collapsed : Visibility.Visible;
+        ListenModelPanel.Visibility = ListenProjectPanel.Visibility = model.IsListening ? Visibility.Collapsed : Visibility.Visible;
+        if (model.IsListening || listenOverride != null && !model.IsAsrChoiceReady(listenOverride)) listenOverride = null;
+        ListenModelPicker.Refresh(model, listenOverride ?? model.RealtimeChoice);
         var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(model.Store.Groups).ToArray();
         if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
             old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
@@ -454,7 +462,7 @@ public partial class MainWindow : Window
         else
         {
             var project = ListenProjectBox.SelectedValue as string;
-            await app.StartListening(string.IsNullOrEmpty(project) ? null : project);
+            await app.StartListening(string.IsNullOrEmpty(project) ? null : project, ListenModelPicker.Choice);
             if (model.IsListening) ListenProjectBox.SelectedValue = "";
         }
     }

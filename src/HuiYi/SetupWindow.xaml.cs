@@ -2,9 +2,7 @@ using HuiYi.Localization;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using HuiYi.Speak;
 using HuiYi.Speech;
 
@@ -16,19 +14,26 @@ public partial class SetupWindow : Window
 {
     private static readonly string[] StepNames = ["识别方式", "试听", "AI 服务", "同声传译"];
     private readonly AppModel model;
-    private readonly AsrRouteForm asrForm;
+    private readonly AsrModelLibrary asrLibrary;
+    private readonly AsrChoicePicker realtime = new();
     private readonly StackPanel[] pages;
-    private CancellationTokenSource? download;
     private int page;
 
     public SetupWindow(AppModel model, bool preview = false)
     {
         this.model = model;
         InitializeComponent();
-        asrForm = new(model, () => download != null);
-        AsrFormHost.Child = asrForm;
-        asrForm.Changed += RenderModels;
         pages = [Page0, Page1, Page2, Page3];
+        asrLibrary = new(model, setup: true);
+        SetupLibraryHost.Child = asrLibrary;
+        SetupSceneHost.Children.Add(realtime.MakeLabel("实时识别"));
+        SetupSceneHost.Children.Add(realtime);
+        realtime.Picked += choice =>
+        {
+            if (model.TrySetRealtimeChoice(choice, initializeTranscription: true)) asrLibrary.PreviewProvider(null);
+            RenderModels();
+        };
+        asrLibrary.Changed += RenderModels;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         UiText.Set(this, "Title", () => L.F("{0} · 开始使用", L.T("会译")));
         Heading.Text = Brand.Name;
@@ -36,28 +41,26 @@ public partial class SetupWindow : Window
         Logo.Source = Icons.Mark(80, true);
         SpeakOn.IsChecked = model.Settings.SpeakEnabled;
         model.Subtitle += OnSubtitle;
-        model.StateChanged += RefreshTry;
+        model.StateChanged += RenderModels;
         model.Ai.Changed += () => Dispatcher.BeginInvoke(RenderKey);
         FillPresets();
         Activated += (_, _) => RenderCable();
         Closed += (_, _) =>
         {
             model.Subtitle -= OnSubtitle;
-            model.StateChanged -= RefreshTry;
-            download?.Cancel();
-            asrForm.Cancel();
+            model.StateChanged -= RenderModels;
+            asrLibrary.Cancel();
         };
         RenderModels();
         RenderKey();
         RenderCable();
         Go(0);
-        // Let the user choose a mode before starting the large local download.
     }
 
     private void LanguageChanged(object? sender, PropertyChangedEventArgs e)
     {
         Heading.Text = Brand.Name;
-        asrForm.Localize();
+        asrLibrary.Localize();
         RenderSteps();
         RenderModels();
     }
@@ -65,7 +68,9 @@ public partial class SetupWindow : Window
     /// Developer snapshot: open on a given step.
     public void ShowStep(int step) => Go(step);
 
-    internal void PreviewAsrProvider(string? provider) => asrForm.PreviewProvider(provider);
+    internal void PreviewAsrProvider(string? provider) => asrLibrary.PreviewProvider(provider);
+
+    internal AsrRouteForm? ExpandedAsrForm => asrLibrary.ExpandedForm;
 
     private void Go(int to)
     {
@@ -92,14 +97,14 @@ public partial class SetupWindow : Window
                 Background = current ? Theme.Primary : done ? Theme.OnAir : Theme.NightRaised,
                 Child = new TextBlock
                 {
-                    Text = done && !current ? "✓" : (i + 1).ToString(), Foreground = Brushes.White, FontSize = 11,
+                    Text = done && !current ? "✓" : (i + 1).ToString(), Foreground = Brushes.White, FontSize = DesktopType.Caption,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 },
             };
             row.Children.Add(dot);
             row.Children.Add(new TextBlock
             {
-                Text = L.T(StepNames[i]), FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+                Text = L.T(StepNames[i]), FontSize = DesktopType.Detail, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = current ? Brushes.White : Theme.NightMuted, FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal,
             });
             Steps.Children.Add(row);
@@ -108,131 +113,14 @@ public partial class SetupWindow : Window
 
     private void RenderModels()
     {
-        var active = model.ActiveAsrModel;
-        var localReady = model.Models.IsReady(active);
-        var remote = asrForm.ShowingRemote;
         var ready = TrialReady;
-        SetupLocalFields.Visibility = remote ? Visibility.Collapsed : Visibility.Visible;
-        var totalMb = model.Models.TotalBytesFor(active) / 1_048_576.0;
-        UiText.Set(ModelSummary, "Text", () => L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", totalMb));
-        RenderModelChoices(active);
-        if (localReady) ModelProgress.Value = 1;
-        else if (download == null) ModelProgress.Value = (double)model.Models.VerifiedBytesFor(active) / Math.Max(1, model.Models.TotalBytesFor(active));
-        if (localReady) UiText.Set(ModelText, "Text", () => L.T("✓ 模型已就绪"));
-        else if (download == null) UiText.Set(ModelText, "Text", () => L.T("尚未下载"));
-        ModelBtn.Visibility = localReady || download != null ? Visibility.Collapsed : Visibility.Visible;
-        UiText.Set(ModelBtn, "Content", () => L.T("下载"));
+        realtime.Refresh(model, model.RealtimeChoice);
+        SetupSceneHost.Visibility = realtime.HasItems ? Visibility.Visible : Visibility.Collapsed;
+        asrLibrary.Refresh();
         RenderTry(ready);
-        // The first step can't be skipped: nothing works without the models.
         NextBtn.IsEnabled = page != 0 || ready;
-        UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T(remote ? "保存并启用远程 ASR 后即可继续" : "下载完成后才能继续") : "");
+        UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T("下载本机模型，或保存远程服务商后继续。") : "");
     }
-
-    private void RenderModelChoices(AsrModel active)
-    {
-        SetupModelList.Children.Clear();
-        foreach (var info in AsrModels.All)
-        {
-            var selected = info.Model == active;
-            var installed = model.Models.IsReady(info.Model);
-            var card = new Border
-            {
-                Background = selected ? new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xFF)) : Brushes.White,
-                BorderBrush = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xE2, 0xE5, 0xEF)),
-                BorderThickness = new Thickness(selected ? 1.5 : 1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 8),
-                Cursor = Cursors.Hand,
-            };
-            var row = new DockPanel();
-            var badge = new TextBlock
-            {
-                Text = installed ? L.T("✓ 模型已就绪") : "",
-                Foreground = Theme.OnAir,
-                FontSize = 11.5,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0, 0, 0),
-            };
-            DockPanel.SetDock(badge, Dock.Right);
-            row.Children.Add(badge);
-
-            var radio = new Ellipse
-            {
-                Width = 14, Height = 14,
-                Stroke = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xB8, 0xBE, 0xCE)),
-                StrokeThickness = selected ? 4.5 : 1.5,
-                Fill = Brushes.White,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 0),
-            };
-            DockPanel.SetDock(radio, Dock.Left);
-            row.Children.Add(radio);
-
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock
-            {
-                Text = L.T(info.NameKey),
-                FontSize = 13.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Ink,
-            });
-            text.Children.Add(new TextBlock
-            {
-                Text = L.T(info.DescKey),
-                FontSize = 11.5,
-                Foreground = Theme.Grey,
-                Margin = new Thickness(0, 2, 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            row.Children.Add(text);
-            card.Child = row;
-            var picked = info.Model;
-            card.MouseLeftButtonUp += (_, _) => _ = PickSetupModel(picked);
-            SetupModelList.Children.Add(card);
-        }
-    }
-
-    private async Task PickSetupModel(AsrModel picked)
-    {
-        if (picked == model.ActiveAsrModel) return;
-        download?.Cancel();
-        await model.SwitchAsrModel(picked);
-        RenderModels();
-        RenderSteps();
-    }
-
-    private async Task Download()
-    {
-        var target = model.ActiveAsrModel;
-        var cts = new CancellationTokenSource();
-        download = cts;
-        RenderModels();
-        var progress = new Progress<(long Done, long Total)>(p =>
-        {
-            if (download != cts) return;
-            ModelProgress.Value = (double)p.Done / Math.Max(1, p.Total);
-            UiText.Set(ModelText, "Text", () => L.F("下载中  {0} / {1} MB", p.Done / 1_048_576, p.Total / 1_048_576));
-        });
-        try
-        {
-            await model.Models.Download(target, progress, cts.Token);
-            if (download != cts) return;
-            UiText.Set(ModelText, "Text", () => L.T("正在加载模型…"));
-            await model.EnsureEngines();
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception e)
-        {
-            if (download == cts)
-                UiText.Set(ModelText, "Text", () => L.T("下载失败：") + (e.InnerException?.Message ?? e.Message) + L.T("。请检查网络后点「重新下载」。"));
-        }
-        if (download == cts) download = null;
-        RenderModels();
-        RenderSteps();
-    }
-
-    private void Model_Click(object sender, RoutedEventArgs e) => _ = Download();
 
     private async void Try_Click(object sender, RoutedEventArgs e)
     {
@@ -241,10 +129,8 @@ public partial class SetupWindow : Window
         else await app.StartListening();
     }
 
-    private bool TrialReady => download == null && !asrForm.IsBusy && !model.AsrBusy
-        && asrForm.SelectionIsActive && model.ModelsReady;
-
-    private void RefreshTry() => RenderTry(TrialReady);
+    private bool TrialReady => !asrLibrary.Busy && !model.AsrBusy && !asrLibrary.HasOtherDraft(model.RealtimeChoice)
+        && model.ModelsReady && model.IsAsrChoiceReady(model.RealtimeChoice);
 
     private void RenderTry(bool ready)
     {
@@ -360,6 +246,7 @@ public partial class SetupWindow : Window
 
     private void Next_Click(object sender, RoutedEventArgs e)
     {
+        if (page == 0 && (!TrialReady || !model.TrySetRealtimeChoice(model.RealtimeChoice, initializeTranscription: true))) return;
         if (page < pages.Length - 1)
         {
             Go(page + 1);

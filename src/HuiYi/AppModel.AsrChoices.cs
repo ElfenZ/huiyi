@@ -6,17 +6,40 @@ public sealed partial class AppModel
 {
     private string? loadedRealtimeChoice, loadingRealtimeChoice;
     private AsrModel? loadedLocalModel;
+    private CloudAsrRoute? loadedCloudAsrRoute;
     private bool refreshRealtime;
 
     public string RealtimeChoice => Settings.RealtimeAsrChoice();
     public string TranscribeChoice => Settings.TranscribeAsrChoice();
     public string EffectiveRealtimeChoice => loadedRealtimeChoice ?? RealtimeChoice;
 
+    internal CloudAsrRoute? LoadedCloudAsrRoute => loadedCloudAsrRoute;
+
+    internal bool TrySetAsrFallback(bool enabled)
+    {
+        var copy = Settings.CopyForAsrEdit();
+        copy.WindowsAsrFallback = enabled;
+        if (!copy.TrySave()) return false;
+        Settings.WindowsAsrFallback = enabled;
+        if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) != null)
+        {
+            refreshRealtime = true;
+            RefreshRealtimeWhenIdle();
+        }
+        NotifyAsrConfigurationState();
+        return true;
+    }
+
     public bool IsAsrChoiceReady(string choice)
     {
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return Models.IsReady(local);
         if (AppSettings.AsrChoiceRemoteBackend(choice) is not { } backend) return false;
-        var route = DescribeCloudAsrRoute(Settings, backend);
+        return IsAsrProviderReady(backend);
+    }
+
+    internal bool IsAsrProviderReady(string backend, string? presetId = null)
+    {
+        var route = DescribeCloudAsrRoute(Settings, backend, presetId);
         return route.CredentialDestination != null
             && (backend != AsrBackends.OpenAi || !string.IsNullOrWhiteSpace(route.Model))
             && (ReadBoundKey(Settings, route) != null || route.AllowsAnonymous);

@@ -43,6 +43,7 @@
                                   ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"
                                   AutomationProperties.Name="{local:Loc Key='本次会议的项目'}"/>
                     </StackPanel>
+                    <StackPanel x:Name="ListenModelPanel" Margin="0,6,0,0"/>
                     <local:MeetingActionButton x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,8,0,0" Click="Listen_Click"/>
                     <UniformGrid Columns="2" Margin="0,8,0,0">
                         <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,0,4,4" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
