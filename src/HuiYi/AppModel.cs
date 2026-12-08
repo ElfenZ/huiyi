@@ -322,11 +322,14 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? project = null, string? choice = null)
+    public async Task<bool> StartListening(string? project = null, string? choice = null,
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null)
     {
         if (IsListening) return true;
         if (choice != null && !IsAsrChoiceReady(choice)) return false;
         if (!await EnsureRealtimeEngines(choice)) return false;
+        if (IsListening) return true;
+        var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, project, confirmRefinement);
         if (IsListening) return true;
         IAudioSource source;
         if (FeedFile != null)
@@ -358,12 +361,12 @@ public sealed partial class AppModel
                 return false;
             }
             if (IsListening) { source.Dispose(); return true; }
-            try { Meeting!.Start(source, project); }
-            catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            try { Meeting!.Start(source, project, resumeSessionId, refinement); }
+            catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
             {
                 source.Dispose();
                 micSwitch = null;
-                Toast?.Invoke(L.T("无法保存会议分组，未开始收听。"));
+                Toast?.Invoke(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
                 return false;
             }
         }

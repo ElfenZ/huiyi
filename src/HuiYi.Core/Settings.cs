@@ -220,6 +220,8 @@ public sealed class AppSettings
     public string DashScopeAsrLanguage { get; set; } = "auto";
     /// When true, replaces on-device ASR inference with a configured remote ASR HTTP API (local Silero VAD still segments speech).
     public bool UseRemoteAsr { get; set; }
+    /// When using local ASR, optionally send each finished utterance to the configured remote ASR in the background to refine accuracy.
+    public bool RefineWithRemoteAsr { get; set; }
     private Speech.RemoteAsrSettings remoteAsr = new();
     /// Remote ASR configuration (DeepSeek ASR / OpenAI-compatible `/audio/transcriptions`); API key lives only in AIKey.
     public Speech.RemoteAsrSettings RemoteAsr

@@ -1016,8 +1016,11 @@ public partial class SettingsWindow : Window
         var provider = CurrentCloneProvider();
         var m = TagOf(CloneModelBox);
         if (m.Length == 0) return;
+        FlushCloneVoiceId();
         model.Settings.VoiceClone.SetModel(provider, m);
         model.SaveSettings();
+        ClearCloneStatus();
+        RenderVoiceClone(reloadFields: true);
     }
 
     private void CloneKeySave_Click(object sender, RoutedEventArgs e)

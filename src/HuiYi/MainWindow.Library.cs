@@ -12,6 +12,81 @@ public partial class MainWindow
     private List<SessionGroupNode> treeGroups = [];
     private string treeQuery = "";
     private int treeScope;
+    private bool mergeMode;
+    private readonly HashSet<string> mergeCheckedIds = new(StringComparer.Ordinal);
+
+    private void SyncRowCheckState(IEnumerable<SessionRow> rows)
+    {
+        var live = model.Store.LiveId;
+        foreach (var row in rows)
+        {
+            var canCheck = mergeMode && row.Id != live;
+            row.CheckVisibility = canCheck ? Visibility.Visible : Visibility.Collapsed;
+            row.IsChecked = canCheck && mergeCheckedIds.Contains(row.Id);
+        }
+        UpdateMergeBar();
+    }
+
+    private void UpdateMergeBar()
+    {
+        if (MergeBar == null) return;
+        // Drop any checked ids that were deleted or became live.
+        mergeCheckedIds.RemoveWhere(id => id == model.Store.LiveId || model.Store.Get(id) == null);
+        MergeBar.Visibility = mergeMode ? Visibility.Visible : Visibility.Collapsed;
+        UiText.Set(MergeCountText, "Text", () => L.F("已选 {0} 场", mergeCheckedIds.Count));
+        MergeConfirmBtn.IsEnabled = mergeCheckedIds.Count >= 2;
+        if (MergeModeBtn != null)
+            MergeModeBtn.SetResourceReference(ForegroundProperty, mergeMode ? "Primary" : "Muted");
+    }
+
+    private void SetMergeMode(bool enabled, string? precheckId = null)
+    {
+        mergeMode = enabled;
+        mergeCheckedIds.Clear();
+        if (enabled && !string.IsNullOrEmpty(precheckId) && precheckId != model.Store.LiveId)
+            mergeCheckedIds.Add(precheckId);
+        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+    }
+
+    private void MergeMode_Click(object sender, RoutedEventArgs e) => SetMergeMode(!mergeMode);
+
+    private void CancelMergeMode_Click(object sender, RoutedEventArgs e) => SetMergeMode(false);
+
+    private void RowCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox cb || cb.DataContext is not SessionRow row) return;
+        if (cb.IsChecked == true && row.Id != model.Store.LiveId)
+            mergeCheckedIds.Add(row.Id);
+        else
+            mergeCheckedIds.Remove(row.Id);
+        UpdateMergeBar();
+        e.Handled = true;
+    }
+
+    private void MergeSelected_Click(object sender, RoutedEventArgs e) => ExecuteMergeChecked();
+
+    private void ExecuteMergeChecked()
+    {
+        var ids = mergeCheckedIds.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
+        if (ids.Count < 2) return;
+        try
+        {
+            var preview = model.Store.ComputeMergePreview(ids);
+            var title = MergeSessionsWindow.Ask(this, preview);
+            if (title == null) return;
+            var merged = model.Store.MergeSessions(ids, title);
+            SetMergeMode(false);
+            selected = merged.Id;
+            RefreshList();
+            ShowDetail(merged.Id, keepTab: false);
+            model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));
+            LibraryError.Visibility = Visibility.Visible;
+        }
+    }
 
     private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)
     {
@@ -32,6 +107,7 @@ public partial class MainWindow
         treeQuery = query;
         treeScope = archiveScope;
         SessionList.ItemsSource = treeGroups;
+        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
     }
 
     /// The same groups holding the same meetings in the same order, under the same search: the rows on
@@ -61,6 +137,7 @@ public partial class MainWindow
                 treeGroups[i].Children[j].Meta = children[j].Meta;
             }
         }
+        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
         return true;
     }
 
@@ -194,6 +271,40 @@ public partial class MainWindow
     private void PopulateMeetingMenu(ContextMenu menu, Session session)
     {
         var id = session.Id;
+        var isLive = id == model.Store.LiveId;
+        if (!isLive)
+        {
+            if (mergeMode && mergeCheckedIds.Count >= 2 && mergeCheckedIds.Contains(id))
+            {
+                var count = mergeCheckedIds.Count;
+                var mergeNow = UiText.Bind(new MenuItem { FontWeight = FontWeights.SemiBold, Foreground = Theme.Primary },
+                    ("Header", () => L.F("合并已选的 {0} 场会议…", count)));
+                mergeNow.Click += (_, _) => { menu.IsOpen = false; ExecuteMergeChecked(); };
+                menu.Items.Add(mergeNow);
+            }
+            else
+            {
+                var startMerge = UiText.Bind(new MenuItem(), ("Header", () => L.T("选择并合并会议…")));
+                startMerge.Click += (_, _) =>
+                {
+                    menu.IsOpen = false;
+                    if (!mergeMode) SetMergeMode(true, precheckId: id);
+                    else
+                    {
+                        mergeCheckedIds.Add(id);
+                        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+                    }
+                };
+                menu.Items.Add(startMerge);
+            }
+            if (!model.IsListening)
+            {
+                var resumeItem = UiText.Bind(new MenuItem(), ("Header", () => L.T("继续此会议")));
+                resumeItem.Click += (_, _) => { menu.IsOpen = false; _ = ResumeSessionAsync(id); };
+                menu.Items.Add(resumeItem);
+            }
+            menu.Items.Add(new Separator());
+        }
         var currentGroup = model.Store.GroupOf(id);
         var canMove = id != model.Store.LiveId;
         var move = UiText.Bind(new MenuItem { IsEnabled = canMove }, ("Header", () => L.T("移动到分组")),

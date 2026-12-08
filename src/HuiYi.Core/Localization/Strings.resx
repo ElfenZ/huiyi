@@ -5064,4 +5064,150 @@
   <data name="可在下方模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>可在下方模型库下载本机模型或配置远程服务。</value></data>
   <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>请在设置的模型库下载本机模型或配置远程服务。</value></data>
   <data name="到设置的模型库添加模型。" xml:space="preserve"><value>到设置的模型库添加模型。</value></data>
+  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
+    <value>识别模型未下载，首次收听前会自动下载</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>无法删除当前正在使用的模型</value>
+  </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>选择语音识别方式</value>
+  </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>保存并启用远程 ASR 后即可继续</value>
+  </data>
+  <data name="＋ 补录内容" xml:space="preserve">
+    <value>＋ 补录内容</value>
+  </data>
+  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
+    <value>✓ 将在后台使用 {0} 进行精修复核</value>
+  </data>
+  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
+    <value>保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。</value>
+  </data>
+  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
+    <value>本地识别后用远程 ASR 后台精修</value>
+  </data>
+  <data name="补录文本" xml:space="preserve">
+    <value>补录文本</value>
+  </data>
+  <data name="补录逐字稿内容" xml:space="preserve">
+    <value>补录逐字稿内容</value>
+  </data>
+  <data name="插入时间点" xml:space="preserve">
+    <value>插入时间点</value>
+  </data>
+  <data name="插入逐字稿" xml:space="preserve">
+    <value>插入逐字稿</value>
+  </data>
+  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
+    <value>点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段</value>
+  </data>
+  <data name="多选合并" xml:space="preserve">
+    <value>多选合并</value>
+  </data>
+  <data name="发言人（默认）" xml:space="preserve">
+    <value>发言人（默认）</value>
+  </data>
+  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
+    <value>发言人处理：当前记录未包含多发言人标签。</value>
+  </data>
+  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
+    <value>发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。</value>
+  </data>
+  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
+    <value>发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。</value>
+  </data>
+  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
+    <value>格式如 05:20 或 1:02:15（相对会议开始时间）</value>
+  </data>
+  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
+    <value>勾选多条中断的会议记录合并为一场完整会议</value>
+  </data>
+  <data name="合并" xml:space="preserve">
+    <value>合并</value>
+  </data>
+  <data name="合并 {0} 场会议记录" xml:space="preserve">
+    <value>合并 {0} 场会议记录</value>
+  </data>
+  <data name="合并后的会议标题" xml:space="preserve">
+    <value>合并后的会议标题</value>
+  </data>
+  <data name="合并会议记录" xml:space="preserve">
+    <value>合并会议记录</value>
+  </data>
+  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
+    <value>合并失败，请检查所选会议状态后重试。</value>
+  </data>
+  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
+    <value>合并已选的 {0} 场会议…</value>
+  </data>
+  <data name="继续此会议" xml:space="preserve">
+    <value>继续此会议</value>
+  </data>
+  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
+    <value>将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。</value>
+  </data>
+  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
+    <value>可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。</value>
+  </data>
+  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
+    <value>例如：
+张三: 刚才断电期间确定下周三发布
+李四: 我这边负责联调测试</value>
+  </data>
+  <data name="录制中的会议无法合并" xml:space="preserve">
+    <value>录制中的会议无法合并</value>
+  </data>
+  <data name="默认发言人" xml:space="preserve">
+    <value>默认发言人</value>
+  </data>
+  <data name="请输入要补录的内容" xml:space="preserve">
+    <value>请输入要补录的内容</value>
+  </data>
+  <data name="去配置远程 ASR" xml:space="preserve">
+    <value>去配置远程 ASR</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
+    <value>尚未配置远程 ASR，请先填写服务商与 API Key</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
+    <value>尚未配置远程 ASR，请先在上方填写服务商与 API Key</value>
+  </data>
+  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
+    <value>手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
+    <value>提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。</value>
+  </data>
+  <data name="选择并合并会议…" xml:space="preserve">
+    <value>选择并合并会议…</value>
+  </data>
+  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
+    <value>已补录 {0} 句内容，可点击「生成纪要」更新纪要</value>
+  </data>
+  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
+    <value>已合并 {0} 场会议，可点击「生成纪要」整理完整纪要</value>
+  </data>
+  <data name="已选 {0} 场" xml:space="preserve">
+    <value>已选 {0} 场</value>
+  </data>
+  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
+    <value>在当前会议记录基础上继续录音与转写</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
+    <value>自动识别每行「发言人: 内容」及行首时间</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
+    <value>自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）</value>
+  </data>
+  <data name="本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。" xml:space="preserve">
+    <value>本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。</value>
+  </data>
+  <data name="实时用本机模型时，开会前确认后才会发送语音到上方转录服务进行精修。" xml:space="preserve">
+    <value>实时用本机模型时，开会前确认后才会发送语音到上方转录服务进行精修。</value>
+  </data>
+  <data name="无法继续此会议" xml:space="preserve">
+    <value>无法继续此会议</value>
+  </data>
 </root>

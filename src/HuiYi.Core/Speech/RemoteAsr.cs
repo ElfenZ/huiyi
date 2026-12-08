@@ -277,6 +277,67 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
         }
     }
 
+    /// One-shot async remote transcription used by background refinement after local ASR finishes an utterance.
+    /// Returns null on empty/unconfigured/failed requests so live local captions are never disrupted.
+    public static async Task<Recognized?> TranscribeOnceAsync(
+        RemoteAsrSettings config,
+        float[] samples,
+        Func<string, (string Text, IReadOnlyList<TermFix>? Fixes)>? fix = null,
+        Func<string?>? keyReader = null,
+        HttpClient? http = null,
+        CancellationToken ct = default)
+    {
+        if (config == null || !config.HasValidEndpoint() || samples == null || samples.Length < Recognizer.SampleRate / 4)
+            return null;
+        if (!samples.Any(v => Math.Abs(v) > 1e-5f)) return null;
+
+        var endpoint = ResolveEndpoint(config.BaseUrl, config.Protocol);
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out _)) return null;
+
+        var key = (keyReader ?? (() => AIKey.Read(RemoteAsrSettings.KeyId)))();
+        if (RemoteAsrPresets.Find(config.Provider).RequiresKey && string.IsNullOrWhiteSpace(key)) return null;
+        try
+        {
+            var wavBytes = EncodePcm16Wav(samples);
+            var (text, rawLang) = await SendMultipartAsync(
+                http ?? SharedHttp,
+                endpoint,
+                config.Protocol,
+                config.Model,
+                config.Language,
+                key,
+                wavBytes,
+                TimeSpan.FromSeconds(config.EffectiveTimeoutSeconds()),
+                ct).ConfigureAwait(false);
+
+            var cleaned = CleanRemoteText(text);
+            if (cleaned.Length == 0) return null;
+
+            var forcedLang = NormalizeLanguageHint(config.Language);
+            var langHint = NormalizeLanguageHint(rawLang) ?? forcedLang;
+            var lang = Languages.FromRecognizer(langHint, cleaned, multilingual: true);
+            if (lang == "zh-CN" && !string.Equals(config.Language, "zh-TW", StringComparison.OrdinalIgnoreCase))
+                cleaned = HeardText.ToSimplified(cleaned);
+
+            IReadOnlyList<TermFix>? fixes = null;
+            if (fix != null && cleaned.Length > 0)
+            {
+                try { (cleaned, fixes) = fix(cleaned); }
+                catch (Exception e) { Log.Debug($"glossary: fix failed {e.Message}"); }
+            }
+            return new Recognized(cleaned, lang, null, null, fixes);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"remote-asr: refine failed ({ex.GetType().Name})");
+            return null;
+        }
+    }
+
     private async Task<Recognized> RecognizeRemoteAsync(float[] samples, CancellationToken ct)
     {
         var endpoint = ResolveEndpoint(settings.BaseUrl, settings.Protocol);

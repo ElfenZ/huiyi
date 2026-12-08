@@ -40,7 +40,7 @@ public static class VoiceCloneProvider
         new(
             Bailian,
             "阿里云百炼",
-            ["qwen3-tts-vc"],
+            ["qwen3-tts-vc", "MiniMax/speech-2.8-turbo", "MiniMax/speech-2.8-hd"],
             "https://dashscope.aliyuncs.com",
             "https://bailian.console.aliyun.com/",
             NeedsSampleText: false),
@@ -58,6 +58,17 @@ public static class VoiceCloneProvider
 
     /// Standalone DPAPI key identifier stored under %APPDATA%\HuiYi\keys\voice-clone-<provider>.key.
     public static string KeyId(string provider) => $"voice-clone-{Find(provider).Id}";
+
+    /// True when the selected Bailian model routes through Alibaba Cloud Model Studio's MiniMax voice API.
+    public static bool IsBailianMiniMaxModel(string? model) =>
+        !string.IsNullOrWhiteSpace(model) && model.Trim().StartsWith("MiniMax/", StringComparison.OrdinalIgnoreCase);
+
+    /// Storage slot in `VoiceCloneSettings.VoiceIds`: separates Bailian MiniMax voices from Qwen voices.
+    public static string VoiceSlotKey(string provider, string? model)
+    {
+        var id = Find(provider).Id;
+        return id == Bailian && IsBailianMiniMaxModel(model) ? $"{Bailian}:minimax" : id;
+    }
 }
 
 /// Persisted voice-cloning preferences in settings.json. Never stores API keys.
@@ -76,10 +87,12 @@ public sealed class VoiceCloneSettings
         return info.Models[0];
     }
 
-    public string? VoiceIdFor(string provider)
+    public string? VoiceIdFor(string provider) => VoiceIdFor(provider, ModelFor(provider));
+
+    public string? VoiceIdFor(string provider, string? model)
     {
-        var info = VoiceCloneProvider.Find(provider);
-        if (VoiceIds != null && TryGetCaseInsensitive(VoiceIds, info.Id, out var voiceId) && !string.IsNullOrWhiteSpace(voiceId))
+        var slot = VoiceCloneProvider.VoiceSlotKey(provider, model);
+        if (VoiceIds != null && TryGetCaseInsensitive(VoiceIds, slot, out var voiceId) && !string.IsNullOrWhiteSpace(voiceId))
             return voiceId.Trim();
         return null;
     }
@@ -93,13 +106,15 @@ public sealed class VoiceCloneSettings
         if (!string.IsNullOrEmpty(trimmed)) Models[info.Id] = trimmed;
     }
 
-    public void SetVoiceId(string provider, string? voiceId)
+    public void SetVoiceId(string provider, string? voiceId) => SetVoiceId(provider, voiceId, ModelFor(provider));
+
+    public void SetVoiceId(string provider, string? voiceId, string? model)
     {
-        var info = VoiceCloneProvider.Find(provider);
+        var slot = VoiceCloneProvider.VoiceSlotKey(provider, model);
         VoiceIds ??= new(StringComparer.OrdinalIgnoreCase);
-        RemoveCaseInsensitive(VoiceIds, info.Id);
+        RemoveCaseInsensitive(VoiceIds, slot);
         var trimmed = voiceId?.Trim();
-        if (!string.IsNullOrEmpty(trimmed)) VoiceIds[info.Id] = trimmed;
+        if (!string.IsNullOrEmpty(trimmed)) VoiceIds[slot] = trimmed;
     }
 
     private static bool TryGetCaseInsensitive(Dictionary<string, string> dict, string key, out string? value)
@@ -208,7 +223,7 @@ public sealed class VoiceCloneClient
             VoiceCloneProvider.SiliconFlow => EnrollSiliconFlowAsync(
                 apiKey, NormalizeBaseUrl(baseUrl, info.DefaultBaseUrl), resolvedModel, audioBytes, safeFileName, sampleText, ct),
             VoiceCloneProvider.Bailian => EnrollBailianAsync(
-                apiKey, ExtractOrigin(baseUrl, info.DefaultBaseUrl), resolvedModel, audioBytes, safeFileName, ct),
+                apiKey, ExtractOrigin(baseUrl, info.DefaultBaseUrl), resolvedModel, audioBytes, safeFileName, sampleText, ct),
             VoiceCloneProvider.MiniMax => EnrollMiniMaxAsync(
                 apiKey, NormalizeBaseUrl(baseUrl, info.DefaultBaseUrl), audioBytes, safeFileName, ct),
             _ => throw new NotSupportedException($"Unsupported voice clone provider: {provider}"),
@@ -408,8 +423,12 @@ public sealed class VoiceCloneClient
         string model,
         byte[] audioBytes,
         string fileName,
+        string? sampleText,
         CancellationToken ct)
     {
+        if (VoiceCloneProvider.IsBailianMiniMaxModel(model))
+            return await EnrollBailianMiniMaxAsync(apiKey, origin, model, audioBytes, fileName, sampleText, ct);
+
         var preferredName = $"huiyi_{Guid.NewGuid().ToString("N")[..8]}";
         var dataUri = $"data:{AudioMimeType(fileName)};base64,{Convert.ToBase64String(audioBytes)}";
 
@@ -443,6 +462,112 @@ public sealed class VoiceCloneClient
         return voice.Trim();
     }
 
+    private async Task<string> EnrollBailianMiniMaxAsync(
+        string apiKey,
+        string origin,
+        string model,
+        byte[] audioBytes,
+        string fileName,
+        string? sampleText,
+        CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(EnrollTimeout);
+
+        // Step 1: obtain temporary DashScope OSS upload policy and upload local sample bytes.
+        var ossUrl = await UploadDashScopeTempFileAsync(apiKey, origin, model, audioBytes, fileName, ct, cts.Token);
+
+        // Step 2: enroll voice via DashScope multimodal-generation MiniMax voice_clone action.
+        var voiceId = $"huiyi_v_{Guid.NewGuid().ToString("N")[..10]}";
+        var previewText = string.IsNullOrWhiteSpace(sampleText) ? VoiceCloneProvider.DefaultSampleText : sampleText.Trim();
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["input"] = new JsonObject
+            {
+                ["action"] = "voice_clone",
+                ["voice_id"] = voiceId,
+                ["audio_url"] = ossUrl,
+                ["text"] = previewText,
+            },
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{origin}/api/v1/services/aigc/multimodal-generation/generation");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        req.Headers.TryAddWithoutValidation("X-DashScope-OssResourceResolve", "enable");
+        req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+        using var resp = await SendAsync(req, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, ct, cts.Token);
+        EnsureHttpSuccess(resp, VoiceCloneProvider.Bailian);
+
+        var root = await ParseJsonAsync(resp, ct, cts.Token);
+        CheckDashScopeError(root);
+        if (root["output"] is { } output) CheckMiniMaxBaseResp(output);
+
+        var returned = root["output"]?["voice_id"]?.GetValue<string>() ?? root["output"]?["voice"]?.GetValue<string>();
+        return string.IsNullOrWhiteSpace(returned) ? voiceId : returned.Trim();
+    }
+
+    private async Task<string> UploadDashScopeTempFileAsync(
+        string apiKey,
+        string origin,
+        string model,
+        byte[] audioBytes,
+        string fileName,
+        CancellationToken callerCt,
+        CancellationToken linkedCt)
+    {
+        var policyUrl = $"{origin}/api/v1/uploads?action=getPolicy&model={Uri.EscapeDataString(model)}";
+        using var policyReq = new HttpRequestMessage(HttpMethod.Get, policyUrl);
+        policyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+        using var policyResp = await SendAsync(policyReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, callerCt, linkedCt);
+        EnsureHttpSuccess(policyResp, VoiceCloneProvider.Bailian);
+
+        var root = await ParseJsonAsync(policyResp, callerCt, linkedCt);
+        CheckDashScopeError(root);
+        var data = root["data"] ?? throw new AiException(AiFailure.Parse);
+
+        var uploadHost = data["upload_host"]?.GetValue<string>()?.Trim();
+        var uploadDir = data["upload_dir"]?.GetValue<string>()?.Trim() ?? "";
+        var accessKeyId = data["oss_access_key_id"]?.GetValue<string>()?.Trim();
+        var policy = data["policy"]?.GetValue<string>()?.Trim();
+        var signature = data["signature"]?.GetValue<string>()?.Trim();
+        if (string.IsNullOrWhiteSpace(uploadHost)
+            || string.IsNullOrWhiteSpace(accessKeyId)
+            || string.IsNullOrWhiteSpace(policy)
+            || string.IsNullOrWhiteSpace(signature)
+            || !Uri.TryCreate(uploadHost, UriKind.Absolute, out var uploadUri)
+            || (uploadUri.Scheme != Uri.UriSchemeHttp && uploadUri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new AiException(AiFailure.Parse);
+        }
+
+        var key = string.IsNullOrEmpty(uploadDir)
+            ? fileName
+            : $"{uploadDir.TrimEnd('/')}/{fileName}";
+
+        using var form = new MultipartFormDataContent();
+        AddMultipartField(form, "OSSAccessKeyId", accessKeyId);
+        AddMultipartField(form, "Signature", signature);
+        AddMultipartField(form, "policy", policy);
+        AddMultipartField(form, "key", key);
+        if (data["x_oss_object_acl"]?.GetValue<string>() is { Length: > 0 } acl)
+            AddMultipartField(form, "x-oss-object-acl", acl);
+        if (data["x_oss_forbid_overwrite"]?.ToString() is { Length: > 0 } forbid)
+            AddMultipartField(form, "x-oss-forbid-overwrite", forbid.ToLowerInvariant());
+        AddMultipartField(form, "success_action_status", "200");
+        AddMultipartFile(form, "file", fileName, audioBytes);
+
+        using var uploadReq = new HttpRequestMessage(HttpMethod.Post, uploadUri);
+        uploadReq.Content = form;
+
+        using var uploadResp = await SendAsync(uploadReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, callerCt, linkedCt);
+        EnsureHttpSuccess(uploadResp, VoiceCloneProvider.Bailian);
+
+        return $"oss://{key}";
+    }
+
     private async IAsyncEnumerable<byte[]> SynthesizeBailianAsync(
         string apiKey,
         string origin,
@@ -452,6 +577,13 @@ public sealed class VoiceCloneClient
         string? language,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        if (VoiceCloneProvider.IsBailianMiniMaxModel(model))
+        {
+            await foreach (var chunk in SynthesizeBailianMiniMaxAsync(apiKey, origin, model, voiceId, text, ct))
+                yield return chunk;
+            yield break;
+        }
+
         var body = new JsonObject
         {
             ["model"] = model,
@@ -558,6 +690,191 @@ public sealed class VoiceCloneClient
             if (evenLen > 0)
                 yield return evenLen == pcm.Length ? pcm : pcm[..evenLen];
         }
+    }
+
+    private async IAsyncEnumerable<byte[]> SynthesizeBailianMiniMaxAsync(
+        string apiKey,
+        string origin,
+        string model,
+        string voiceId,
+        string text,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["input"] = new JsonObject
+            {
+                ["text"] = text,
+                ["voice_setting"] = new JsonObject
+                {
+                    ["voice_id"] = voiceId,
+                    ["speed"] = 1.0,
+                    ["vol"] = 1.0,
+                    ["pitch"] = 0,
+                },
+                ["audio_setting"] = new JsonObject
+                {
+                    ["sample_rate"] = 24000,
+                    ["format"] = "pcm",
+                    ["channel"] = 1,
+                },
+                ["output_format"] = "hex",
+            },
+            ["parameters"] = new JsonObject
+            {
+                ["stream_options"] = new JsonObject
+                {
+                    ["exclude_aggregated_audio"] = true,
+                },
+            },
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{origin}/api/v1/services/aigc/multimodal-generation/generation");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        req.Headers.TryAddWithoutValidation("X-DashScope-SSE", "enable");
+        req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(SynthesizeTimeout);
+        using var resp = await SendAsync(req, HttpCompletionOption.ResponseHeadersRead, VoiceCloneProvider.Bailian, ct, cts.Token);
+        EnsureHttpSuccess(resp, VoiceCloneProvider.Bailian);
+
+        var receivedIncremental = false;
+        string? fallbackUrl = null;
+        var hasCarry = false;
+        byte carry = 0;
+
+        var mediaType = resp.Content.Headers.ContentType?.MediaType ?? "";
+        if (mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)
+            && !mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            var root = await ParseJsonAsync(resp, ct, cts.Token);
+            CheckDashScopeError(root);
+            if (root["output"] is { } output)
+            {
+                CheckMiniMaxBaseResp(output);
+                if (ExtractBailianMiniMaxAudio(output, ref receivedIncremental, ref fallbackUrl) is { Length: > 0 } raw)
+                {
+                    var aligned = AlignEven(raw, ref hasCarry, ref carry);
+                    if (aligned.Length > 0) yield return aligned;
+                }
+            }
+        }
+        else
+        {
+            using var reader = new StreamReader(await ReadAsStreamAsync(resp, ct, cts.Token));
+            while (await ReadLineAsync(reader, ct, cts.Token) is { } line)
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0) continue;
+
+                string payload;
+                if (trimmed.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    payload = trimmed[5..].Trim();
+                    if (payload.Length == 0 || payload == "[DONE]") continue;
+                }
+                else if (trimmed.StartsWith('{'))
+                {
+                    var rest = await ReadToEndAsync(reader, ct, cts.Token);
+                    payload = trimmed + rest;
+                }
+                else
+                {
+                    continue;
+                }
+
+                JsonNode? obj;
+                try { obj = JsonNode.Parse(payload); }
+                catch { continue; }
+                if (obj == null) continue;
+
+                CheckDashScopeError(obj);
+                if (obj["output"] is not { } output) continue;
+                CheckMiniMaxBaseResp(output);
+                if (ExtractBailianMiniMaxAudio(output, ref receivedIncremental, ref fallbackUrl) is { Length: > 0 } raw)
+                {
+                    var aligned = AlignEven(raw, ref hasCarry, ref carry);
+                    if (aligned.Length > 0) yield return aligned;
+                }
+            }
+        }
+
+        if (!receivedIncremental && !string.IsNullOrWhiteSpace(fallbackUrl))
+        {
+            if (!Uri.TryCreate(fallbackUrl.Trim(), UriKind.Absolute, out var fallbackUri)
+                || (fallbackUri.Scheme != Uri.UriSchemeHttp && fallbackUri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new AiException(AiFailure.Parse);
+            }
+            using var getReq = new HttpRequestMessage(HttpMethod.Get, fallbackUri);
+            using var wavResp = await SendAsync(getReq, HttpCompletionOption.ResponseContentRead, VoiceCloneProvider.Bailian, ct, cts.Token);
+            EnsureHttpSuccess(wavResp, VoiceCloneProvider.Bailian);
+            var wavBytes = await ReadAsByteArrayAsync(wavResp, ct, cts.Token);
+            var pcm = StripWavHeader(wavBytes);
+            var evenLen = pcm.Length & ~1;
+            if (evenLen > 0)
+                yield return evenLen == pcm.Length ? pcm : pcm[..evenLen];
+        }
+    }
+
+    private static byte[]? ExtractBailianMiniMaxAudio(JsonNode output, ref bool receivedIncremental, ref string? fallbackUrl)
+    {
+        // DashScope MiniMax responses carry hex audio either under output.data.audio (sync/native shape)
+        // or directly under output.audio (SSE chunk shape), or an OSS url when output_format=url.
+        if (output["data"] is { } dataNode)
+        {
+            var status = dataNode["status"]?.GetValue<int>();
+            var audioStr = dataNode["audio"]?.GetValue<string>()?.Trim();
+            if (!string.IsNullOrEmpty(audioStr))
+            {
+                if (audioStr.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || audioStr.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    fallbackUrl = audioStr;
+                    return null;
+                }
+                if (status == 2 && receivedIncremental) return null;
+                var bytes = Convert.FromHexString(audioStr);
+                if (bytes.Length == 0) return null;
+                if (status != 2) receivedIncremental = true;
+                return bytes;
+            }
+        }
+
+        if (output["audio"] is JsonValue audioVal && audioVal.TryGetValue<string>(out var directAudio) && !string.IsNullOrWhiteSpace(directAudio))
+        {
+            var trimmed = directAudio.Trim();
+            if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                fallbackUrl = trimmed;
+                return null;
+            }
+            var status = output["status"]?.GetValue<int>();
+            if (status == 2 && receivedIncremental) return null;
+            var bytes = Convert.FromHexString(trimmed);
+            if (bytes.Length == 0) return null;
+            if (status != 2) receivedIncremental = true;
+            return bytes;
+        }
+
+        if (output["audio"] is JsonObject audioObj)
+        {
+            if (audioObj["url"]?.GetValue<string>() is { Length: > 0 } url) fallbackUrl = url;
+            if (audioObj["data"]?.GetValue<string>() is { Length: > 0 } b64)
+            {
+                var bytes = Convert.FromBase64String(b64);
+                if (bytes.Length > 0)
+                {
+                    receivedIncremental = true;
+                    return bytes;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static void CheckDashScopeError(JsonNode root)

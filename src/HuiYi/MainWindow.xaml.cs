@@ -209,6 +209,8 @@ public partial class MainWindow : Window
         var generating = model.Notes.GeneratingId == id;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
+        ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
+        InsertLinesBtn.IsEnabled = s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.NamesForNotes(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
@@ -476,6 +478,35 @@ public partial class MainWindow : Window
             var project = ListenProjectBox.SelectedValue as string;
             await app.StartListening(string.IsNullOrEmpty(project) ? null : project, ListenModelPicker.Choice);
             if (model.IsListening) ListenProjectBox.SelectedValue = "";
+        }
+    }
+
+    private async void ResumeMeeting_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected == null) return;
+        await ResumeSessionAsync(selected);
+    }
+
+    private async Task ResumeSessionAsync(string sessionId)
+    {
+        if (model.IsListening) return;
+        await ((App)Application.Current).ResumeMeeting(sessionId);
+        Refresh();
+    }
+
+    private void InsertLines_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected == null || selected == model.LiveSessionId) return;
+        var snap = model.Store.Snapshot(selected);
+        if (snap == null) return;
+        var entries = InsertLinesWindow.Ask(this, snap, model.Settings.SpeakerDisplay);
+        if (entries == null || entries.Count == 0) return;
+        var added = model.Store.InsertLines(selected, entries);
+        if (added > 0)
+        {
+            ShowDetail(selected, keepTab: true);
+            TabLines.IsChecked = true;
+            model.Say(L.F("已补录 {0} 句内容，可点击「生成纪要」更新纪要", added));
         }
     }
 
@@ -829,6 +860,16 @@ public partial class MainWindow : Window
             Dialog.Confirm(this, L.T("导出失败"), L.T("请检查文件是否正被占用，以及保存位置是否可写。"), L.T("确定"));
         }
         finally { if (File.Exists(temporary)) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
+    }
+
+    private void MeetingTitle_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 580;
+        Grid.SetColumnSpan(TitleBox, compact ? 2 : 1);
+        Grid.SetRow(MeetingTitleActions, compact ? 1 : 0);
+        Grid.SetColumn(MeetingTitleActions, compact ? 0 : 1);
+        Grid.SetColumnSpan(MeetingTitleActions, compact ? 2 : 1);
+        MeetingTitleActions.Margin = compact ? new Thickness(0, 5, 0, 2) : default;
     }
 
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)

@@ -11,6 +11,8 @@ public partial class SettingsWindow
     private readonly AsrChoicePicker realtimeAsr = new(), transcribeAsr = new();
     private readonly TextBlock realtimeAsrHint = AsrHint(), transcribeAsrHint = AsrHint(), asrError = AsrHint();
     private readonly TextBlock asrMissing = AsrHint();
+    private readonly StackPanel refinementPanel = new() { Margin = new(0, 8, 0, 0) };
+    private readonly CheckBox refinementOn = new() { FontSize = DesktopType.Label };
     internal AsrChoicePicker RealtimeAsrPicker => realtimeAsr;
     internal AsrChoicePicker TranscribeAsrPicker => transcribeAsr;
 
@@ -22,6 +24,18 @@ public partial class SettingsWindow
         asrLibrary.Changed += RenderModels;
         AddScene("实时识别", realtimeAsr, realtimeAsrHint, choice => model.TrySetRealtimeChoice(choice));
         AddScene("转录（导入音视频、会后重转）", transcribeAsr, transcribeAsrHint, model.TrySetTranscribeChoice);
+        UiText.Set(refinementOn, "Content", () => L.T("本地识别后用远程 ASR 后台精修"));
+        refinementOn.IsChecked = model.Settings.RefineWithRemoteAsr;
+        refinementOn.Click += (_, _) =>
+        {
+            model.Settings.RefineWithRemoteAsr = refinementOn.IsChecked == true;
+            model.SaveSettings();
+        };
+        refinementPanel.Children.Add(refinementOn);
+        var refinementHint = AsrHint();
+        ShowHint(refinementHint, () => L.T("实时用本机模型时，开会前确认后才会发送语音到上方转录服务进行精修。"));
+        refinementPanel.Children.Add(refinementHint);
+        AsrScenesHost.Children.Add(refinementPanel);
         AsrScenesHost.Children.Add(asrMissing);
         AsrScenesHost.Children.Add(asrError);
 
@@ -68,6 +82,8 @@ public partial class SettingsWindow
         transcribeAsr.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
         ShowHint(asrMissing, realtimeAsr.Choice == null || transcribeAsr.Choice == null
             ? () => L.T("可在下方模型库下载本机模型或配置远程服务。") : null);
+        refinementPanel.Visibility = AppSettings.AsrChoiceRemoteBackend(model.TranscribeChoice) != null
+            ? Visibility.Visible : Visibility.Collapsed;
         RenderScene(realtimeAsrHint, model.RealtimeChoice, model.IsListening);
         RenderScene(transcribeAsrHint, model.TranscribeChoice, false);
         AsrLangBox.IsEnabled = AsrThreadsBox.IsEnabled = !model.AsrBusy && !asrLibrary.Busy;

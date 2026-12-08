@@ -66,6 +66,7 @@ public sealed class AndroidAppModel
     private readonly Handler mainHandler = new(Looper.MainLooper!);
     private readonly object engineGate = new();
     private readonly SemaphoreSlim listenGate = new(1, 1);
+    private string? pendingResumeSessionId;
     private Task<bool>? loading;
     private bool isLoading;
     private int startingCount;
@@ -444,6 +445,15 @@ public sealed class AndroidAppModel
     public Task StartMeeting(Context context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        Interlocked.Exchange(ref pendingResumeSessionId, null);
+        return OnStartMeetingRequested != null ? OnStartMeetingRequested(context) : Task.CompletedTask;
+    }
+
+    public Task ResumeMeeting(Context context, string sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(sessionId) || IsListening) return Task.CompletedTask;
+        Interlocked.Exchange(ref pendingResumeSessionId, sessionId);
         return OnStartMeetingRequested != null ? OnStartMeetingRequested(context) : Task.CompletedTask;
     }
 
@@ -527,7 +537,9 @@ public sealed class AndroidAppModel
 
             IsMicMuted = false;
             ReportMicSilenced(false);
-            meeting.Start(source);
+            var resumeId = Interlocked.Exchange(ref pendingResumeSessionId, null);
+            if (!string.IsNullOrWhiteSpace(resumeId) && Store.Get(resumeId) == null) resumeId = null;
+            meeting.Start(source, resumeSessionId: resumeId, refinement: CaptureRefinement());
 
             var stoppedDuringStart = false;
             lock (engineGate)
@@ -646,6 +658,18 @@ public sealed class AndroidAppModel
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
         Log.Debug($"glossary: AI check on {suspects.Count} suspect(s), {(fixes == null ? "no change taken" : $"{fixes.Count} correction(s)")}");
         return fixes;
+    }
+
+    private Func<float[], CancellationToken, Task<Recognized?>>? CaptureRefinement()
+    {
+        if (Settings.UseRemoteAsr || !Settings.RefineWithRemoteAsr || !Settings.RemoteAsr.IsConfigured())
+            return null;
+        var route = Settings.RemoteAsr.Clone();
+        var key = AIKey.Read(RemoteAsrSettings.KeyId);
+        Func<string, (string Text, IReadOnlyList<TermFix>? Fixes)>? fix = Settings.GlossaryOn
+            ? text => Glossary.FixWithDetails(text)
+            : null;
+        return (samples, ct) => RemoteAsrRecognizer.TranscribeOnceAsync(route, samples, fix, keyReader: () => key, ct: ct);
     }
 
     public void Say(string message) => Ui(() => Toast?.Invoke(message));

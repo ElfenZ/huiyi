@@ -47,14 +47,15 @@ public sealed partial class AppModel
         internal AsrModel? ImportFallbackModel { get; init; }
     }
 
-    internal MediaRecognitionRoute CaptureMediaRecognitionRoute(string? choice = null, string? sessionId = null, bool localOnly = false)
+    internal MediaRecognitionRoute CaptureMediaRecognitionRoute(string? choice = null, string? sessionId = null, bool localOnly = false, string? project = null)
     {
         var route = CaptureMediaRecognitionRoute(Settings, choice);
         if (localOnly) route = route with { Cloud = null };
         return route with
         {
             ImportFallbackModel = sessionId == null && route.Cloud is { AutoFallback: true } ? FindLocalAsrFallback(route.LocalModel) : null,
-            Vocabulary = Vocabulary(GlossaryFor(sessionId), route.Cloud == null ? route.LocalLanguage : route.Cloud.Language, freeze: true),
+            Vocabulary = Vocabulary(sessionId == null && project != null
+                ? new(TemplateFor(null).Id, project) : GlossaryFor(sessionId), route.Cloud == null ? route.LocalLanguage : route.Cloud.Language, freeze: true),
         };
     }
 
@@ -66,6 +67,30 @@ public sealed partial class AppModel
         var backend = AppSettings.AsrChoiceRemoteBackend(choice);
         return new(target, target == baseline ? settings.AsrLanguage : null,
             backend == null ? null : CaptureCloudAsrRoute(settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)));
+    }
+
+    internal Func<float[], CancellationToken, Task<Recognized?>>? CaptureMeetingRefinement(string? effectiveRealtime,
+        string? sessionId, string? project, Func<string, bool>? confirm,
+        Func<CloudAsrRoute, float[], CancellationToken, SpeechVocabulary?, Recognized>? recognize = null)
+    {
+        if (confirm == null || !Settings.RefineWithRemoteAsr || AppSettings.AsrChoiceLocalModel(effectiveRealtime) == null
+            || AppSettings.AsrChoiceRemoteBackend(TranscribeChoice) == null) return null;
+        var route = CaptureMediaRecognitionRoute(sessionId: sessionId, project: project);
+        if (route.Cloud is not { CredentialDestination: not null } cloud
+            || !cloud.AllowsAnonymous && string.IsNullOrWhiteSpace(cloud.ConfirmedKey?.Invoke())
+            || cloud.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(cloud.Model)) return null;
+        if (!confirm(L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。",
+            cloud.Destination, cloud.ModelLabel))) return null;
+
+        return (samples, token) => Task.FromResult<Recognized?>(recognize == null
+            ? RecognizeForRefinement(cloud, samples, token, route.Vocabulary)
+            : recognize(cloud, samples, token, route.Vocabulary));
+    }
+
+    private Recognized RecognizeForRefinement(CloudAsrRoute cloud, float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    {
+        using var recognizer = LoadCloudRecognizer(cloud);
+        return recognizer.Recognize(samples, token, vocabulary);
     }
 
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,

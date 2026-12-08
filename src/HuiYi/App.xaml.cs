@@ -210,7 +210,7 @@ public partial class App : Application
     /// Half a minute after start, then every six hours: check GitHub, download quietly, say so once.
     private void StartUpdateChecks()
     {
-        if (!Updates.Installed) return;
+        if (Updates.PersonalBuild || !Updates.Installed) return;
         updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         updateTimer.Tick += async (_, _) =>
         {
@@ -319,7 +319,7 @@ public partial class App : Application
             OpenSetup();
             return;
         }
-        if (await Model.StartListening(project, choice)) ShowLive();
+        if (await Model.StartListening(project, choice, confirmRefinement: ConfirmMeetingRefinement)) ShowLive();
     }
 
     internal void RequestEndMeeting(string? sessionId)
@@ -395,6 +395,20 @@ public partial class App : Application
             break;
         }
     }
+
+    public async Task ResumeMeeting(string sessionId)
+    {
+        if (Model.IsListening) return;
+        if (!Model.ModelsReady)
+        {
+            OpenSetup();
+            return;
+        }
+        if (await Model.StartListening(resumeSessionId: sessionId, confirmRefinement: ConfirmMeetingRefinement)) ShowLive();
+    }
+
+    private bool ConfirmMeetingRefinement(string message) => Dialog.Confirm(Windows.OfType<Window>().FirstOrDefault(w => w.IsActive),
+        L.T("发送音频进行云识别？"), message, L.T("发送并识别"));
 
     public void ShowLive()
     {
