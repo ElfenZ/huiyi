@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +10,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 {
     public const string DefaultModel = "stt-rt-v6";
     public const string KeyId = "asr-soniox";
-    private static readonly Uri Endpoint = new("wss://stt-rt.soniox.com/transcribe-websocket");
+    private static readonly HttpMessageInvoker Connection = new(new SocketsHttpHandler { AllowAutoRedirect = false });
+    public static readonly Uri Endpoint = new("wss://stt-rt.soniox.com/transcribe-websocket");
     private readonly Uri endpoint;
     private readonly string key;
     private readonly string model;
@@ -17,8 +19,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
     private readonly Func<SonioxContext?>? context;
 
     public SonioxRecognizer(string key, string model, string? language = null, Func<SonioxContext?>? context = null,
-        ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
-        : this(Endpoint, key, model, language, context, fallback, failed, null) { }
+        ISpeechRecognizer? fallback = null, Action<bool>? failed = null, TimeSpan? timeout = null)
+        : this(Endpoint, key, model, language, context, fallback, failed, timeout) { }
 
     internal SonioxRecognizer(Uri endpoint, string key, string model, string? language, Func<SonioxContext?>? context,
         ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
@@ -33,14 +35,14 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 
     public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
     {
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
             throw new CloudRequestException("missing_configuration", retryable: false);
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
-        await socket.ConnectAsync(endpoint, token).ConfigureAwait(false);
-        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, language == null ? null : [language], context?.Invoke()));
+        await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false);
+        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, language == null ? null : [language], glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms, glossary.TranslationTarget)));
         var reading = ReadFinal(socket, token);
         var sending = SendAudio(socket, config, samples, token);
         try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }

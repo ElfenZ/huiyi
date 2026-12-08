@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace HuiYi;
 
+public enum DesktopThemeMode { System, Light, Dark }
 public enum DisplayMode { Notes, Subtitles }
 public enum SpeakKey { RightCtrl, RightAlt }
 /// How named speakers appear in transcripts, notes and exports.
@@ -22,6 +23,7 @@ public sealed class AppSettings
     public DisplayMode Display { get; set; } = DisplayMode.Notes;
     /// Interface only; subtitle and notes languages keep their own settings.
     public string UiLanguage { get; set; } = "auto";
+    public DesktopThemeMode DesktopTheme { get; set; } = DesktopThemeMode.System;
     /// Listen to the microphone too, beside what the PC plays: my own words, or a room round one
     /// mic. On by default, as a meeting app records both ends.
     public bool ListenMic { get; set; } = true;
@@ -57,9 +59,12 @@ public sealed class AppSettings
     public double OverlayOpacity { get; set; } = 1.0;
     public static double ClampOpacity(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.35, 1.0);
-    /// How large the reading text is (transcript lines and notes, in the live panel and the records
-    /// window): 1.0 is the original size, 0.8–2.0. The floating subtitles keep their own size.
+    /// Windows interface zoom, reusing the saved records reading size (0.8–2.0).
     public double ReadingScale { get; set; } = 1.0;
+    /// Preferred Windows records sidebar width, in logical DIPs before interface zoom.
+    public double RecordsSidebarWidth { get; set; } = 290;
+    /// The live panel keeps the old shared size until either Windows zoom control is adjusted.
+    public double? LivePanelReadingScale { get; set; }
     public static double ClampReadingScale(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.8, 2.0);
     /// The notes template new meetings use (built-in id or one of the user's).
@@ -113,6 +118,12 @@ public sealed class AppSettings
     public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
     /// Speech recognition stays on this device until a Windows user explicitly chooses a cloud backend.
     public string AsrBackend { get; set; } = Speech.AsrBackends.Local;
+    public Dictionary<string, AsrCredentialBinding>? WindowsAsrCredentials { get; set; }
+    public sealed record AsrCredentialBinding(string KeyId, string Destination);
+    public bool WindowsAsrFallback { get; set; } = true;
+    /// Zero preserves each legacy adapter's default timeout.
+    public int WindowsAsrTimeoutSeconds { get; set; }
+    public string DeepSeekAsrLanguage { get; set; } = "auto";
     public string SonioxAsrModel { get; set; } = Speech.SonioxRecognizer.DefaultModel;
     public string SonioxAsrLanguage { get; set; } = "auto";
     public string OpenAiAsrBaseUrl { get; set; } = "";
@@ -166,16 +177,30 @@ public sealed class AppSettings
         return new();
     }
 
-    public void Save()
+    public void Save() => TrySave();
+
+    public AppSettings CopyForAsrEdit() => (AppSettings)MemberwiseClone();
+
+    public bool TrySave()
     {
+        string? pending = null;
         try
         {
             Directory.CreateDirectory(Paths.Roaming);
-            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Json.Options));
+            pending = File + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            System.IO.File.WriteAllText(pending, JsonSerializer.Serialize(this, Json.Options));
+            System.IO.File.Move(pending, File, overwrite: true);
+            return true;
         }
         catch (Exception e)
         {
             Log.Debug($"settings: save failed ({e.GetType().Name})");
+            return false;
+        }
+        finally
+        {
+            if (pending != null)
+                try { System.IO.File.Delete(pending); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 }

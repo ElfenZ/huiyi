@@ -20,6 +20,28 @@ internal static class Native
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public int Left, Top, Right, Bottom;
+        public int WorkLeft, WorkTop, WorkRight, WorkBottom;
+        public uint Flags;
+    }
+
+    /// Screen work area in the given window's WPF coordinate system.
+    public static Rect WorkArea(HwndSource source)
+    {
+        const uint nearest = 2;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(source.Handle, nearest), ref info)) return SystemParameters.WorkArea;
+        var toDip = source.CompositionTarget.TransformFromDevice;
+        return new Rect(toDip.Transform(new Point(info.WorkLeft, info.WorkTop)),
+            toDip.Transform(new Point(info.WorkRight, info.WorkBottom)));
+    }
 
     /// A panel that never takes focus from the meeting app and stays off the taskbar and Alt-Tab.
     public static void MakeNonActivating(Window w)

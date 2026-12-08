@@ -35,7 +35,8 @@ public sealed partial class AppModel
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
-    public Glossary Glossary { get; } = new();
+    public Glossary Glossary { get; }
+    public GlossaryReview GlossaryReview { get; } = new();
     /// Cross-meeting voiceprint library (stores normalized embeddings only, never raw audio).
     public VoiceLibrary Voices { get; } = new();
     /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
@@ -86,6 +87,7 @@ public sealed partial class AppModel
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
     private ListenEngine? listenEngine;
+    private Recognizer? echoOnlyRecognizer;
     private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
@@ -103,8 +105,10 @@ public sealed partial class AppModel
 
     public AppModel(bool preview = false)
     {
+        Glossary = new(projectExists: Store.HasGroup);
         L.SetLanguage(Settings.UiLanguage);
-        ReadingScale.Instance.Factor = Settings.ReadingScale;
+        ReadingScale.Interface.Factor = Settings.ReadingScale;
+        ReadingScale.LivePanel.Factor = Settings.LivePanelReadingScale ?? Settings.ReadingScale;
         Routing = new MicRouting(Settings);
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
@@ -120,14 +124,15 @@ public sealed partial class AppModel
             Template = TemplateFor,
             SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
+            UseGlossary = () => Settings.GlossaryOn,
+            GlossaryProject = s => ProjectFor(s.Id),
             Live = () => Settings.LiveNotes,
             OnFinalNotes = ExportFinalNotesAsync,
         };
         Translator.Terms = Glossary;
+        Translator.UseGlossary = () => Settings.GlossaryOn;
         Translator.Machine = () => Settings.MachineTranslator;
-        // Groups limited to some templates count only in those meetings: the one being heard now,
-        // else (imports, the try-it box) the default template.
-        Glossary.CurrentTemplate = () => LiveSessionId is { } live ? TemplateFor(Store.Get(live)).Id : Settings.DefaultTemplateId;
+        Glossary.CurrentTemplate = () => TemplateFor(null).Id;
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
         Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates, voices: Voices);
         Sync.Changed += () => Ui(() => StateChanged?.Invoke());
@@ -173,12 +178,21 @@ public sealed partial class AppModel
     }
 
     /// Loads the active speech recognizer and builds the engines that need it.
-    private void Load()
+    private sealed record AsrEngines(ISpeechRecognizer Recognizer, Recognizer? EchoOnly,
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak) : IDisposable
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
+    }
+
+    private void Load() => InstallEngines(PrepareEngines(ActiveAsrBackend == AsrBackends.Local
+        ? null : CaptureCloudAsrRoute(Settings, ActiveAsrBackend)));
+
+    private AsrEngines PrepareEngines(CloudAsrRoute? route)
+    {
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
-        var (rec, local) = LoadRecognizer(asrModel, asrLang);
+        var language = route == null ? asrLang : route.Language;
+        var (rec, local) = LoadRecognizer(asrModel, asrLang, route);
         // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
         // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
         // and pace live drafts by model speed (backlog guard skips drafts if behind).
@@ -214,26 +228,39 @@ public sealed partial class AppModel
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai);
-        meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+        meeting.SubtitleChanged += s => Ui(() =>
+        {
+            if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
+        });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
-        meeting.Redo = (slice, lines, step) => Prints() is { } vp
-            ? RedoMeeting(slice, lines, vp, local, step) : null;
+        meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
+            ? RedoMeeting(id, slice, lines, vp, local, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
-        meeting.CheckLine = CheckLine;
+        meeting.CheckMeetingLine = CheckLine;
+        meeting.VocabularyContext = GlossaryFor;
+        meeting.SpeechVocabularyFor = (id, project) => Vocabulary(new(TemplateFor(Store.Get(id)).Id, project),
+            language);
+        speak.GlossaryContextFor = () => GlossaryFor(meeting.SessionId);
+        speak.SpeechVocabularyFor = context => Vocabulary(context, language);
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
         speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        listenEngine = listen;
-        Recognizer = rec;
-        Meeting = meeting;
-        Speak = speak;
-        Log.Debug($"app: recognizer ({ActiveAsrBackend}) loaded in {watch.ElapsedMilliseconds} ms");
+        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak);
+    }
+
+    private void InstallEngines(AsrEngines engines)
+    {
+        listenEngine = engines.Listen;
+        echoOnlyRecognizer = engines.EchoOnly;
+        Recognizer = engines.Recognizer;
+        Meeting = engines.Meeting;
+        Speak = engines.Speak;
     }
 
     private void UnloadEngines()
@@ -241,6 +268,8 @@ public sealed partial class AppModel
         var oldRec = Recognizer;
         var oldListen = listenEngine;
         var oldPrints = voiceprints;
+        var oldEcho = echoOnlyRecognizer;
+        echoOnlyRecognizer = null;
         Recognizer = null;
         listenEngine = null;
         voiceprints = null;
@@ -250,6 +279,7 @@ public sealed partial class AppModel
         try { oldListen?.Dispose(); } catch { }
         try { oldRec?.Dispose(); } catch { }
         try { oldPrints?.Dispose(); } catch { }
+        try { oldEcho?.Dispose(); } catch { }
     }
 
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
@@ -274,6 +304,7 @@ public sealed partial class AppModel
     /// Makes sure the engines exist: false when the models still need downloading.
     public async Task<bool> EnsureEngines()
     {
+        if (applyingWindowsAsr) return false;
         if (Meeting != null) return true;
         if (!ModelsReady) return false;
         loading ??= Task.Run(Load);
@@ -294,10 +325,11 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening()
+    public async Task<bool> StartListening(string? project = null)
     {
         if (IsListening) return true;
         if (!await EnsureEngines()) return false;
+        if (IsListening) return true;
         IAudioSource source;
         if (FeedFile != null)
             source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
@@ -320,14 +352,22 @@ public sealed partial class AppModel
         }
         lock (transcribeGate)
         {
-            if (separateTranscriber)
+            if (separateTranscriber || applyingWindowsAsr)
             {
                 source.Dispose();
                 micSwitch = null;
                 Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return false;
             }
-            Meeting!.Start(source);
+            if (IsListening) { source.Dispose(); return true; }
+            try { Meeting!.Start(source, project); }
+            catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                source.Dispose();
+                micSwitch = null;
+                Toast?.Invoke(L.T("无法保存会议分组，未开始收听。"));
+                return false;
+            }
         }
         StateChanged?.Invoke();
         return true;
@@ -351,15 +391,21 @@ public sealed partial class AppModel
     public string? ListenMicId() =>
         Settings.ListenMicId is { } chosen && DefaultDevices.Active(chosen) ? chosen : Routing.MyMicId();
 
-    public void StopListening()
+    public void StopListening(string expectedSessionId)
     {
-        Meeting?.Stop();
+        if (Meeting?.TryStop(expectedSessionId) != true) return;
         StateChanged?.Invoke();
         Sync.RequestAutoSync(4000);
     }
 
-    public void SetPaused(bool paused) => Meeting?.SetPaused(paused);
-    public void TogglePaused() => Meeting?.TogglePaused();
+    public void SetPaused(bool paused)
+    {
+        if (Meeting is not { IsListening: true } meeting || meeting.IsPaused == paused) return;
+        if (paused) Speak?.CancelRecording();
+        meeting.SetPaused(paused);
+    }
+
+    public void TogglePaused() => SetPaused(!IsPaused);
 
     public void KeepGoing() => Meeting?.KeepGoing();
 
@@ -392,13 +438,13 @@ public sealed partial class AppModel
 
     /// The glossary's AI check: only for a line with words that sound close to a term, and only
     /// corrections into the glossary's spellings are taken.
-    private async Task<List<LineFix>?> CheckLine(string text)
+    private async Task<List<LineFix>?> CheckLine(string id, string text)
     {
         if (!Settings.GlossaryAiCheck || !Settings.GlossaryOn || !Ai.Usable) return null;
-        var template = Glossary.CurrentTemplate();
-        var suspects = Glossary.Suspects(text, template);
+        var context = GlossaryFor(id);
+        var suspects = Glossary.Suspects(text, context.Template, context.Project);
         if (suspects.Count == 0) return null;
-        var terms = Glossary.ActiveTerms(template);
+        var terms = Glossary.ActiveTerms(context.Template, context.Project);
         var reply = await Ai.Chat(GlossaryAiCheck.Prompt(text, suspects, terms), "Judge each word.", AiClient.Priority.Notes,
             json: true, maxTokens: null, timeout: TimeSpan.FromSeconds(20), temperature: 0);
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
@@ -407,17 +453,18 @@ public sealed partial class AppModel
     }
 
     /// A short message at the corner of the screen.
-    private Task ExportFinalNotesAsync(string id)
+    private Task ExportFinalNotesAsync(Session input) => Task.Run(() =>
     {
-        var group = Store.GroupOf(id);
-        if (group == null || Store.GroupExportFolder(group) is not { } folder || Store.Snapshot(id) is not { EndedAt: not null } session)
-            return Task.CompletedTask;
-        return Task.Run(() =>
+        var failed = false;
+        Store.WithCurrentNotesInput(input, () =>
         {
-            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, Settings.SpeakerDisplay))
-                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+            var id = input.Id;
+            var group = Store.GroupOf(id);
+            if (group != null && Store.GroupExportFolder(group) is { } folder && Store.Snapshot(id) is { EndedAt: not null } session)
+                failed = !SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, Settings.SpeakerDisplay);
         });
-    }
+        if (failed) Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+    });
 
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
 
@@ -445,7 +492,8 @@ public sealed partial class AppModel
             var line = l;
             _ = Task.Run(async () =>
             {
-                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence);
+                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence,
+                    context: GlossaryFor(sessionId), names: NotesEngine.GlossaryFrom(Store.Get(sessionId)?.Notes));
                 if (dst != null) Store.Mutate(sessionId, _ => line.Dst = dst);
             });
         }
@@ -570,12 +618,33 @@ public sealed partial class AppModel
         StateChanged?.Invoke();
     }
 
-    /// Reading text size (transcript lines and notes) for every open window; saved at once.
-    public void SetReadingScale(double value)
+    public void SetInterfaceScale(double value)
     {
-        Settings.ReadingScale = AppSettings.ClampReadingScale(value);
-        ReadingScale.Instance.Factor = Settings.ReadingScale;
-        SaveSettings();
+        Settings.LivePanelReadingScale ??= ReadingScale.LivePanel.Factor;
+        ReadingScale.Interface.Factor = value;
+        Settings.ReadingScale = ReadingScale.Interface.Factor;
+        Settings.Save();
+    }
+
+    internal double SubtitleSize => ClampSubtitleSize(Settings.SubtitleFontSize);
+    internal event Action? SubtitleSizeChanged;
+
+    internal void SetSubtitleSize(double value)
+    {
+        value = ClampSubtitleSize(value);
+        if (Settings.SubtitleFontSize == value) return;
+        Settings.SubtitleFontSize = value;
+        Settings.Save();
+        SubtitleSizeChanged?.Invoke();
+    }
+
+    private static double ClampSubtitleSize(double value) => Math.Clamp(double.IsFinite(value) ? value : 26, 16, 72);
+
+    public void SetLivePanelReadingScale(double value)
+    {
+        ReadingScale.LivePanel.Factor = value;
+        Settings.LivePanelReadingScale = ReadingScale.LivePanel.Factor;
+        Settings.Save();
     }
 
     private (bool On, bool Route)? routedFor;
@@ -624,12 +693,12 @@ public sealed partial class AppModel
         if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
         lock (transcribeGate)
         {
-            if (separateTranscriber)
+            if (separateTranscriber || applyingWindowsAsr)
             {
                 Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return;
             }
-            if (!speakKeyDown) return;
+            if (!speakKeyDown || IsPaused) return;
             Speak?.Press();
         }
     }

@@ -1,116 +1,251 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using HuiYi.Localization;
 
 namespace HuiYi.App;
 
-/// 从会议里找词: the terms the AI's notes marked in past meetings that the glossary lacks, listed to
-/// tick and add in one go (or to dismiss for good). Replaces adding words one at a time per meeting.
 public sealed class GlossaryCandidatesWindow : Window
 {
     private readonly AppModel model;
-    private readonly GlossaryDismissed dismissed = new();
     private readonly StackPanel list = new();
-    private readonly TextBlock empty;
     private readonly Button add;
-    private readonly Button ignore;
-    private readonly List<(CheckBox Box, GlossaryCandidate Candidate)> rows = [];
+    private readonly Button close;
+    private readonly Button? ignore;
+    private readonly TextBlock summary;
+    private readonly List<Row> rows = [];
+    internal int SavedCount { get; private set; }
+    internal string? LastSavedText { get; private set; }
+    private sealed record Row(TermReviewCandidate Candidate, CheckBox Pick, TextBox Text, TextBox Heard,
+        TextBox Note, ComboBox Scope, TextBlock Status)
+    {
+        public CandidateTermLink? AwaitingLink { get; set; }
+        public bool Done { get; set; }
+    }
 
-    public GlossaryCandidatesWindow(AppModel model)
+    public GlossaryCandidatesWindow(AppModel model) : this(model, model.GlossaryReview.Collect(model.Store.All,
+        s => model.GlossaryFor(s.Id), model.Glossary, new GlossaryDismissed().Names), fromLibrary: true) { }
+
+    internal GlossaryCandidatesWindow(AppModel model, IReadOnlyList<TermReviewCandidate> candidates, bool fromLibrary = false)
     {
         this.model = model;
-        Title = L.T("从会议里找词");
-        Width = 560; Height = 640; MinWidth = 420; MinHeight = 360;
-        Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA));
-        FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+        Title = L.T(fromLibrary ? "从会议里找词" : "整理术语");
+        Width = 680; Height = 680; MinWidth = 505; MinHeight = 420;
+        Background = (System.Windows.Media.Brush)Application.Current.FindResource("Ground");
+        Foreground = Theme.Ink;
+        FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
-        var ink = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x35));
-        var muted = new SolidColorBrush(Color.FromRgb(0x64, 0x6B, 0x80));
+        ShowInTaskbar = false;
         var root = new DockPanel { Margin = new Thickness(20, 18, 20, 16) };
+        var viewport = new Border { Child = root };
+        Content = viewport;
+        ReadingScale.ApplyTo(this, viewport, root, minWidth: 480, minHeight: 365);
 
-        var head = new StackPanel();
-        head.Children.Add(new TextBlock { Text = L.T("从会议里找词"), FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = ink });
-        head.Children.Add(new TextBlock
-        {
-            Text = L.T("AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。"),
-            FontSize = 12, Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 12),
-        });
+        var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        head.Children.Add(new TextBlock { Text = Title, FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold });
+        head.Children.Add(Helper(L.T("编辑要保存的条目，勾选后一起加入。纪要原文不会改动。")));
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        ignore = new Button { Content = L.T("忽略所选"), Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 0, 8, 0) };
-        add = new Button { Style = (Style)Application.Current.FindResource("PrimaryBtn"), Padding = new Thickness(18, 6, 18, 6), IsDefault = true };
-        ignore.Click += (_, _) => Ignore();
-        add.Click += (_, _) => AddPicked();
-        buttons.Children.Add(ignore);
-        buttons.Children.Add(add);
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-
-        empty = new TextBlock { Text = L.T("没有新的候选词"), Foreground = muted, FontSize = 13, Margin = new Thickness(2, 24, 0, 0), Visibility = Visibility.Collapsed };
-        var host = new StackPanel();
-        host.Children.Add(list);
-        host.Children.Add(empty);
-        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = host });
-        Content = root;
-
-        Render();
-    }
-
-    private void Render()
-    {
-        list.Children.Clear();
-        rows.Clear();
-        var candidates = GlossaryCandidates.Collect(model.Store.All, model.Glossary, dismissed.Names);
-        foreach (var c in candidates)
+        var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        summary = Helper("");
+        summary.Visibility = Visibility.Collapsed;
+        footer.Children.Add(summary);
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        close = Button(L.T("取消"));
+        close.IsCancel = true;
+        close.Click += (_, _) => Close();
+        buttons.Children.Add(close);
+        if (fromLibrary)
         {
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = c.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            var detail = new List<string>();
-            if (c.Heard.Count > 0) detail.Add(L.F("听成：{0}", string.Join("、", c.Heard)));
-            if (c.Note.Length > 0) detail.Add(c.Note);
-            detail.Add(L.F("{0} 场会议", c.Meetings));
-            text.Children.Add(new TextBlock
-            {
-                Text = string.Join(" · ", detail), FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x64, 0x6B, 0x80)), Margin = new Thickness(0, 2, 0, 0),
-            });
-            // A spelling the transcript got wrong is the clearest win, so it starts ticked.
-            var box = new CheckBox { IsChecked = c.Heard.Count > 0, Content = text, Margin = new Thickness(0, 0, 0, 12), VerticalContentAlignment = VerticalAlignment.Top };
-            box.Checked += (_, _) => UpdateButtons();
-            box.Unchecked += (_, _) => UpdateButtons();
-            list.Children.Add(box);
-            rows.Add((box, c));
+            ignore = Button(L.T("忽略所选"));
+            ignore.Click += (_, _) => Ignore();
+            buttons.Children.Add(ignore);
         }
-        empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        add = Button("", "PrimaryBtn");
+        add.Click += (_, _) => AddPicked();
+        buttons.Children.Add(add);
+        footer.Children.Add(buttons);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
+        if (candidates.Count == 0) list.Children.Add(Helper(L.T("没有新的候选词")));
+        foreach (var candidate in candidates) AddRow(candidate, candidates.Count == 1);
         UpdateButtons();
     }
 
-    private List<GlossaryCandidate> Picked() => rows.Where(r => r.Box.IsChecked == true).Select(r => r.Candidate).ToList();
+    private static Button Button(string label, string style = "Btn") => new()
+    {
+        Content = label, Style = (Style)Application.Current.FindResource(style),
+        Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 4, 0, 0),
+    };
+
+    private static TextBlock Helper(string text) => new()
+    {
+        Text = text, Style = (Style)Application.Current.FindResource("DesktopHelper"), TextWrapping = TextWrapping.Wrap,
+    };
+
+    private static T Field<T>(Panel host, string label, T field) where T : Control
+    {
+        var title = new Label { Content = label, Target = field, Padding = new Thickness(0, 6, 0, 3), FontSize = DesktopType.Label };
+        AutomationProperties.SetName(field, label);
+        host.Children.Add(title);
+        host.Children.Add(field);
+        return field;
+    }
+
+    private void AddRow(TermReviewCandidate c, bool single)
+    {
+        var fields = new StackPanel();
+        var card = new Border { Style = (Style)Application.Current.FindResource("Panel"), Child = fields };
+        list.Children.Add(card);
+        var pick = new CheckBox
+        {
+            Content = new TextBlock { Text = c.Name, FontSize = DesktopType.Body, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+            IsChecked = single || c.Heard.Count > 0, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        fields.Children.Add(pick);
+        fields.Children.Add(Helper(GlossaryScopeUi.ScopeName(model.Store, c.Project) + (c.Sources.Count > 0 ? " · " + L.F("{0} 场会议", c.Sources.Count) : "")));
+        var scope = Field(fields, L.T("保存到"), new ComboBox { MinHeight = 32 });
+        GlossaryScopeUi.Fill(scope, model.Store, c.Project, allProjects: false);
+        var text = Field(fields, L.T("正确写法"), new TextBox { Text = c.Name });
+        var heard = Field(fields, L.T("常被听成"), new TextBox { Text = string.Join("，", c.Heard) });
+        var note = Field(fields, L.T("说明"), new TextBox { Text = c.Note });
+        var status = Helper("");
+        status.Visibility = Visibility.Collapsed;
+        fields.Children.Add(status);
+        var row = new Row(c, pick, text, heard, note, scope, status);
+        rows.Add(row);
+        pick.Checked += (_, _) => UpdateButtons();
+        pick.Unchecked += (_, _) => UpdateButtons();
+        // A previously reviewed row in a single-meeting batch already points to its saved entry.
+        if (c.Sources.Count > 0 && model.GlossaryReview.Linked(c.Sources[0], model.Glossary) is { } linked)
+            Finish(row, linked.Link, linked.Term);
+        else if (c.Sources.Count > 0 && GlossaryReview.Known(new NoteTerm { Name = c.Name, Heard = c.Heard.ToList() },
+            new(model.GlossaryFor(c.Sources.FirstOrDefault()?.Session).Template, c.Project), model.Glossary) is { } known)
+            Finish(row, new(c.Project, known.Id), known);
+    }
+
+    private static void SetStatus(Row row, string text)
+    {
+        row.Status.Text = text;
+        row.Status.Visibility = Visibility.Visible;
+    }
+
+    private List<Row> Picked() => rows.Where(r => !r.Done && r.Pick.IsChecked == true).ToList();
 
     private void UpdateButtons()
     {
         var n = Picked().Count;
         add.Content = L.F("加入所选（{0}）", n);
-        add.IsEnabled = ignore.IsEnabled = n > 0;
+        add.IsEnabled = n > 0;
+        if (ignore != null) ignore.IsEnabled = n > 0;
     }
 
     private void AddPicked()
     {
         var picked = Picked();
-        foreach (var c in picked) model.Glossary.Learn(c.Name, c.Heard, c.Note);
-        model.Say(L.F("已加入 {0} 个词", picked.Count));
-        Render();
+        var duplicate = picked.Where(r => r.AwaitingLink == null && r.Text.Text.Trim().Length > 0)
+            .GroupBy(r => (GlossaryScopeUi.Project(r.Scope), r.Text.Text.Trim().ToUpperInvariant()))
+            .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
+        foreach (var row in picked)
+        {
+            if (duplicate.Contains(row)) { SetStatus(row, L.T("本次所选在同一词库内有重名，请改名或取消勾选。")); continue; }
+            SaveRow(row);
+        }
+        if (rows.Count == 1 && picked.Count == 1 && picked[0].Done) { Close(); return; }
+        summary.Visibility = Visibility.Visible;
+        summary.Text = L.F("已保存 {0} 项，所选仍待处理 {1} 项", SavedCount, Picked().Count);
+        UpdateButtons();
+    }
+
+    private void SaveRow(Row row)
+    {
+        var term = new GlossaryTerm { Text = row.Text.Text.Trim(), Note = row.Note.Text.Trim(), Misheard = GlossaryTerm.ParseList(row.Heard.Text) };
+        if (row.AwaitingLink == null)
+        {
+            if (row.Scope.SelectedItem == null) { SetStatus(row, GlossaryScopeUi.Error(GlossaryWriteResult.InvalidProject)); return; }
+            var project = GlossaryScopeUi.Project(row.Scope);
+            var existing = model.Glossary.TermsIn(project).FirstOrDefault(t => Glossary.SameText(t.Text, term.Text));
+            if (existing != null)
+            {
+                if (project == null)
+                {
+                    SetStatus(row, L.T("全局已有同名词条。改名、另选范围，或打开已有词条维护。"));
+                    ShowEditor(row, new(project, existing.Id));
+                    return;
+                }
+                if (!Dialog.Confirm(this, L.T("项目已有同名词条"),
+                    L.F("现有词条：\n{0}\n\n本次编辑：\n{1}\n\n确认后按本次填写的误听和说明保存。", GlossaryScopeUi.Describe(existing), GlossaryScopeUi.Describe(term)), L.T("确认保存"))) return;
+                term.Id = existing.Id;
+                term.Enabled = existing.Enabled;
+                term.ExactOnly = existing.ExactOnly;
+                term.Translations = existing.Translations;
+            }
+            var result = model.Glossary.SaveIn(project, term, existing);
+            if (result != GlossaryWriteResult.Saved) { SetStatus(row, GlossaryScopeUi.Error(result)); return; }
+            row.AwaitingLink = new(project, term.Id);
+            LockFields(row);
+        }
+        var link = row.AwaitingLink;
+        if (row.Candidate.Sources.Count > 0 && !model.GlossaryReview.Record(row.Candidate.Sources, link))
+        {
+            SetStatus(row, L.F("已写入{0}，候选状态未保存；可重试。", GlossaryScopeUi.ScopeName(model.Store, link.Project)));
+            return;
+        }
+        SavedCount++;
+        close.Content = L.T("关闭");
+        LastSavedText = term.Text;
+        Finish(row, link, term);
+    }
+
+    private static void LockFields(Row row)
+    {
+        row.Text.IsReadOnly = row.Heard.IsReadOnly = row.Note.IsReadOnly = true;
+        row.Scope.IsEnabled = false;
+    }
+
+    private void Finish(Row row, CandidateTermLink link, GlossaryTerm term)
+    {
+        row.Done = true;
+        row.Pick.IsChecked = false;
+        row.Pick.IsEnabled = false;
+        row.Text.Text = term.Text;
+        row.Heard.Text = string.Join("，", term.Misheard);
+        row.Note.Text = term.Note;
+        if (link.Project != row.Candidate.Project) GlossaryScopeUi.Fill(row.Scope, model.Store, link.Project, allProjects: false);
+        LockFields(row);
+        SetStatus(row, L.F("已保存到{0}", GlossaryScopeUi.ScopeName(model.Store, link.Project)));
+        ShowEditor(row, link);
+    }
+
+    private void ShowEditor(Row row, CandidateTermLink link)
+    {
+        if (row.Status.Parent is not StackPanel panel) return;
+        var index = panel.Children.IndexOf(row.Status) + 1;
+        if (index < panel.Children.Count) panel.Children.RemoveAt(index);
+        var edit = Button(L.T("编辑词条…"), "GhostBtn");
+        edit.HorizontalAlignment = HorizontalAlignment.Left;
+        edit.Click += (_, _) => new GlossaryWindow(model, initialProject: link.Project, termId: link.TermId, sources: row.Candidate.Sources) { Owner = this }.ShowDialog();
+        panel.Children.Insert(index, edit);
     }
 
     private void Ignore()
     {
-        var picked = Picked();
-        dismissed.Add(picked.Select(c => c.Name));
-        model.Say(L.F("已忽略 {0} 个词，以后不再提示", picked.Count));
-        Render();
+        summary.Visibility = Visibility.Visible;
+        var picked = Picked().Where(r => r.AwaitingLink == null).ToList();
+        if (picked.Count == 0) return;
+        if (!model.GlossaryReview.Dismiss(picked.Select(r => r.Candidate)))
+        {
+            summary.Text = GlossaryScopeUi.Error(GlossaryWriteResult.Failed);
+            return;
+        }
+        foreach (var row in picked)
+        {
+            rows.Remove(row);
+            if (row.Status.Parent is StackPanel { Parent: Border card }) list.Children.Remove(card);
+        }
+        summary.Text = L.F("已忽略 {0} 个词，以后不再提示", picked.Count);
+        UpdateButtons();
     }
 }

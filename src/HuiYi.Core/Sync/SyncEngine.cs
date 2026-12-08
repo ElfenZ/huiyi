@@ -146,33 +146,30 @@ public sealed class SyncEngine : IDisposable
         return new(true);
     }
 
+    public SessionStore.TranscriptChange ChangeLocalTranscript(SessionStore.TranscriptPreview preview, Session? replacement, AudioArchive.Identity? archive)
+    {
+        if (!syncGate.Wait(0)) return SessionStore.TranscriptChange.SyncEnabled;
+        try { return store.ChangeTranscript(preview, replacement, () => getSettings().Enabled, archive); }
+        finally { syncGate.Release(); }
+    }
+
     public async Task<SyncResult> SyncNowAsync(CancellationToken ct = default)
     {
-        var cfg = getSettings();
-        if (!cfg.Enabled)
-            return new(false, SyncFailure.NotConfigured);
-
-        var password = readPassword();
-        var passphrase = readPassphrase();
-        var validation = cfg.Validate(password, passphrase);
-        if (!validation.Ok)
-        {
-            var fail = new SyncResult(false, SyncFailure.NotConfigured, validation.Error.ToString());
-            SetStatus(new(SyncState.Failed, Status.LastSyncAt, Status.LastSummary, fail.Failure, fail.Detail));
-            return fail;
-        }
-
-        if (!await syncGate.WaitAsync(0, ct).ConfigureAwait(false))
-        {
-            // Another sync is already running; wait for it to finish and return its status.
-            await syncGate.WaitAsync(ct).ConfigureAwait(false);
-            syncGate.Release();
-            var cur = Status;
-            return new(cur.State == SyncState.Succeeded, cur.LastFailure, cur.LastDetail, cur.LastSummary);
-        }
-
+        // Settings can change while a prior sync or a local draft commit holds the gate.
+        await syncGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            var cfg = getSettings();
+            if (!cfg.Enabled) return new(false, SyncFailure.NotConfigured);
+            var password = readPassword();
+            var passphrase = readPassphrase();
+            var validation = cfg.Validate(password, passphrase);
+            if (!validation.Ok)
+            {
+                var fail = new SyncResult(false, SyncFailure.NotConfigured, validation.Error.ToString());
+                SetStatus(new(SyncState.Failed, Status.LastSyncAt, Status.LastSummary, fail.Failure, fail.Detail));
+                return fail;
+            }
             SetStatus(new(SyncState.Syncing, Status.LastSyncAt, Status.LastSummary));
             store.Flush();
 
@@ -446,7 +443,7 @@ public sealed class SyncEngine : IDisposable
                         manifestChanged = true;
                         uploadedSessions++;
                     }
-                    else if (!localModified && remoteModified)
+                    else if (!localModified && remoteModified && locItem.Session.LocalTranscript == null)
                     {
                         var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
                         if (pulled != null && store.UpsertSynced(pulled))
@@ -461,8 +458,9 @@ public sealed class SyncEngine : IDisposable
                         var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
                         if (pulled != null)
                         {
-                            var merged = MergeSessions(locItem.Session, pulled, locItem.UpdatedAt >= remEntry.UpdatedAt);
-                            store.UpsertSynced(merged);
+                            var merged = MergeSessions(locItem.Session, pulled, localModified && locItem.UpdatedAt >= remEntry.UpdatedAt);
+                            if (!store.UpsertSynced(merged)) continue;
+                            if (locItem.Session.LocalTranscript != null && store.Snapshot(id) is { } saved) merged = saved;
                             var mergedItem = SerializeSession(merged, now);
                             local.Sessions[id] = mergedItem;
                             var path = string.IsNullOrEmpty(remEntry.Path) ? SessionRemotePath(merged) : remEntry.Path;
@@ -997,13 +995,6 @@ public sealed class SyncEngine : IDisposable
         var secondary = preferLocal ? remote : local;
         var copy = JsonSerializer.Deserialize<Session>(JsonSerializer.Serialize(primary, Json.Options), Json.Options)!;
 
-        // Keep the fuller transcript if one side has more lines.
-        if (secondary.Lines.Count > copy.Lines.Count)
-            copy.Lines = JsonSerializer.Deserialize<List<TranscriptLine>>(JsonSerializer.Serialize(secondary.Lines, Json.Options), Json.Options)!;
-
-        if (copy.Notes is null or { IsEmpty: true } && secondary.Notes is { IsEmpty: false })
-            copy.Notes = secondary.Notes;
-
         if (copy.Renamed != true && secondary.Renamed == true)
         {
             copy.Title = secondary.Title;
@@ -1014,6 +1005,20 @@ public sealed class SyncEngine : IDisposable
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
         if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
             copy.UserNotes = secondary.UserNotes;
+        // Only a locally adopted/restored session has known provenance. With different rows or
+        // speaker assignments, keep its transcript, speakers and notes together regardless of length.
+        if (local.LocalTranscript != null)
+        {
+            SessionStore.PreserveLocalTranscript(copy, local);
+            if (!SessionStore.SameTranscript(local, remote)) return copy;
+        }
+        else if (secondary.Lines.Count > copy.Lines.Count)
+            copy.Lines = JsonSerializer.Deserialize<List<TranscriptLine>>(JsonSerializer.Serialize(secondary.Lines, Json.Options), Json.Options)!;
+
+        var staleNotes = local.LocalTranscript?.NotesStale == true;
+        if (!staleNotes && copy.Notes is null or { IsEmpty: true } && secondary.Notes is { IsEmpty: false })
+            copy.Notes = secondary.Notes;
+
         // Preserve starred highlights from either side.
         var secondaryStarred = secondary.Lines.Where(l => l.Starred == true).Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         if (secondaryStarred.Count > 0)
@@ -1022,7 +1027,7 @@ public sealed class SyncEngine : IDisposable
                 if (secondaryStarred.Contains(l.Id)) l.Starred = true;
         }
         // Preserve completed todo checkmarks from either side.
-        if (copy.Notes != null && secondary.Notes != null)
+        if (!staleNotes && copy.Notes != null && secondary.Notes != null)
         {
             static string TodoKey(NoteItem x) => $"{x.Text?.Trim()}|{x.Owner?.Trim()}|{x.Due?.Trim()}";
             var doneKeys = secondary.Notes.Todos.Where(t => t.Done == true).Select(TodoKey).ToHashSet(StringComparer.Ordinal);

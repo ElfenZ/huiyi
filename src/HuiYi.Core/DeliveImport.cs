@@ -18,10 +18,16 @@ public sealed class DeliveImportResult
     public int ExistingAudio { get; internal set; }
     public TimeSpan AudioDuration { get; internal set; }
     public long AudioBytes { get; internal set; }
+    public int ProjectGroups { get; internal set; }
+    public int MatchedProjectRecords { get; internal set; }
+    public int UnmatchedProjectRecords { get; internal set; }
+    public int CreatedGroups { get; internal set; }
+    public int GroupedRecords { get; internal set; }
+    public int PreservedGroups { get; internal set; }
     public List<DeliveImportIssue> Issues { get; } = [];
 }
 
-public static class DeliveImport
+public static partial class DeliveImport
 {
     public delegate TimeSpan EncodeAudio(string input, string output, CancellationToken token);
 
@@ -50,7 +56,10 @@ public static class DeliveImport
         var options = new JsonSerializerOptions(Json.Options) { Converters = { new RecordConverter() } };
         var backup = JsonSerializer.DeserializeAsync<Backup>(stream, options, token).AsTask().GetAwaiter().GetResult();
         var sessions = backup?.Sessions ?? throw new InvalidDataException("Missing sessions array");
-        var result = new DeliveImportResult { Total = Math.Min(sessions.Count, limit ?? int.MaxValue) };
+        var groups = ResolveProjectGroups(backup!.Topics);
+        var result = new DeliveImportResult { Total = Math.Min(sessions.Count, limit ?? int.MaxValue), ProjectGroups = groups.Count };
+        var assignments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (groups.Count > 0) store?.EnsureDeliveOrganizationAvailable();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         progress?.Report(new(0, result.Total));
         for (var i = 0; i < result.Total; i++)
@@ -68,16 +77,21 @@ public static class DeliveImport
                     continue;
                 }
                 result.Valid++;
+                var projectIds = GetProjectIds(source!);
+                var group = ChooseProject(source!, projectIds, groups);
+                if (group != null) result.MatchedProjectRecords++;
+                else if (projectIds.Count > 0) result.UnmatchedProjectRecords++;
                 if (store != null)
                 {
                     if (store.TryImportDelive(session)) result.Imported++;
                     else result.Existing++;
+                    if (group != null) assignments.Add(session.Id, group.Id);
                 }
                 var inputFolder = Path.Combine(mediaRoot, id!);
                 var input = FindSourceAudio(inputFolder, source!.SourceMeta?.AudioFileName);
                 if (input == null)
                 {
-                    if (store == null || encoder != null) Issue("missing-audio");
+                    if (encoder != null) Issue("missing-audio");
                     continue;
                 }
                 result.WithMedia++;
@@ -121,6 +135,9 @@ public static class DeliveImport
                 progress?.Report(new(i + 1, result.Total));
             }
         }
+        token.ThrowIfCancellationRequested();
+        if (store != null && groups.Count > 0)
+            (result.CreatedGroups, result.GroupedRecords, result.PreservedGroups) = store.ApplyDeliveOrganization(groups.Values, assignments);
         return result;
     }
 
@@ -216,9 +233,10 @@ public static class DeliveImport
         public override void Write(Utf8JsonWriter writer, Input value, JsonSerializerOptions options) => throw new NotSupportedException();
     }
 
-    private sealed record Backup(List<Input?>? Sessions);
+    private sealed record Backup(List<Input?>? Sessions, JsonElement Topics);
     private sealed record Input(string? Id, string? Title, long? CreatedAt, string? Date, string? Time, double? Duration,
-        string? Transcript, Translation? TranslatedTranscript, List<Part?>? Segments, List<Speaker?>? Speakers, Source? SourceMeta, Notes? PostProcess);
+        string? Transcript, Translation? TranslatedTranscript, List<Part?>? Segments, List<Speaker?>? Speakers, Source? SourceMeta, Notes? PostProcess,
+        JsonElement ProjectIds, JsonElement TopicId, JsonElement DefaultSaveProjectId);
     private sealed record Translation(string? Text, string? TargetLanguage);
     private sealed record Part(string? Text, string? TranslatedText, double? StartMs, double? EndMs, string? SpeakerId, string? Language, bool? IsFinal);
     private sealed record Speaker(string? Id, string? Label, string? DisplayName);

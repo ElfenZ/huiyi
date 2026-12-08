@@ -73,6 +73,95 @@ public sealed class VoiceLibraryTests
     }
 
     [Fact]
+    public void Rename_KeepsIdentityAndLearnedVoice_AndSyncUsesNewLabel()
+    {
+        var path = TempPath();
+        try
+        {
+            var lib = new VoiceLibrary(path);
+            lib.Enroll("Alice", [1f, 0f, 0f]);
+            var before = lib.Enroll("Alice", [0.8f, 0.6f, 0f])!;
+            before.UpdatedAt = DateTime.UtcNow.AddDays(-1);
+            lib.ApplySynced([before]);
+            var changes = 0;
+            lib.Changed += () => changes++;
+
+            Assert.Equal(VoiceRenameResult.Saved, lib.RenameWithResult(before.Id, " Alice "));
+            Assert.Equal(0, changes);
+            Assert.Equal(VoiceRenameResult.Saved, lib.RenameWithResult(before.Id, " ALICE "));
+            Assert.Equal(1, changes);
+            var originalUtterance = new float[] { 1f, 0f, 0f };
+            var hit = Assert.IsType<VoiceProfile>(lib.Match(originalUtterance));
+            Assert.Equal("ALICE", hit.Name);
+            Assert.Equal(before.Id, hit.Id);
+            Assert.Equal(before.Samples, hit.Samples);
+            Assert.Equal(before.Embedding, hit.Embedding);
+            Assert.True(hit.UpdatedAt > before.UpdatedAt);
+
+            var reloaded = Assert.IsType<VoiceProfile>(new VoiceLibrary(path).Match(originalUtterance));
+            Assert.Equal(hit.Name, reloaded.Name);
+            Assert.Equal(hit.Id, reloaded.Id);
+            Assert.Equal(hit.Samples, reloaded.Samples);
+            Assert.Equal(hit.Embedding, reloaded.Embedding);
+
+            var merged = HuiYi.Sync.SyncEngine.MergeVoices(new() { Profiles = lib.ExportSnapshot() },
+                new() { Profiles = [before] }, true, false);
+            Assert.Equal("ALICE", Assert.Single(merged.Profiles).Name);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Rename_RejectsBlankAndOtherProfilesName_WithoutWriting()
+    {
+        var path = TempPath();
+        try
+        {
+            var lib = new VoiceLibrary(path);
+            var alice = lib.Enroll("Alice", [1f, 0f])!;
+            var bob = lib.Enroll("Bob", [0f, 1f])!;
+            var original = File.ReadAllText(path);
+            var changes = 0;
+            lib.Changed += () => changes++;
+
+            Assert.Equal(VoiceRenameResult.EmptyName, lib.RenameWithResult(alice.Id, " \t "));
+            Assert.Equal(VoiceRenameResult.DuplicateName, lib.RenameWithResult(alice.Id, " bOB "));
+            Assert.Equal(VoiceRenameResult.NotFound, lib.RenameWithResult("missing", "Carol"));
+            Assert.Equal(0, changes);
+            Assert.Equal(original, File.ReadAllText(path));
+            Assert.Equal(alice.Id, lib.Match([1f, 0f])?.Id);
+            Assert.Equal(bob.Id, lib.Match([0f, 1f])?.Id);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Rename_WhenSavingFails_KeepsOldNameAndDoesNotNotify()
+    {
+        var path = TempPath();
+        try
+        {
+            var lib = new VoiceLibrary(path);
+            var original = lib.Enroll("Alice", [1f, 0f])!;
+            var changes = 0;
+            lib.Changed += () => changes++;
+            // A directory occupying the temp path makes saving fail without touching the current file.
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.Equal(VoiceRenameResult.SaveFailed, lib.RenameWithResult(original.Id, "Annie"));
+            Assert.Equal(0, changes);
+            var hit = Assert.IsType<VoiceProfile>(lib.Match([1f, 0f]));
+            Assert.Equal(original.Name, hit.Name);
+            Assert.Equal(original.UpdatedAt, hit.UpdatedAt);
+            Assert.Equal(original.Name, Assert.Single(new VoiceLibrary(path).Profiles).Name);
+        }
+        finally
+        {
+            if (Directory.Exists(path + ".tmp")) Directory.Delete(path + ".tmp");
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void SessionStore_PersistsVoiceVectors()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"huiyi-store-{Guid.NewGuid():N}");

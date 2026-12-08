@@ -9,7 +9,7 @@ public sealed class VolcSpeechRecognizer : CloudSpeechRecognizer
 {
     public const string KeyId = "asr-volc";
     private const string Resource = "volc.bigasr.auc_turbo";
-    private static readonly Uri Endpoint = new("https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash");
+    public static readonly Uri Endpoint = new("https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash");
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
     private static readonly Dictionary<string, string> LanguagesByHint = new(StringComparer.Ordinal)
     {
@@ -25,8 +25,8 @@ public sealed class VolcSpeechRecognizer : CloudSpeechRecognizer
     private readonly Func<IEnumerable<string>>? terms;
 
     public VolcSpeechRecognizer(string credential, string? language = null, Func<IEnumerable<string>>? terms = null,
-        ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
-        : this(Endpoint, credential, language, terms, fallback, failed, null) { }
+        ISpeechRecognizer? fallback = null, Action<bool>? failed = null, TimeSpan? timeout = null)
+        : this(Endpoint, credential, language, terms, fallback, failed, timeout) { }
 
     internal VolcSpeechRecognizer(Uri endpoint, string credential, string? language, Func<IEnumerable<string>>? terms,
         ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
@@ -54,7 +54,7 @@ public sealed class VolcSpeechRecognizer : CloudSpeechRecognizer
             && (appId == null || appId.Length > 0 && appId.All(char.IsAsciiDigit));
     }
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
     {
         if (!TryCredential(credential, out var appId, out var key) || language != null && !SupportsLanguage(language))
             throw new CloudRequestException("invalid_configuration", retryable: false);
@@ -77,7 +77,7 @@ public sealed class VolcSpeechRecognizer : CloudSpeechRecognizer
         if (language != null) audio["language"] = LanguagesByHint[language];
         var request = new Dictionary<string, object> { ["model_name"] = "bigmodel", ["show_utterances"] = true };
         // The default mixed Chinese/English mode works with hotwords, unlike enable_auto_lang.
-        var hotwords = terms?.Invoke().Select(t => t.Trim()).Where(t => t.Length > 0)
+        var hotwords = (glossary?.Hotwords ?? terms?.Invoke())?.Select(t => t.Trim()).Where(t => t.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(5000).Select(t => new { word = t }).ToArray();
         if (hotwords is { Length: > 0 }) request["corpus"] = new { context = JsonSerializer.Serialize(new { hotwords }) };
         message.Content = JsonContent.Create(new { user = new { uid = "huiyi" }, audio, request });

@@ -32,7 +32,7 @@ public sealed class LineVM : INotifyPropertyChanged
     private string src = "";
     private string? dst;
     private string who = L.T("发言人");
-    private Brush whoBrush = Theme.Grey2;
+    private Brush whoBrush = DesktopTheme.Brush("Muted");
 
     /// The voice behind the line and its speaker number, once it has one: then the name can be changed.
     public int? Voice { get; private set; }
@@ -66,23 +66,13 @@ public sealed class LineVM : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(StarGlyph));
             OnPropertyChanged(nameof(StarBrush));
-            OnPropertyChanged(nameof(StarBrushNight));
             OnPropertyChanged(nameof(StarOpacity));
         }
     }
     public string StarGlyph => starred ? "★" : "☆";
-    public Brush StarBrush => starred ? StarGoldLight : Theme.Grey2;
-    public Brush StarBrushNight => starred ? StarGoldNight : Theme.NightMuted;
+    public Brush StarBrush => starred ? DesktopTheme.Brush("PaperWarning") : DesktopTheme.Brush("Muted");
     public double StarOpacity => starred ? 1.0 : 0.45;
 
-    private static readonly Brush StarGoldLight = FreezeBrush(0xD9, 0x82, 0x2B);
-    private static readonly Brush StarGoldNight = FreezeBrush(0xF5, 0xBF, 0x4F);
-    private static Brush FreezeBrush(byte r, byte g, byte b)
-    {
-        var br = new SolidColorBrush(Color.FromRgb(r, g, b));
-        br.Freeze();
-        return br;
-    }
     public string Who { get => who; set => Set(ref who, value); }
     public Brush WhoBrush { get => whoBrush; set => Set(ref whoBrush, value); }
     public string? Dst
@@ -141,7 +131,7 @@ public sealed class LineVM : INotifyPropertyChanged
             : L.T("发言人");
         Voice = l.Voice;
         Number = number;
-        WhoBrush = IsMe ? Theme.Primary : number is { } n ? Theme.Speaker(n) : Theme.Grey2;
+        WhoBrush = IsMe ? DesktopTheme.Brush("Primary") : number is { } n ? DesktopTheme.Speaker(n) : DesktopTheme.Brush("Muted");
         CanReplay = canReplay;
     }
 

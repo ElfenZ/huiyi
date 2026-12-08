@@ -14,16 +14,20 @@ namespace HuiYi.App;
 /// Ling key (optional), and speaking into the meeting (optional, needs the virtual mic).
 public partial class SetupWindow : Window
 {
-    private static readonly string[] StepNames = ["本机模型", "试听", "AI 服务", "同声传译"];
+    private static readonly string[] StepNames = ["识别方式", "试听", "AI 服务", "同声传译"];
     private readonly AppModel model;
+    private readonly AsrRouteForm asrForm;
     private readonly StackPanel[] pages;
     private CancellationTokenSource? download;
     private int page;
 
-    public SetupWindow(AppModel model)
+    public SetupWindow(AppModel model, bool preview = false)
     {
         this.model = model;
         InitializeComponent();
+        asrForm = new(model, () => download != null);
+        AsrFormHost.Child = asrForm;
+        asrForm.Changed += RenderModels;
         pages = [Page0, Page1, Page2, Page3];
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         UiText.Set(this, "Title", () => L.F("{0} · 开始使用", L.T("会译")));
@@ -32,30 +36,36 @@ public partial class SetupWindow : Window
         Logo.Source = Icons.Mark(80, true);
         SpeakOn.IsChecked = model.Settings.SpeakEnabled;
         model.Subtitle += OnSubtitle;
+        model.StateChanged += RefreshTry;
         model.Ai.Changed += () => Dispatcher.BeginInvoke(RenderKey);
         FillPresets();
         Activated += (_, _) => RenderCable();
         Closed += (_, _) =>
         {
             model.Subtitle -= OnSubtitle;
+            model.StateChanged -= RefreshTry;
             download?.Cancel();
+            asrForm.Cancel();
         };
         RenderModels();
         RenderKey();
         RenderCable();
         Go(0);
-        if (!model.ModelsReady) _ = Download();
+        // Let the user choose a mode before starting the large local download.
     }
 
     private void LanguageChanged(object? sender, PropertyChangedEventArgs e)
     {
         Heading.Text = Brand.Name;
+        asrForm.Localize();
         RenderSteps();
         RenderModels();
     }
 
     /// Developer snapshot: open on a given step.
     public void ShowStep(int step) => Go(step);
+
+    internal void PreviewAsrProvider(string? provider) => asrForm.PreviewProvider(provider);
 
     private void Go(int to)
     {
@@ -99,20 +109,23 @@ public partial class SetupWindow : Window
     private void RenderModels()
     {
         var active = model.ActiveAsrModel;
-        var ready = model.Models.IsReady(active);
+        var localReady = model.Models.IsReady(active);
+        var remote = asrForm.ShowingRemote;
+        var ready = TrialReady;
+        SetupLocalFields.Visibility = remote ? Visibility.Collapsed : Visibility.Visible;
         var totalMb = model.Models.TotalBytesFor(active) / 1_048_576.0;
         UiText.Set(ModelSummary, "Text", () => L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", totalMb));
         RenderModelChoices(active);
-        if (ready) ModelProgress.Value = 1;
+        if (localReady) ModelProgress.Value = 1;
         else if (download == null) ModelProgress.Value = (double)model.Models.VerifiedBytesFor(active) / Math.Max(1, model.Models.TotalBytesFor(active));
-        if (ready) UiText.Set(ModelText, "Text", () => L.T("✓ 模型已就绪"));
+        if (localReady) UiText.Set(ModelText, "Text", () => L.T("✓ 模型已就绪"));
         else if (download == null) UiText.Set(ModelText, "Text", () => L.T("尚未下载"));
-        ModelBtn.Visibility = ready || download != null ? Visibility.Collapsed : Visibility.Visible;
+        ModelBtn.Visibility = localReady || download != null ? Visibility.Collapsed : Visibility.Visible;
         UiText.Set(ModelBtn, "Content", () => L.T("下载"));
-        TryBtn.IsEnabled = ready;
+        RenderTry(ready);
         // The first step can't be skipped: nothing works without the models.
         NextBtn.IsEnabled = page != 0 || ready;
-        UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T("下载完成后才能继续") : "");
+        UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T(remote ? "保存并启用远程 ASR 后即可继续" : "下载完成后才能继续") : "");
     }
 
     private void RenderModelChoices(AsrModel active)
@@ -223,10 +236,25 @@ public partial class SetupWindow : Window
 
     private async void Try_Click(object sender, RoutedEventArgs e)
     {
-        await ((App)Application.Current).ToggleListening();
-        UiText.Set(TryBtn, "Content", () => model.IsListening ? L.T("停止收听") : L.T("开始收听"));
-        TryBtn.Style = (Style)FindResource(model.IsListening ? "OnAirBtn" : "PrimaryBtn");
-        if (model.IsListening) UiText.Set(TryDst, "Text", () => L.T("收听中…现在播放一段视频"));
+        var app = (App)Application.Current;
+        if (TryBtn.SessionId is { } sessionId) app.RequestEndMeeting(sessionId);
+        else await app.StartListening();
+    }
+
+    private bool TrialReady => download == null && !asrForm.IsBusy && !model.AsrBusy
+        && asrForm.SelectionIsActive && model.ModelsReady;
+
+    private void RefreshTry() => RenderTry(TrialReady);
+
+    private void RenderTry(bool ready)
+    {
+        var previous = TryBtn.SessionId;
+        var sessionId = TryBtn.SessionId = model.LiveSessionId;
+        TryBtn.IsEnabled = sessionId != null || ready;
+        UiText.Set(TryBtn, "Content", () => sessionId != null ? L.T("停止收听") : L.T("开始收听"));
+        TryBtn.Style = (Style)FindResource(sessionId != null ? "OnAirBtn" : "PrimaryBtn");
+        if (sessionId != null && previous != sessionId)
+            UiText.Set(TryDst, "Text", () => L.T("收听中…现在播放一段视频"));
     }
 
     private void OnSubtitle(MeetingController.Subtitle s)

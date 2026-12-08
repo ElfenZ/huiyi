@@ -48,6 +48,8 @@ public partial class MainWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        DesktopTheme.Attach(this);
+        DesktopTheme.Attach(ExportBtn.ContextMenu);
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
         audioTimer.Tick += (_, _) => RefreshAudioBar();
@@ -62,10 +64,12 @@ public partial class MainWindow : Window
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width * 0.92);
         Height = Math.Min(Height, area.Height * 0.92);
+        ReadingScale.ApplyTo(this, ZoomViewport, ZoomContent, minWidth: 764, minHeight: 480);
+        InitializeSidebar();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
-        model.StateChanged += () => Dispatcher.BeginInvoke(RefreshSelectedDetails);
+        model.StateChanged += () => Dispatcher.BeginInvoke(() => { RefreshListeningProject(); RefreshSelectedDetails(); });
         model.NotesChanged += RefreshSelectedDetails;
         // 加入词库 buttons in the notes show what the glossary knows.
         model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
@@ -77,8 +81,10 @@ public partial class MainWindow : Window
     public void Refresh()
     {
         AppName.Text = Brand.Name;
-        UiText.Set(ListenBtn, "Content", () => model.IsListening ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
-        ListenBtn.Style = (Style)FindResource(model.IsListening ? "OnAirBtn" : "PrimaryBtn");
+        var sessionId = ListenBtn.SessionId = model.LiveSessionId;
+        UiText.Set(ListenBtn, "Content", () => sessionId != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
+        ListenBtn.Style = (Style)FindResource(sessionId != null ? "OnAirBtn" : "PrimaryBtn");
+        RefreshListeningProject();
         LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
         RequestList();
@@ -107,6 +113,7 @@ public partial class MainWindow : Window
 
     private void RefreshList()
     {
+        RefreshListeningProject();
         listTimer.Stop();
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
@@ -166,6 +173,7 @@ public partial class MainWindow : Window
         var switched = selected != id;
         if (switched) LibraryError.Visibility = Visibility.Collapsed;
         selected = id;
+        RefreshTranscriptActions(s);
         Detail.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
         if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
@@ -174,7 +182,7 @@ public partial class MainWindow : Window
         var starredCount = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.Visibility = starredCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (starredCount > 0) UiText.Set(UserNotesStarText, "Text", () => L.F("★ {0} 句已标星", starredCount));
-        UserNotesSavedHint.Foreground = Theme.Grey2;
+        UserNotesSavedHint.Foreground = DesktopTheme.Brush("Muted");
         UiText.Set(UserNotesSavedHint, "Text", () => L.T("AI 整理纪要时会优先纳入"));
         UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
         if (switched) lines.Clear();
@@ -193,22 +201,22 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
-        var names = SpeakerLabels.Names(s);
+        var names = SpeakerLabels.NamesForNotes(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, glossaryRevision, builtIn, displayMode,
+        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, glossaryRevision, builtIn, displayMode, model.GlossaryFor(id),
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
         notesKey = key;
         NotesHost.Content = s.Notes is { IsEmpty: false } n
-            ? NotesRenderer.Build(n, s.StartedAt, 14, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: LearnButton, displayMode: displayMode)
+            ? NotesRenderer.Build(n, s.StartedAt, DesktopType.Body, cards: true, names: names, localizeHeadings: builtIn,
+                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode, termAction: () => ReviewButton(s.Id))
             : new Border
             {
                 Style = (Style)FindResource("Panel"),
                 Child = UiText.Bind(new TextBlock
                 {
-                    Style = (Style)FindResource("Helper"), FontSize = 13, Margin = new Thickness(0),
+                    Style = (Style)FindResource("DesktopHelper"), Margin = new Thickness(0),
                     Text = model.Ai.HasKey ? L.T("这场会议还没有纪要，点右上角「生成纪要」。")
                                              : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
                 }, ("Text", () => model.Ai.HasKey ? L.T("这场会议还没有纪要，点右上角「生成纪要」。")
@@ -245,13 +253,6 @@ public partial class MainWindow : Window
         }) { Owner = this };
         todoWindow.Closed += (_, _) => todoWindow = null;
         todoWindow.Show();
-    }
-
-    private void RefreshTodoBadge()
-    {
-        var pending = TodoCenter.Collect(model.Store).Count(t => !t.Done);
-        TodoBadge.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (pending > 0) TodoBadgeText.Text = pending > 99 ? "99+" : pending.ToString();
     }
 
     private void AskMeeting_Click(object sender, RoutedEventArgs e)
@@ -304,6 +305,7 @@ public partial class MainWindow : Window
         var notes = TabNotes.IsChecked == true;
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
         LinesScroll.Visibility = notes ? Visibility.Collapsed : Visibility.Visible;
+        if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
@@ -433,10 +435,28 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void RefreshListeningProject()
+    {
+        ListenProjectPanel.Visibility = model.IsListening ? Visibility.Collapsed : Visibility.Visible;
+        var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(model.Store.Groups).ToArray();
+        if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
+            old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
+        var id = ListenProjectBox.SelectedValue as string;
+        var projectText = (DataTemplate)FindResource("ListenProjectText");
+        ListenProjectBox.ItemsSource = options.Select(g => new ComboBoxItem { Content = g.Name, Tag = g.Id, ContentTemplate = projectText }).ToArray();
+        ListenProjectBox.SelectedValue = options.Any(g => g.Id == id) ? id : "";
+    }
+
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
-        await ((App)Application.Current).ToggleListening();
-        Refresh();
+        var app = (App)Application.Current;
+        if (ListenBtn.SessionId is { } sessionId) app.RequestEndMeeting(sessionId);
+        else
+        {
+            var project = ListenProjectBox.SelectedValue as string;
+            await app.StartListening(string.IsNullOrEmpty(project) ? null : project);
+            if (model.IsListening) ListenProjectBox.SelectedValue = "";
+        }
     }
 
     private bool fillingTemplates;
@@ -525,24 +545,42 @@ public partial class MainWindow : Window
 
     private void Glossary_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenGlossary();
 
-    /// Under a name or term the AI found misheard: add it to the glossary, or say it is there.
-    private UIElement? LearnButton(NoteTerm t)
+    private UIElement ReviewButton(string id) => TermAction(L.T("整理术语…"), () =>
     {
-        if (t.Heard.Count == 0 || t.Name.Trim().Length == 0) return null;
-        if (model.Glossary.Knows(t.Name, t.Heard))
-            return new TextBlock { Text = L.T("✓ 已在词库"), FontSize = 11, Foreground = Theme.OnAir, Margin = new Thickness(0, 4, 0, 0) };
-        var b = new Button
-        {
-            Content = L.T("＋ 加入词库"), Style = (Style)FindResource("GhostBtn"), FontSize = 11, Padding = new Thickness(0, 2, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-2, 2, 0, 0),
-            ToolTip = L.F("以后识别成「{0}」时自动改成「{1}」", string.Join("、", t.Heard), t.Name),
-        };
-        b.Click += (_, _) =>
-        {
-            model.Glossary.Learn(t.Name, t.Heard, t.Note);
-            model.Say(L.F("「{0}」已加入词库", t.Name));
-        };
+        if (model.Store.Get(id) is { } session)
+            ReviewTerms(id, model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary,
+                new HashSet<string>(), includeKnown: true));
+    });
+
+    internal UIElement? LearnButton(string id, NoteTerm term)
+    {
+        if (string.IsNullOrWhiteSpace(term.Name)) return null;
+        var context = model.GlossaryFor(id);
+        var source = GlossaryReview.Source(id, context.Project, term.Name);
+        var linked = model.GlossaryReview.Linked(source, model.Glossary);
+        if (linked == null && GlossaryReview.Known(term, context, model.Glossary) is { } known)
+            linked = (new(context.Project, known.Id), known);
+        if (linked is { } have)
+            return TermAction(L.F("{0} · 编辑词条…", GlossaryScopeUi.ScopeName(model.Store, have.Link.Project)), () =>
+                new GlossaryWindow(model, initialProject: have.Link.Project, termId: have.Link.TermId, sources: [source]) { Owner = this }.ShowDialog());
+        return TermAction(L.T("编辑后加入…"), () => ReviewTerms(id,
+            [new(term.Name.Trim(), term.Note, term.Heard, context.Project, [source])]));
+    }
+
+    private Button TermAction(string label, Action action)
+    {
+        var b = new Button { Content = label, Style = (Style)FindResource("GhostBtn"), FontSize = DesktopType.Label,
+            Padding = new Thickness(4, 3, 4, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        b.Click += (_, _) => action();
         return b;
+    }
+
+    private void ReviewTerms(string id, IReadOnlyList<TermReviewCandidate> terms)
+    {
+        var window = new GlossaryCandidatesWindow(model, terms) { Owner = this };
+        window.ShowDialog();
+        glossaryRevision++;
+        if (selected == id) RefreshSelectedDetails();
     }
 
     /// Right-click on a transcript line: copy, correct the selected word into the glossary, or edit/delete the line.
@@ -551,6 +589,7 @@ public partial class MainWindow : Window
         if (sender is not SelectableText box) return;
         var picked = box.Selection.Text.Trim();
         var menu = new ContextMenu();
+        DesktopTheme.Attach(menu);
         menu.Items.Add(new MenuItem { Header = L.T("复制"), Command = ApplicationCommands.Copy, CommandTarget = box });
         var usable = picked.Length is > 0 and <= 30 && !picked.Contains('\n');
         var fix = new MenuItem
@@ -569,7 +608,7 @@ public partial class MainWindow : Window
             var del = new MenuItem
             {
                 Header = L.T("删除此句"),
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0x48, 0x4D)),
+                Foreground = DesktopTheme.Brush("DangerText"),
             };
             del.Click += (_, _) => DeleteLineConfirm(vm);
             menu.Items.Add(del);
@@ -623,16 +662,14 @@ public partial class MainWindow : Window
         if (selected is not { } id || model.Store.Get(id) is not { } s) return;
         var count = s.Lines.Sum(l => Glossary.CountOf(l.Src, heard));
         if (TermFixWindow.Ask(this, heard, count) is not { } answer) return;
-        if (answer.Text == heard)
+        var context = model.GlossaryFor(id);
+        var review = new GlossaryCandidatesWindow(model, [new(answer.Text, "", answer.Text == heard ? [] : [heard], context.Project, [])]) { Owner = this };
+        review.ShowDialog();
+        if (review.SavedCount > 0 && answer.Everywhere && answer.Text != heard)
         {
-            // Written right already: keep the spelling, so sound-alikes are corrected to it.
-            model.Glossary.Learn(heard, []);
-            model.Say(L.F("「{0}」已加入词库", heard));
-            return;
+            var changed = model.CorrectMeeting(id, heard, review.LastSavedText!);
+            if (changed > 0) model.Say(L.F("已加入词库，这场会议改正了 {0} 处", changed));
         }
-        model.Glossary.Learn(answer.Text, [heard]);
-        var changed = answer.Everywhere ? model.CorrectMeeting(id, heard, answer.Text) : 0;
-        model.Say(changed > 0 ? L.F("已加入词库，这场会议改正了 {0} 处", changed) : L.F("「{0}」已加入词库", answer.Text));
     }
 
     private void Templates_Click(object sender, RoutedEventArgs e) =>
@@ -652,8 +689,34 @@ public partial class MainWindow : Window
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (selected == null || sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = ExportBtn.ContextMenu;
+        if (!PrepareExportMenu(menu)) return;
+        menu.IsOpen = true;
+    }
+
+    private void Export_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // WPF opens the existing menu after this event. Replacing or opening it here can re-enter Opening.
+        e.Handled = !PrepareExportMenu(ExportBtn.ContextMenu);
+    }
+
+    internal ContextMenu BuildExportMenu()
+    {
+        var menu = new ContextMenu { Placement = ExportBtn.ContextMenu.Placement };
+        DesktopTheme.Attach(menu);
+        PrepareExportMenu(menu);
+        return menu;
+    }
+
+    private bool PrepareExportMenu(ContextMenu menu)
+    {
+        if (menu.IsOpen) return true;
+        menu.Items.Clear();
+        if (selected is not { } id) return false;
+
+        menu.PlacementTarget = ExportBtn;
+        menu.LayoutTransform = ZoomContent.LayoutTransform;
+        menu.Resources[typeof(MenuItem)] = FindResource("DesktopRecordMenuItem");
         var items = new (string Label, string Format)[]
         {
             ("Word 文档 (.docx)", "docx"),
@@ -667,16 +730,42 @@ public partial class MainWindow : Window
         {
             if (fmt == "srt-bilingual") menu.Items.Add(new Separator());
             var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
-            item.Click += (_, _) => ExportTo(fmt);
+            item.Click += (_, _) => ExportTo(id, fmt);
             menu.Items.Add(item);
         }
-        button.ContextMenu = menu;
-        menu.IsOpen = true;
+        menu.Items.Add(new Separator());
+        if (AudioArchive.FindAudioFile(model.Store.SessionFolder(id)) is { } recording)
+        {
+            AddRecordingAction("打开录音文件", (_, _) => LaunchRecording(id, reveal: false));
+            AddRecordingAction("在文件夹中显示", (_, _) => LaunchRecording(id, reveal: true));
+            AddRecordingAction(SaveRecordingLabel, async (_, _) => await SaveRecording(id, recording));
+        }
+        else
+        {
+            var hintKey = id == model.Store.LiveId
+                ? "暂无本地录音" : "本场会议未保留本地录音，可在「设置 › 会议」开启录音回听";
+            var hint = UiText.Bind(new TextBlock
+            {
+                Foreground = DesktopTheme.Brush("Muted"),
+                FontSize = DesktopType.Detail,
+                MaxWidth = 260,
+                TextWrapping = TextWrapping.Wrap,
+            }, ("Text", () => L.T(hintKey)));
+            menu.Items.Add(new MenuItem { Header = hint, IsEnabled = false, Focusable = false });
+        }
+        return true;
+
+        void AddRecordingAction(string label, RoutedEventHandler handler)
+        {
+            var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
+            item.Click += handler;
+            menu.Items.Add(item);
+        }
     }
 
-    private void ExportTo(string format)
+    private void ExportTo(string id, string format)
     {
-        if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
+        if (model.Store.Snapshot(id) is not { } s) return;
         var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars()));
         var (extension, filter) = format switch
         {
@@ -722,15 +811,6 @@ public partial class MainWindow : Window
         finally { if (File.Exists(temporary)) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
 
-    private void DeleteSession(string id)
-    {
-        if (id == model.Store.LiveId || model.Store.Get(id) is not { } session) return;
-        if (!Dialog.Confirm(this, L.F("删除「{0}」？", session.DisplayTitle), L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), L.T("删除"), danger: true)) return;
-        LibraryAction(() => model.Store.Delete(id));
-        if (selected == id && model.Store.Get(id) == null) selected = null;
-        RefreshList();
-    }
-
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
@@ -738,6 +818,7 @@ public partial class MainWindow : Window
         Grid.SetRow(NotesTools, compact ? 1 : 0);
         Grid.SetColumn(NotesTools, compact ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
+        NotesTools.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         NotesTools.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
     }
 
@@ -750,17 +831,17 @@ public partial class MainWindow : Window
 
     private void UserNotes_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        UserNotesCard.BorderBrush = Theme.Primary;
+        UserNotesCard.BorderBrush = DesktopTheme.Brush("Primary");
     }
 
     private void UserNotes_LostFocus(object sender, RoutedEventArgs e)
     {
-        UserNotesCard.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2));
+        UserNotesCard.BorderBrush = DesktopTheme.Brush("Line");
         if (selected is not { } id || model.Store.Get(id) is not { } s) return;
         var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
         if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
         model.Store.SetUserNotes(id, next);
-        UserNotesSavedHint.Foreground = Theme.OnAir;
+        UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
         UserNotesSavedHint.Text = L.T("✓ 已保存");
     }
 
@@ -803,8 +884,8 @@ public partial class MainWindow : Window
             var tile = new Border
             {
                 Width = 204,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0xF9, 0xFC)),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2)),
+                Background = DesktopTheme.Brush("InputBack"),
+                BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(8),
@@ -860,8 +941,8 @@ public partial class MainWindow : Window
                 {
                     Content = L.T("AI 识图"),
                     Style = (Style)FindResource("GhostBtn"),
-                    FontSize = 11,
-                    Foreground = Theme.Primary,
+                    FontSize = DesktopType.Label,
+                    Foreground = DesktopTheme.Brush("Primary"),
                     Padding = new Thickness(6, 0, 6, 0),
                     Margin = new Thickness(0, 0, 2, 0),
                 };
@@ -880,9 +961,9 @@ public partial class MainWindow : Window
             meta.Children.Add(new TextBlock
             {
                 Text = capturedTime,
-                FontSize = 11.5,
+                FontSize = DesktopType.Detail,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Primary,
+                Foreground = DesktopTheme.Brush("Primary"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             stack.Children.Add(meta);
@@ -892,10 +973,10 @@ public partial class MainWindow : Window
                 stack.Children.Add(new TextBlock
                 {
                     Text = snap.Caption,
-                    FontSize = 11.5,
-                    Foreground = Theme.Grey,
+                    FontSize = DesktopType.Detail,
+                    Foreground = DesktopTheme.Brush("Muted"),
                     TextWrapping = TextWrapping.Wrap,
-                    MaxHeight = 46,
+                    MaxHeight = 52,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 4, 0, 0),
                     ToolTip = snap.Caption,
@@ -958,7 +1039,7 @@ public partial class MainWindow : Window
             model.Store.SetUserNotes(id, text);
             UserNotesBox.Text = text ?? "";
             UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-            UserNotesSavedHint.Foreground = Theme.OnAir;
+            UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
             UserNotesSavedHint.Text = L.T("✓ 已保存");
         }) { Owner = this }.ShowDialog();
     }
@@ -979,8 +1060,6 @@ public partial class MainWindow : Window
         currentAudioPath = path;
         foreach (var line in lines) line.CanReplay = path != null;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
-        AudioFileActions.Visibility = AudioReplayBar.Visibility;
-        AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {
             audioPlayer.Load(path);

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HuiYi.App"
-        Foreground="#E8EAF2" FontFamily="Microsoft YaHei UI, Segoe UI"
+        Foreground="{DynamicResource NightText}" FontFamily="Microsoft YaHei UI, Segoe UI"
         Title="{local:Loc Key='实时面板'}" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="CanResizeWithGrip"
         Width="400" Height="640" MinWidth="320" MinHeight="320">
@@ -14,16 +14,16 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ResizeGrip">
                         <Grid Width="14" Height="14" Background="Transparent" Margin="0,0,3,3">
-                            <Ellipse Width="2.5" Height="2.5" Fill="#5F6578" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
-                            <Ellipse Width="2.5" Height="2.5" Fill="#5F6578" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,0"/>
-                            <Ellipse Width="2.5" Height="2.5" Fill="#5F6578" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                            <Ellipse Width="2.5" Height="2.5" Fill="{DynamicResource NightMuted}" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                            <Ellipse Width="2.5" Height="2.5" Fill="{DynamicResource NightMuted}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,0"/>
+                            <Ellipse Width="2.5" Height="2.5" Fill="{DynamicResource NightMuted}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Background="#1B1E2B" CornerRadius="10" BorderBrush="#2E3346" BorderThickness="1">
+    <Border Background="{DynamicResource Night}" CornerRadius="10" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -41,19 +41,19 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel x:Name="HeaderLeft" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
-                    <Border x:Name="OnAirPill" Background="#2C3148" CornerRadius="9" Padding="8,2">
+                    <Border x:Name="OnAirPill" Background="{DynamicResource OverlayPill}" CornerRadius="9" Padding="8,2">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="LiveDot" Width="7" Height="7" Fill="#FF5C6C" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock x:Name="StateText" Text="{local:Loc Key='收听中'}" Foreground="#E8EAF2" FontSize="12"/>
+                            <TextBlock x:Name="StateText" Text="{local:Loc Key='收听中'}" Foreground="{DynamicResource NightText}" FontSize="12"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="ClockText" Text="00:00" Foreground="#8E94A8" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ClockText" Text="00:00" Foreground="{DynamicResource NightMuted}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <!-- An eye with a slash, and the words while there is room for them. -->
-                    <Border x:Name="Shared" Background="#2C3148" CornerRadius="9" Padding="7,2" Margin="8,0,0,0" Visibility="Collapsed"
+                    <Border x:Name="Shared" Background="{DynamicResource OverlayPill}" CornerRadius="9" Padding="7,2" Margin="8,0,0,0" Visibility="Collapsed"
                             ToolTip="{local:Loc Key='截图、录屏和屏幕共享里看不到这个窗口（设置 › 字幕里可以改）'}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xED1A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#9AA0B4" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="SharedText" Text="{local:Loc Key='对方看不到'}" Foreground="#C9CDDA" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xED1A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource NightMuted}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SharedText" Text="{local:Loc Key='对方看不到'}" Foreground="{DynamicResource NightText}" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -69,18 +69,18 @@
                     </Button>
                     <Popup x:Name="OpacityPopup" PlacementTarget="{Binding ElementName=OpacityBtn}" Placement="Bottom"
                            StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-80" VerticalOffset="4" Opened="OpacityPopup_Opened">
-                        <Border Background="#1F2333" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
+                        <Border Background="{DynamicResource OverlayPopup}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <TextBlock x:Name="QuickOpacityValue" DockPanel.Dock="Right" Text="100%" Foreground="#E8EAF2" FontSize="12" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{local:Loc Key='不透明度'}" Foreground="#8E94A8" FontSize="12"/>
+                                    <TextBlock x:Name="QuickOpacityValue" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource NightText}" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{local:Loc Key='不透明度'}" Foreground="{DynamicResource NightMuted}" FontSize="12"/>
                                 </DockPanel>
                                 <Slider x:Name="QuickOpacitySlider" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                         ValueChanged="QuickOpacity_Changed"/>
-                                <!-- The transcript and notes text, here and in the records window. -->
+                                <!-- The transcript and notes text in this panel. -->
                                 <DockPanel Margin="0,10,0,6">
-                                    <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" Foreground="#E8EAF2" FontSize="12" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="#8E94A8" FontSize="12"/>
+                                    <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource NightText}" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="{DynamicResource NightMuted}" FontSize="12"/>
                                 </DockPanel>
                                 <Slider x:Name="QuickTextSizeSlider" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
                                         ValueChanged="QuickTextSize_Changed"/>
@@ -89,28 +89,30 @@
                     </Popup>
                     <!-- Over to the floating subtitles at the bottom of the screen. -->
                     <Button x:Name="ModeBtn" Style="{StaticResource NightIconBtn}" Click="Mode_Click" Margin="0,0,6,0" Visibility="Collapsed"
+                            AutomationProperties.Name="{local:Loc Key='切换成屏幕底部的悬浮字幕'}"
                             ToolTip="{local:Loc Key='切换成屏幕底部的悬浮字幕'}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xED1E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="{local:Loc Key='字幕'}" Margin="5,0,0,1" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ModeLabel" Text="{local:Loc Key='字幕'}" Margin="5,0,0,1" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="PauseBtn" Content="{local:Loc Key='暂停'}" Style="{StaticResource NightBtn}" Margin="0,0,6,0" Visibility="Collapsed" Click="Pause_Click"/>
                     <Button x:Name="StartBtn" Content="{local:Loc Key='开始新会议'}" Style="{StaticResource PrimaryBtn}" Padding="10,3" Visibility="Collapsed" Click="Start_Click"/>
-                    <Button x:Name="StopBtn" Content="{local:Loc Key='结束会议'}" Style="{StaticResource NightBtn}" Click="Stop_Click"/>
-                    <Button Content="{local:Loc Key='收起'}" Style="{StaticResource NightBtn}" Background="Transparent" BorderBrush="Transparent"
-                            Foreground="#8E94A8" ToolTip="{local:Loc Key='收起面板，继续在后台收听'}" Click="Hide_Click" Margin="4,0,0,0"/>
+                    <Button x:Name="StopBtn" Content="{local:Loc Key='结束会议'}" Style="{StaticResource NightBtn}" Click="Stop_Click"
+                            AutomationProperties.Name="{local:Loc Key='结束会议'}" ToolTip="{local:Loc Key='结束会议'}"/>
+                    <Button x:Name="HideBtn" Content="{local:Loc Key='收起'}" Style="{StaticResource NightBtn}" Background="Transparent" BorderBrush="Transparent"
+                            Foreground="{DynamicResource NightMuted}" ToolTip="{local:Loc Key='收起面板，继续在后台收听'}" Click="Hide_Click" Margin="4,0,0,0"/>
                 </StackPanel>
             </Grid>
 
             <!-- The meeting looks over -->
-            <Border x:Name="EndBanner" Grid.Row="1" Background="#3A2F22" CornerRadius="6" Margin="12,0,12,10" Padding="12,9" Visibility="Collapsed">
+            <Border x:Name="EndBanner" Grid.Row="1" Background="{DynamicResource WarningBack}" CornerRadius="6" Margin="12,0,12,10" Padding="12,9" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="EndText" TextWrapping="Wrap" FontSize="13" Foreground="#F3C995"/>
+                    <TextBlock x:Name="EndText" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource PaperWarning}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="{local:Loc Key='不结束，继续'}" Style="{StaticResource NightBtn}" Click="KeepGoing_Click"/>
+                        <Button x:Name="KeepGoingBtn" Content="{local:Loc Key='不结束，继续'}" Style="{StaticResource NightBtn}" Click="KeepGoing_Click"/>
                         <Button Content="{local:Loc Key='现在结束'}" Style="{StaticResource NightBtn}" Background="Transparent" BorderBrush="Transparent"
-                                Foreground="#F3C995" Margin="6,0,0,0" Click="Stop_Click"/>
+                                Foreground="{DynamicResource PaperWarning}" Margin="6,0,0,0" Click="Stop_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -119,9 +121,9 @@
             <DockPanel Grid.Row="2" Margin="14,0,14,8">
                 <CheckBox x:Name="TranslateSwitch" DockPanel.Dock="Right" Content="{local:Loc Key='翻译'}" FontSize="12" Style="{StaticResource SwitchNight}"
                           VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{local:Loc Key='把对方说的话译成你的语言'}" Click="Translate_Click"/>
-                <TextBlock x:Name="NotesState" DockPanel.Dock="Right" Foreground="#8E94A8" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock x:Name="NotesState" DockPanel.Dock="Right" Foreground="{DynamicResource NightMuted}" FontSize="12" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Border Background="#252939" CornerRadius="5" Padding="2">
+                    <Border Background="{DynamicResource NightRaised}" CornerRadius="5" Padding="2">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="TabLines" Content="{local:Loc Key='逐字稿'}" GroupName="tab" Style="{StaticResource SegNight}" IsChecked="True" Checked="Tab_Checked"/>
                             <RadioButton x:Name="TabNotes" Content="{local:Loc Key='纪要'}" GroupName="tab" Style="{StaticResource SegNight}" Checked="Tab_Checked"/>
@@ -131,7 +133,7 @@
                             ToolTip="{local:Loc Key='随手记：记下重点或待确认事项，AI 生成纪要时优先纳入'}" Click="Scratchpad_Click">
                         <Grid Width="22" Height="20">
                             <TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Ellipse x:Name="ScratchpadDot" Width="5" Height="5" Fill="#6C7BFF" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
+                            <Ellipse x:Name="ScratchpadDot" Width="5" Height="5" Fill="{DynamicResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
                     <Button x:Name="SnipBtn" Style="{StaticResource NightIconBtn}" Margin="4,0,0,0" Width="28" Height="26" Padding="0"
@@ -163,33 +165,33 @@
                                                         <TextBlock x:Name="pen" Text="✎" Foreground="{Binding WhoBrush}" FontSize="10" Margin="4,0,0,0" Opacity="0"/>
                                                     </StackPanel>
                                                 </Border>
-                                                <TextBlock Text="{Binding Time}" Foreground="#5F6578" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrushNight}" Opacity="{Binding StarOpacity}"
+                                                <TextBlock Text="{Binding Time}" Foreground="{DynamicResource NightMuted}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrush}" Opacity="{Binding StarOpacity}"
                                                            FontSize="12" Margin="8,0,0,0" Cursor="Hand" VerticalAlignment="Center"
                                                            ToolTip="{local:Loc Key='标星重点（AI 整理纪要时优先纳入）'}" MouseLeftButtonUp="Star_Click"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding Dst}" Visibility="{Binding DstVisibility}" FontSize="15" Foreground="#F2F3F8" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                            <TextBlock Text="{Binding Src}" Foreground="#8E94A8" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding Dst}" Visibility="{Binding DstVisibility}" FontSize="15" Foreground="{DynamicResource NightText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding Src}" Foreground="{DynamicResource NightMuted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </Grid>
                                     <DataTemplate.Triggers>
                                         <Trigger SourceName="whoChip" Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="whoChip" Property="Background" Value="#2C3148"/>
+                                            <Setter TargetName="whoChip" Property="Background" Value="{DynamicResource OverlayPill}"/>
                                             <Setter TargetName="pen" Property="Opacity" Value="0.9"/>
                                         </Trigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border x:Name="LivePanel" Visibility="Collapsed" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="6" Padding="10,8"
+                        <Border x:Name="LivePanel" Visibility="Collapsed" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1" CornerRadius="6" Padding="10,8"
                                 LayoutTransform="{StaticResource ReadingTransform}">
                             <StackPanel>
-                                <TextBlock x:Name="LiveWho" Foreground="#8E94A8" FontSize="11"/>
-                                <TextBlock x:Name="LiveDst" Foreground="#E8EAF2" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                <TextBlock x:Name="LiveSrc" Foreground="#6E7488" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="LiveWho" Foreground="{DynamicResource NightMuted}" FontSize="11"/>
+                                <TextBlock x:Name="LiveDst" Foreground="{DynamicResource NightText}" FontSize="15" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <TextBlock x:Name="LiveSrc" Foreground="{DynamicResource NightMuted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock x:Name="EmptyHint" FontSize="13" Foreground="#6E7488" TextWrapping="Wrap" Margin="2,16,2,0"
+                        <TextBlock x:Name="EmptyHint" FontSize="13" Foreground="{DynamicResource NightMuted}" TextWrapping="Wrap" Margin="2,16,2,0"
                                    Text="{local:Loc Key='电脑里有人说话时，逐字稿会一句句出现在这里。'}"/>
                     </StackPanel>
                 </ScrollViewer>
@@ -220,10 +222,10 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                         </Grid>
-                        <TextBlock Text="{local:Loc Key='准备好了就开始'}" FontSize="18" FontWeight="SemiBold" Foreground="#F4F5FA" HorizontalAlignment="Center" Margin="0,12,0,0"/>
-                        <TextBlock x:Name="ReadyText" FontSize="12.5" Foreground="#9AA0B4" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" Margin="0,8,0,10" LineHeight="20"/>
-                        <Border x:Name="ReadyModelBadge" Background="#252A40" CornerRadius="10" Padding="10,3" HorizontalAlignment="Center" Margin="0,0,0,16" Visibility="Collapsed">
-                            <TextBlock x:Name="ReadyModelText" FontSize="11.5" Foreground="#AEB7E8"/>
+                        <TextBlock Text="{local:Loc Key='准备好了就开始'}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource NightText}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="ReadyText" FontSize="12.5" Foreground="{DynamicResource NightMuted}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" Margin="0,8,0,10" LineHeight="20"/>
+                        <Border x:Name="ReadyModelBadge" Background="{DynamicResource PrimarySoft}" CornerRadius="10" Padding="10,3" HorizontalAlignment="Center" Margin="0,0,0,16" Visibility="Collapsed">
+                            <TextBlock x:Name="ReadyModelText" FontSize="11.5" Foreground="{DynamicResource Primary}"/>
                         </Border>
                         <Button Click="Start_Click" HorizontalAlignment="Center" Cursor="Hand">
                             <Button.Template>
@@ -231,7 +233,7 @@
                                     <Border x:Name="b" CornerRadius="9" Padding="30,10">
                                         <Border.Background>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                <GradientStop Color="#7E8BFF" Offset="0"/>
+                                                <GradientStop Color="#5A63D8" Offset="0"/>
                                                 <GradientStop Color="#5A5FEA" Offset="1"/>
                                             </LinearGradientBrush>
                                         </Border.Background>
@@ -260,10 +262,10 @@
 
             <!-- Speak-back: push-to-talk status + typed text translate-and-speak bar (Issue #15) -->
             <StackPanel x:Name="SpeakSection" Grid.Row="4" Margin="12,0,12,12" Visibility="Collapsed">
-                <Border x:Name="SpeakBar" Padding="10,7" CornerRadius="6" Background="#252939">
+                <Border x:Name="SpeakBar" Padding="10,7" CornerRadius="6" Background="{DynamicResource NightRaised}">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="SpeakDot" Width="7" Height="7" Fill="#8E94A8" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="SpeakText" FontSize="12" Foreground="#B8BDCD" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <Ellipse x:Name="SpeakDot" Width="7" Height="7" Fill="{DynamicResource NightMuted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SpeakText" FontSize="12" Foreground="{DynamicResource NightText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
                 <Grid x:Name="SpeakInputBar" Margin="0,8,0,0" Visibility="Collapsed">
@@ -271,9 +273,9 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="SpeakInputBox" Grid.Column="0" Background="#161925" BorderBrush="#3A3F55" BorderThickness="1"
+                    <Border x:Name="SpeakInputBox" Grid.Column="0" Background="{DynamicResource OverlayInput}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1"
                             CornerRadius="6" Padding="10,6" Cursor="IBeam" MouseLeftButtonUp="SpeakInput_Click">
-                        <TextBlock x:Name="SpeakInputText" FontSize="12.5" Foreground="#6E7488" TextTrimming="CharacterEllipsis"
+                        <TextBlock x:Name="SpeakInputText" FontSize="12.5" Foreground="{DynamicResource NightMuted}" TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center"/>
                     </Border>
                     <Button x:Name="SpeakSendBtn" Grid.Column="1" Content="{local:Loc Key='转译'}" Style="{StaticResource PrimaryBtn}"

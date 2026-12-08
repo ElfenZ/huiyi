@@ -6,11 +6,6 @@ using Microsoft.Win32;
 
 namespace HuiYi.App;
 
-public partial class MainWindow
-{
-    private void ImportDelive_Click(object sender, RoutedEventArgs e) => new DeliveImportWindow(model) { Owner = this }.ShowDialog();
-}
-
 internal sealed class DeliveImportWindow : Window
 {
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Grey, Margin = new(0, 12, 0, 0) };
@@ -90,7 +85,13 @@ internal sealed class DeliveImportWindow : Window
                     UiText.Set(status, nameof(TextBlock.Text), () => L.F("正在导入：{0}/{1}", data.Done, data.Total));
                 });
                 var result = await DeliveImport.Run(json.FileName, folder.FolderName, model.Store, WindowsAudioArchive.ImportToM4a, progress: updates, token: tokenSource.Token);
-                UiText.Set(status, nameof(TextBlock.Text), () => L.F("新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。", result.Imported, result.Existing, result.Encoded, result.Issues.Count));
+                UiText.Set(status, nameof(TextBlock.Text), () =>
+                {
+                    var summary = L.F("新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。", result.Imported, result.Existing, result.Encoded, result.Issues.Count);
+                    return result.ProjectGroups > 0
+                        ? summary + Environment.NewLine + L.F("新建 {0} 个分组，归组 {1} 条记录。", result.CreatedGroups, result.GroupedRecords)
+                        : summary;
+                });
             }
             catch (OperationCanceledException)
             {

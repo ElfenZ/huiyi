@@ -31,6 +31,96 @@ public sealed class AudioArchiveTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Theory]
+    [InlineData("  项目<周>:会/\\|?*\". ..\t  ", ".m4a", "项目周会")]
+    [InlineData("\u0001\t . . ", ".wav", "audio")]
+    [InlineData("CON", ".opus", "CON")]
+    public void RecordingNameUsesLocalStartAndKeepsArchiveExtension(string title, string extension, string clean)
+    {
+        var local = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local);
+        Assert.Equal($"2026-01-02_03-04_{clean}{extension}",
+            RecordingBackup.SuggestedFileName(local.ToUniversalTime(), title, "audio" + extension));
+    }
+
+    [Fact]
+    public void RecordingNameTruncatesWithoutSplittingUnicodeCharacters()
+    {
+        var local = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local);
+        var title = new string('会', 99);
+        Assert.Equal($"2026-01-02_03-04_{title}.wav", RecordingBackup.SuggestedFileName(local, title + "🎙️会议", "audio.wav"));
+    }
+
+    [Theory]
+    [InlineData(".m4a")]
+    [InlineData(".wav")]
+    [InlineData(".opus")]
+    public void SaveOneArchiveCopiesBytesWithoutTouchingTheMeeting(string extension)
+    {
+        var dir = Directory.CreateTempSubdirectory("HuiYi-export-test-");
+        try
+        {
+            var folder = dir.CreateSubdirectory("meeting").FullName;
+            var source = Path.Combine(folder, "audio" + extension);
+            var other = Path.Combine(folder, "session.json");
+            var bytes = Enumerable.Range(0, 128).Select(i => (byte)i).ToArray();
+            File.WriteAllBytes(source, bytes);
+            File.WriteAllText(other, "synthetic meeting marker");
+            var archive = AudioArchive.FindAudioFile(folder)!;
+            var destination = Path.Combine(dir.FullName, RecordingBackup.SuggestedFileName(DateTime.Now, "合成会议", archive));
+            File.WriteAllBytes(destination, [42]);
+            var written = File.GetLastWriteTimeUtc(source);
+
+            Assert.Throws<IOException>(() => RecordingBackup.SaveCopies(folder, [(archive, source)]));
+            RecordingBackup.SaveCopies(folder, [(archive, destination)]);
+
+            Assert.Equal(bytes, File.ReadAllBytes(destination));
+            Assert.Equal(bytes, File.ReadAllBytes(source));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(source));
+            Assert.Equal("synthetic meeting marker", File.ReadAllText(other));
+            Assert.Equal(new[] { destination }, Directory.GetFiles(dir.FullName));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void MeetingRecordingBackupSavesEveryArchiveOutsideTheMeetingDirectory()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"会译 另存-{Guid.NewGuid():N}");
+        var store = new SessionStore(Path.Combine(dir, "meetings"));
+        var meeting = store.Begin();
+        store.Mutate(meeting.Id, s => s.Lines.Add(new TranscriptLine { Id = "l1", Speaker = "them", Src = "录音另存测试" }));
+        store.End();
+        var folder = store.SessionFolder(meeting.Id);
+        var nested = Path.Combine(folder, "nested");
+        Directory.CreateDirectory(nested);
+        try
+        {
+            var wav = Path.Combine(folder, "audio.wav");
+            using (var writer = new Pcm16WavWriter(wav)) writer.Write(new float[16000]);
+            var m4a = Path.Combine(folder, "audio.m4a");
+            WindowsAudioArchive.ImportToM4a(wav, m4a, CancellationToken.None);
+            Assert.Equal(new[] { m4a, wav }, AudioArchive.FindAudioFiles(folder));
+
+            var savedWav = Path.Combine(dir, "saved.wav");
+            var savedM4a = Path.Combine(dir, "saved.m4a");
+            Assert.False(RecordingBackup.DestinationsAreOutside(folder, [Path.Combine(nested, "bad.wav")]));
+            Assert.False(RecordingBackup.DestinationsAreOutside(folder, [savedWav, savedWav.ToUpperInvariant()]));
+            Assert.Throws<IOException>(() => RecordingBackup.SaveCopies(folder, [(wav, Path.Combine(nested, "bad.wav"))]));
+            Assert.Throws<FileNotFoundException>(() => RecordingBackup.SaveCopies(folder, [(Path.Combine(folder, "missing.wav"), savedWav)]));
+            Assert.True(File.Exists(wav));
+            Assert.True(File.Exists(m4a));
+            Assert.False(File.Exists(savedWav));
+            RecordingBackup.SaveCopies(folder, [(m4a, savedM4a), (wav, savedWav)]);
+            var wavBytes = File.ReadAllBytes(wav);
+            var m4aBytes = File.ReadAllBytes(m4a);
+            store.Delete(meeting.Id);
+            Assert.False(Directory.Exists(folder));
+            Assert.Equal(wavBytes, File.ReadAllBytes(savedWav));
+            Assert.Equal(m4aBytes, File.ReadAllBytes(savedM4a));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void MixWavsToMonoPcm16_CombinesTwoChannels_AndPruneExpiredDeletesOldAudio()
     {

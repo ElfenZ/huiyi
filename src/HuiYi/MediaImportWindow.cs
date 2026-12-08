@@ -11,18 +11,20 @@ public sealed class MediaImportWindow : Window
 {
     private readonly AppModel model;
     private readonly TextBox link = new();
-    private readonly CheckBox keepAudio = new() { IsChecked = true, FontSize = 12, Foreground = Theme.Grey, Margin = new(2, 12, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Grey, FontSize = 12, Margin = new(2, 14, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly CheckBox keepAudio = new() { IsChecked = true, FontSize = DesktopType.Detail, Foreground = Theme.Grey, Margin = new(2, 12, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
+    private readonly TextBlock routeHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = DesktopType.Detail, Margin = new(0, 4, 0, 16) };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Grey, FontSize = DesktopType.Detail, Margin = new(2, 14, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 1, Height = 5, Margin = new(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button file = new() { Padding = new(22, 8, 22, 8), HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Button download = new() { Padding = new(16, 7, 16, 7), Margin = new(8, 0, 0, 0), IsEnabled = false };
-    private readonly Button cancel = new() { Padding = new(18, 6, 18, 6), HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 20, 0, 0) };
+    private readonly Button file = new() { FontSize = DesktopType.Label, Padding = new(22, 8, 22, 8), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Button download = new() { FontSize = DesktopType.Label, Padding = new(16, 7, 16, 7), Margin = new(8, 0, 0, 0), IsEnabled = false };
+    private readonly Button cancel = new() { FontSize = DesktopType.Label, Padding = new(18, 6, 18, 6), HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 20, 0, 0) };
     private readonly Border drop = new();
     private readonly System.Windows.Shapes.Rectangle outline = new()
     {
         Stroke = Theme.Line, StrokeThickness = 1.5, StrokeDashArray = [4, 3], RadiusX = 12, RadiusY = 12, IsHitTestVisible = false,
     };
     private CancellationTokenSource? cancellation;
+    private bool saving;
     public string? ImportedId { get; private set; }
 
     /// Media the recognizer can read (Media Foundation): the picker's filter and what a drop accepts.
@@ -41,9 +43,9 @@ public sealed class MediaImportWindow : Window
         var heading = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold };
         UiText.Set(heading, "Text", () => L.T("导入音视频"));
         panel.Children.Add(heading);
-        var sub = new TextBlock { Style = (Style)FindResource("Helper"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 16) };
-        UiText.Set(sub, "Text", () => L.T("使用本地模型识别，完成后可生成会议纪要"));
-        panel.Children.Add(sub);
+        routeHint.Style = (Style)FindResource("DesktopHelper");
+        ShowRoute(model.CaptureMediaRecognitionRoute());
+        panel.Children.Add(routeHint);
 
         // The drop target: a dashed card that lights up while a file is dragged over it.
         var inside = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -55,7 +57,7 @@ public sealed class MediaImportWindow : Window
         file.Style = (Style)FindResource("PrimaryBtn");
         UiText.Set(file, "Content", () => L.T("选择本地文件"));
         inside.Children.Add(file);
-        var hint = new TextBlock { FontSize = 12, Foreground = Theme.Grey2, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new(0, 10, 0, 0) };
+        var hint = new TextBlock { FontSize = DesktopType.Detail, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new(0, 10, 0, 0) };
         UiText.Set(hint, "Text", () => L.T("也可以把文件拖到这里 · 支持 WAV、MP3、M4A、MP4、FLAC 等"));
         inside.Children.Add(hint);
         drop.Child = inside;
@@ -82,7 +84,7 @@ public sealed class MediaImportWindow : Window
         or.ColumnDefinitions.Add(new ColumnDefinition());
         or.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         or.ColumnDefinitions.Add(new ColumnDefinition());
-        var orText = new TextBlock { FontSize = 12, Foreground = Theme.Grey2, Margin = new(10, 0, 10, 0) };
+        var orText = new TextBlock { FontSize = DesktopType.Detail, Foreground = Theme.Grey, Margin = new(10, 0, 10, 0) };
         UiText.Set(orText, "Text", () => L.T("或粘贴视频链接"));
         Grid.SetColumn(orText, 1);
         foreach (var col in new[] { 0, 2 })
@@ -105,7 +107,7 @@ public sealed class MediaImportWindow : Window
         linkRow.Children.Add(link);
         panel.Children.Add(linkRow);
 
-        UiText.Set(keepAudio, "Content", () => L.T("保留本地音频，支持点击逐字稿回听"));
+        UiText.Set(keepAudio, "Content", () => L.T("保留本地音频副本，供逐字稿回听"));
         panel.Children.Add(keepAudio);
 
         panel.Children.Add(status);
@@ -123,8 +125,17 @@ public sealed class MediaImportWindow : Window
             if (picker.ShowDialog(this) == true) await Run(picker.FileName, false);
         };
         download.Click += async (_, _) => await Run(link.Text.Trim(), true);
-        cancel.Click += (_, _) => { if (cancellation != null) cancellation.Cancel(); else Close(); };
-        Closing += (_, e) => { if (cancellation != null) { e.Cancel = true; cancellation.Cancel(); } };
+        cancel.Click += (_, _) =>
+        {
+            if (cancellation == null) Close();
+            else if (!saving) cancellation.Cancel();
+        };
+        Closing += (_, e) =>
+        {
+            if (cancellation == null) return;
+            e.Cancel = true;
+            if (!saving) cancellation.Cancel();
+        };
     }
 
     private void Light(bool on)
@@ -146,9 +157,20 @@ public sealed class MediaImportWindow : Window
         e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && File.Exists(files[0])
         && Kinds.Contains(Path.GetExtension(files[0]).ToLowerInvariant()) ? files[0] : null;
 
+    private static string RouteDescription(AppModel.MediaRecognitionRoute route) => route.Cloud is { } cloud
+        ? L.F("云识别：{0}。音频将发送到此服务。", cloud.Destination)
+        : L.T("在本机识别，不上传音频。");
+
+    private void ShowRoute(AppModel.MediaRecognitionRoute route) => UiText.Set(routeHint, "Text", () => RouteDescription(route));
+
     private async Task Run(string input, bool remote)
     {
-        if (cancellation != null) return;
+        if (cancellation != null || ImportedId != null) return;
+        var route = model.CaptureMediaRecognitionRoute();
+        ShowRoute(route);
+        if (route.Cloud != null && !Dialog.Confirm(this, L.T("发送音频进行云识别？"), RouteDescription(route), L.T("发送并识别")))
+            return;
+
         cancellation = new();
         var token = cancellation.Token;
         var saveAudio = keepAudio.IsChecked == true;
@@ -161,6 +183,7 @@ public sealed class MediaImportWindow : Window
         progress.Value = 0;
         string? directory = null;
         string? tempWav = saveAudio ? Path.Combine(Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}.wav") : null;
+        var archiveFailed = false;
         try
         {
             var path = input;
@@ -176,29 +199,23 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await model.TranscribeMedia(path, reporter, token, tempWav);
+            var session = await model.TranscribeMedia(route, path, reporter, token, tempWav);
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
-            ImportedId = await Task.Run(() => model.Store.Import(session));
-            if (tempWav != null && File.Exists(tempWav) && !token.IsCancellationRequested)
+            // Publishing the meeting is the last cancellation boundary; commit and archiving cannot be interrupted.
+            saving = true;
+            cancel.IsEnabled = false;
+            UiText.Set(cancel, "Content", () => L.T("关闭"));
+            UiText.Set(status, "Text", () => L.T("正在保存会议记录…"));
+            progress.IsIndeterminate = true;
+            var id = await Task.Run(() => model.Store.Import(session));
+            ImportedId = id;
+            if (tempWav != null)
             {
                 UiText.Set(status, "Text", () => L.T("正在保存本地音频…"));
-                progress.IsIndeterminate = true;
-                try
-                {
-                    var folder = model.Store.SessionFolder(ImportedId);
-                    var archived = await Task.Run(() => WindowsAudioArchive.CompressToLocalArchive(folder, [tempWav]));
-                    if (!string.IsNullOrEmpty(archived))
-                        model.Store.SetHasAudio(ImportedId, true);
-                    else
-                        Log.Debug("import: audio archive skipped (empty)");
-                }
-                catch (Exception ex)
-                {
-                    // Archiving failure never blocks an already-imported meeting; keep private paths out of logs.
-                    Log.Debug($"import: audio archive skipped ({ex.GetType().Name})");
-                }
+                archiveFailed = !await SaveAudio(id, tempWav);
+                if (archiveFailed) UiText.Set(status, "Text", () => L.T("会议已保存，本地音频未能保存。"));
             }
         }
         catch (OperationCanceledException) { UiText.Set(status, "Text", () => L.T("已取消导入")); }
@@ -213,13 +230,37 @@ public sealed class MediaImportWindow : Window
             try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
             if (directory != null) { try { Directory.Delete(directory, true); } catch { } }
             cancellation.Dispose(); cancellation = null;
-            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = true;
-            download.IsEnabled = link.Text.Trim().Length > 0;
-            drop.AllowDrop = true;
+            saving = false;
+            var retry = ImportedId == null;
+            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = retry;
+            download.IsEnabled = retry && link.Text.Trim().Length > 0;
+            drop.AllowDrop = retry;
             progress.IsIndeterminate = false;
             progress.Visibility = Visibility.Collapsed;
+            cancel.IsEnabled = true;
             UiText.Set(cancel, "Content", () => L.T("关闭"));
         }
-        if (ImportedId != null) { DialogResult = true; }
+        if (ImportedId != null && !archiveFailed) Close();
+    }
+
+    private async Task<bool> SaveAudio(string id, string wav)
+    {
+        try
+        {
+            var folder = model.Store.SessionFolder(id);
+            var archived = await Task.Run(() => WindowsAudioArchive.CompressToLocalArchive(folder, [wav]));
+            if (archived != null)
+            {
+                model.Store.SetHasAudio(id, true);
+                return true;
+            }
+            Log.Debug("import: audio archive failed (empty)");
+        }
+        catch (Exception ex)
+        {
+            // Keep the imported meeting and avoid logging private paths.
+            Log.Debug($"import: audio archive failed ({ex.GetType().Name})");
+        }
+        return false;
     }
 }

@@ -28,6 +28,16 @@ public static class Theme
         Frozen(0xE0, 0x9B, 0x3D), Frozen(0x3B, 0xB4, 0xC9), Frozen(0xE0, 0x6C, 0x9A),
     ];
 
+    // Speaker labels on the light records surfaces need darker variants than the live overlay.
+    private static readonly Brush[] PaperSpeakers =
+    [
+        Frozen(0x33, 0x59, 0xA8), Frozen(0x1C, 0x72, 0x59), Frozen(0x75, 0x48, 0xA4),
+        Frozen(0x88, 0x56, 0x13), Frozen(0x16, 0x6C, 0x79), Frozen(0x99, 0x3C, 0x68),
+    ];
+
+    public static readonly Brush PaperWarning = Frozen(0x88, 0x56, 0x13);
+    public static readonly Brush PaperSuccess = Frozen(0x1C, 0x72, 0x59);
+    public static Brush SpeakerOnPaper(int number) => PaperSpeakers[(number - 1) % PaperSpeakers.Length];
     public static Brush Speaker(int number) => Speakers[(number - 1) % Speakers.Length];
 
     private static Brush Frozen(byte r, byte g, byte b)
@@ -36,4 +46,14 @@ public static class Theme
         x.Freeze();
         return x;
     }
+}
+
+/// Desktop records and settings type sizes, in DIPs before interface zoom.
+public static class DesktopType
+{
+    public const double Detail = 13;
+    public const double Label = 14;
+    public const double Body = 15;
+    public const double Section = 16;
+    public const double MeetingTitle = 22;
 }

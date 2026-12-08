@@ -2,12 +2,14 @@ using HuiYi.Localization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using H.NotifyIcon;
 
 namespace HuiYi.App;
 
-/// Lives in the notification area (tray). Left click starts or stops listening; the menu has the
-/// rest. One instance per user.
+/// Lives in the notification area (tray). Left click opens the panel or starts listening.
+/// One instance per user.
 public partial class App : Application
 {
     public static AppModel Model { get; private set; } = null!;
@@ -20,6 +22,8 @@ public partial class App : Application
     private SettingsWindow? settingsWindow;
     private SetupWindow? setupWindow;
     private MeetingPromptWindow? meetingPromptWindow;
+    private Dialog? endMeetingDialog;
+    private string? endMeetingSessionId;
     private readonly MeetingStartWatch meetingStartWatch = new();
     private Timer? meetingDetectTimer;
     private int meetingDetectBusy;
@@ -33,15 +37,18 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        if (e.Args.Contains("--snapshot"))
+        var snapshot = e.Args.Contains("--snapshot");
+        if (snapshot)
         {
             // Snapshots work on a copy of the meetings: they must never touch the user's records,
             // and they can run beside the real app.
-            var copy = Path.Combine(Path.GetTempPath(), "HuiYi-snapshot");
-            if (Directory.Exists(copy)) Directory.Delete(copy, true);
+            var copy = Directory.CreateTempSubdirectory("HuiYi-snapshot-").FullName;
             // --demo: made-up meetings (for the README's screenshots) instead of a copy of the real ones.
-            if (e.Args.Contains("--demo")) Demo.Write(Path.Combine(copy, "Sessions"));
-            else CopyFolder(Path.Combine(Paths.Roaming, "Sessions"), Path.Combine(copy, "Sessions"));
+            if (!e.Args.Contains("--sync-acceptance"))
+            {
+                if (e.Args.Contains("--demo") || e.Args.Contains("--theme-acceptance")) Demo.Write(Path.Combine(copy, "Sessions"));
+                else CopyFolder(Path.Combine(Paths.Roaming, "Sessions"), Path.Combine(copy, "Sessions"));
+            }
             Paths.Roaming = copy;
             Paths.Local = Path.Combine(copy, "Local");
         }
@@ -49,7 +56,7 @@ public partial class App : Application
         // beside the real app; the models stay shared.
         var dataAt = Array.IndexOf(e.Args, "--data");
         var data = dataAt >= 0 && dataAt + 1 < e.Args.Length ? e.Args[dataAt + 1] : null;
-        if (data != null)
+        if (!snapshot && data != null)
         {
             Directory.CreateDirectory(data);
             Paths.Roaming = Path.GetFullPath(data);
@@ -60,7 +67,7 @@ public partial class App : Application
         {
             // Already running (the desktop shortcut double-clicked again): ask that one to show the
             // meeting records, and leave quietly.
-            if (!e.Args.Contains("--background") && EventWaitHandle.TryOpenExisting(OpenSignal, out var signal))
+            if (!snapshot && !e.Args.Contains("--background") && EventWaitHandle.TryOpenExisting(OpenSignal, out var signal))
             {
                 AllowSetForegroundWindow(-1); // let the running copy bring its window to the front
                 signal.Set();
@@ -75,7 +82,9 @@ public partial class App : Application
             Log.Debug($"app: unhandled {ex.Exception}");
             ex.Handled = true;
         };
-        Model = new AppModel(preview: e.Args.Contains("--snapshot"));
+        Model = new AppModel(preview: snapshot);
+        RefreshDesktopTheme();
+        if (!snapshot) Microsoft.Win32.SystemEvents.UserPreferenceChanged += WindowsPreferenceChanged;
         Model.StateChanged += UpdateTray;
         Model.Toast += ShowToast;
         Model.EndPending += OnEndPending;
@@ -98,9 +107,21 @@ public partial class App : Application
             // --snapshot <folder>: render every window to PNG off screen, then quit.
             Dispatcher.BeginInvoke(async () =>
             {
-                try { await Snapshot.Run(Model, shots); }
-                catch (Exception ex) { Log.Debug($"snapshot failed {ex}"); }
-                Quit();
+                try
+                {
+                    if (e.Args.Contains("--sync-acceptance")) await Snapshot.VerifySync(Model, shots, Arg("--vad-model"), Arg("--synthetic-voice"));
+                    else if (e.Args.Contains("--theme-acceptance")) Snapshot.VerifyDesktopTheme(Model, shots);
+                    else await Snapshot.Run(Model, shots, demo: e.Args.Contains("--demo"));
+                }
+                catch (Exception ex)
+                {
+                    Log.Debug($"snapshot failed {ex}");
+                    if (e.Args.Contains("--theme-acceptance") || e.Args.Contains("--sync-acceptance")) File.WriteAllText(Path.Combine(shots, "failure.txt"), ex.ToString());
+                }
+                Model.Sync.Dispose();
+                Model.Store.Flush();
+                single?.ReleaseMutex();
+                Shutdown();
             });
             return;
         }
@@ -109,7 +130,7 @@ public partial class App : Application
         else if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
         // Opened from the shortcut: show the meeting records. Started with Windows: stay in the tray.
         else if (!background) OpenMain();
-        if (e.Args.Contains("--listen")) _ = ToggleListening();
+        if (e.Args.Contains("--listen")) _ = StartListening();
         StartUpdateChecks();
         StartMeetingDetection();
     }
@@ -143,7 +164,7 @@ public partial class App : Application
         if (Model.IsListening || meetingPromptWindow is { IsVisible: true }) return;
         meetingPromptWindow = new MeetingPromptWindow(
             appName,
-            onStart: () => _ = ToggleListening(),
+            onStart: () => _ = StartListening(),
             onDismiss: () => meetingStartWatch.Dismiss(appId));
         meetingPromptWindow.Closed += (_, _) => meetingPromptWindow = null;
         meetingPromptWindow.Show();
@@ -237,8 +258,10 @@ public partial class App : Application
             menu.Items.Add(mi);
             return mi;
         }
-        var listening = Model.IsListening;
-        Item(listening ? L.T("结束本场会议") : L.T("开始收听"), () => _ = ToggleListening());
+        var sessionId = Model.LiveSessionId;
+        var listening = sessionId != null;
+        if (sessionId != null) Item(L.T("结束本场会议"), () => RequestEndMeeting(sessionId));
+        else Item(L.T("开始收听"), () => _ = StartListening());
         if (listening)
             Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), () => Model.TogglePaused());
         Item(Model.Settings.Display == DisplayMode.Notes ? L.T("打开实时面板") : L.T("打开悬浮字幕"), ShowLive, listening);
@@ -270,7 +293,7 @@ public partial class App : Application
             ShowLive();
             return;
         }
-        if (Model.Settings.TrayClickStarts || !Model.ModelsReady) await ToggleListening();
+        if (Model.Settings.TrayClickStarts || !Model.ModelsReady) await StartListening();
         else ShowReady();
     }
 
@@ -278,25 +301,93 @@ public partial class App : Application
     public void ShowReady()
     {
         subtitles?.Hide();
-        notesWindow ??= new NotesWindow(Model);
+        notesWindow ??= CreateLivePanel();
         notesWindow.ShowReady();
     }
 
-    public async Task ToggleListening()
+    public async Task StartListening(string? project = null)
     {
-        if (Model.IsListening)
-        {
-            // The notes window stays: it shows the full notes being written for the meeting.
-            Model.StopListening();
-            subtitles?.Hide();
-            return;
-        }
+        if (Model.IsListening) return;
         if (!Model.ModelsReady)
         {
             OpenSetup();
             return;
         }
-        if (await Model.StartListening()) ShowLive();
+        if (await Model.StartListening(project)) ShowLive();
+    }
+
+    internal void RequestEndMeeting(string? sessionId)
+    {
+        if (sessionId == null || sessionId != Model.LiveSessionId) return;
+        if (endMeetingDialog is { } open)
+        {
+            if (endMeetingSessionId == sessionId)
+            {
+                KeepEndContinueVisible();
+                open.Activate();
+                return;
+            }
+            open.Close();
+        }
+
+        // Independent of the opening window: a minimized owner must not hide a confirmation
+        // that the user then asks for from the tray or another entry point.
+        var dialog = Dialog.EndMeeting(() => Model.StopListening(sessionId));
+        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.Topmost = true;
+        dialog.SourceInitialized += (_, _) => ApplyEndMeetingCapture();
+        dialog.Loaded += (_, _) => KeepEndContinueVisible();
+        dialog.SizeChanged += (_, _) => KeepEndContinueVisible();
+        dialog.LocationChanged += (_, _) => KeepEndContinueVisible();
+        endMeetingSessionId = sessionId;
+        endMeetingDialog = dialog;
+        dialog.Closed += (_, _) =>
+        {
+            endMeetingDialog = null;
+            endMeetingSessionId = null;
+        };
+        dialog.Show();
+        dialog.Activate();
+    }
+
+    private void ApplyEndMeetingCapture()
+    {
+        if (endMeetingDialog is { } dialog && new WindowInteropHelper(dialog).Handle != IntPtr.Zero)
+            Native.SetCapturable(dialog, !Model.Settings.HideFromCaptures);
+    }
+
+    private NotesWindow CreateLivePanel()
+    {
+        var panel = new NotesWindow(Model);
+        panel.LocationChanged += (_, _) => KeepEndContinueVisible();
+        panel.KeepGoingBtn.SizeChanged += (_, _) => KeepEndContinueVisible();
+        return panel;
+    }
+
+    private void KeepEndContinueVisible()
+    {
+        if (endMeetingDialog is not { IsVisible: true } dialog || notesWindow == null) return;
+        if (PresentationSource.FromVisual(dialog) is not HwndSource source) return;
+        var keep = notesWindow.EndContinueBounds(source.CompositionTarget.TransformFromDevice);
+        if (keep.IsEmpty || keep.Width == 0 || keep.Height == 0) return;
+        var box = new Rect(dialog.Left, dialog.Top, dialog.ActualWidth, dialog.ActualHeight);
+        if (box.Width == 0 || box.Height == 0 || !box.IntersectsWith(keep)) return;
+
+        var area = Native.WorkArea(source);
+        const double gap = 8;
+        // Pick the nearest place in the same work area that leaves the original button clickable.
+        var choices = new Point[]
+        {
+            new(keep.Left - box.Width - gap, box.Top), new(keep.Right + gap, box.Top),
+            new(box.Left, keep.Top - box.Height - gap), new(box.Left, keep.Bottom + gap),
+        };
+        foreach (var position in choices.OrderBy(p => (p - box.Location).LengthSquared))
+        {
+            if (!area.Contains(new Rect(position, box.Size))) continue;
+            dialog.Left = position.X;
+            dialog.Top = position.Y;
+            break;
+        }
     }
 
     public void ShowLive()
@@ -304,8 +395,10 @@ public partial class App : Application
         if (Model.Settings.Display == DisplayMode.Notes)
         {
             subtitles?.Hide();
-            notesWindow ??= new NotesWindow(Model);
+            notesWindow ??= CreateLivePanel();
             notesWindow.ShowNoFocus();
+            if (endMeetingDialog != null)
+                Dispatcher.InvokeAsync(KeepEndContinueVisible, DispatcherPriority.Loaded);
         }
         else
         {
@@ -331,7 +424,26 @@ public partial class App : Application
         if (Model.IsListening) ShowLive();
         notesWindow?.ApplyCapturable();
         subtitles?.ApplyCapturable();
+        ApplyEndMeetingCapture();
         ApplyOverlayOpacity();
+    }
+
+    private void WindowsPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Model.Settings.DesktopTheme == DesktopThemeMode.System) RefreshDesktopTheme();
+        });
+
+    internal static void RefreshDesktopTheme()
+    {
+        var mode = Model.Settings.DesktopTheme;
+        DesktopTheme.Apply(mode, mode == DesktopThemeMode.System && DesktopTheme.WindowsAppsDark());
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= WindowsPreferenceChanged;
+        base.OnExit(e);
     }
 
     /// Applies the saved whole-window opacity immediately to both live panel and floating subtitles.
@@ -343,8 +455,10 @@ public partial class App : Application
 
     private void UpdateTray()
     {
+        var sessionId = Model.LiveSessionId;
+        if (endMeetingSessionId != sessionId) endMeetingDialog?.Close();
         if (tray == null) return;
-        var live = Model.IsListening;
+        var live = sessionId != null;
         tray.Icon = Icons.Tray(live);
         UpdateTrayText();
         if (!live)
@@ -443,6 +557,8 @@ public partial class App : Application
     private void OnEndPending(MeetingEndWatch.Pending? p)
     {
         notesWindow?.ShowEndPending(p);
+        if (p != null && endMeetingDialog != null)
+            Dispatcher.InvokeAsync(KeepEndContinueVisible, DispatcherPriority.Loaded);
         if (p != null && Model.Settings.Display == DisplayMode.Subtitles)
         {
             var why = p.Reason is MeetingEndWatch.Reason.AppLeft a ? L.F("{0} 的会议似乎已结束", a.Name) : L.T("已经有一阵没人说话");

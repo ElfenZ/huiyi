@@ -10,35 +10,35 @@ namespace HuiYi.App;
 /// Stores only normalized embedding vectors — never raw audio.
 public sealed class VoiceLibraryWindow : Window
 {
-    private static readonly SolidColorBrush BgGround = Frozen(0xF5, 0xF6, 0xFA);
-    private static readonly SolidColorBrush BorderSubtle = Frozen(0xE6, 0xE9, 0xF2);
-
-    private readonly AppModel model;
+    private readonly VoiceLibrary voices;
     private readonly TextBlock statsText;
     private readonly StackPanel listPanel = new() { Margin = new Thickness(20, 14, 20, 18) };
 
-    public VoiceLibraryWindow(AppModel model)
-    {
-        this.model = model;
+    public VoiceLibraryWindow(AppModel model) : this(model.Voices) { }
 
-        Title = L.T("声纹库管理");
+    internal VoiceLibraryWindow(VoiceLibrary voices)
+    {
+        this.voices = voices;
+        DesktopTheme.Attach(this);
+
+        UiText.Set(this, nameof(Title), () => L.T("声纹库管理"));
         Width = 520;
         Height = 520;
         MinWidth = 420;
         MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        Background = BgGround;
-        Foreground = Theme.Ink;
+        Background = DesktopTheme.Brush("Ground");
+        Foreground = DesktopTheme.Brush("Ink");
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
         var root = new DockPanel();
 
-        // 1. Elevated White Header
+        // Header
         var headerBar = new Border
         {
-            Background = Theme.Surface,
-            BorderBrush = BorderSubtle,
+            Background = DesktopTheme.Brush("Surface"),
+            BorderBrush = DesktopTheme.Brush("Line"),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(20, 15, 20, 14),
         };
@@ -50,16 +50,13 @@ public sealed class VoiceLibraryWindow : Window
             CornerRadius = new CornerRadius(10),
             Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new LinearGradientBrush(
-                Color.FromRgb(0xEC, 0xEE, 0xFC),
-                Color.FromRgb(0xDF, 0xE4, 0xFF),
-                45),
+            Background = DesktopTheme.Brush("PrimarySoft"),
             Child = new TextBlock
             {
                 Text = "\uE720",
                 FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                 FontSize = 16,
-                Foreground = Theme.Primary,
+                Foreground = DesktopTheme.Brush("Primary"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
@@ -68,17 +65,16 @@ public sealed class VoiceLibraryWindow : Window
         headDock.Children.Add(badge);
 
         var titleCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titleCol.Children.Add(new TextBlock
+        titleCol.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.T("跨会议全局声纹库"),
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
-            Foreground = Theme.Ink,
-        });
+            TextWrapping = TextWrapping.Wrap,
+        }, ("Text", () => L.T("跨会议全局声纹库"))));
         statsText = new TextBlock
         {
             FontSize = 12,
-            Foreground = Theme.Grey,
+            Foreground = DesktopTheme.Brush("Muted"),
             Margin = new Thickness(0, 2, 0, 0),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -91,30 +87,29 @@ public sealed class VoiceLibraryWindow : Window
         // 2. Bottom Footer
         var footerBar = new Border
         {
-            Background = Theme.Surface,
-            BorderBrush = BorderSubtle,
+            Background = DesktopTheme.Brush("Surface"),
+            BorderBrush = DesktopTheme.Brush("Line"),
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(20, 11, 20, 11),
         };
         var footerDock = new DockPanel();
-        var closeBtn = new Button
+        var closeBtn = UiText.Bind(new Button
         {
-            Content = L.T("关闭"),
-            Style = (Style)Application.Current.FindResource("Btn"),
+            Style = (Style)FindResource("Btn"),
             Padding = new Thickness(20, 6, 20, 6),
-            Cursor = Cursors.Hand,
-        };
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        }, ("Content", () => L.T("关闭")));
         closeBtn.Click += (_, _) => Close();
         DockPanel.SetDock(closeBtn, Dock.Right);
         footerDock.Children.Add(closeBtn);
-        footerDock.Children.Add(new TextBlock
+        footerDock.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔"),
             FontSize = 11.5,
-            Foreground = Theme.Grey2,
+            Foreground = DesktopTheme.Brush("Muted"),
             VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
+            TextWrapping = TextWrapping.Wrap,
+        }, ("Text", () => L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔"))));
         footerBar.Child = footerDock;
         DockPanel.SetDock(footerBar, Dock.Bottom);
         root.Children.Add(footerBar);
@@ -127,19 +122,27 @@ public sealed class VoiceLibraryWindow : Window
             Content = listPanel,
         });
 
-        Content = root;
+        var viewport = new Border { Child = root };
+        Content = viewport;
+        ReadingScale.ApplyTo(this, viewport, root, minWidth: 404);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        model.Voices.Changed += OnVoicesChanged;
-        Closed += (_, _) => model.Voices.Changed -= OnVoicesChanged;
+        voices.Changed += OnVoicesChanged;
+        PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
+        Closed += (_, _) =>
+        {
+            voices.Changed -= OnVoicesChanged;
+            PropertyChangedEventManager.RemoveHandler(L.Instance, LanguageChanged, "Item[]");
+        };
 
         Rebuild();
     }
 
     private void OnVoicesChanged() => Dispatcher.BeginInvoke(Rebuild);
+    private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Rebuild();
 
     private void Rebuild()
     {
-        var profiles = model.Voices.Profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var profiles = voices.Profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         statsText.Text = L.F("已记住 {0} 位发言人 · 后续新开会议自动识别", profiles.Count);
         listPanel.Children.Clear();
 
@@ -147,8 +150,8 @@ public sealed class VoiceLibraryWindow : Window
         {
             listPanel.Children.Add(new Border
             {
-                Background = Theme.Surface,
-                BorderBrush = BorderSubtle,
+                Background = DesktopTheme.Brush("Surface"),
+                BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(14),
                 Padding = new Thickness(22, 30, 22, 30),
@@ -163,14 +166,14 @@ public sealed class VoiceLibraryWindow : Window
                             Text = L.T("还没有记住任何发言人声纹"),
                             FontSize = 14.5,
                             FontWeight = FontWeights.SemiBold,
-                            Foreground = Theme.Ink,
-                            HorizontalAlignment = HorizontalAlignment.Center,
+                            TextWrapping = TextWrapping.Wrap,
+                            TextAlignment = TextAlignment.Center,
                         },
                         new TextBlock
                         {
                             Text = L.T("开完会后在会议右上角点「发言人」，给常客起好名字并点「记住声纹」，以后开会就能自动认出。"),
                             FontSize = 12.5,
-                            Foreground = Theme.Grey,
+                            Foreground = DesktopTheme.Brush("Muted"),
                             TextWrapping = TextWrapping.Wrap,
                             TextAlignment = TextAlignment.Center,
                             Margin = new Thickness(0, 8, 0, 0),
@@ -185,11 +188,11 @@ public sealed class VoiceLibraryWindow : Window
         var idx = 1;
         foreach (var p in profiles)
         {
-            var color = Theme.Speaker(idx++);
+            var color = Theme.SpeakerOnPaper(idx++);
             var card = new Border
             {
-                Background = Theme.Surface,
-                BorderBrush = BorderSubtle,
+                Background = DesktopTheme.Brush("Surface"),
+                BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(14, 10, 12, 10),
@@ -222,52 +225,48 @@ public sealed class VoiceLibraryWindow : Window
             Grid.SetColumn(avatar, 0);
             grid.Children.Add(avatar);
 
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             info.Children.Add(new TextBlock
             {
                 Text = p.Name,
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Ink,
+                TextWrapping = TextWrapping.Wrap,
             });
             info.Children.Add(new TextBlock
             {
                 Text = $"{L.F("已学习 {0} 次发言", p.Samples)} · {p.UpdatedAt.ToLocalTime():MM-dd HH:mm}",
                 FontSize = 11.5,
-                Foreground = Theme.Grey,
+                Foreground = DesktopTheme.Brush("Muted"),
                 Margin = new Thickness(0, 2, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
             });
             Grid.SetColumn(info, 1);
             grid.Children.Add(info);
 
-            var id = p.Id;
-            var name = p.Name;
-            var del = new Button
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var rename = UiText.Bind(new Button
             {
-                Content = L.T("移除"),
-                Style = (Style)Application.Current.FindResource("GhostBtn"),
-                FontSize = 12,
-                Padding = new Thickness(10, 4, 10, 4),
-                VerticalAlignment = VerticalAlignment.Center,
-                Cursor = Cursors.Hand,
-            };
+                Style = (Style)FindResource("Btn"), FontSize = 12, Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 4, 0),
+            }, ("Content", () => L.T("改名")));
+            rename.Click += (_, _) => new VoiceRenameWindow(voices, p, this).ShowDialog();
+            actions.Children.Add(rename);
+            var del = UiText.Bind(new Button
+            {
+                Style = (Style)FindResource("GhostBtn"), FontSize = 12, Padding = new Thickness(10, 5, 10, 5),
+            }, ("Content", () => L.T("移除")));
             del.Click += (_, _) =>
             {
-                if (Dialog.Confirm(this, L.T("移除声纹"), L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", name), L.T("移除"), danger: true))
-                    model.Voices.Remove(id);
+                if (Dialog.Confirm(this, L.T("移除声纹"), L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", p.Name), L.T("移除"), danger: true))
+                    voices.Remove(p.Id);
             };
-            Grid.SetColumn(del, 2);
-            grid.Children.Add(del);
+            actions.Children.Add(del);
+            Grid.SetColumn(actions, 2);
+            grid.Children.Add(actions);
 
             card.Child = grid;
             listPanel.Children.Add(card);
         }
-    }
-
-    private static SolidColorBrush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

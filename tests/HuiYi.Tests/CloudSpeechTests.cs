@@ -44,9 +44,10 @@ public sealed partial class CloudSpeechTests
             await Send(socket, """{"tokens":[{"text":" works.","is_final":true,"start_ms":600,"language":"en"},{"text":"<fin>","is_final":true}],"finished":true}""");
             await clientRead.Task.WaitAsync(TimeSpan.FromSeconds(4));
         });
-        using var recognizer = Soniox(endpoint, context: () => SonioxContext.Build(
-            [new() { Text = "HuiYi", Translations = new() { ["zh-cn"] = "会译" } }, new() { Text = new string('x', 100) }], "zh-CN", 80));
-        var result = await Task.Run(() => recognizer.Recognize(Clip));
+        using var recognizer = Soniox(endpoint, context: () => SonioxContext.Build([new() { Text = "Unrelated" }], "zh-CN"));
+        var vocabulary = new SpeechVocabulary([new() { Text = "HuiYi", Translations = new() { ["zh-cn"] = "会译" } }],
+            text => (text, []), "zh-CN");
+        var result = await Task.Run(() => recognizer.Recognize(Clip, CancellationToken.None, vocabulary));
         clientRead.SetResult();
         await recording.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal("HuiYi works.", result.Text);

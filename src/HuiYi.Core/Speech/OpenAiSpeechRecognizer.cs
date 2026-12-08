@@ -11,17 +11,16 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
     private readonly string key;
     private readonly string model;
     private readonly string? language;
+    private readonly bool allowsAnonymous;
 
     public OpenAiSpeechRecognizer(string baseUrl, string key, string model, string? language = null,
-        ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
-        : this(baseUrl, key, model, language, fallback, failed, null) { }
+        ISpeechRecognizer? fallback = null, Action<bool>? failed = null, TimeSpan? timeout = null, bool allowsAnonymous = false)
 
-    internal OpenAiSpeechRecognizer(string baseUrl, string key, string model, string? language,
-        ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
         : base("openai-compatible", fallback, failed, timeout)
     {
         if (TryBaseUrl(baseUrl, out var normalized)) endpoint = new(normalized + "/audio/transcriptions");
         this.key = key;
+        this.allowsAnonymous = allowsAnonymous;
         this.model = model;
         this.language = LanguageHint(language);
     }
@@ -38,12 +37,12 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
         return !normalized.EndsWith("/audio/transcriptions", StringComparison.OrdinalIgnoreCase);
     }
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
     {
-        if (endpoint == null || string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(key))
+        if (endpoint == null || string.IsNullOrWhiteSpace(model) || !allowsAnonymous && string.IsNullOrWhiteSpace(key))
             throw new CloudRequestException("missing_configuration", retryable: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        if (!string.IsNullOrWhiteSpace(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var form = new MultipartFormDataContent();
         request.Content = form;
         var wav = new ByteArrayContent(CloudSpeechAudio.Wave(samples));
@@ -62,7 +61,7 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
         using var body = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var json = await JsonDocument.ParseAsync(body, cancellationToken: token).ConfigureAwait(false);
         var root = json.RootElement;
-        var text = ReadString(root, "text")?.Trim() ?? throw new CloudRequestException("invalid_response");
+        var text = ReadString(root, "text") is { } raw ? RemoteAsrRecognizer.CleanRemoteText(raw) : throw new CloudRequestException("invalid_response");
         var code = ReadString(root, "language");
         if (LanguageHint(code) == null && root.TryGetProperty("languages", out var languages) && languages.ValueKind == JsonValueKind.Array)
             code = languages.EnumerateArray().Select(l => ReadString(l, "code")).FirstOrDefault(c => LanguageHint(c) != null);

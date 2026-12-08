@@ -314,6 +314,38 @@ public sealed class NotesBatchIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task HistoricalAndLiveMeetingsSendOnlyTheirOwnGlossaryToTheNotesEndpoint()
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var liveProject = store.CreateGroup("Live");
+        var historicalProject = store.CreateGroup("Historical");
+        var glossary = new Glossary(Path.Combine(folder, "words.json"), store.HasGroup);
+        glossary.Save(new() { Text = "SharedFixture" });
+        glossary.SaveIn(liveProject.Id, new() { Text = "LiveFixture", Misheard = ["alias"] });
+        glossary.SaveIn(historicalProject.Id, new() { Text = "HistoricalFixture", Misheard = ["alias"] });
+        var historical = store.Begin(historicalProject.Id);
+        historical.Lines = [new() { Id = "a", Src = "Historical transcript mentions alias and SharedFixture." }];
+        store.End();
+        var live = store.Begin(liveProject.Id);
+        live.Lines = [new() { Id = "b", Src = "Live transcript mentions alias and SharedFixture." }];
+        var engine = new NotesEngine(client, store) { Terms = glossary, GlossaryProject = s => store.GroupOf(s.Id), Live = () => false, Language = () => "English" };
+        engine.Begin(live.Id);
+        engine.Show(historical.Id);
+        await engine.Update(historical.Id, true);
+        await engine.Update(live.Id, false);
+        var historyPrompt = Assert.Single(prompts.Where(p => p.Contains("Historical transcript")));
+        var livePrompt = Assert.Single(prompts.Where(p => p.Contains("Live transcript")));
+        Assert.Contains("HistoricalFixture", historyPrompt);
+        Assert.DoesNotContain("LiveFixture", historyPrompt);
+        Assert.Contains("LiveFixture", livePrompt);
+        Assert.DoesNotContain("HistoricalFixture", livePrompt);
+        Assert.Contains("SharedFixture", historyPrompt);
+        Assert.Contains("SharedFixture", livePrompt);
+        engine.Finish();
+        await engine.WaitIdleAsync();
+    }
+
+    [Fact]
     public async Task OversizedTemplatePreservesOriginalNotesWithoutRequest()
     {
         var store = new SessionStore(Path.Combine(folder, "sessions"));

@@ -29,11 +29,14 @@
                 <Button x:Name="BackBtn" DockPanel.Dock="Right" Content="{local:Loc Key='上一步'}" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="Back_Click"/>
                 <TextBlock x:Name="DoneHint" Style="{StaticResource Helper}" VerticalAlignment="Center"/>
             </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
             <Grid>
                 <!-- 1 -->
                 <StackPanel x:Name="Page0">
                     <TextBlock Text="{local:Loc Key='第 1 步 · 准备识别模型'}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{local:Loc Key='选择本机语音识别模型'}" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='选择语音识别方式'}" FontSize="22" FontWeight="SemiBold"/>
+                    <Decorator x:Name="AsrFormHost" Margin="0,8,0,0"/>
+                    <StackPanel x:Name="SetupLocalFields">
                     <TextBlock x:Name="ModelSummary" Style="{StaticResource Helper}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <StackPanel x:Name="SetupModelList" Margin="0,12,0,0"/>
                     <TextBlock Style="{StaticResource Helper}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"
@@ -43,6 +46,7 @@
                         <Button x:Name="ModelBtn" DockPanel.Dock="Right" Content="{local:Loc Key='下载'}" Style="{StaticResource PrimaryBtn}" Click="Model_Click"/>
                         <TextBlock x:Name="ModelText" VerticalAlignment="Center" FontSize="13" Foreground="#646B80" TextWrapping="Wrap"/>
                     </DockPanel>
+                </StackPanel>
                 </StackPanel>
                 <!-- 2 -->
                 <StackPanel x:Name="Page1" Visibility="Collapsed">
@@ -56,7 +60,7 @@
                             <TextBlock x:Name="TrySrc" Foreground="#A7ADC0" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
-                    <Button x:Name="TryBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Left" Margin="0,14,0,0" Click="Try_Click"/>
+                    <local:MeetingActionButton x:Name="TryBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Left" Margin="0,14,0,0" Click="Try_Click"/>
                 </StackPanel>
                 <!-- 3 -->
                 <StackPanel x:Name="Page2" Visibility="Collapsed">
@@ -96,6 +100,7 @@
                     </Border>
                 </StackPanel>
             </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Grid>
 </Window>

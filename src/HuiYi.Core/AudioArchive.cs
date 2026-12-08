@@ -7,20 +7,63 @@ public static class AudioArchive
     private static readonly string[] Candidates = ["audio.m4a", "audio.opus", "audio.wav"];
 
     /// Returns the local archived audio file path inside `sessionFolder`, or null if none exists.
-    public static string? FindAudioFile(string sessionFolder)
+    public static string? FindAudioFile(string sessionFolder) => FindAudioFiles(sessionFolder).FirstOrDefault();
+
+    public sealed record Identity(string Path, long Length, DateTime Written, DateTime Created);
+
+    public static Identity? Identify(string sessionFolder)
     {
-        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) return null;
-        foreach (var name in Candidates)
+        var path = FindReadableAudioFile(sessionFolder);
+        if (path == null) return null;
+        try
+        {
+            var file = new FileInfo(path);
+            return new(path, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// Keep the checked archive open for a decode or commit; Windows disallows writes and replacement while held.
+    public static FileStream? OpenMatching(string sessionFolder, Identity expected)
+    {
+        try
+        {
+            var lease = File.Open(expected.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (Identify(sessionFolder) == expected) return lease;
+            lease.Dispose();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// Check open access, not just metadata. The decoder still validates the audio format.
+    private static string? FindReadableAudioFile(string sessionFolder)
+    {
+        foreach (var path in FindAudioFiles(sessionFolder))
         {
             try
             {
-                var file = new FileInfo(Path.Combine(sessionFolder, name));
-                if (file.Exists && file.Length > 44) return file.FullName;
+                using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                if (stream.Length > 44 && stream.ReadByte() >= 0) return path;
             }
-            catch (IOException) { } // The recording may have been removed since the folder was opened.
-            catch (UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return null;
+    }
+
+    /// All existing archives, in playback preference order. Deleting a meeting removes every one.
+    public static IEnumerable<string> FindAudioFiles(string sessionFolder)
+    {
+        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) yield break;
+        foreach (var name in Candidates)
+        {
+            var file = new FileInfo(Path.Combine(sessionFolder, name));
+            bool available;
+            try { available = file.Exists && file.Length > 44; }
+            catch (IOException) { continue; } // The recording may have been removed since the folder was opened.
+            catch (UnauthorizedAccessException) { continue; }
+            if (available) yield return file.FullName;
+        }
     }
 
     /// Removes any locally archived audio files from `sessionFolder`.

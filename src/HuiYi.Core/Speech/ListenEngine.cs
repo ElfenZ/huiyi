@@ -13,7 +13,10 @@ namespace HuiYi.Speech;
 /// `Channel`: where it was heard (0: what the PC plays, 1: the microphone).
 /// `Fixes`: what the user's glossary corrected in it (shown underlined in the transcript).
 public sealed record HeardSegment(string Text, string Lang, double Start, double End, bool Cut, float[]? Samples = null,
-    bool NewSpeaker = false, int Channel = 0, IReadOnlyList<LineFix>? Fixes = null);
+    bool NewSpeaker = false, int Channel = 0, IReadOnlyList<LineFix>? Fixes = null)
+{
+    internal bool StartsAfterPause { get; init; }
+}
 
 /// Audio → Silero VAD → SenseVoice. A sentence ends at a pause (or after 12 s of unbroken speech);
 /// while someone is talking, the speech so far is decoded again every ~0.6 s for the live (partial)
@@ -59,11 +62,13 @@ public sealed class ListenEngine : IDisposable
     private CancellationTokenSource cancellation = new();
     private readonly object partialGate = new();
     private volatile bool isPaused;
+    private readonly object inputGate = new();
+    private int inputEpoch;
     private static readonly float[] PauseFlushMarker = [];
     /// Completes after queued audio and the trailing sentence have been decoded.
     public Task Completion => completion.Task;
     /// File EOF closes input without dropping queued speech.
-    public void CompleteInput() { foreach (var c in channels) c.Queue.CompleteAdding(); }
+    public void CompleteInput() { foreach (var c in channels) c.CompleteInput(); }
     public void CancelInput() { cancellation.Cancel(); CompleteInput(); }
 
     /// Pauses or resumes audio ingestion across all active channels without dropping the session.
@@ -71,26 +76,32 @@ public sealed class ListenEngine : IDisposable
     /// timestamps stay aligned with recorded audio when resumed.
     public void SetPaused(bool paused)
     {
-        if (!IsRunning || isPaused == paused) return;
-        isPaused = paused;
-        if (paused)
+        lock (inputGate)
         {
+            if (!IsRunning || isPaused == paused) return;
+            isPaused = paused;
+            Interlocked.Increment(ref inputEpoch);
+            if (!paused) return;
             foreach (var c in channels)
             {
-                if (!c.Queue.IsAddingCompleted)
-                {
-                    try { c.Queue.TryAdd(PauseFlushMarker); }
-                    catch (InvalidOperationException) { }
-                }
+                // Control markers are not subject to the audio backlog limit.
+                try { c.Queue.TryAdd(PauseFlushMarker); }
+                catch (InvalidOperationException) { }
             }
         }
     }
 
-    private sealed class Channel(int index, IAudioSource source)
+    private sealed class Channel(int index, IAudioSource source, Func<SpeechVocabulary>? vocabulary)
     {
         public readonly int Index = index;
+        public bool StartsAfterPause;
+        public readonly Func<SpeechVocabulary>? Vocabulary = vocabulary;
         public readonly IAudioSource Source = source;
-        public readonly BlockingCollection<float[]> Queue = new(new ConcurrentQueue<float[]>(), 2000);
+        public readonly BlockingCollection<float[]> Queue = new(new ConcurrentQueue<float[]>());
+        public readonly SemaphoreSlim? FileQueueSlots = source.CanWait ? new(2000, 2000) : null;
+        private readonly CancellationTokenSource closeInput = new();
+        public CancellationToken InputClosed => closeInput.Token;
+        public void CompleteInput() { Queue.CompleteAdding(); closeInput.Cancel(); }
         /// The last 30 s heard, as a ring; the microphone channel reads the PC's to tell its echo.
         public readonly float[] History = new float[HistorySeconds * Recognizer.SampleRate];
         public long Fed;
@@ -115,7 +126,7 @@ public sealed class ListenEngine : IDisposable
         this.maxSpeech = Math.Clamp(maxSpeech, 4f, 25f);
     }
 
-    public void Start(IAudioSource audio)
+    public void Start(IAudioSource audio, Func<SpeechVocabulary>? vocabulary = null)
     {
         if (IsRunning) Stop();
         IsRunning = true;
@@ -124,8 +135,8 @@ public sealed class ListenEngine : IDisposable
         cancellation = new();
         var token = cancellation.Token;
         var both = audio as BothEnds;
-        var list = new List<Channel> { new(0, both?.Pc ?? audio) };
-        if (both?.Mic != null) list.Add(new Channel(1, both.Mic));
+        var list = new List<Channel> { new(0, both?.Pc ?? audio, vocabulary) };
+        if (both?.Mic != null) list.Add(new Channel(1, both.Mic, vocabulary));
         // A meeting ended mid-sentence left its channel holding the live line: a new meeting's
         // channels are new, and that one would never let go (no subtitles in the second meeting).
         lock (partialGate)
@@ -143,7 +154,7 @@ public sealed class ListenEngine : IDisposable
                 try { Run(c, token, c.Source.CanWait); }
                 finally
                 {
-                    c.Queue.CompleteAdding();
+                    c.CompleteInput();
                     if (Interlocked.Decrement(ref running) == 0) done.TrySetResult();
                 }
             }) { IsBackground = true, Name = "listen-" + c.Index, Priority = ThreadPriority.AboveNormal };
@@ -151,11 +162,12 @@ public sealed class ListenEngine : IDisposable
             var mute = c.Index == 1 ? both?.MuteMic : both?.MutePc;
             c.Feed = samples =>
             {
-                if (isPaused) return;
+                var epoch = Volatile.Read(ref inputEpoch);
+                if (isPaused || token.IsCancellationRequested) return;
                 // Silence mic during push-to-talk (becomes a 我 line) and silence loopback/mic during
                 // local speak-back monitor playback so translated audio isn't re-captured as a speaker.
                 if (mute?.Invoke() == true) samples = new float[samples.Length];
-                Feed(c, samples);
+                Feed(c, samples, token, epoch);
             };
             c.Source.Samples += c.Feed;
             c.Source.Failed += OnFailed;
@@ -174,50 +186,55 @@ public sealed class ListenEngine : IDisposable
 
     private void OnFailed(string message) => Failed?.Invoke(message);
 
-    private void Feed(Channel c, float[] samples)
+    private void Feed(Channel c, float[] samples, CancellationToken token, int epoch)
     {
-        var q = c.Queue;
-        if (q.IsAddingCompleted) return;
-        // A stalled decoder must never back up live audio: drop rather than block. A file read
-        // faster than real time waits instead, so tests hear all of it.
-        if (c.Source.CanWait)
+        var slots = c.FileQueueSlots;
+        try { slots?.Wait(c.InputClosed); }
+        catch (OperationCanceledException) { return; }
+        lock (inputGate)
         {
-            Interlocked.Add(ref c.QueuedSamples, samples.Length);
-            try { q.Add(samples, cancellation.Token); }
-            catch (InvalidOperationException) { Interlocked.Add(ref c.QueuedSamples, -samples.Length); }
-            catch (OperationCanceledException) { Interlocked.Add(ref c.QueuedSamples, -samples.Length); }
-        }
-        else
-        {
-            Interlocked.Add(ref c.QueuedSamples, samples.Length);
-            var added = false;
-            try { added = q.TryAdd(samples); }
-            catch (InvalidOperationException) { }
-            if (!added)
+            if (!IsRunning || isPaused || inputEpoch != epoch || c.Queue.IsAddingCompleted || token.IsCancellationRequested)
             {
-                Interlocked.Add(ref c.QueuedSamples, -samples.Length);
-                var dropped = Interlocked.Increment(ref c.DroppedChunks);
-                if (dropped == 1 || dropped % 50 == 0)
-                    Log.Debug($"listen: [{c.Index}] queue full, dropped {dropped} chunk(s)");
+                slots?.Release();
+                return;
             }
+            if (slots != null || c.Queue.Count < 2000)
+            {
+                Interlocked.Add(ref c.QueuedSamples, samples.Length);
+                try
+                {
+                    if (c.Queue.TryAdd(samples)) return;
+                }
+                catch (InvalidOperationException) { }
+                Interlocked.Add(ref c.QueuedSamples, -samples.Length);
+                slots?.Release();
+                return;
+            }
+            var dropped = Interlocked.Increment(ref c.DroppedChunks);
+            if (dropped == 1 || dropped % 50 == 0)
+                Log.Debug($"listen: [{c.Index}] queue full, dropped {dropped} chunk(s)");
         }
     }
 
     public void Stop()
     {
         if (!IsRunning) return;
-        IsRunning = false;
-        isPaused = false;
+        lock (inputGate)
+        {
+            IsRunning = false;
+            isPaused = false;
+            Interlocked.Increment(ref inputEpoch);
+        }
         foreach (var c in channels)
         {
             if (c.Feed != null) c.Source.Samples -= c.Feed;
             c.Source.Failed -= OnFailed;
             c.Source.Dispose();
-            c.Queue.CompleteAdding();
+            c.CompleteInput();
         }
         // Each channel finishes its last sentence; the recognizer must outlive them.
         foreach (var c in channels)
-            if (c.Worker?.Join(10000) == false && recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)) cancellation.Cancel();
+            if (c.Worker?.Join(10000) == false) cancellation.Cancel();
     }
 
     /// Text kept and text heard after it: a space between them unless they are written without one.
@@ -479,6 +496,7 @@ public sealed class ListenEngine : IDisposable
                         Finish(c, samples, start, cut: false, token);
                         consumed = Math.Max(consumed, start + samples.Length);
                     }
+                    c.StartsAfterPause = true;
                     speechStart = -1;
                     runStart = -1;
                     lastPartialText = "";
@@ -490,6 +508,7 @@ public sealed class ListenEngine : IDisposable
                     continue;
                 }
 
+                c.FileQueueSlots?.Release();
                 Interlocked.Add(ref c.QueuedSamples, -rawChunk.Length);
                 var chunk = SanitizeChunk(rawChunk);
                 Audio?.Invoke(c.Index, chunk);
@@ -533,7 +552,7 @@ public sealed class ListenEngine : IDisposable
                         long cutAt;
                         if (CanRedecodeWithTimestamps)
                         {
-                            var whole = recognizer.Recognize(full);
+                            var whole = recognizer.Recognize(full, token, c.Vocabulary?.Invoke());
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
                             {
                                 var head = full[..smart.CutSamples];
@@ -596,7 +615,7 @@ public sealed class ListenEngine : IDisposable
                                 from = fed - PartialSeconds * rate;
                             }
                             var slice = Slice(history, from, fed);
-                            var r = recognizer.Recognize(slice);
+                            var r = recognizer.Recognize(slice, token, c.Vocabulary?.Invoke());
                             lastHeard = r;
                             lastFrom = from;
                             var text = HeardText.Clean(Glue(kept, r.Text));
@@ -721,7 +740,7 @@ public sealed class ListenEngine : IDisposable
         if (to - from > pc.History.Length || to - from < rate / 2) return false;
         var played = Slice(pc.History, from, to);
         if (!EchoCheck.Playing(played)) return false;
-        var said = HeardText.Clean(echoRecognizer.Recognize(played).Text);
+        var said = HeardText.Clean(echoRecognizer.Recognize(played, CancellationToken.None, c.Vocabulary?.Invoke()).Text);
         var overlap = EchoCheck.Overlap(heard, said);
         Log.Debug($"listen: microphone {length / (double)rate:F1} s, {overlap:P0} of its words also played on the PC");
         return EchoCheck.IsEcho(heard, said);
@@ -733,7 +752,8 @@ public sealed class ListenEngine : IDisposable
     {
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
-        var whole = predecoded ?? recognizer.Recognize(samples, token);
+        var whole = predecoded ?? recognizer.Recognize(samples, token, c.Vocabulary?.Invoke());
+        token.ThrowIfCancellationRequested();
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
         // recognizer, tag the whole utterance and let the after-meeting check refine it.
@@ -750,7 +770,7 @@ public sealed class ListenEngine : IDisposable
         {
             var piece = points.Count == 0 ? samples : samples[edges[k]..edges[k + 1]];
             // One part: the whole decode serves; parts are decoded on their own.
-            var r = points.Count == 0 ? whole : recognizer.Recognize(piece);
+            var r = points.Count == 0 ? whole : recognizer.Recognize(piece, token, c.Vocabulary?.Invoke());
             var text = HeardText.Clean(r.Text);
             var last = k + 2 == edges.Count;
             Log.Debug($"listen: final [{c.Index}] {piece.Length / (double)rate:F1} s audio, {text.Length} chars, {r.Lang}" +
@@ -764,9 +784,12 @@ public sealed class ListenEngine : IDisposable
                 Log.Debug($"listen: {piece.Length / (double)rate:F1} s on the microphone is the speakers' echo, left out");
                 continue;
             }
+            token.ThrowIfCancellationRequested();
             said = true;
             Final?.Invoke(new HeardSegment(text, r.Lang, (start + edges[k]) / (double)rate, (start + edges[k + 1]) / (double)rate,
-                cut && last, piece, NewSpeaker: k > 0, Channel: c.Index, Fixes: LineFix.Kept(r.Fixes, text)));
+                cut && last, piece, NewSpeaker: k > 0, Channel: c.Index, Fixes: LineFix.Kept(r.Fixes, text))
+                { StartsAfterPause = c.StartsAfterPause });
+            c.StartsAfterPause = false;
         }
         return said;
     }

@@ -9,7 +9,7 @@ public sealed class ElevenLabsRecognizer : CloudSpeechRecognizer
 {
     public const string KeyId = "asr-elevenlabs";
     public const string DefaultModel = "scribe_v3";
-    private static readonly Uri Endpoint = new("https://api.elevenlabs.io/v1/speech-to-text");
+    public static readonly Uri Endpoint = new("https://api.elevenlabs.io/v1/speech-to-text");
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
     private static readonly Dictionary<string, string> LanguageCodes = CultureInfo.GetCultures(CultureTypes.NeutralCultures)
         .Where(c => c.TwoLetterISOLanguageName.Length == 2)
@@ -22,8 +22,8 @@ public sealed class ElevenLabsRecognizer : CloudSpeechRecognizer
     private readonly Func<IEnumerable<string>>? terms;
 
     public ElevenLabsRecognizer(string key, string model, string? language = null, Func<IEnumerable<string>>? terms = null,
-        ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
-        : this(Endpoint, key, model, language, terms, fallback, failed, null) { }
+        ISpeechRecognizer? fallback = null, Action<bool>? failed = null, TimeSpan? timeout = null)
+        : this(Endpoint, key, model, language, terms, fallback, failed, timeout) { }
 
     internal ElevenLabsRecognizer(Uri endpoint, string key, string model, string? language, Func<IEnumerable<string>>? terms,
         ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
@@ -38,7 +38,7 @@ public sealed class ElevenLabsRecognizer : CloudSpeechRecognizer
 
     public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token)
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
     {
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
             throw new CloudRequestException("missing_configuration", retryable: false);
@@ -57,8 +57,8 @@ public sealed class ElevenLabsRecognizer : CloudSpeechRecognizer
         form.Add(new StringContent("word"), "timestamps_granularity");
         if (language != null) form.Add(new StringContent(language), "language_code");
         // More than 100 terms trigger a 20-second billable minimum for each VAD clip.
-        if (terms != null && model is "scribe_v3" or "scribe_v2" or "scribe_v2_medical")
-            foreach (var term in terms().Select(t => t.Trim()).Where(ValidTerm).Distinct(StringComparer.OrdinalIgnoreCase).Take(100))
+        if ((glossary?.Hotwords ?? terms?.Invoke()) is { } hotwords && model is "scribe_v3" or "scribe_v2" or "scribe_v2_medical")
+            foreach (var term in hotwords.Select(t => t.Trim()).Where(ValidTerm).Distinct(StringComparer.OrdinalIgnoreCase).Take(100))
                 form.Add(new StringContent(term), "keyterms");
         using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)

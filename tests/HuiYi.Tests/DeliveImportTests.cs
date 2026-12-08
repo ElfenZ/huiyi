@@ -83,7 +83,72 @@ public sealed class DeliveImportTests : IDisposable
     }
 
     [Fact]
-    public async Task RealWindowsEncoderMakesSeekableM4a()
+    public async Task RestoresProjectGroupsWithoutChangingExistingMeetingsOrReusingLocalNames()
+    {
+        var media = Directory.CreateDirectory(Path.Combine(root, "media")).FullName;
+        var destination = Path.Combine(root, "store");
+        var store = new SessionStore(destination);
+        var oldInput = WriteBackup("""
+            {"sessions":[
+              {"id":"preferred","createdAt":1780000000000,"transcript":"Original transcript"},
+              {"id":"manual","createdAt":1780000000000}
+            ]}
+            """);
+        await DeliveImport.Run(oldInput, media, store, null);
+        var local = store.CreateGroup("Company / Team", "delive-manual");
+        store.SetArchived("delive-preferred", true);
+        var sessionPath = Path.Combine(store.Folder("delive-preferred"), "session.json");
+        var original = File.ReadAllBytes(sessionPath);
+        var organizationPath = Path.Combine(destination, "organization.json");
+        var originalOrganization = File.ReadAllBytes(organizationPath);
+        var oldAgain = await DeliveImport.Run(oldInput, media, store, null);
+        Assert.Equal(0, oldAgain.CreatedGroups);
+        Assert.Equal(originalOrganization, File.ReadAllBytes(organizationPath));
+
+        var input = WriteBackup("""
+            {"topics":[
+                {"id":"root","name":"Company"},
+                {"id":"team","name":"Team","parentId":"root"},
+                {"id":"other","name":"Company / Team"},
+                {"id":"orphan","name":"Missing parent","parentId":"unknown"}
+              ],"sessions":[
+                {"id":"preferred","createdAt":1780000000000,"transcript":"Changed source","projectIds":["root","team"],"defaultSaveProjectId":"team"},
+                {"id":"manual","createdAt":1780000000000,"projectIds":["root"]},
+                {"id":"ordered","createdAt":1780000000000,"projectIds":["orphan","team","root"],"defaultSaveProjectId":"other"},
+                {"id":"legacy","createdAt":1780000000000,"topicId":"root"},
+                {"id":"empty","createdAt":1780000000000,"projectIds":[],"topicId":"team","defaultSaveProjectId":"team"},
+                {"id":"unknown","createdAt":1780000000000,"projectIds":["unknown"],"topicId":"root","defaultSaveProjectId":"root"}
+              ]}
+            """);
+
+        var dry = await DeliveImport.Run(input, media, null, null);
+        Assert.Equal((3, 4, 1), (dry.ProjectGroups, dry.MatchedProjectRecords, dry.UnmatchedProjectRecords));
+        Assert.Equal(originalOrganization, File.ReadAllBytes(organizationPath));
+        var result = await DeliveImport.Run(input, media, store, null);
+        Assert.Equal((4, 2, 0), (result.Imported, result.Existing, result.Encoded));
+        Assert.Equal((3, 3, 1), (result.CreatedGroups, result.GroupedRecords, result.PreservedGroups));
+        Assert.Equal(original, File.ReadAllBytes(sessionPath));
+
+        store = new SessionStore(destination);
+        var team = Assert.Single(store.Groups, g => g.Name == "Company / Team (Delive)");
+        Assert.Contains(store.Groups, g => g.Name == "Company / Team (Delive 2)");
+        Assert.Equal(team.Id, store.GroupOf("delive-preferred"));
+        Assert.Equal(team.Id, store.GroupOf("delive-ordered"));
+        Assert.Equal(Assert.Single(store.Groups, g => g.Name == "Company").Id, store.GroupOf("delive-legacy"));
+        Assert.Equal(local.Id, store.GroupOf("delive-manual"));
+        Assert.Null(store.GroupOf("delive-empty"));
+        Assert.Null(store.GroupOf("delive-unknown"));
+        Assert.True(store.IsArchived("delive-preferred"));
+
+        store.RenameGroup(team.Id, "Manually renamed");
+        var saved = File.ReadAllBytes(organizationPath);
+        var rerun = await DeliveImport.Run(input, media, store, null);
+        Assert.Equal((0, 0, 0, 4), (rerun.Imported, rerun.CreatedGroups, rerun.GroupedRecords, rerun.PreservedGroups));
+        Assert.Equal(saved, File.ReadAllBytes(organizationPath));
+    }
+
+    [Fact]
+    public async Task RealWindowsEncoderMakesSeekableM4aThatCanBeSavedAsIs()
     {
         var input = WriteBackup("""{"sessions":[{"id":"wav","createdAt":1780000000000,"transcript":"A clip"}]}""");
         var media = Path.Combine(root, "media");
@@ -95,8 +160,17 @@ public sealed class DeliveImportTests : IDisposable
         var result = await DeliveImport.Run(input, media, store, WindowsAudioArchive.ImportToM4a);
         Assert.Empty(result.Issues);
         Assert.Equal(1, result.Encoded);
-        var path = AudioArchive.FindAudioFile(store.SessionFolder("delive-wav"));
-        using var reader = new AudioFileReader(path!);
+        var session = store.Get("delive-wav")!;
+        var sessionFolder = store.SessionFolder(session.Id);
+        var path = AudioArchive.FindAudioFile(sessionFolder)!;
+        var bytes = File.ReadAllBytes(path);
+        var fileName = RecordingBackup.SuggestedFileName(session.StartedAt, session.DisplayTitle, path);
+        Assert.EndsWith(".m4a", fileName);
+        var saved = Path.Combine(root, fileName);
+        RecordingBackup.SaveCopies(sessionFolder, [(path, saved)]);
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Equal(bytes, File.ReadAllBytes(saved));
+        using var reader = new AudioFileReader(saved);
         Assert.InRange(reader.TotalTime.TotalSeconds, 3.9, 4.3);
         reader.CurrentTime = TimeSpan.FromSeconds(2);
         Assert.InRange(reader.CurrentTime.TotalSeconds, 1.9, 2.1);

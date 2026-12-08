@@ -29,20 +29,26 @@ public partial class SettingsWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        DesktopTheme.Attach(this);
+        ReadingScale.ApplyTo(this, ZoomViewport, Pages, minWidth: 544);
         UiText.Set(this, "Title", () => L.F("{0} · 设置", L.T("会译")));
         Icon = Icons.Mark(64, false);
         var s = model.Settings;
         FillUiLanguages();
+        FillThemes();
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
 
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], s.Target);
         FillMachines();
         ModeNotes.IsChecked = s.Display == DisplayMode.Notes;
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
-        FontSlider.Value = s.SubtitleFontSize;
-        UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", s.SubtitleFontSize));
-        ReadScaleSlider.Value = Math.Round(AppSettings.ClampReadingScale(s.ReadingScale) * 100);
-        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
+        RefreshSubtitleSize();
+        model.SubtitleSizeChanged += RefreshSubtitleSize;
+        ReadScaleSlider.Value = ReadingScale.LivePanel.Factor * 100;
+        PropertyChangedEventManager.AddHandler(ReadingScale.LivePanel, LivePanelScaleChanged, nameof(ReadingScale.Factor));
+        InterfaceScaleBox.ItemsSource = Enumerable.Range(8, 13).Select(n => $"{n * 10}%");
+        InterfaceScaleBox.SelectedIndex = (int)Math.Round(ReadingScale.Interface.Factor * 10) - 8;
+        UiText.Set(ReadScaleText, "Text", () => L.F("实时面板文字大小  {0:0}%", ReadScaleSlider.Value));
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;
         UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
@@ -118,6 +124,7 @@ public partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             model.Voices.Changed -= OnVoicesChanged;
+            model.SubtitleSizeChanged -= RefreshSubtitleSize;
             modelDownloadCts?.Cancel();
         };
         Activated += (_, _) => { _ = RefreshDevices(); RenderVoices(); RenderVoiceClone(); RenderVoiceLibraryCount(); RenderModels(); RenderSyncStatus(); };
@@ -174,6 +181,18 @@ public partial class SettingsWindow : Window
         [("auto", L.T("跟随系统")), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"),
          ("en", "English"), ("ja", "日本語"), ("ko", "한국어")], model.Settings.UiLanguage);
 
+    private void FillThemes() => Fill(ThemeBox,
+        [(nameof(DesktopThemeMode.System), L.T("跟随 Windows")), (nameof(DesktopThemeMode.Light), L.T("日间")),
+         (nameof(DesktopThemeMode.Dark), L.T("夜间"))], model.Settings.DesktopTheme.ToString());
+
+    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || !Enum.TryParse<DesktopThemeMode>(TagOf(ThemeBox), out var mode) || mode == model.Settings.DesktopTheme) return;
+        model.Settings.DesktopTheme = mode;
+        model.Settings.Save();
+        App.RefreshDesktopTheme();
+    }
+
     private void UiLanguage_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
@@ -187,13 +206,14 @@ public partial class SettingsWindow : Window
         var wasLoading = loading;
         loading = true;
         FillUiLanguages();
+        FillThemes();
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.Target);
         FillMachines();
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
-        FillAsrBackends(TagOf(AsrBackendBox));
+        asrForm?.Localize();
         RenderModels();
         Fill(NotesLangBox, [("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.NotesLanguage);
         Fill(SpeakTargetBox, [("auto", L.T("自动（对方用的语言）")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.SpeakTarget);
@@ -257,21 +277,42 @@ public partial class SettingsWindow : Window
         if (sender == SpeakTargetBox) RenderVoices();
     }
 
+    private bool syncingSubtitleSize;
+
+    private void RefreshSubtitleSize()
+    {
+        syncingSubtitleSize = true;
+        FontSlider.Value = model.SubtitleSize;
+        UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", model.SubtitleSize));
+        syncingSubtitleSize = false;
+    }
+
     private void Font_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (FontText == null) return;
-        UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", FontSlider.Value));
-        if (loading) return;
-        model.Settings.SubtitleFontSize = FontSlider.Value;
-        model.SaveSettings();
+        if (!loading && !syncingSubtitleSize) model.SetSubtitleSize(e.NewValue);
     }
 
     private void ReadScale_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (ReadScaleText == null) return;
-        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
-        if (loading) return;
-        model.SetReadingScale(ReadScaleSlider.Value / 100.0);
+        UiText.Set(ReadScaleText, "Text", () => L.F("实时面板文字大小  {0:0}%", ReadScaleSlider.Value));
+        var factor = ReadScaleSlider.Value / 100.0;
+        if (loading || factor == ReadingScale.LivePanel.Factor) return;
+        model.SetLivePanelReadingScale(factor);
+    }
+
+    private void LivePanelScaleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        ReadScaleSlider.Value = ReadingScale.LivePanel.Factor * 100;
+
+    private void InterfaceScale_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || InterfaceScaleBox.SelectedIndex < 0) return;
+        model.SetInterfaceScale((InterfaceScaleBox.SelectedIndex + 8) / 10.0);
+    }
+
+    private void ImportDelive_Click(object sender, RoutedEventArgs e)
+    {
+        new DeliveImportWindow(model) { Owner = this }.ShowDialog();
     }
 
     private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -308,7 +349,7 @@ public partial class SettingsWindow : Window
             MinWidth = 420,
             MinHeight = 350,
             Background = Background,
-            Foreground = Theme.Ink,
+            Foreground = DesktopTheme.Brush("Ink"),
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Icon = Icons.Mark(64, false),
         };
@@ -324,7 +365,7 @@ public partial class SettingsWindow : Window
         top.Children.Add(new TextBlock
         {
             Text = L.T("对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。"),
-            Style = (Style)FindResource("Helper"),
+            Style = (Style)FindResource("DesktopHelper"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
         });
@@ -341,12 +382,12 @@ public partial class SettingsWindow : Window
         addRow.Children.Add(addBtn);
 
         var inputGrid = new Grid();
-        var addBox = new TextBox { FontSize = 13, Padding = new Thickness(10, 6, 10, 6), VerticalContentAlignment = VerticalAlignment.Center };
+        var addBox = new TextBox { FontSize = DesktopType.Label, Padding = new Thickness(10, 6, 10, 6), VerticalContentAlignment = VerticalAlignment.Center };
         var placeholder = new TextBlock
         {
             Text = L.T("输入触发词，如：有请、总、老师"),
-            Foreground = Theme.Grey2,
-            FontSize = 12.5,
+            Foreground = DesktopTheme.Brush("Muted"),
+            FontSize = DesktopType.Detail,
             Margin = new Thickness(12, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -384,8 +425,8 @@ public partial class SettingsWindow : Window
         var cardDock = new DockPanel();
         var countText = new TextBlock
         {
-            FontSize = 11.5,
-            Foreground = Theme.Grey,
+            FontSize = DesktopType.Detail,
+            Foreground = DesktopTheme.Brush("Muted"),
             Margin = new Thickness(0, 0, 0, 8),
         };
         DockPanel.SetDock(countText, Dock.Top);
@@ -395,8 +436,8 @@ public partial class SettingsWindow : Window
         var emptyHint = new TextBlock
         {
             Text = L.T("暂无触发词，可在上方添加或点恢复默认"),
-            Foreground = Theme.Grey2,
-            FontSize = 12.5,
+            Foreground = DesktopTheme.Brush("Muted"),
+            FontSize = DesktopType.Detail,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 24, 0, 24),
@@ -420,7 +461,7 @@ public partial class SettingsWindow : Window
                 row.Children.Add(new TextBlock
                 {
                     Text = kw,
-                    FontSize = 12.5,
+                    FontSize = DesktopType.Detail,
                     FontWeight = FontWeights.Medium,
                     Foreground = chipInk,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -428,8 +469,8 @@ public partial class SettingsWindow : Window
                 var delBtn = new Button
                 {
                     Content = "×",
-                    FontSize = 13,
-                    Foreground = Theme.Grey,
+                    FontSize = DesktopType.Label,
+                    Foreground = DesktopTheme.Brush("Muted"),
                     Background = System.Windows.Media.Brushes.Transparent,
                     BorderThickness = new Thickness(0),
                     Padding = new Thickness(5, 0, 2, 1),
@@ -562,8 +603,8 @@ public partial class SettingsWindow : Window
             AiClient.KeyState.Unreachable => $"{ai.Current.Name}：{ai.CheckError ?? "暂时连不上，请检查网络或代理"}",
             _ => L.F("{0}（尚未验证）", ai.Describe),
         });
-        KeyState.Foreground = ai.State is AiClient.KeyState.Invalid or AiClient.KeyState.Unreachable ? Theme.Warn
-            : ai.State == AiClient.KeyState.Ok ? Theme.OnAir : Theme.Ink;
+        KeyState.Foreground = ai.State is AiClient.KeyState.Invalid or AiClient.KeyState.Unreachable ? DesktopTheme.Brush("PaperWarning")
+            : ai.State == AiClient.KeyState.Ok ? DesktopTheme.Brush("PaperSuccess") : DesktopTheme.Brush("Ink");
     }
 
     private void Active_Changed(object sender, SelectionChangedEventArgs e)
@@ -613,7 +654,7 @@ public partial class SettingsWindow : Window
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
         {
             UiText.Set(ModelHint, "Text", () => L.T("Base URL 不对，应该像 https://api.example.com/v1"));
-            ModelHint.Foreground = Theme.Warn;
+            ModelHint.Foreground = DesktopTheme.Brush("PaperWarning");
             return false;
         }
         ModelHint.ClearValue(ForegroundProperty);
@@ -634,7 +675,7 @@ public partial class SettingsWindow : Window
         if (editing.Model.Length == 0)
         {
             UiText.Set(ModelHint, "Text", () => L.T("请先选择或输入一个模型"));
-            ModelHint.Foreground = Theme.Warn;
+            ModelHint.Foreground = DesktopTheme.Brush("PaperWarning");
             return;
         }
         model.Settings.ActiveProviderId = editing.Id;
@@ -841,18 +882,18 @@ public partial class SettingsWindow : Window
         if (hasStandalone)
         {
             UiText.Set(CloneKeyStatusText, "Text", () => L.T("✓ 已保存独立 Key"));
-            CloneKeyStatusText.Foreground = Theme.OnAir;
+            CloneKeyStatusText.Foreground = DesktopTheme.Brush("PaperSuccess");
         }
         else if (creds is { ReusedFromAi: true })
         {
             var providerName = info.Name;
             UiText.Set(CloneKeyStatusText, "Text", () => L.F("✓ 已复用 AI 服务中的 {0} Key", L.T(providerName)));
-            CloneKeyStatusText.Foreground = Theme.OnAir;
+            CloneKeyStatusText.Foreground = DesktopTheme.Brush("PaperSuccess");
         }
         else
         {
             UiText.Set(CloneKeyStatusText, "Text", () => L.T("未配置 Key，请先填写或到「AI 服务」添加"));
-            CloneKeyStatusText.Foreground = Theme.Warn;
+            CloneKeyStatusText.Foreground = DesktopTheme.Brush("PaperWarning");
         }
         CloneKeyClearBtn.Visibility = hasStandalone ? Visibility.Visible : Visibility.Collapsed;
         CloneKeyLink.Visibility = info.KeyUrl.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -984,18 +1025,18 @@ public partial class SettingsWindow : Window
         var key = CloneKeyBox.Password.Trim();
         if (key.Length == 0)
         {
-            SetCloneStatus(() => L.T("请先输入 API Key"), Theme.Warn);
+            SetCloneStatus(() => L.T("请先输入 API Key"), DesktopTheme.Brush("PaperWarning"));
             CloneKeyBox.Focus();
             return;
         }
         if (!AIKey.Save(VoiceCloneProvider.KeyId(provider), key))
         {
-            SetCloneStatus(() => L.T("保存 API Key 失败，请重试"), Theme.Warn);
+            SetCloneStatus(() => L.T("保存 API Key 失败，请重试"), DesktopTheme.Brush("PaperWarning"));
             return;
         }
         CloneKeyBox.Clear();
         RenderVoiceClone();
-        SetCloneStatus(() => L.T("✓ 已保存独立 API Key"), Theme.OnAir);
+        SetCloneStatus(() => L.T("✓ 已保存独立 API Key"), DesktopTheme.Brush("PaperSuccess"));
     }
 
     private void CloneKeyClear_Click(object sender, RoutedEventArgs e)
@@ -1004,7 +1045,7 @@ public partial class SettingsWindow : Window
         AIKey.Remove(VoiceCloneProvider.KeyId(provider));
         CloneKeyBox.Clear();
         RenderVoiceClone();
-        SetCloneStatus(() => L.T("已清除独立 API Key"), Theme.Grey);
+        SetCloneStatus(() => L.T("已清除独立 API Key"), DesktopTheme.Brush("Muted"));
     }
 
     private void CloneGetKey_Click(object sender, RoutedEventArgs e)
@@ -1041,7 +1082,7 @@ public partial class SettingsWindow : Window
             {
                 var err = Volatile.Read(ref failedVoiceRecorderError);
                 StopAndDisposeRecorder();
-                if (!string.IsNullOrEmpty(err)) SetCloneStatus(() => err, Theme.Warn);
+                if (!string.IsNullOrEmpty(err)) SetCloneStatus(() => err, DesktopTheme.Brush("PaperWarning"));
                 UpdateVoiceCloneButtons();
                 return;
             }
@@ -1053,13 +1094,13 @@ public partial class SettingsWindow : Window
         var info = VoiceCloneProvider.Find(provider);
         if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
         {
-            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), DesktopTheme.Brush("PaperWarning"));
             CloneKeyBox.Focus();
             return;
         }
         if (info.NeedsSampleText && string.IsNullOrWhiteSpace(ClonePromptBox.Text))
         {
-            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), DesktopTheme.Brush("PaperWarning"));
             ClonePromptBox.Focus();
             return;
         }
@@ -1075,7 +1116,7 @@ public partial class SettingsWindow : Window
                 if (closing || !ReferenceEquals(voiceRecorder, recorder) || !recorder.IsRecording) return;
                 var totalSec = (int)Math.Floor(sec);
                 UiText.Set(CloneRecordBtn, "Content", () => L.F("⏹ 停止并复刻 ({0}:{1:00})", totalSec / 60, totalSec % 60));
-                SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", totalSec / 60, totalSec % 60), Theme.Primary);
+                SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", totalSec / 60, totalSec % 60), DesktopTheme.Brush("Primary"));
             });
         };
         recorder.AutoStopped += () =>
@@ -1094,7 +1135,7 @@ public partial class SettingsWindow : Window
             {
                 if (closing || !ReferenceEquals(voiceRecorder, recorder)) return;
                 StopAndDisposeRecorder();
-                SetCloneStatus(() => err, Theme.Warn);
+                SetCloneStatus(() => err, DesktopTheme.Brush("PaperWarning"));
                 UpdateVoiceCloneButtons();
             });
         };
@@ -1107,12 +1148,12 @@ public partial class SettingsWindow : Window
                 ? Volatile.Read(ref failedVoiceRecorderError)
                 : null;
             StopAndDisposeRecorder();
-            if (!string.IsNullOrEmpty(startErr)) SetCloneStatus(() => startErr, Theme.Warn);
+            if (!string.IsNullOrEmpty(startErr)) SetCloneStatus(() => startErr, DesktopTheme.Brush("PaperWarning"));
             UpdateVoiceCloneButtons();
             return;
         }
         UpdateVoiceCloneButtons();
-        SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", 0, 0), Theme.Primary);
+        SetCloneStatus(() => L.F("正在录制参考音频… {0}:{1:00}（建议朗读 10~15 秒，最长 30 秒）", 0, 0), DesktopTheme.Brush("Primary"));
     }
 
     private void ReleaseCloneOperation(CancellationTokenSource cts, ref bool flag)
@@ -1153,21 +1194,21 @@ public partial class SettingsWindow : Window
             catch (Exception ex)
             {
                 Log.Debug($"voice-clone: recorder stop failed {ex.GetType().Name}");
-                if (!closing) SetCloneStatus(() => L.T("停止录音失败，请重试"), Theme.Warn);
+                if (!closing) SetCloneStatus(() => L.T("停止录音失败，请重试"), DesktopTheme.Brush("PaperWarning"));
                 return;
             }
 
             if (closing || cts.IsCancellationRequested) return;
             if (recorded.Seconds < VoiceSampleRecorder.MinSeconds)
             {
-                SetCloneStatus(() => L.F("录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试", VoiceSampleRecorder.MinSeconds), Theme.Warn);
+                SetCloneStatus(() => L.F("录音时长不足 {0:0} 秒，请至少朗读 3 秒后重试", VoiceSampleRecorder.MinSeconds), DesktopTheme.Brush("PaperWarning"));
                 return;
             }
 
             var info = VoiceCloneProvider.Find(provider);
             if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
             {
-                SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+                SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), DesktopTheme.Brush("PaperWarning"));
                 focusPrompt = true;
                 return;
             }
@@ -1189,14 +1230,14 @@ public partial class SettingsWindow : Window
         var info = VoiceCloneProvider.Find(provider);
         if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
         {
-            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), DesktopTheme.Brush("PaperWarning"));
             CloneKeyBox.Focus();
             return;
         }
         var promptText = ClonePromptBox.Text.Trim();
         if (info.NeedsSampleText && string.IsNullOrEmpty(promptText))
         {
-            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), Theme.Warn);
+            SetCloneStatus(() => L.T("硅基流动复刻音色需要填写参考音频对应的原文"), DesktopTheme.Brush("PaperWarning"));
             ClonePromptBox.Focus();
             return;
         }
@@ -1213,18 +1254,18 @@ public partial class SettingsWindow : Window
         var path = dlg.FileName;
         if (!File.Exists(path))
         {
-            SetCloneStatus(() => L.T("未找到所选音频文件"), Theme.Warn);
+            SetCloneStatus(() => L.T("未找到所选音频文件"), DesktopTheme.Brush("PaperWarning"));
             return;
         }
         var fi = new FileInfo(path);
         if (fi.Length == 0)
         {
-            SetCloneStatus(() => L.T("所选音频文件为空"), Theme.Warn);
+            SetCloneStatus(() => L.T("所选音频文件为空"), DesktopTheme.Brush("PaperWarning"));
             return;
         }
         if (fi.Length > MaxAudioBytes)
         {
-            SetCloneStatus(() => L.T("音频文件不能超过 10 MB，请剪短后重试"), Theme.Warn);
+            SetCloneStatus(() => L.T("音频文件不能超过 10 MB，请剪短后重试"), DesktopTheme.Brush("PaperWarning"));
             return;
         }
 
@@ -1240,13 +1281,13 @@ public partial class SettingsWindow : Window
             }
             catch (OperationCanceledException)
             {
-                if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), Theme.Grey);
+                if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), DesktopTheme.Brush("Muted"));
                 return;
             }
             catch (Exception ex)
             {
                 Log.Debug($"voice-clone: read file failed {ex.GetType().Name}");
-                if (!closing) SetCloneStatus(() => L.T("读取音频文件失败，请检查文件权限后重试"), Theme.Warn);
+                if (!closing) SetCloneStatus(() => L.T("读取音频文件失败，请检查文件权限后重试"), DesktopTheme.Brush("PaperWarning"));
                 return;
             }
 
@@ -1261,7 +1302,7 @@ public partial class SettingsWindow : Window
     private async Task EnrollAudioCoreAsync(string provider, byte[] audioBytes, string fileName, string? promptText, CancellationToken ct)
     {
         if (closing || ct.IsCancellationRequested) return;
-        SetCloneStatus(() => L.T("正在上传参考音频并复刻音色，请稍候…"), Theme.Primary);
+        SetCloneStatus(() => L.T("正在上传参考音频并复刻音色，请稍候…"), DesktopTheme.Brush("Primary"));
         try
         {
             var voiceId = await model.Ai.EnrollVoiceAsync(provider, audioBytes, fileName, promptText, ct);
@@ -1274,16 +1315,16 @@ public partial class SettingsWindow : Window
             if (CurrentCloneProvider() == provider)
                 CloneVoiceIdBox.Text = voiceId;
             loading = was;
-            SetCloneStatus(() => L.T("✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果"), Theme.OnAir);
+            SetCloneStatus(() => L.T("✓ 音色复刻成功，可点击「▶ 试听我的声音」确认效果"), DesktopTheme.Brush("PaperSuccess"));
         }
         catch (OperationCanceledException)
         {
-            if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), Theme.Grey);
+            if (!closing) SetCloneStatus(() => L.T("已取消音色复刻"), DesktopTheme.Brush("Muted"));
         }
         catch (Exception ex)
         {
             Log.Debug($"voice-clone: enroll failed {ex.GetType().Name}");
-            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: true), Theme.Warn);
+            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: true), DesktopTheme.Brush("PaperWarning"));
         }
     }
 
@@ -1294,14 +1335,14 @@ public partial class SettingsWindow : Window
         var provider = CurrentCloneProvider();
         if (VoiceCloneClient.ResolveCredentials(model.Settings, provider) == null)
         {
-            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), Theme.Warn);
+            SetCloneStatus(() => L.T("请先配置 API Key，或到「AI 服务」添加对应平台"), DesktopTheme.Brush("PaperWarning"));
             CloneKeyBox.Focus();
             return;
         }
         var voiceId = model.Settings.VoiceClone.VoiceIdFor(provider);
         if (string.IsNullOrWhiteSpace(voiceId))
         {
-            SetCloneStatus(() => L.T("请先录制/导入复刻音色，或粘贴已有音色 ID"), Theme.Warn);
+            SetCloneStatus(() => L.T("请先录制/导入复刻音色，或粘贴已有音色 ID"), DesktopTheme.Brush("PaperWarning"));
             CloneVoiceIdBox.Focus();
             return;
         }
@@ -1309,18 +1350,18 @@ public partial class SettingsWindow : Window
         clonePreviewing = true;
         var cts = ReplaceCloneCts();
         UpdateVoiceCloneButtons();
-        SetCloneStatus(() => L.T("正在合成试听语音…"), Theme.Primary);
+        SetCloneStatus(() => L.T("正在合成试听语音…"), DesktopTheme.Brush("Primary"));
         try
         {
             if (!await model.EnsureEngines())
             {
-                if (!closing) SetCloneStatus(() => L.T("播报引擎尚未就绪，请先完成识别模型下载"), Theme.Warn);
+                if (!closing) SetCloneStatus(() => L.T("播报引擎尚未就绪，请先完成识别模型下载"), DesktopTheme.Brush("PaperWarning"));
                 return;
             }
             if (closing || cts.IsCancellationRequested) return;
             var lang = SpeakLanguage();
             await model.Speak!.PreviewClonedVoiceAsync(PreviewSampleFor(lang), lang, cts.Token);
-            if (!closing) SetCloneStatus(() => L.T("✓ 试听播放完成"), Theme.OnAir);
+            if (!closing) SetCloneStatus(() => L.T("✓ 试听播放完成"), DesktopTheme.Brush("PaperSuccess"));
         }
         catch (OperationCanceledException)
         {
@@ -1329,7 +1370,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Debug($"voice-clone: preview failed {ex.GetType().Name}");
-            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: false), Theme.Warn);
+            if (!closing) SetCloneStatus(FormatVoiceCloneError(ex, isEnroll: false), DesktopTheme.Brush("PaperWarning"));
         }
         finally
         {
@@ -1545,7 +1586,7 @@ public partial class SettingsWindow : Window
         var local = model.ActiveAsrBackend == AsrBackends.Local;
         var busy = model.AsrBusy;
         AsrBusyHint.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        AsrLangPanel.Visibility = local && AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
+        AsrLangPanel.Visibility = AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
         AsrThreadsBox.IsEnabled = !busy && downloadingModel == null;
 
@@ -1558,8 +1599,8 @@ public partial class SettingsWindow : Window
 
             var card = new Border
             {
-                Background = isActive ? new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xFF)) : Brushes.White,
-                BorderBrush = isActive ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xE4, 0xE7, 0xF0)),
+                Background = isActive ? DesktopTheme.Brush("PrimarySoft") : DesktopTheme.Brush("Surface"),
+                BorderBrush = isActive ? DesktopTheme.Brush("Primary") : DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(isActive ? 1.5 : 1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 10, 12, 10),
@@ -1571,18 +1612,26 @@ public partial class SettingsWindow : Window
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             DockPanel.SetDock(actions, Dock.Right);
 
+            Button Action(string text, string style, bool enabled = true) => UiText.Bind(new Button
+            {
+                Style = (Style)FindResource(style),
+                FontSize = DesktopType.Label,
+                MinHeight = 30,
+                Padding = new Thickness(10, 4, 10, 4),
+                IsEnabled = enabled,
+            }, ("Content", () => L.T(text)));
+
             var target = info.Model;
             if (isDownloading)
             {
-                actions.Children.Add(new TextBlock
+                actions.Children.Add(UiText.Bind(new TextBlock
                 {
-                    Text = L.F("下载中 {0}%", downloadPercent),
-                    Foreground = Theme.Primary,
-                    FontSize = 12,
+                    Foreground = DesktopTheme.Brush("Primary"),
+                    FontSize = DesktopType.Detail,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 8, 0),
-                });
-                var cancelBtn = new Button { Content = L.T("取消"), Style = (Style)FindResource("GhostBtn") };
+                }, ("Text", () => L.F("下载中 {0}%", downloadPercent))));
+                var cancelBtn = Action("取消", "GhostBtn");
                 cancelBtn.Click += (_, _) => modelDownloadCts?.Cancel();
                 actions.Children.Add(cancelBtn);
             }
@@ -1593,26 +1642,28 @@ public partial class SettingsWindow : Window
                     Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xEC, 0xFF)),
                     CornerRadius = new CornerRadius(10),
                     Padding = new Thickness(10, 3, 10, 3),
-                    Child = new TextBlock { Text = L.T("使用中"), Foreground = Theme.Primary, FontSize = 12, FontWeight = FontWeights.SemiBold },
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = UiText.Bind(new TextBlock { Foreground = DesktopTheme.Brush("Primary"), FontSize = DesktopType.Detail, FontWeight = FontWeights.SemiBold },
+                        ("Text", () => L.T("使用中"))),
                 });
             }
             else if (installed)
             {
                 if (local)
                 {
-                    var useBtn = UiText.Bind(new Button { Style = (Style)FindResource("PrimaryBtn"), IsEnabled = !busy && downloadingModel == null }, ("Content", () => L.T("切换")));
+                    var useBtn = Action("切换", "PrimaryBtn", !busy && downloadingModel == null);
                     useBtn.Click += (_, _) => _ = SwitchModelAsync(target);
                     actions.Children.Add(useBtn);
                 }
 
-                var delBtn = UiText.Bind(new Button { Style = (Style)FindResource("GhostBtn"), Margin = new Thickness(4, 0, 0, 0),
-                    IsEnabled = model.CanDeleteAsrModel(target) && downloadingModel == null }, ("Content", () => L.T("删除")));
+                var delBtn = Action("删除", "GhostBtn", model.CanDeleteAsrModel(target) && downloadingModel == null);
+                if (local) delBtn.Margin = new Thickness(4, 0, 0, 0);
                 delBtn.Click += (_, _) => DeleteModel(target);
                 actions.Children.Add(delBtn);
             }
             else
             {
-                var dlBtn = new Button { Content = L.T("下载"), Style = (Style)FindResource("Btn"), IsEnabled = !busy && downloadingModel == null };
+                var dlBtn = Action("下载", "Btn", !busy && downloadingModel == null);
                 dlBtn.Click += (_, _) => _ = DownloadModelAsync(target);
                 actions.Children.Add(dlBtn);
             }
@@ -1620,8 +1671,8 @@ public partial class SettingsWindow : Window
             top.Children.Add(actions);
 
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink }, ("Text", () => L.T(info.NameKey))));
-            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = 11.5, Foreground = Theme.Grey, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.DescKey))));
+            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Body, FontWeight = FontWeights.SemiBold, Foreground = DesktopTheme.Brush("Ink"), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.NameKey))));
+            labels.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("Muted"), LineHeight = 19, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap }, ("Text", () => L.T(info.DescKey))));
             top.Children.Add(labels);
             stack.Children.Add(top);
 
@@ -1633,7 +1684,7 @@ public partial class SettingsWindow : Window
                     Margin = new Thickness(0, 8, 0, 0),
                     Maximum = 100,
                     Value = downloadPercent,
-                    Foreground = Theme.Primary,
+                    Foreground = DesktopTheme.Brush("Primary"),
                     Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xFC)),
                     BorderThickness = new Thickness(0),
                 });
@@ -1791,9 +1842,9 @@ public partial class SettingsWindow : Window
         UiText.Set(SyncStateText, "Text", () => SyncText.FormatStatus(cfg, st));
         SyncStateText.Foreground = st.State switch
         {
-            SyncState.Succeeded => Theme.OnAir,
-            SyncState.Failed => Theme.Warn,
-            _ => Theme.Grey,
+            SyncState.Succeeded => DesktopTheme.Brush("PaperSuccess"),
+            SyncState.Failed => DesktopTheme.Brush("PaperWarning"),
+            _ => DesktopTheme.Brush("Muted"),
         };
         SyncNowBtn.IsEnabled = cfg.Enabled && st.State != SyncState.Syncing;
     }
@@ -1851,7 +1902,7 @@ public partial class SettingsWindow : Window
             loading = true;
             SyncEnabledOn.IsChecked = false;
             loading = was;
-            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), Theme.Warn);
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), DesktopTheme.Brush("PaperWarning"));
             if (check.Error == SyncValidationError.MissingBucket) SyncBucketBox.Focus();
             else if (check.Error == SyncValidationError.MissingUsername) SyncUserBox.Focus();
             else if (check.Error == SyncValidationError.MissingPassword) SyncPassBox.Focus();
@@ -1861,7 +1912,7 @@ public partial class SettingsWindow : Window
         }
 
         ApplySyncDraft(draft, pwd!, phrase, enable: true);
-        ShowSyncFeedback(L.T("已开启云同步，正在同步…"), Theme.OnAir);
+        ShowSyncFeedback(L.T("已开启云同步，正在同步…"), DesktopTheme.Brush("PaperSuccess"));
         _ = RunSyncAndRefreshAsync();
     }
 
@@ -1916,19 +1967,19 @@ public partial class SettingsWindow : Window
         var check = draft.Validate(pwd, phrase);
         if (!check.Ok)
         {
-            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), Theme.Warn);
+            ShowSyncFeedback(SyncText.ValidationMessage(check.Error, draft.BackendKind), DesktopTheme.Brush("PaperWarning"));
             return;
         }
 
         SyncSaveBtn.IsEnabled = false;
         SyncNowBtn.IsEnabled = false;
-        ShowSyncFeedback(L.T("正在测试连接…"), Theme.Grey);
+        ShowSyncFeedback(L.T("正在测试连接…"), DesktopTheme.Brush("Muted"));
         try
         {
             var test = await model.Sync.TestConnectionAsync(draft, pwd, phrase);
             if (!test.Ok)
             {
-                ShowSyncFeedback(SyncText.FailureMessage(test.Failure, draft.BackendKind), Theme.Warn);
+                ShowSyncFeedback(SyncText.FailureMessage(test.Failure, draft.BackendKind), DesktopTheme.Brush("PaperWarning"));
                 return;
             }
 
@@ -1937,7 +1988,7 @@ public partial class SettingsWindow : Window
             loading = true;
             SyncEnabledOn.IsChecked = true;
             loading = was;
-            ShowSyncFeedback(L.T("连接成功，已开启云同步，正在首次同步…"), Theme.OnAir);
+            ShowSyncFeedback(L.T("连接成功，已开启云同步，正在首次同步…"), DesktopTheme.Brush("PaperSuccess"));
             await RunSyncAndRefreshAsync();
         }
         finally
@@ -1962,9 +2013,9 @@ public partial class SettingsWindow : Window
         var result = await model.Sync.SyncNowAsync();
         RenderSyncStatus();
         if (result.Ok)
-            ShowSyncFeedback(SyncText.FormatStatus(model.Settings.Sync, model.Sync.Status), Theme.OnAir);
+            ShowSyncFeedback(SyncText.FormatStatus(model.Settings.Sync, model.Sync.Status), DesktopTheme.Brush("PaperSuccess"));
         else
-            ShowSyncFeedback(SyncText.FailureMessage(result.Failure, model.Settings.Sync.BackendKind), Theme.Warn);
+            ShowSyncFeedback(SyncText.FailureMessage(result.Failure, model.Settings.Sync.BackendKind), DesktopTheme.Brush("PaperWarning"));
     }
 
     private void SyncClear_Click(object sender, RoutedEventArgs e)

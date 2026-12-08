@@ -87,6 +87,7 @@ public sealed class Session
     public Dictionary<string, float[]>? VoiceVectors { get; set; }
     /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
     public List<MeetingSnapshot>? Snapshots { get; set; }
+    [JsonIgnore] internal SessionStore.TranscriptState? LocalTranscript { get; set; }
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -149,6 +150,9 @@ public sealed partial class SessionStore
         Directory.CreateDirectory(root);
         Load();
         LoadOrganization();
+        var retired = Path.Combine(root, ".retired-sessions");
+        if (Directory.Exists(retired))
+            foreach (var folder in Directory.EnumerateDirectories(retired)) CleanRetiredFolder(folder);
     }
 
     public string Folder(string id) => Path.Combine(root, id);
@@ -184,8 +188,10 @@ public sealed partial class SessionStore
             {
                 var file = Path.Combine(dir, "session.json");
                 if (!File.Exists(file)) continue;
-                var s = JsonSerializer.Deserialize<Session>(File.ReadAllText(file), Json.Options);
+                var json = File.ReadAllText(file);
+                var s = JsonSerializer.Deserialize<Session>(json, Json.Options);
                 if (s == null) continue;
+                ReadTranscriptState(s, json);
                 s.EndedAt ??= s.Lines.Count > 0 ? s.StartedAt.AddSeconds(s.Lines[^1].T + 5) : s.StartedAt;
                 sessions.Add(s);
             }
@@ -197,7 +203,7 @@ public sealed partial class SessionStore
         sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
     }
 
-    public Session Begin()
+    public Session Begin(string? groupId = null)
     {
         var now = DateTime.UtcNow;
         var s = new Session
@@ -211,10 +217,16 @@ public sealed partial class SessionStore
         {
             // Two meetings in one second: keep ids unique.
             while (sessions.Any(x => x.Id == s.Id)) s.Id += "b";
+            Directory.CreateDirectory(Folder(s.Id));
+            try { BindNewMeeting(s.Id, groupId); }
+            catch
+            {
+                Directory.Delete(Folder(s.Id));
+                throw;
+            }
             sessions.Insert(0, s);
             LiveId = s.Id;
         }
-        Directory.CreateDirectory(Folder(s.Id));
         Changed?.Invoke();
         return s;
     }
@@ -548,7 +560,14 @@ public sealed partial class SessionStore
             var s = sessions.FirstOrDefault(x => x.Id == id);
             return s == null ? null : new Session
             {
-                Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt, Lines = s.Lines.ToList(),
+                Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt,
+                Lines = s.Lines.Select(l => new TranscriptLine
+                {
+                    Id = l.Id, T = l.T, End = l.End, Speaker = l.Speaker, Src = l.Src, Dst = l.Dst,
+                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred,
+                    Fixes = l.Fixes?.Select(f => new LineFix { From = f.From, To = f.To }).ToList(),
+                }).ToList(),
+                LocalTranscript = s.LocalTranscript,
                 HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TemplateId = s.TemplateId,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
@@ -573,9 +592,9 @@ public sealed partial class SessionStore
                 RequireSession(id);
                 if (LiveId == id) throw new InvalidOperationException("The live meeting cannot be deleted.");
                 // Resolve the known meeting before touching any path or sidecar entry.
-                var folder = Folder(id);
-                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                var retired = RetireSessionFolder(id);
                 sessions.RemoveAll(s => s.Id == id);
+                CleanRetiredFolder(retired);
                 dirty.Remove(id);
                 removed = true;
                 RemoveOrganization(id);
@@ -598,13 +617,13 @@ public sealed partial class SessionStore
             return false;
 
         var copy = JsonSerializer.Deserialize<Session>(JsonSerializer.Serialize(session, Json.Options), Json.Options)!;
-        var json = JsonSerializer.Serialize(copy, Json.Options);
         lock (gate)
         {
             if (LiveId == copy.Id) return false;
+            if (Get(copy.Id) is { LocalTranscript: not null } current) PreserveLocalTranscript(copy, current);
             Directory.CreateDirectory(Folder(copy.Id));
             var file = Path.Combine(Folder(copy.Id), "session.json");
-            File.WriteAllText(file + ".tmp", json);
+            File.WriteAllText(file + ".tmp", LocalSessionJson(copy));
             File.Move(file + ".tmp", file, true);
             sessions.RemoveAll(s => s.Id == copy.Id);
             sessions.Add(copy);
@@ -623,15 +642,38 @@ public sealed partial class SessionStore
         {
             if (LiveId == id) return false;
             if (!sessions.Any(s => s.Id == id)) return false;
-            var folder = Folder(id);
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            string? retired;
+            try { retired = RetireSessionFolder(id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
             sessions.RemoveAll(s => s.Id == id);
+            CleanRetiredFolder(retired);
             dirty.Remove(id);
             RemoveOrganization(id);
             removed = true;
         }
         if (removed) Changed?.Invoke();
         return removed;
+    }
+
+    private string? RetireSessionFolder(string id)
+    {
+        var source = Folder(id);
+        if (!Directory.Exists(source)) return null;
+        // First move the whole meeting out of the loader's immediate children. Recursive deletion
+        // must not start while any of this meeting's files may still be used by the app.
+        var trash = Path.Combine(root, ".retired-sessions");
+        Directory.CreateDirectory(trash);
+        var target = Path.Combine(trash, Guid.NewGuid().ToString("N"));
+        Directory.Move(source, target);
+        return target;
+    }
+
+    private static void CleanRetiredFolder(string? folder)
+    {
+        if (folder == null) return;
+        try { Directory.Delete(folder, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { Log.Debug($"store: retired folder cleanup deferred ({e.GetType().Name})"); }
     }
 
     private void ScheduleSave()
@@ -656,25 +698,22 @@ public sealed partial class SessionStore
 
     public void SaveNow(string id)
     {
-        string json;
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
             if (s == null) return;
-            json = JsonSerializer.Serialize(s, Json.Options);
-            dirty.Remove(id);
-        }
-        try
-        {
-            Directory.CreateDirectory(Folder(id));
-            var file = Path.Combine(Folder(id), "session.json");
-            // Write then swap, so a crash mid-save never leaves half a file.
-            File.WriteAllText(file + ".tmp", json);
-            File.Move(file + ".tmp", file, true);
-        }
-        catch (Exception e)
-        {
-            Log.Debug($"store: save failed {e.GetType().Name}");
+            try
+            {
+                Directory.CreateDirectory(Folder(id));
+                var file = Path.Combine(Folder(id), "session.json");
+                File.WriteAllText(file + ".tmp", LocalSessionJson(s));
+                File.Move(file + ".tmp", file, true);
+                dirty.Remove(id);
+            }
+            catch (Exception e)
+            {
+                Log.Debug($"store: save failed {e.GetType().Name}");
+            }
         }
     }
 }
@@ -702,9 +741,14 @@ public static class TranscriptExport
         sb.AppendLine();
         if (s.Notes is { IsEmpty: false } written)
         {
-            var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(s), mode);
+            var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.NamesForNotes(s), mode);
             sb.AppendLine("## 纪要");
             sb.AppendLine();
+            if (s.LocalTranscript?.NotesStale == true)
+            {
+                sb.AppendLine("> " + HuiYi.Localization.L.T("这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。"));
+                sb.AppendLine();
+            }
             if (n.Summary.Length > 0)
             {
                 sb.AppendLine($"> {n.Summary}");

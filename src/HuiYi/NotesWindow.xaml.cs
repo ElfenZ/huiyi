@@ -23,11 +23,14 @@ public partial class NotesWindow : Window
     private bool placed;
     private string speakDraft = "";
     private bool syncingOpacity = true;
+    private bool compactHeader;
 
     public NotesWindow(AppModel model)
     {
         this.model = model;
         InitializeComponent();
+        DesktopTheme.Attach(this);
+        DesktopTheme.Attach((FrameworkElement)OpacityPopup.Child);
         ApplyOpacity();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
@@ -83,14 +86,13 @@ public partial class NotesWindow : Window
     {
         var on = model.Settings.ListenMic;
         MicIcon.Text = on ? "" : "";
-        MicBtn.Foreground = on ? Theme.NightMuted : MicOffBrush;
+        MicBtn.Foreground = on ? DesktopTheme.Brush("NightMuted") : DesktopTheme.Brush("DangerText");
         UiText.Set(MicBtn, "ToolTip", () => on
             ? L.T("麦克风开着：点一下闭麦，只听电脑里的声音")
             : L.T("麦克风已关闭：点一下开启，同时收听你和会议室里的声音"));
         if (ReadyPanel.Visibility == Visibility.Visible) RenderFrom();
     }
 
-    private static readonly System.Windows.Media.Brush MicOffBrush = Frozen(0xFF, 0x6B, 0x78);
 
     private void Mic_Click(object sender, RoutedEventArgs e) => model.SetMic(!model.Settings.ListenMic);
 
@@ -153,14 +155,34 @@ public partial class NotesWindow : Window
     /// (a narrow panel, or 开始新会议 showing); the tooltip still says what it means.
     private void FitHeader()
     {
-        if (Shared.Visibility != Visibility.Visible || Header.ActualWidth <= 0) return;
+        if (Header.ActualWidth <= 0) return;
+        // Keep the recording state and capture badge visible before the optional words and clock.
+        var compact = Header.ActualWidth < 380;
+        if (compact != compactHeader)
+        {
+            compactHeader = compact;
+            ModeLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            if (compact) StopBtn.Padding = HideBtn.Padding = new Thickness(4, 6, 4, 6);
+            else
+            {
+                StopBtn.ClearValue(PaddingProperty);
+                HideBtn.ClearValue(PaddingProperty);
+            }
+            UiText.Set(StopBtn, "Content", () => L.T(compact ? "结束" : "结束会议"));
+        }
+        var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        HeaderRight.Measure(unconstrained);
+        var room = Header.ActualWidth - HeaderRight.DesiredSize.Width;
         SharedText.Visibility = Visibility.Visible;
-        // Measure again with the words in: without this the cached size (maybe without them) comes back.
-        for (DependencyObject? d = SharedText; d != null && d != Header; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
-            (d as UIElement)?.InvalidateMeasure();
-        HeaderLeft.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var room = Header.ActualWidth - HeaderRight.ActualWidth - HeaderRight.Margin.Left;
-        if (HeaderLeft.DesiredSize.Width > room) SharedText.Visibility = Visibility.Collapsed;    }
+        ClockText.Visibility = Visibility.Visible;
+        HeaderLeft.Measure(unconstrained);
+        if (HeaderLeft.DesiredSize.Width > room && Shared.Visibility == Visibility.Visible)
+        {
+            SharedText.Visibility = Visibility.Collapsed;
+            HeaderLeft.Measure(unconstrained);
+        }
+        if (HeaderLeft.DesiredSize.Width > room) ClockText.Visibility = Visibility.Collapsed;
+    }
 
     /// Top right of the work area, fully on screen (shorter than the screen when it must be).
     private void PlaceTopRight()
@@ -188,8 +210,8 @@ public partial class NotesWindow : Window
         NotesScroll.Visibility = Visibility.Hidden;
         LiveDot.Visibility = Visibility.Collapsed;
         UiText.Set(StateText, "Text", () => L.T("未开始"));
-        StateText.Foreground = Theme.NightMuted;
-        OnAirPill.Background = Theme.NightRaised;
+        StateText.Foreground = DesktopTheme.Brush("NightMuted");
+        OnAirPill.Background = DesktopTheme.Brush("NightRaised");
         ClockText.Text = DateTime.Now.ToString("HH:mm");
         clock.Stop();
         PauseBtn.Visibility = Visibility.Collapsed;
@@ -221,11 +243,7 @@ public partial class NotesWindow : Window
         }
     }
 
-    private async void Start_Click(object sender, RoutedEventArgs e)
-    {
-        if (model.IsListening) return;
-        await ((App)Application.Current).ToggleListening();
-    }
+    private async void Start_Click(object sender, RoutedEventArgs e) => await ((App)Application.Current).StartListening();
 
     public void ShowNoFocus()
     {
@@ -304,8 +322,8 @@ public partial class NotesWindow : Window
         clock.Stop();
         LiveDot.Visibility = Visibility.Collapsed;
         UiText.Set(StateText, "Text", () => model.Ai.HasKey ? L.T("已结束 · 正在整理纪要") : L.T("已结束"));
-        StateText.Foreground = Theme.NightMuted;
-        OnAirPill.Background = Theme.NightRaised;
+        StateText.Foreground = DesktopTheme.Brush("NightMuted");
+        OnAirPill.Background = DesktopTheme.Brush("NightRaised");
         PauseBtn.Visibility = Visibility.Collapsed;
         StopBtn.Visibility = Visibility.Collapsed;
         ModeBtn.Visibility = Visibility.Collapsed;
@@ -328,6 +346,13 @@ public partial class NotesWindow : Window
             var why = pending.Reason is MeetingEndWatch.Reason.AppLeft a ? L.F("看起来 {0} 的会议已经结束", a.Name) : L.T("已经有一阵没人说话了");
             UiText.Set(EndText, "Text", () => L.F("{0}，{1} 秒后自动结束本场记录。", why, left));
         }
+    }
+
+    internal Rect EndContinueBounds(System.Windows.Media.Matrix toDip)
+    {
+        if (!KeepGoingBtn.IsVisible) return Rect.Empty;
+        return new Rect(toDip.Transform(KeepGoingBtn.PointToScreen(new Point(0, 0))),
+            toDip.Transform(KeepGoingBtn.PointToScreen(new Point(KeepGoingBtn.ActualWidth, KeepGoingBtn.ActualHeight))));
     }
 
     public void ShowEndPending(MeetingEndWatch.Pending? p)
@@ -423,7 +448,7 @@ public partial class NotesWindow : Window
         NotesHost.Content = n.Notes.IsEmpty
             ? new System.Windows.Controls.TextBlock
             {
-                FontSize = 13, Foreground = Theme.NightMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
+                FontSize = 13, Foreground = DesktopTheme.Brush("NightMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
                 Text = !model.Ai.HasKey ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
                     : model.Settings.LiveNotes ? L.T("聊上几句后，AI 会在这里整理纪要，之后大约每 45 秒刷新一次。")
                     : L.T("开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 服务」里打开）。"),
@@ -465,7 +490,7 @@ public partial class NotesWindow : Window
         var key = model.Settings.SpeakKey == SpeakKey.RightAlt ? L.T("右 Alt") : L.T("右 Ctrl");
         var state = model.Speak?.Status ?? SpeakEngine.State.Idle;
         CheckCable();
-        SpeakDot.Fill = state == SpeakEngine.State.Idle ? Theme.NightMuted : Theme.Primary;
+        SpeakDot.Fill = state == SpeakEngine.State.Idle ? DesktopTheme.Brush("NightMuted") : DesktopTheme.Brush("Primary");
         UiText.Set(SpeakText, "Text", () => state switch
         {
             SpeakEngine.State.Recording => L.T("录音中 · 松开按键后翻译"),
@@ -487,12 +512,12 @@ public partial class NotesWindow : Window
         if (string.IsNullOrWhiteSpace(speakDraft))
         {
             UiText.Set(SpeakInputText, "Text", () => L.T("输入文字，转译后播报给对方…"));
-            SpeakInputText.Foreground = Frozen(0x6E, 0x74, 0x88);
+            SpeakInputText.Foreground = DesktopTheme.Brush("NightMuted");
         }
         else
         {
             UiText.Set(SpeakInputText, "Text", () => speakDraft);
-            SpeakInputText.Foreground = Frozen(0xE8, 0xEA, 0xF2);
+            SpeakInputText.Foreground = DesktopTheme.Brush("NightText");
         }
     }
 
@@ -546,10 +571,7 @@ public partial class NotesWindow : Window
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void Stop_Click(object sender, RoutedEventArgs e)
-    {
-        if (model.IsListening) await ((App)Application.Current).ToggleListening();
-    }
+    private void Stop_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RequestEndMeeting(sessionId);
 
     private void Hide_Click(object sender, RoutedEventArgs e)
     {

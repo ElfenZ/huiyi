@@ -104,8 +104,12 @@ public sealed class Recognizer : ISpeechRecognizer
     public Func<IEnumerable<string>>? Hotwords { get; init; }
 
     public Recognized Recognize(float[] samples)
+        => Recognize(samples, CancellationToken.None, null);
+
+    public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
     {
-        if (qwen != null) return ApplyFix(qwen.Recognize(samples));
+        var fix = vocabulary?.Fix ?? Fix;
+        if (qwen != null) return ApplyFix(qwen.Recognize(samples, vocabulary?.Hotwords), fix);
         // Digital silence (a muted microphone, a gap filled on the PC's side) or a sliver of audio:
         // nothing to hear, and the decoder divides by zero on it.
         if (samples.Length < SampleRate / 10 || !samples.Any(v => Math.Abs(v) > 1e-5f)) return new Recognized("", "");
@@ -126,13 +130,13 @@ public sealed class Recognizer : ISpeechRecognizer
             {
                 text = HeardText.ToSimplified(text);
             }
-            return ApplyFix(new Recognized(text, lang, r.Tokens, r.Timestamps));
+            return ApplyFix(new Recognized(text, lang, r.Tokens, r.Timestamps), fix);
         }
     }
 
-    private Recognized ApplyFix(Recognized result)
+    private Recognized ApplyFix(Recognized result, Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? fix)
     {
-        if (Fix is not { } fix || result.Text.Length == 0) return result;
+        if (fix == null || result.Text.Length == 0) return result;
         try
         {
             var (text, fixes) = fix(result.Text);

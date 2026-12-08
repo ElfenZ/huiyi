@@ -59,6 +59,11 @@ internal static class DeliveCommand
                 limit, dryRun ? null : new ConsoleProgress(), cancel.Token);
             Console.WriteLine($"{(dryRun ? "Dry run" : "Import")}: {result.Total} examined, {result.Valid} valid, {result.WithMedia} with source audio; " +
                 $"{result.Imported} imported, {result.Existing} already imported, {result.Encoded} recordings encoded, {result.ExistingAudio} already encoded.");
+            Console.WriteLine($"Projects: {result.ProjectGroups} valid groups; {result.MatchedProjectRecords} matched records, " +
+                $"{result.UnmatchedProjectRecords} with no matching project, " +
+                $"{result.Valid - result.MatchedProjectRecords - result.UnmatchedProjectRecords} without projects.");
+            if (!dryRun)
+                Console.WriteLine($"Organization: {result.CreatedGroups} groups created, {result.GroupedRecords} records grouped, {result.PreservedGroups} existing assignments kept.");
             Console.WriteLine($"Encoded duration: {result.AudioDuration:c}; bytes: {result.AudioBytes}; elapsed: {time.Elapsed:c}.");
             foreach (var issue in result.Issues)
                 Console.WriteLine($"Record {issue.Record}{(issue.SourceId == null ? "" : " (" + issue.SourceId + ")")}: {issue.Kind}");

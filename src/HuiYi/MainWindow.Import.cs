@@ -7,7 +7,8 @@ public partial class MainWindow
     private void ImportMedia_Click(object sender, RoutedEventArgs e)
     {
         var window = new MediaImportWindow(model) { Owner = this };
-        if (window.ShowDialog() != true || window.ImportedId is not { } id) return;
+        window.ShowDialog();
+        if (window.ImportedId is not { } id) return;
         selected = id;
         SearchBox.Clear();
         archiveScope = 0;

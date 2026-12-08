@@ -396,12 +396,14 @@ public sealed class NotesEngine
     public string? ShownId { get; private set; }
     public string? GeneratingId { get; private set; }
     public event Action? Changed;
-    public Func<string, Task>? OnFinalNotes { get; set; }
+    public Func<Session, Task>? OnFinalNotes { get; set; }
 
     /// The language notes are written in (English name).
     public Func<string> Language = () => "Simplified Chinese";
     /// The user's glossary: notes use its spellings.
     public Glossary? Terms { get; set; }
+    public Func<bool> UseGlossary { get; set; } = () => true;
+    public Func<Session, string?> GlossaryProject { get; set; } = _ => null;
 
     /// The template a meeting's notes follow: the one picked for it, else the default.
     public Func<Session, NoteTemplate> Template = _ => NoteTemplates.BuiltIn[0];
@@ -453,7 +455,9 @@ public sealed class NotesEngine
     }
 
     /// Names for the translation glossary: "江充 (heard as 江松, 江冲)".
-    public IReadOnlyList<string> Glossary => Notes.Terms.Take(30)
+    public IReadOnlyList<string> Glossary => GlossaryFrom(Notes);
+
+    public static IReadOnlyList<string> GlossaryFrom(MeetingNotes? notes) => (notes?.Terms ?? []).Take(30)
         .Select(t => t.Heard.Count == 0 ? $"{t.Name} ({t.Note})" : $"{t.Name} ({t.Note}; misheard as {string.Join(", ", t.Heard)})").ToList();
 
     public void Begin(string id)
@@ -499,12 +503,12 @@ public sealed class NotesEngine
         var id = sessionId;
         if (id == null || IsBusy || !Live()) return;
         var s = store.Get(id);
-        if (s == null || s.Lines.Count <= Notes.Covered) return;
+        if (s == null || s.Lines.Count <= (s.Notes?.Covered ?? 0)) return;
         // First notes as soon as there is something to say, then every 45 s. After failures (a slow
         // or overloaded service timing out) wait longer each time, up to 5 minutes, so the service
         // isn't kept busy with requests that will time out too.
         var backoff = failures == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Min(300, Interval.TotalSeconds * Math.Pow(2, failures - 1)));
-        var due = (Notes.IsEmpty ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
+        var due = (s.Notes is not { IsEmpty: false } ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
                                  : DateTime.Now - lastAttempt >= Interval)
                   && DateTime.Now - lastAttempt >= backoff;
         if (due) _ = Update(id, final: false);
@@ -530,7 +534,7 @@ public sealed class NotesEngine
     {
         try
         {
-            var session = store.Get(id);
+            var session = store.Snapshot(id);
             if (session == null || session.Lines.Count == 0) return;
             if (!ai.HasKey) { Status = State.NoKey; return; }
             lastAttempt = DateTime.Now;
@@ -538,9 +542,9 @@ public sealed class NotesEngine
             if (final) GeneratingId = id;
             Changed?.Invoke();
 
-            var lines = store.LinesOf(id);
+            var lines = session.Lines;
             var template = Template(session);
-            var based = final ? new MeetingNotes() : (id == ShownId ? Notes : session.Notes ?? new MeetingNotes());
+            var based = final || session.LocalTranscript?.NotesStale == true ? new MeetingNotes() : session.Notes ?? new MeetingNotes();
             // Notes written with another template start over: their parts don't fit this one.
             if (!based.IsEmpty && (based.TemplateId ?? NoteTemplates.DefaultId) != template.Id) based = new MeetingNotes();
             var from = final ? 0 : Math.Min(based.Covered, lines.Count);
@@ -555,7 +559,7 @@ public sealed class NotesEngine
             var estimate = lines.Skip(Math.Max(0, from - 2)).Sum(l => (long)l.Src.Length + 100)
                 + (final ? 0 : JsonSerializer.Serialize(based, Json.Options).Length);
             // The user's glossary: the words this meeting mentions, written their way.
-            var mine = Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), template.Id) ?? [];
+            var mine = UseGlossary() ? Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), template.Id, GlossaryProject(session)) ?? [] : [];
             var glossary = mine.Count == 0 ? ""
                 : "\n\nThe user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", mine);
             var userNotesParts = new List<string>();
@@ -612,10 +616,10 @@ public sealed class NotesEngine
             next.Covered = lines.Count;
             next.UpdatedAt = DateTime.UtcNow;
             next.Final = final;
+            if (!store.TrySetGeneratedNotes(session, next)) { Status = State.Idle; return; }
             if (id == ShownId) Notes = next;
-            store.SetNotes(id, next);
             if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
-                await onFinalNotes(id);
+                await onFinalNotes(session);
             Status = State.Idle;
             Log.Debug($"notes: {(final ? "final" : "live")} update {lines.Count - from} new lines → {next.Topics.Count} topics in {(int)(DateTime.Now - started).TotalSeconds} s");
         }

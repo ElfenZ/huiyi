@@ -15,4 +15,12 @@ public interface ISpeechRecognizer : IDisposable
     SpeechCapabilities Capabilities { get; }
     Recognized Recognize(float[] samples);
     Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples);
+    Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) => Recognize(samples, token);
+}
+
+/// Vocabulary for this decode, independent of which other tasks share the model.
+public sealed record SpeechVocabulary(IReadOnlyList<GlossaryTerm> Terms,
+    Func<string, (string Text, IReadOnlyList<TermFix> Fixes)> Fix, string? TranslationTarget = null)
+{
+    public IEnumerable<string> Hotwords => Terms.Select(t => t.Text);
 }

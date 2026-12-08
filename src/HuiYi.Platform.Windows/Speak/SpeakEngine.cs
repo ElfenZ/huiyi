@@ -138,6 +138,10 @@ public sealed class SpeakEngine
         return mine.StartsWith("zh") ? "en" : "zh-CN";
     }
 
+    public Func<GlossaryContext>? GlossaryContextFor { get; set; }
+    public Func<GlossaryContext, SpeechVocabulary>? SpeechVocabularyFor { get; set; }
+    private GlossaryContext? pressedContext;
+
     public void Press()
     {
         if (Status != State.Idle) return;
@@ -147,6 +151,7 @@ public sealed class SpeakEngine
             return;
         }
         lock (gate) recorded.Clear();
+        pressedContext = GlossaryContextFor?.Invoke();
         pressedAt = DateTime.Now;
         mic = new MicSource(MyMic());
         mic.Samples += s => { lock (gate) recorded.AddRange(s); };
@@ -154,6 +159,16 @@ public sealed class SpeakEngine
         mic.Start();
         Log.Debug("speak: press");
         Set(State.Recording);
+    }
+
+    public void CancelRecording()
+    {
+        if (Status != State.Recording) return;
+        mic?.Dispose();
+        mic = null;
+        lock (gate) recorded.Clear();
+        pressedContext = null;
+        Set(State.Idle);
     }
 
     public void Release()
@@ -171,7 +186,8 @@ public sealed class SpeakEngine
             return;
         }
         Set(State.Working);
-        _ = Task.Run(() => Process(audio));
+        var context = pressedContext;
+        _ = Task.Run(() => Process(audio, context));
     }
 
     /// Translates typed text and speaks it into the virtual microphone using the exact same
@@ -192,15 +208,16 @@ public sealed class SpeakEngine
         }
         var srcLang = Languages.FromRecognizer(null, text);
         Set(State.Working);
-        _ = Task.Run(() => TranslateAndSpeak(text, srcLang));
+        var context = GlossaryContextFor?.Invoke();
+        _ = Task.Run(() => TranslateAndSpeak(text, srcLang, context));
         return true;
     }
 
-    private async Task Process(float[] audio)
+    private async Task Process(float[] audio, GlossaryContext? context)
     {
         try
         {
-            var r = recognizer.Recognize(audio);
+            var r = recognizer.Recognize(audio, CancellationToken.None, context is { } c ? SpeechVocabularyFor?.Invoke(c) : null);
             var text = HeardText.Clean(r.Text);
             if (!text.Any(char.IsLetter))
             {
@@ -208,7 +225,7 @@ public sealed class SpeakEngine
                 Set(State.Idle);
                 return;
             }
-            await TranslateAndSpeak(text, r.Lang);
+            await TranslateAndSpeak(text, r.Lang, context);
         }
         catch (Exception e)
         {
@@ -218,7 +235,7 @@ public sealed class SpeakEngine
         }
     }
 
-    private async Task TranslateAndSpeak(string text, string srcLang)
+    private async Task TranslateAndSpeak(string text, string srcLang, GlossaryContext? context)
     {
         try
         {
@@ -231,7 +248,7 @@ public sealed class SpeakEngine
             }
             else
             {
-                var t = await translator.Translate(text, srcLang, target, TranslationService.Kind.Speak);
+                var t = await translator.Translate(text, srcLang, target, TranslationService.Kind.Speak, context: context, names: context != null ? [] : null);
                 if (t == null || !TranslationService.LooksTranslated(text, t, target))
                 {
                     Problem?.Invoke(L.T("翻译没成功，这句没有说出去"));

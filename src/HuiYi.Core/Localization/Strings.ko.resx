@@ -4713,4 +4713,310 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>경량 음성 감지 모델(약 1.8 MB) 다운로드 중…</value>
   </data>
+  <data name="界面缩放" xml:space="preserve">
+    <value>화면 배율</value>
+  </data>
+  <data name="调整会议记录和设置的显示大小。实时面板和悬浮字幕的字号单独设置。" xml:space="preserve">
+    <value>회의 기록과 설정 화면의 크기를 조절합니다. 실시간 패널과 플로팅 자막의 글자 크기는 별도로 설정합니다.</value>
+  </data>
+  <data name="数据迁移" xml:space="preserve">
+    <value>데이터 이전</value>
+  </data>
+  <data name="实时面板文字大小" xml:space="preserve">
+    <value>실시간 패널 글자 크기</value>
+  </data>
+  <data name="实时面板文字大小  {0:0}%" xml:space="preserve">
+    <value>실시간 패널 글자 크기  {0:0}%</value>
+  </data>
+  <data name="暂无本地录音" xml:space="preserve">
+    <value>아직 로컬 녹음이 없습니다</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>녹음을 다른 이름으로 저장하고 회의 삭제</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>녹음도 함께 삭제</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>받아쓰기와 회의록이 삭제됩니다. 이 회의에는 로컬 녹음 파일이 {0}개 있습니다. 먼저 복사본을 저장하거나 회의와 함께 삭제할 수 있습니다.</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>로컬 녹음이 변경되었습니다. 삭제 내용을 다시 확인하세요.</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>녹음 다른 이름으로 저장 ({0}/{1})</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>녹음을 저장할 수 없습니다</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>녹음마다 다른 파일을 선택하고 회의 폴더 밖에 저장하세요.</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>회의와 로컬 녹음은 삭제되지 않았습니다. 저장 위치에 쓸 수 있는지, 여유 공간이 충분한지 확인하세요.</value>
+  </data>
+  <data name="新建 {0} 个分组，归组 {1} 条记录。" xml:space="preserve">
+    <value>새 그룹: {0}개. 그룹에 추가한 기록: {1}개.</value>
+  </data>
+  <data name="在本机识别，不上传音频。" xml:space="preserve"><value>이 기기에서 인식합니다. 오디오는 업로드하지 않습니다.</value></data>
+  <data name="云识别：{0}。音频将发送到此服务。" xml:space="preserve"><value>클라우드 인식: {0}. 오디오를 이 서비스로 전송합니다.</value></data>
+  <data name="发送音频进行云识别？" xml:space="preserve"><value>클라우드 인식을 위해 오디오를 전송할까요?</value></data>
+  <data name="发送并识别" xml:space="preserve"><value>전송 및 인식</value></data>
+  <data name="保留本地音频副本，供逐字稿回听" xml:space="preserve"><value>회의록에서 다시 들을 수 있도록 로컬 오디오 사본 저장</value></data>
+  <data name="正在保存会议记录…" xml:space="preserve"><value>회의 기록을 저장하는 중…</value></data>
+  <data name="会议已保存，本地音频未能保存。" xml:space="preserve"><value>회의는 저장했지만 로컬 오디오를 저장하지 못했습니다.</value></data>
+  <data name="云识别失败，请检查设置或网络。" xml:space="preserve"><value>클라우드 인식에 실패했습니다. 설정 또는 네트워크를 확인하세요.</value></data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>현재 회의를 종료할까요?</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>종료하면 듣기를 중지하고 이 회의의 기록을 저장합니다.</value>
+  </data>
+  <data name="本次会议的项目" xml:space="preserve">
+    <value>이번 회의의 프로젝트</value>
+  </data>
+  <data name="词库范围" xml:space="preserve">
+    <value>용어집 범위</value>
+  </data>
+  <data name="全局词库" xml:space="preserve">
+    <value>공용 용어집</value>
+  </data>
+  <data name="项目：{0}" xml:space="preserve">
+    <value>프로젝트: {0}</value>
+  </data>
+  <data name="项目已不存在" xml:space="preserve">
+    <value>프로젝트가 더 이상 없습니다</value>
+  </data>
+  <data name="项目已不存在，请另选保存范围。" xml:space="preserve">
+    <value>프로젝트가 삭제되었습니다. 다른 저장 범위를 선택하세요.</value>
+  </data>
+  <data name="项目词只保存在本机。" xml:space="preserve">
+    <value>프로젝트 용어는 이 기기에만 저장됩니다.</value>
+  </data>
+  <data name="无法保存会议分组，未开始收听。" xml:space="preserve">
+    <value>회의 그룹을 저장하지 못해 듣기를 시작하지 않았습니다.</value>
+  </data>
+  <data name="限定的纪要模板已不存在" xml:space="preserve">
+    <value>지정된 회의록 템플릿이 더 이상 없습니다</value>
+  </data>
+  <data name="请输入正确写法。" xml:space="preserve">
+    <value>올바른 표기를 입력하세요.</value>
+  </data>
+  <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve">
+    <value>같은 표기의 용어가 있거나 항목이 변경되었습니다. 다시 선택하거나 표기를 바꾸세요.</value>
+  </data>
+  <data name="提升为全局…" xml:space="preserve">
+    <value>공용 용어집으로 이동…</value>
+  </data>
+  <data name="全局词库已有同名词条" xml:space="preserve">
+    <value>공용 용어집에 같은 표기의 용어가 있습니다</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>용어 병합</value>
+  </data>
+  <data name="已存全局，项目词条未能移除。" xml:space="preserve">
+    <value>공용 용어집에 저장했지만 프로젝트의 항목은 삭제하지 못했습니다.</value>
+  </data>
+  <data name="已保存到{0}" xml:space="preserve">
+    <value>저장 위치: {0}</value>
+  </data>
+  <data name="保存到" xml:space="preserve">
+    <value>저장 위치</value>
+  </data>
+  <data name="整理术语" xml:space="preserve">
+    <value>용어 검토</value>
+  </data>
+  <data name="整理术语…" xml:space="preserve">
+    <value>용어 검토…</value>
+  </data>
+  <data name="编辑后加入…" xml:space="preserve">
+    <value>편집 후 추가…</value>
+  </data>
+  <data name="编辑词条…" xml:space="preserve">
+    <value>항목 편집…</value>
+  </data>
+  <data name="{0} · 编辑词条…" xml:space="preserve">
+    <value>{0} · 항목 편집…</value>
+  </data>
+  <data name="编辑要保存的条目，勾选后一起加入。纪要原文不会改动。" xml:space="preserve">
+    <value>저장할 항목을 편집하고 선택한 후 한 번에 추가하세요. 회의록 원문은 변경되지 않습니다.</value>
+  </data>
+  <data name="本次所选在同一词库内有重名，请改名或取消勾选。" xml:space="preserve">
+    <value>같은 용어집에서 선택한 항목의 표기가 중복됩니다. 표기를 바꾸거나 선택을 해제하세요.</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项" xml:space="preserve">
+    <value>저장 완료 {0}개, 선택 항목 중 대기 {1}개</value>
+  </data>
+  <data name="全局已有同名词条。改名、另选范围，或打开已有词条维护。" xml:space="preserve">
+    <value>공용 용어집에 같은 표기의 용어가 있습니다. 표기나 저장 범위를 바꾸거나 기존 항목을 열어 편집하세요.</value>
+  </data>
+  <data name="项目已有同名词条" xml:space="preserve">
+    <value>프로젝트에 같은 표기의 용어가 있습니다</value>
+  </data>
+  <data name="确认保存" xml:space="preserve">
+    <value>저장 확인</value>
+  </data>
+  <data name="已写入{0}，候选状态未保存；可重试。" xml:space="preserve">
+    <value>{0}에 저장했지만 후보 상태를 업데이트하지 못했습니다. 다시 시도할 수 있습니다.</value>
+  </data>
+  <data name="放弃未保存的修改？" xml:space="preserve">
+    <value>저장하지 않은 변경 사항을 취소할까요?</value>
+  </data>
+  <data name="放弃修改" xml:space="preserve">
+    <value>변경 사항 취소</value>
+  </data>
+  <data name="全局词条：&#10;{0}&#10;&#10;项目词条：&#10;{1}&#10;&#10;合并误听写法；同语言译法或说明冲突时保留全局值。" xml:space="preserve">
+    <value>공용 항목:&#10;{0}&#10;&#10;프로젝트 항목:&#10;{1}&#10;&#10;잘못 인식한 표기를 병합합니다. 번역이나 설명이 다르면 공용 용어집의 값을 유지합니다.</value>
+  </data>
+  <data name="现有词条：&#10;{0}&#10;&#10;本次编辑：&#10;{1}&#10;&#10;确认后按本次填写的误听和说明保存。" xml:space="preserve">
+    <value>기존 항목:&#10;{0}&#10;&#10;이번 편집:&#10;{1}&#10;&#10;확인하면 잘못 인식한 표기와 설명을 편집한 내용으로 바꿉니다.</value>
+  </data>
+  <data name="已存全局，但未能更新候选记录。" xml:space="preserve">
+    <value>공용 용어집에 저장했지만 후보 기록은 업데이트하지 못했습니다.</value>
+  </data>
+  <data name="请先确认提升为全局。" xml:space="preserve">
+    <value>먼저 공용 용어집으로 이동을 확인하세요.</value>
+  </data>
+  <data name="项目词条已停用。启用后才能提升为全局。" xml:space="preserve">
+    <value>프로젝트 항목이 비활성화되어 있습니다. 활성화한 후 공용 용어집으로 이동하세요.</value>
+  </data>
+  <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve">
+    <value>같은 표기의 공용 항목이 비활성화되어 프로젝트 항목을 유지했습니다.</value>
+  </data>
+  <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve">
+    <value>같은 표기의 공용 항목은 특정 회의록 템플릿에만 적용되어 프로젝트 항목을 유지했습니다.</value>
+  </data>
+  <data name="提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。" xml:space="preserve">
+    <value>이동하면 모든 회의에 적용되며 공용 용어집 동기화가 켜져 있으면 동기화됩니다. 같은 표기의 프로젝트 항목이 우선합니다.</value>
+  </data>
+  <data name="提升为全局词条？" xml:space="preserve">
+    <value>공용 용어집으로 이동할까요?</value>
+  </data>
+  <data name="确认提升" xml:space="preserve">
+    <value>공용 용어집으로 이동</value>
+  </data>
+  <data name="收听结束后才能移动会议。" xml:space="preserve">
+    <value>듣기가 끝난 후 회의를 이동할 수 있습니다.</value>
+  </data>
+  <data name="重新转录录音" xml:space="preserve">
+    <value>녹음 다시 전사</value>
+  </data>
+  <data name="恢复旧稿" xml:space="preserve">
+    <value>이전 전사 복원</value>
+  </data>
+  <data name="改用本机重试" xml:space="preserve">
+    <value>이 PC에서 다시 시도</value>
+  </data>
+  <data name="开始转录" xml:space="preserve">
+    <value>전사 시작</value>
+  </data>
+  <data name="采用新稿" xml:space="preserve">
+    <value>새 전사본 사용</value>
+  </data>
+  <data name="当前逐字稿" xml:space="preserve">
+    <value>현재 전사본</value>
+  </data>
+  <data name="新稿预览" xml:space="preserve">
+    <value>새 전사본 미리보기</value>
+  </data>
+  <data name="没有可读取的本机录音，无法重新转录。" xml:space="preserve">
+    <value>이 PC에 읽을 수 있는 녹음이 없어 다시 전사할 수 없습니다.</value>
+  </data>
+  <data name="新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。" xml:space="preserve">
+    <value>이전 번역, 별표, 발언자 번호와 이름은 옮기지 않습니다. 혼합 녹음에서는 원래 채널을 복원할 수 없습니다.</value>
+  </data>
+  <data name="云端 · {0} · {1}" xml:space="preserve">
+    <value>클라우드 · {0} · {1}</value>
+  </data>
+  <data name="本机 · {0}。音频不会上传。" xml:space="preserve">
+    <value>이 PC · {0}. 오디오는 업로드하지 않습니다.</value>
+  </data>
+  <data name="云同步开启或正在同步：可以预览，不能采用或恢复。" xml:space="preserve">
+    <value>클라우드 동기화가 켜져 있거나 진행 중입니다. 미리보기만 가능합니다.</value>
+  </data>
+  <data name="采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。" xml:space="preserve">
+    <value>변경 사항은 이 PC에만 저장됩니다. 클라우드 동기화를 다시 켜면 다른 기기의 전사본과 충돌할 수 있습니다.</value>
+  </data>
+  <data name="录音和此服务支持的热词将发送到 {0}。识别模型：{1}。" xml:space="preserve">
+    <value>녹음과 서비스가 지원하는 용어 힌트가 {0}(으)로 전송됩니다. 모델: {1}.</value>
+  </data>
+  <data name="正在转录录音…" xml:space="preserve">
+    <value>녹음을 전사하는 중…</value>
+  </data>
+  <data name="请核对新稿。采用前不会改变当前逐字稿。" xml:space="preserve">
+    <value>새 전사본을 확인하세요. 채택하기 전까지 현재 전사본은 바뀌지 않습니다.</value>
+  </data>
+  <data name="已取消转录，原稿未更改。" xml:space="preserve">
+    <value>전사를 취소했습니다. 현재 전사본은 바뀌지 않았습니다.</value>
+  </data>
+  <data name="无法识别这份录音，原稿未更改。" xml:space="preserve">
+    <value>녹음을 전사하지 못했습니다. 현재 전사본은 바뀌지 않았습니다.</value>
+  </data>
+  <data name="恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。" xml:space="preserve">
+    <value>저장한 전사본과 발언자 정보를 복원할까요? 현재 전사본이 바뀝니다.</value>
+  </data>
+  <data name="用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。" xml:space="preserve">
+    <value>이 회의의 전사본을 바꿀까요? 현재 전사본은 보관되며 회의록은 자동으로 다시 만들지 않습니다.</value>
+  </data>
+  <data name="这场会议的逐字稿已变化，请重新打开后再试。" xml:space="preserve">
+    <value>회의 전사본이 바뀌었습니다. 창을 다시 열어 시도하세요.</value>
+  </data>
+  <data name="未能保存逐字稿，当前稿件未更改。请重试。" xml:space="preserve">
+    <value>전사본을 저장하지 못했습니다. 현재 전사본은 바뀌지 않았습니다. 다시 시도하세요.</value>
+  </data>
+  <data name="本机录音已更换或移除，请重新打开后再试。" xml:space="preserve">
+    <value>녹음이 교체되거나 삭제되었습니다. 창을 다시 열어 시도하세요.</value>
+  </data>
+  <data name="这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。" xml:space="preserve">
+    <value>이 회의록은 이전 전사본을 바탕으로 작성되었습니다. 현재 전사본으로 다시 만들 수 있습니다.</value>
+  </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>녹음 다른 이름으로 저장…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>로컬 녹음 파일이 더 이상 없습니다.</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>녹음 파일의 {0} 확장자를 유지하세요.</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>회의 폴더 외부에 저장하세요.</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>저장 위치에 쓰기 권한과 충분한 디스크 공간이 있는지 확인하세요.</value>
+  </data>
+  <data name="调整会议记录侧栏宽度" xml:space="preserve">
+    <value>회의 기록 사이드바 너비 조절</value>
+  </data>
+  <data name="{0} 项待完成" xml:space="preserve">
+    <value>미완료 할 일 {0}개</value>
+  </data>
+  <data name="界面主题" xml:space="preserve"><value>화면 테마</value></data>
+  <data name="跟随 Windows" xml:space="preserve"><value>Windows 설정 따르기</value></data>
+  <data name="日间" xml:space="preserve"><value>밝게</value></data>
+  <data name="夜间" xml:space="preserve"><value>어둡게</value></data>
+  <data name="改名" xml:space="preserve">
+    <value>이름 변경</value>
+  </data>
+  <data name="声纹改名" xml:space="preserve">
+    <value>음성 지문 이름 변경</value>
+  </data>
+  <data name="请输入声纹名称。" xml:space="preserve">
+    <value>음성 지문 이름을 입력하세요.</value>
+  </data>
+  <data name="已有其他声纹使用此名称。" xml:space="preserve">
+    <value>다른 음성 지문이 이미 이 이름을 사용하고 있습니다.</value>
+  </data>
+  <data name="此声纹已不存在，请返回声纹库。" xml:space="preserve">
+    <value>이 음성 지문이 더 이상 없습니다. 음성 라이브러리로 돌아가세요.</value>
+  </data>
+  <data name="新会议识别此声纹时使用新名称，历史会议不变。" xml:space="preserve">
+    <value>새 회의에서 이 음성을 인식하면 새 이름을 사용합니다. 이전 회의는 그대로 유지됩니다.</value>
+  </data>
+  <data name="远程 ASR 连接测试失败" xml:space="preserve"><value>원격 ASR 연결 테스트 실패</value></data>
+  <data name="连接超时" xml:space="preserve"><value>연결 시간 초과</value></data>
+  <data name="设置未保存，请重试" xml:space="preserve"><value>설정을 저장하지 못했습니다. 다시 시도하세요</value></data>
+  <data name="已取消" xml:space="preserve"><value>취소됨</value></data>
+  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>시간 제한은 요청마다 적용되며 실패하면 한 번까지 다시 시도합니다.</value></data>
+  <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>사용할 수 있는 로컬 대체 모델이 없습니다.</value></data>
 </root>

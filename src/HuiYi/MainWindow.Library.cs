@@ -150,6 +150,8 @@ public partial class MainWindow
     private void OpenTreeMenu(TreeViewItem item, FrameworkElement target)
     {
         if (item.ContextMenu is not { } menu) return;
+        DesktopTheme.Attach(menu);
+        menu.Resources[typeof(MenuItem)] = FindResource("DesktopRecordMenuItem");
         menu.Items.Clear();
         if (item.DataContext is SessionRow row)
         {
@@ -193,16 +195,19 @@ public partial class MainWindow
     {
         var id = session.Id;
         var currentGroup = model.Store.GroupOf(id);
-        var move = UiText.Bind(new MenuItem(), ("Header", () => L.T("移动到分组")));
+        var canMove = id != model.Store.LiveId;
+        var move = UiText.Bind(new MenuItem { IsEnabled = canMove }, ("Header", () => L.T("移动到分组")),
+            ("ToolTip", () => canMove ? "" : L.T("收听结束后才能移动会议。")));
+        ToolTipService.SetShowOnDisabled(move, true);
         void AddGroup(string? groupId, string label)
         {
-            var item = new MenuItem { Header = new TextBlock { Text = label, MaxWidth = 230, TextTrimming = TextTrimming.CharacterEllipsis },
+            var item = new MenuItem { Header = new TextBlock { Text = label, FontSize = DesktopType.Label, MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis },
                 ToolTip = label, IsCheckable = true,
                 IsChecked = currentGroup == groupId, MaxWidth = 300 };
             item.Click += (_, _) => LibraryAction(() => model.Store.MoveToGroup(id, groupId));
             move.Items.Add(item);
         }
-        var create = UiText.Bind(new MenuItem(), ("Header", () => "＋ " + L.T("新建分组")));
+        var create = UiText.Bind(new MenuItem { IsEnabled = canMove }, ("Header", () => "＋ " + L.T("新建分组")));
         create.Click += (_, _) => { menu.IsOpen = false; OpenNewGroup(id); };
         move.Items.Add(create);
         move.Items.Add(new Separator());
@@ -217,7 +222,7 @@ public partial class MainWindow
         menu.Items.Add(archive);
         menu.Items.Add(new Separator());
         var delete = UiText.Bind(new MenuItem { IsEnabled = id != model.Store.LiveId,
-            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0x48, 0x4D)) },
+            Foreground = DesktopTheme.Brush("DangerText") },
             ("Header", () => L.T("删除")));
         delete.Click += (_, _) => { menu.IsOpen = false; DeleteSession(id); };
         menu.Items.Add(delete);

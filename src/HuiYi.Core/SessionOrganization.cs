@@ -23,6 +23,19 @@ public sealed partial class SessionStore
         get { lock (gate) return organization.Groups.ToArray(); }
     }
 
+    public bool HasGroup(string groupId)
+    {
+        lock (gate) return organization.Groups.Any(g => g.Id == groupId);
+    }
+
+    private void BindNewMeeting(string sessionId, string? groupId)
+    {
+        if (groupId == null || !HasGroup(groupId)) return;
+        var next = CopyOrganization();
+        next.Sessions[sessionId] = new(GroupId: groupId);
+        SaveOrganization(next);
+    }
+
     public string? GroupOf(string sessionId)
     {
         lock (gate)
@@ -46,7 +59,11 @@ public sealed partial class SessionStore
         SessionGroup? group = null;
         ChangeOrganization(next =>
         {
-            if (moveMeetingId != null) RequireSession(moveMeetingId);
+            if (moveMeetingId != null)
+            {
+                RequireSession(moveMeetingId);
+                RequireNotLive(moveMeetingId);
+            }
             group = new(Guid.NewGuid().ToString("N"), ValidateGroupName(next, name));
             next.Groups.Add(group);
             if (moveMeetingId != null)
@@ -84,6 +101,7 @@ public sealed partial class SessionStore
         RequireSession(sessionId);
         groupId = string.IsNullOrEmpty(groupId) ? null : groupId;
         if (groupId != null) RequireGroup(next, groupId);
+        RequireNotLive(sessionId);
         var entry = next.Sessions.GetValueOrDefault(sessionId) ?? new();
         next.Sessions[sessionId] = entry with { GroupId = groupId };
     });
@@ -96,6 +114,11 @@ public sealed partial class SessionStore
         var entry = next.Sessions.GetValueOrDefault(sessionId) ?? new();
         next.Sessions[sessionId] = entry with { Archived = archived };
     });
+
+    private void RequireNotLive(string sessionId)
+    {
+        if (sessionId == LiveId) throw new InvalidOperationException("The live meeting cannot change groups.");
+    }
 
     private void RequireSession(string sessionId)
     {
@@ -234,6 +257,17 @@ public sealed partial class SessionStore
                 var gid = val.GroupId != null && ids.Contains(val.GroupId) ? val.GroupId : null;
                 if (gid == null && !val.Archived) continue;
                 nextSessions[sid] = new OrganizationEntry(gid, val.Archived);
+            }
+            // The sync pass may have captured organization before this meeting started.
+            if (LiveId is { } live)
+            {
+                if (organization.Sessions.TryGetValue(live, out var local))
+                {
+                    if (local.GroupId is { } current && !ids.Contains(current))
+                        throw new InvalidOperationException("Cannot remove the live meeting's group during synchronization.");
+                    nextSessions[live] = local;
+                }
+                else nextSessions.Remove(live);
             }
             var next = new Organization
             {

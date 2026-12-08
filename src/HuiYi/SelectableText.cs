@@ -33,6 +33,7 @@ public sealed class SelectableText : RichTextBox
 
     private void Render()
     {
+        searchHighlights.Clear();
         Document.Blocks.Clear();
         var text = Text ?? "";
         var paragraph = new Paragraph { Margin = new Thickness(0) };
@@ -151,44 +152,103 @@ public sealed class SelectableText : RichTextBox
             foreach (var found in Descendants(child)) yield return found;
     }
 
-    /// Keep text offsets independent of runs, which WPF splits when applying highlights.
+    private readonly List<(Run Original, List<Inline> Fragments)> searchHighlights = [];
+
+    private void ClearSearchHighlights()
+    {
+        foreach (var (original, fragments) in searchHighlights)
+        {
+            var siblings = fragments[0].SiblingInlines;
+            siblings.InsertBefore(fragments[0], original);
+            foreach (var fragment in fragments)
+            {
+                // WPF can keep a split text node at the inline boundary after removing its wrapper.
+                var text = fragment is Span span ? (Run)span.Inlines.FirstInline : (Run)fragment;
+                text.Text = "";
+                siblings.Remove(fragment);
+            }
+        }
+        searchHighlights.Clear();
+    }
+
+    /// Match the plain text across runs while keeping the original styled runs for clearing the query.
     public List<TextRange> Highlight(string query)
     {
-        var matches = new List<TextRange>();
-        new TextRange(Document.ContentStart, Document.ContentEnd)
-            .ApplyPropertyValue(TextElement.BackgroundProperty, Brushes.Transparent);
-        if (query.Length == 0) return matches;
-        var content = new System.Text.StringBuilder();
-        var segments = new List<(int Offset, TextPointer Start)>();
+        ClearSearchHighlights();
+        if (query.Length == 0) return [];
+        var plain = new System.Text.StringBuilder();
+        var runs = new List<(int Offset, Run Run)>();
         var pointer = Document.ContentStart;
         while (pointer != null && pointer.CompareTo(Document.ContentEnd) < 0)
         {
-            if (pointer.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
+            if (pointer.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text && pointer.Parent is Run run)
             {
                 var text = pointer.GetTextInRun(LogicalDirection.Forward);
-                segments.Add((content.Length, pointer));
-                content.Append(text);
+                runs.Add((plain.Length, run));
+                plain.Append(text);
                 pointer = pointer.GetPositionAtOffset(text.Length)!;
             }
             else
             {
                 if (pointer.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.EmbeddedElement)
-                    content.Append('\uFFFC');
+                    plain.Append('￼');
                 pointer = pointer.GetNextContextPosition(LogicalDirection.Forward);
             }
         }
-        var value = content.ToString();
-        var offset = 0;
-        while ((offset = value.IndexOf(query, offset, StringComparison.OrdinalIgnoreCase)) >= 0)
+        var value = plain.ToString();
+        var hits = new List<int>();
+        for (var at = 0; (at = value.IndexOf(query, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += query.Length)
+            hits.Add(at);
+        if (hits.Count == 0) return [];
+
+        var parts = new (Run? First, Run? Last)[hits.Count];
+        var hit = 0;
+        BeginChange();
+        try
         {
-            var first = segments.Last(s => s.Offset <= offset);
-            var last = segments.Last(s => s.Offset < offset + query.Length);
-            var range = new TextRange(first.Start.GetPositionAtOffset(offset - first.Offset)!,
-                last.Start.GetPositionAtOffset(offset + query.Length - last.Offset)!);
-            range.ApplyPropertyValue(TextElement.BackgroundProperty, Brushes.Gold);
-            matches.Add(range);
-            offset += query.Length;
+            foreach (var (offset, run) in runs)
+            {
+                var end = offset + run.Text.Length;
+                while (hit < hits.Count && hits[hit] + query.Length <= offset) hit++;
+                if (hit == hits.Count) break;
+                if (hits[hit] >= end) continue;
+                var siblings = run.SiblingInlines;
+                var fragments = new List<Inline>();
+                var start = offset;
+                for (var i = hit; i < hits.Count && hits[i] < end; i++)
+                {
+                    var from = Math.Max(start, hits[i]);
+                    var to = Math.Min(end, hits[i] + query.Length);
+                    if (from > start) Append(start, from);
+                    var colored = Append(from, to, selected: true);
+                    parts[i] = (parts[i].First ?? colored, colored);
+                    start = to;
+                }
+                if (start < end) Append(start, end);
+                siblings.Remove(run);
+                searchHighlights.Add((run, fragments));
+
+                Run Append(int from, int to, bool selected = false)
+                {
+                    var fragment = new Run(run.Text[(from - offset)..(to - offset)]);
+                    var properties = run.GetLocalValueEnumerator();
+                    while (properties.MoveNext())
+                        if (properties.Current.Property != Run.TextProperty)
+                            fragment.SetValue(properties.Current.Property, run.GetValue(properties.Current.Property));
+                    Inline inline = fragment;
+                    if (selected)
+                    {
+                        fragment.Foreground = DesktopTheme.Brush("SearchHitText");
+                        inline = new Span(fragment) { Background = DesktopTheme.Brush("SearchHitBack") };
+                        fragment.Background = inline.Background;
+                    }
+                    siblings.InsertBefore(run, inline);
+                    fragments.Add(inline);
+                    return fragment;
+                }
+            }
         }
-        return matches;
+        finally { EndChange(); }
+        return parts.Where(p => p.First != null).Select(p => new TextRange(p.First!.ContentStart, p.Last!.ContentEnd)).ToList();
     }
 }

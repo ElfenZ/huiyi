@@ -31,7 +31,9 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
 
     public Recognized Recognize(float[] samples) => Recognize(samples, CancellationToken.None);
 
-    public Recognized Recognize(float[] samples, CancellationToken token)
+    public Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples, token, null);
+
+    public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
     {
         token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested || samples.Length < Recognizer.SampleRate / 10 ||
@@ -44,10 +46,10 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             var watch = Stopwatch.StartNew();
             try
             {
-                var result = RequestAsync(samples, deadline.Token).GetAwaiter().GetResult();
+                var result = RequestAsync(samples, deadline.Token, vocabulary).GetAwaiter().GetResult();
                 token.ThrowIfCancellationRequested();
                 Log.Debug($"asr: {service} completed in {watch.ElapsedMilliseconds} ms");
-                if (Fix is not { } fix || result.Text.Length == 0) return result;
+                if ((vocabulary?.Fix ?? Fix) is not { } fix || result.Text.Length == 0) return result;
                 try
                 {
                     var (text, fixes) = fix(result.Text);
@@ -75,10 +77,38 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested) return new("", "");
         if (Interlocked.Exchange(ref warned, 1) == 0) failed?.Invoke(fallback != null);
-        return fallback?.Recognize(samples) ?? new("", "");
+        return fallback?.Recognize(samples, token, vocabulary) ?? new("", "");
     }
 
-    protected abstract Task<Recognized> RequestAsync(float[] samples, CancellationToken token);
+    public async Task<RemoteAsrTestResult> TestConnectionAsync(CancellationToken token)
+    {
+        var tone = new float[Recognizer.SampleRate * 2];
+        for (var i = 0; i < tone.Length; i++)
+            tone[i] = .03f * MathF.Sin(2 * MathF.PI * 440 * i / Recognizer.SampleRate);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, stopping);
+        deadline.CancelAfter(timeout);
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            await RequestAsync(tone, deadline.Token, vocabulary: null).ConfigureAwait(false);
+            return new(true, Localization.L.F("连接成功（{0} ms）", watch.ElapsedMilliseconds), watch.ElapsedMilliseconds);
+        }
+        catch (CloudRequestException e)
+        {
+            var message = e.Status is { } status ? $"HTTP {status}" : Localization.L.T("远程 ASR 连接测试失败");
+            return new(false, message, watch.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return new(false, Localization.L.T("连接超时"), watch.ElapsedMilliseconds);
+        }
+        catch (Exception e) when (e is HttpRequestException or WebSocketException or IOException or JsonException or InvalidOperationException)
+        {
+            return new(false, Localization.L.T("远程 ASR 连接测试失败"), watch.ElapsedMilliseconds);
+        }
+    }
+
+    protected abstract Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary);
 
     protected static string? LanguageHint(string? value)
     {

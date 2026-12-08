@@ -229,9 +229,8 @@ public sealed class SessionOrganizationTests : IDisposable
     public void EndingAnEmptyMeetingCleansItsGroupMetadata()
     {
         var store = Open();
-        var id = store.Begin().Id;
         var group = store.CreateGroup("Work");
-        store.MoveToGroup(id, group.Id);
+        var id = store.Begin(group.Id).Id;
         store.End();
         Assert.Null(store.Get(id));
         Assert.Null(store.GroupOf(id));
@@ -243,9 +242,8 @@ public sealed class SessionOrganizationTests : IDisposable
     public void LiveMeetingCannotBeDeletedAndRemainsUnchanged()
     {
         var store = Open();
-        var session = store.Begin();
         var group = store.CreateGroup("Work");
-        store.MoveToGroup(session.Id, group.Id);
+        var session = store.Begin(group.Id);
         store.SaveNow(session.Id);
         var path = Path.Combine(root, "organization.json");
         var original = File.ReadAllText(path);
@@ -264,9 +262,8 @@ public sealed class SessionOrganizationTests : IDisposable
     public async Task SnapshotReadsRemainSafeAfterConcurrentEmptyMeetingEnd()
     {
         var store = Open();
-        var id = store.Begin().Id;
         var group = store.CreateGroup("Work");
-        store.MoveToGroup(id, group.Id);
+        var id = store.Begin(group.Id).Id;
         var snapshot = store.All;
         await Task.Run(() => store.End());
         var stale = Assert.Single(snapshot);

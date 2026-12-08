@@ -18,16 +18,18 @@ public static class NotesRenderer
         /// Speaker number → the name given to it, so a named owner keeps their voice's colour.
         public IReadOnlyDictionary<int, string> Names = names ?? new Dictionary<int, string>();
         public double Size = size;
+        public double DetailSize => Cards ? DesktopType.Detail : 11;
+        public double LabelSize => Cards ? DesktopType.Label : 12;
         /// The meeting's local start: every time shown is a real clock time.
         public DateTime Start = start;
         public string At(double seconds) => NotesPrompt.ClockAt(Start, seconds);
-        public Brush Ink = cards ? Theme.Ink : Theme.NightText;
-        public Brush Muted = cards ? Theme.Grey : Theme.NightMuted;
-        public Brush Faint = cards ? Theme.Grey2 : Frozen(0x6E, 0x74, 0x88);
-        public Brush Rule = cards ? Theme.Line : Frozen(0x33, 0x38, 0x4C);
-        public Brush Soft = cards ? Theme.PrimarySoft : Frozen(0x2A, 0x2F, 0x45);
-        public Brush Accent = cards ? Theme.Primary : Frozen(0x9C, 0xA5, 0xF2);
-        public Brush ChipBack = cards ? Frozen(0xF2, 0xF3, 0xF7) : Frozen(0x2A, 0x2E, 0x40);
+        public Brush Ink = DesktopTheme.Brush("Ink");
+        public Brush Muted = DesktopTheme.Brush("Muted");
+        public Brush Faint = DesktopTheme.Brush("Muted");
+        public Brush Rule = DesktopTheme.Brush("Line");
+        public Brush Soft = DesktopTheme.Brush("PrimarySoft");
+        public Brush Accent = DesktopTheme.Brush("Primary");
+        public Brush ChipBack = DesktopTheme.Brush("Hover");
     }
 
     /// `start`: when the meeting began (UTC or local), for real clock times.
@@ -35,7 +37,7 @@ public static class NotesRenderer
     /// `displayMode`, and owners keep their voice's colour.
     public static UIElement Build(MeetingNotes n, DateTime start, double fontSize = 14, bool cards = false,
         IReadOnlyDictionary<int, string>? names = null, bool localizeHeadings = true, Func<NoteTerm, UIElement?>? termExtra = null,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, Func<UIElement>? termAction = null)
     {
         TermExtra = termExtra;
         n = SpeakerLabels.FormatNotes(n, names ?? new Dictionary<int, string>(), displayMode, num => L.F("发言人 {0}", num));
@@ -65,8 +67,9 @@ public static class NotesRenderer
         if (n.Terms.Count > 0)
             Section(root, k, L.T("人名与术语"), n.Terms.Count, panel =>
             {
+                if (termAction != null) panel.Children.Add(termAction());
                 var wrap = new WrapPanel();
-                foreach (var t in NoteTerm.Ordered(n.Terms)) wrap.Children.Add(Term(k, t, TermExtra?.Invoke(t)));
+                foreach (var t in NoteTerm.Ordered(n.Terms)) wrap.Children.Add(Term(k, t, termExtra?.Invoke(t)));
                 panel.Children.Add(wrap);
             });
         return SelectableText.MakeSelectable(root);
@@ -92,7 +95,7 @@ public static class NotesRenderer
         if (counts.Count > 0)
         {
             var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            foreach (var c in counts) row.Children.Add(Chip(k, c, k.Accent, k.Cards ? Theme.Surface : k.ChipBack));
+            foreach (var c in counts) row.Children.Add(Chip(k, c, k.Accent, k.Cards ? DesktopTheme.Brush("Surface") : k.ChipBack));
             inner.Children.Add(row);
         }
         root.Children.Add(new Border
@@ -116,7 +119,7 @@ public static class NotesRenderer
             var t = n.Topics[i];
             var last = i == n.Topics.Count - 1;
             var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(k.Cards ? 64 : 58) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(k.Cards ? 74 : 58) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
 
             // Left: time pill, then the line down to the next topic.
@@ -181,13 +184,13 @@ public static class NotesRenderer
         var inner = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, k.Cards ? 12 : 8) };
         head.Children.Add(Label(k, title, bottom: 0));
-        head.Children.Add(new TextBlock { Text = count.ToString(), FontSize = 11, Foreground = k.Faint, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = count.ToString(), FontSize = k.DetailSize, Foreground = k.Faint, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         inner.Children.Add(head);
         fill(inner);
         if (k.Cards)
             root.Children.Add(new Border
             {
-                Background = Theme.Surface, BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
+                Background = DesktopTheme.Brush("Surface"), BorderBrush = DesktopTheme.Brush("Line"), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 0, 12), Child = inner,
             });
         else
@@ -217,7 +220,7 @@ public static class NotesRenderer
         {
             var meta = new WrapPanel { Margin = new Thickness(0, 3, 0, 1) };
             if (owner != null) meta.Children.Add(Tag(k, owner, OwnerBrush(owner, k)));
-            if (due != null) meta.Children.Add(Tag(k, L.T("截止 ") + due, Theme.Warn));
+            if (due != null) meta.Children.Add(Tag(k, L.T("截止 ") + due, DesktopTheme.Brush("PaperWarning")));
             var stack = new StackPanel();
             stack.Children.Add(body);
             stack.Children.Add(meta);
@@ -229,8 +232,8 @@ public static class NotesRenderer
         {
             var when = UiText.Bind(new TextBlock
             {
-                Text = k.At(time), FontSize = 11, Foreground = k.Faint, ToolTip = L.T("会上提到的时间"),
-                Margin = new Thickness(12, (k.Size * 1.6 - 14) / 2, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+                Text = k.At(time), FontSize = k.DetailSize, Foreground = k.Faint, ToolTip = L.T("会上提到的时间"),
+                Margin = new Thickness(12, (k.Size * 1.6 - (k.Cards ? 17 : 14)) / 2, 0, 0), VerticalAlignment = VerticalAlignment.Top,
             }, ("ToolTip", () => L.T("会上提到的时间")));
             Grid.SetColumn(when, 2);
             g.Children.Add(when);
@@ -246,7 +249,7 @@ public static class NotesRenderer
         var tb = new TextBlock { FontSize = k.Size - 1, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
         tb.Inlines.Add(new Run(t.Name) { FontWeight = FontWeights.SemiBold, Foreground = k.Ink });
         if (t.Note.Length > 0) tb.Inlines.Add(new Run("  " + t.Note) { Foreground = k.Muted });
-        if (t.Heard.Count > 0) tb.Inlines.Add(new Run(L.T("\n识别成 ") + string.Join("、", t.Heard)) { Foreground = k.Faint, FontSize = 11 });
+        if (t.Heard.Count > 0) tb.Inlines.Add(new Run(L.T("\n识别成 ") + string.Join("、", t.Heard)) { Foreground = k.Faint, FontSize = k.DetailSize });
         UIElement child = tb;
         if (extra != null)
         {
@@ -266,7 +269,7 @@ public static class NotesRenderer
 
     private static TextBlock Label(Look k, string text, double bottom = 6) => new()
     {
-        Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = k.Accent, Margin = new Thickness(0, 0, 0, bottom),
+        Text = text, FontSize = k.LabelSize, FontWeight = FontWeights.SemiBold, Foreground = k.Accent, Margin = new Thickness(0, 0, 0, bottom),
     };
 
     /// Body text with room between lines (CJK reads better at ~1.6).
@@ -281,19 +284,16 @@ public static class NotesRenderer
     {
         Background = back, CornerRadius = new CornerRadius(10), Padding = small ? new Thickness(7, 0, 7, 1) : new Thickness(9, 2, 9, 2),
         Margin = small ? new Thickness(0) : new Thickness(0, 0, 6, 0),
-        Child = new TextBlock { Text = text, FontSize = small ? 11 : 12, Foreground = fore, FontWeight = FontWeights.SemiBold },
+        Child = new TextBlock { Text = text, FontSize = k.Cards ? DesktopType.Detail : small ? 11 : 12, Foreground = fore, FontWeight = FontWeights.SemiBold },
     };
 
-    /// A small tag in its own colour on a faint wash of it: an item's owner or deadline.
+    /// A small tag with its own text colour: an item's owner or deadline.
     private static Border Tag(Look k, string text, Brush fore)
     {
-        var c = fore is SolidColorBrush sc ? sc.Color : Colors.Gray;
-        var wash = new SolidColorBrush(Color.FromArgb(k.Cards ? (byte)0x1F : (byte)0x2E, c.R, c.G, c.B));
-        wash.Freeze();
         return new Border
         {
-            Background = wash, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(0, 0, 6, 0),
-            Child = new TextBlock { Text = text, FontSize = 11.5, Foreground = fore, FontWeight = FontWeights.SemiBold },
+            Background = k.ChipBack, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(0, 0, 6, 0),
+            Child = new TextBlock { Text = text, FontSize = k.Cards ? DesktopType.Detail : 11.5, Foreground = fore, FontWeight = FontWeights.SemiBold },
         };
     }
 
@@ -305,7 +305,7 @@ public static class NotesRenderer
     private static FrameworkElement Check(Look k)
     {
         var g = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left };
-        g.Children.Add(new Ellipse { Fill = Theme.OnAir });
+        g.Children.Add(new Ellipse { Fill = DesktopTheme.Brush("PaperSuccess") });
         g.Children.Add(new Path
         {
             Data = Geometry.Parse("M 4.5 8.2 L 7 10.6 L 11.6 5.6"), Stroke = Brushes.White, StrokeThickness = 1.7,
@@ -318,7 +318,7 @@ public static class NotesRenderer
     private static FrameworkElement Warn(Look k)
     {
         var g = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left };
-        g.Children.Add(new Ellipse { Fill = Theme.Warn });
+        g.Children.Add(new Ellipse { Fill = DesktopTheme.Brush("WarningIconFill") });
         g.Children.Add(new TextBlock
         {
             Text = "!", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.Bold,
@@ -337,16 +337,12 @@ public static class NotesRenderer
     private static Brush OwnerBrush(string owner, Look k)
     {
         var m = Regex.Match(owner, @"(?:发言人|發言人|说话人|Speaker|発言者|発言人|발언자)\s*(\d+)", RegexOptions.IgnoreCase);
-        if (m.Success) return Theme.Speaker(int.Parse(m.Groups[1].Value));
+        if (m.Success) return Speaker(int.Parse(m.Groups[1].Value));
         foreach (var (number, name) in k.Names)
-            if (name.Length > 0 && name == owner) return Theme.Speaker(number);
-        return owner is "你" or "我" ? Theme.OnAir : k.Accent;
+            if (name.Length > 0 && name == owner) return Speaker(number);
+        return owner is "你" or "我" ? (k.Cards ? DesktopTheme.Brush("PaperSuccess") : DesktopTheme.Brush("PaperSuccess")) : k.Accent;
+
+        Brush Speaker(int number) => DesktopTheme.Speaker(number);
     }
 
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var x = new SolidColorBrush(Color.FromRgb(r, g, b));
-        x.Freeze();
-        return x;
-    }
 }

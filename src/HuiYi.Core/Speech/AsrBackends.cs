@@ -2,6 +2,7 @@ namespace HuiYi.Speech;
 
 public static class AsrBackends
 {
+    public const string DeepSeek = "deepseek";
     public const string Local = "local";
     public const string Soniox = "soniox";
     public const string OpenAi = "openai-compatible";
@@ -12,5 +13,5 @@ public static class AsrBackends
 
     public const string DashScope = "dashscope";
 
-    public static string Normalize(string? value) => value is Soniox or OpenAi or ElevenLabs or Volc or DashScope ? value : Local;
+    public static string Normalize(string? value) => value is DeepSeek or Soniox or OpenAi or ElevenLabs or Volc or DashScope ? value : Local;
 }

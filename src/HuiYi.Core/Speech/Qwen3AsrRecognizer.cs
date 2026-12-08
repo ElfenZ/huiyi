@@ -35,7 +35,9 @@ internal sealed class Qwen3AsrRecognizer : ISpeechRecognizer
         recognizer = new OfflineRecognizer(config);
     }
 
-    public Recognized Recognize(float[] samples)
+    public Recognized Recognize(float[] samples) => Recognize(samples, null);
+
+    public Recognized Recognize(float[] samples, IEnumerable<string>? hotwords)
     {
         if (samples.Length < Recognizer.SampleRate / 10 || !samples.Any(v => Math.Abs(v) > 1e-5f)) return new("", "");
         lock (gate)
@@ -43,7 +45,7 @@ internal sealed class Qwen3AsrRecognizer : ISpeechRecognizer
             if (disposed) return new("", "");
             using var stream = recognizer.CreateStream();
             if (stream.Handle == IntPtr.Zero) throw new InvalidOperationException(L.T("请先完成识别模型下载"));
-            if (Hotwords is { } terms && HotwordCsv(terms()) is { Length: > 0 } words)
+            if ((hotwords ?? Hotwords?.Invoke()) is { } terms && HotwordCsv(terms) is { Length: > 0 } words)
                 SetOptionUtf8(new HandleRef(stream, stream.Handle), "hotwords", words);
             if (LanguageName(language) is { } name) stream.SetOption("language", name);
             stream.AcceptWaveform(Recognizer.SampleRate, samples);

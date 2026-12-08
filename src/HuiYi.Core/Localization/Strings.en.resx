@@ -1963,7 +1963,7 @@ Choose another location, such as D:\Apps\HuiYi.</value>
     <value>Delete group “{0}”?</value>
   </data>
   <data name="导入音视频" xml:space="preserve">
-    <value>Import audio/video</value>
+    <value>Import media</value>
   </data>
   <data name="导入 Delive 记录…" xml:space="preserve">
     <value>Import Delive history…</value>
@@ -4713,4 +4713,310 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>Downloading lightweight voice detection model (~1.8 MB)…</value>
   </data>
+  <data name="界面缩放" xml:space="preserve">
+    <value>Interface zoom</value>
+  </data>
+  <data name="调整会议记录和设置的显示大小。实时面板和悬浮字幕的字号单独设置。" xml:space="preserve">
+    <value>Resize Meeting Records and Settings. Live panel and floating subtitles have their own text sizes.</value>
+  </data>
+  <data name="数据迁移" xml:space="preserve">
+    <value>Data migration</value>
+  </data>
+  <data name="实时面板文字大小" xml:space="preserve">
+    <value>Live panel text size</value>
+  </data>
+  <data name="实时面板文字大小  {0:0}%" xml:space="preserve">
+    <value>Live panel text size  {0:0}%</value>
+  </data>
+  <data name="暂无本地录音" xml:space="preserve">
+    <value>No local recording yet</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>Save recordings and delete meeting</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>Delete with recordings</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>The transcript and notes will be deleted. Local recordings: {0}. Save copies first or delete them with the meeting.</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>The local recordings have changed. Review and confirm the deletion again.</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>Save recording ({0}/{1})</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>Could not save recordings</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>Choose a different file for each recording and save it outside the meeting folder.</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>The meeting and its local recordings have not been deleted. Check that the destination is writable and has enough free space.</value>
+  </data>
+  <data name="新建 {0} 个分组，归组 {1} 条记录。" xml:space="preserve">
+    <value>New groups: {0}. Records grouped: {1}.</value>
+  </data>
+  <data name="在本机识别，不上传音频。" xml:space="preserve"><value>Recognition runs on this device. No audio is uploaded.</value></data>
+  <data name="云识别：{0}。音频将发送到此服务。" xml:space="preserve"><value>Cloud recognition: {0}. Audio will be sent to this service.</value></data>
+  <data name="发送音频进行云识别？" xml:space="preserve"><value>Send audio for cloud recognition?</value></data>
+  <data name="发送并识别" xml:space="preserve"><value>Send and recognize</value></data>
+  <data name="保留本地音频副本，供逐字稿回听" xml:space="preserve"><value>Keep a local audio copy for transcript playback</value></data>
+  <data name="正在保存会议记录…" xml:space="preserve"><value>Saving the meeting record…</value></data>
+  <data name="会议已保存，本地音频未能保存。" xml:space="preserve"><value>Meeting saved. The local audio copy could not be saved.</value></data>
+  <data name="云识别失败，请检查设置或网络。" xml:space="preserve"><value>Cloud recognition failed. Check your settings or network.</value></data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>End the current meeting?</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>This will stop listening and save this meeting’s record.</value>
+  </data>
+  <data name="本次会议的项目" xml:space="preserve">
+    <value>Project for this meeting</value>
+  </data>
+  <data name="词库范围" xml:space="preserve">
+    <value>Glossary scope</value>
+  </data>
+  <data name="全局词库" xml:space="preserve">
+    <value>Global glossary</value>
+  </data>
+  <data name="项目：{0}" xml:space="preserve">
+    <value>Project: {0}</value>
+  </data>
+  <data name="项目已不存在" xml:space="preserve">
+    <value>Project no longer exists</value>
+  </data>
+  <data name="项目已不存在，请另选保存范围。" xml:space="preserve">
+    <value>This project no longer exists. Choose another scope.</value>
+  </data>
+  <data name="项目词只保存在本机。" xml:space="preserve">
+    <value>Project terms are stored on this device only.</value>
+  </data>
+  <data name="无法保存会议分组，未开始收听。" xml:space="preserve">
+    <value>Could not save the meeting group. Listening did not start.</value>
+  </data>
+  <data name="限定的纪要模板已不存在" xml:space="preserve">
+    <value>The linked notes templates no longer exist</value>
+  </data>
+  <data name="请输入正确写法。" xml:space="preserve">
+    <value>Enter the correct spelling.</value>
+  </data>
+  <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve">
+    <value>A term with this spelling exists, or the entry has changed. Reselect it or change the spelling.</value>
+  </data>
+  <data name="提升为全局…" xml:space="preserve">
+    <value>Move to global…</value>
+  </data>
+  <data name="全局词库已有同名词条" xml:space="preserve">
+    <value>A matching global term exists</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>Merge terms</value>
+  </data>
+  <data name="已存全局，项目词条未能移除。" xml:space="preserve">
+    <value>Saved globally, but the project entry could not be removed.</value>
+  </data>
+  <data name="已保存到{0}" xml:space="preserve">
+    <value>Saved to {0}</value>
+  </data>
+  <data name="保存到" xml:space="preserve">
+    <value>Save to</value>
+  </data>
+  <data name="整理术语" xml:space="preserve">
+    <value>Review terms</value>
+  </data>
+  <data name="整理术语…" xml:space="preserve">
+    <value>Review terms…</value>
+  </data>
+  <data name="编辑后加入…" xml:space="preserve">
+    <value>Edit and add…</value>
+  </data>
+  <data name="编辑词条…" xml:space="preserve">
+    <value>Edit entry…</value>
+  </data>
+  <data name="{0} · 编辑词条…" xml:space="preserve">
+    <value>{0} · Edit entry…</value>
+  </data>
+  <data name="编辑要保存的条目，勾选后一起加入。纪要原文不会改动。" xml:space="preserve">
+    <value>Edit the entries you want to keep, then select and add them together. Meeting notes stay unchanged.</value>
+  </data>
+  <data name="本次所选在同一词库内有重名，请改名或取消勾选。" xml:space="preserve">
+    <value>Two selected entries have the same spelling in one glossary. Change a spelling or deselect an entry.</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项" xml:space="preserve">
+    <value>Saved: {0}. Selected and still pending: {1}.</value>
+  </data>
+  <data name="全局已有同名词条。改名、另选范围，或打开已有词条维护。" xml:space="preserve">
+    <value>A matching global entry exists. Change the spelling or scope, or open the existing entry to edit it.</value>
+  </data>
+  <data name="项目已有同名词条" xml:space="preserve">
+    <value>A matching project term exists</value>
+  </data>
+  <data name="确认保存" xml:space="preserve">
+    <value>Confirm save</value>
+  </data>
+  <data name="已写入{0}，候选状态未保存；可重试。" xml:space="preserve">
+    <value>Saved to {0}, but could not update the suggestion. You can retry.</value>
+  </data>
+  <data name="放弃未保存的修改？" xml:space="preserve">
+    <value>Discard unsaved changes?</value>
+  </data>
+  <data name="放弃修改" xml:space="preserve">
+    <value>Discard changes</value>
+  </data>
+  <data name="全局词条：&#10;{0}&#10;&#10;项目词条：&#10;{1}&#10;&#10;合并误听写法；同语言译法或说明冲突时保留全局值。" xml:space="preserve">
+    <value>Global entry:&#10;{0}&#10;&#10;Project entry:&#10;{1}&#10;&#10;Merge misheard spellings. Keep global translations and notes when they differ.</value>
+  </data>
+  <data name="现有词条：&#10;{0}&#10;&#10;本次编辑：&#10;{1}&#10;&#10;确认后按本次填写的误听和说明保存。" xml:space="preserve">
+    <value>Existing entry:&#10;{0}&#10;&#10;Your edits:&#10;{1}&#10;&#10;Confirm to replace the misheard spellings and notes with these edits.</value>
+  </data>
+  <data name="已存全局，但未能更新候选记录。" xml:space="preserve">
+    <value>Saved globally, but the suggestion history could not be updated.</value>
+  </data>
+  <data name="请先确认提升为全局。" xml:space="preserve">
+    <value>Confirm the move to the global glossary first.</value>
+  </data>
+  <data name="项目词条已停用。启用后才能提升为全局。" xml:space="preserve">
+    <value>This project entry is disabled. Enable it before moving it to the global glossary.</value>
+  </data>
+  <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve">
+    <value>The matching global entry is disabled. The project entry was kept.</value>
+  </data>
+  <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve">
+    <value>The matching global entry is limited to certain notes templates. The project entry was kept.</value>
+  </data>
+  <data name="提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。" xml:space="preserve">
+    <value>The term will apply to all meetings and sync if global glossary sync is enabled. Matching project entries still take precedence.</value>
+  </data>
+  <data name="提升为全局词条？" xml:space="preserve">
+    <value>Move to the global glossary?</value>
+  </data>
+  <data name="确认提升" xml:space="preserve">
+    <value>Move to global</value>
+  </data>
+  <data name="收听结束后才能移动会议。" xml:space="preserve">
+    <value>You can move the meeting after listening ends.</value>
+  </data>
+  <data name="重新转录录音" xml:space="preserve">
+    <value>Retranscribe recording</value>
+  </data>
+  <data name="恢复旧稿" xml:space="preserve">
+    <value>Restore previous transcript</value>
+  </data>
+  <data name="改用本机重试" xml:space="preserve">
+    <value>Retry on this PC</value>
+  </data>
+  <data name="开始转录" xml:space="preserve">
+    <value>Start transcription</value>
+  </data>
+  <data name="采用新稿" xml:space="preserve">
+    <value>Use new transcript</value>
+  </data>
+  <data name="当前逐字稿" xml:space="preserve">
+    <value>Current transcript</value>
+  </data>
+  <data name="新稿预览" xml:space="preserve">
+    <value>New transcript preview</value>
+  </data>
+  <data name="没有可读取的本机录音，无法重新转录。" xml:space="preserve">
+    <value>No readable recording is stored on this PC.</value>
+  </data>
+  <data name="新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。" xml:space="preserve">
+    <value>Translations, stars, speaker numbers and names will not carry over. Mixed audio cannot recover the original channels.</value>
+  </data>
+  <data name="云端 · {0} · {1}" xml:space="preserve">
+    <value>Cloud · {0} · {1}</value>
+  </data>
+  <data name="本机 · {0}。音频不会上传。" xml:space="preserve">
+    <value>On this PC · {0}. No audio is uploaded.</value>
+  </data>
+  <data name="云同步开启或正在同步：可以预览，不能采用或恢复。" xml:space="preserve">
+    <value>Cloud sync is on or running. You can preview, but cannot apply or restore.</value>
+  </data>
+  <data name="采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。" xml:space="preserve">
+    <value>Changes stay on this PC. Turning cloud sync back on may cause a conflict with copies on other devices.</value>
+  </data>
+  <data name="录音和此服务支持的热词将发送到 {0}。识别模型：{1}。" xml:space="preserve">
+    <value>The recording and supported vocabulary hints will be sent to {0}. Model: {1}.</value>
+  </data>
+  <data name="正在转录录音…" xml:space="preserve">
+    <value>Transcribing recording…</value>
+  </data>
+  <data name="请核对新稿。采用前不会改变当前逐字稿。" xml:space="preserve">
+    <value>Review the new transcript. The current transcript stays unchanged until you apply it.</value>
+  </data>
+  <data name="已取消转录，原稿未更改。" xml:space="preserve">
+    <value>Transcription canceled. The current transcript is unchanged.</value>
+  </data>
+  <data name="无法识别这份录音，原稿未更改。" xml:space="preserve">
+    <value>Could not transcribe the recording. The current transcript is unchanged.</value>
+  </data>
+  <data name="恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。" xml:space="preserve">
+    <value>Restore the saved transcript and its speaker details? The current transcript will be replaced.</value>
+  </data>
+  <data name="用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。" xml:space="preserve">
+    <value>Replace this meeting's transcript? A copy of the current transcript will be kept. Notes will not be regenerated automatically.</value>
+  </data>
+  <data name="这场会议的逐字稿已变化，请重新打开后再试。" xml:space="preserve">
+    <value>The meeting transcript has changed. Reopen this window to try again.</value>
+  </data>
+  <data name="未能保存逐字稿，当前稿件未更改。请重试。" xml:space="preserve">
+    <value>Could not save the transcript. The current transcript is unchanged. Try again.</value>
+  </data>
+  <data name="本机录音已更换或移除，请重新打开后再试。" xml:space="preserve">
+    <value>The recording was replaced or removed. Reopen this window to try again.</value>
+  </data>
+  <data name="这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。" xml:space="preserve">
+    <value>These notes use an older transcript. Regenerate them to use the current transcript.</value>
+  </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>Save Recording As…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>The local recording is no longer available.</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>Keep the recording’s {0} extension.</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>Choose a location outside the meeting folder.</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>Check that the save location is writable and has enough disk space.</value>
+  </data>
+  <data name="调整会议记录侧栏宽度" xml:space="preserve">
+    <value>Resize the meeting records sidebar</value>
+  </data>
+  <data name="{0} 项待完成" xml:space="preserve">
+    <value>{0} pending tasks</value>
+  </data>
+  <data name="界面主题" xml:space="preserve"><value>Appearance</value></data>
+  <data name="跟随 Windows" xml:space="preserve"><value>Follow Windows</value></data>
+  <data name="日间" xml:space="preserve"><value>Light</value></data>
+  <data name="夜间" xml:space="preserve"><value>Dark</value></data>
+  <data name="改名" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="声纹改名" xml:space="preserve">
+    <value>Rename voiceprint</value>
+  </data>
+  <data name="请输入声纹名称。" xml:space="preserve">
+    <value>Enter a voiceprint name.</value>
+  </data>
+  <data name="已有其他声纹使用此名称。" xml:space="preserve">
+    <value>Another voiceprint already uses this name.</value>
+  </data>
+  <data name="此声纹已不存在，请返回声纹库。" xml:space="preserve">
+    <value>This voiceprint is no longer in the library. Reopen the library.</value>
+  </data>
+  <data name="新会议识别此声纹时使用新名称，历史会议不变。" xml:space="preserve">
+    <value>New meetings use this name when the voice is recognized. Past meetings stay unchanged.</value>
+  </data>
+  <data name="远程 ASR 连接测试失败" xml:space="preserve"><value>Remote ASR connection test failed</value></data>
+  <data name="连接超时" xml:space="preserve"><value>Connection timed out</value></data>
+  <data name="设置未保存，请重试" xml:space="preserve"><value>Settings were not saved. Try again.</value></data>
+  <data name="已取消" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>The timeout is per request. A failed request may be retried once.</value></data>
+  <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>No local fallback model is ready.</value></data>
 </root>

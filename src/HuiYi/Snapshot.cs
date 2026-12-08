@@ -1,5 +1,9 @@
+using HuiYi.Speech;
+using HuiYi.Localization;
 using System.IO;
+using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -7,16 +11,22 @@ namespace HuiYi.App;
 
 /// Developer switch --snapshot <folder>: renders every window to PNG off screen, then quits. For
 /// checking the UI without taking over the desktop (and the capture-proof panels render too).
-public static class Snapshot
+public static partial class Snapshot
 {
-    public static async Task Run(AppModel model, string folder)
+    public static async Task Run(AppModel model, string folder, bool demo)
     {
         Directory.CreateDirectory(folder);
+        if (demo)
+        {
+            VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
+            VerifyAsrBinding(folder);
+        }
         // Show what the app looks like set up: translation on, past the first-run wizard.
         model.Settings.TranslationOn = true;
         model.Settings.OnboardingDone = true;
-        // HUIYI_SNAPSHOT_READING_SCALE=1.5 / HUIYI_SNAPSHOT_SUBTITLE_SIZE=48: render at another text size.
-        if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), out var reading)) model.SetReadingScale(reading);
+        // Zoom the desktop UI without affecting either of the two live overlays.
+        if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_INTERFACE_SCALE"), out var zoom)) model.SetInterfaceScale(zoom);
+        if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), out var reading)) model.SetLivePanelReadingScale(reading);
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
         var latest = model.Store.All.FirstOrDefault(s => s.Lines.Count > 0);
         if (latest != null && latest.Notes == null) model.Store.SetNotes(latest.Id, Sample());
@@ -32,12 +42,52 @@ public static class Snapshot
                 }
             });
 
-        Save(new SetupWindow(model), folder, "setup");
+        var glossaryProject = demo && latest != null ? model.Store.CreateGroup("支付演示", latest.Id) : null;
+        Save(new SetupWindow(model, preview: true), folder, "setup");
+        if (demo)
+        {
+            var remoteSetup = new SetupWindow(model, preview: true);
+            remoteSetup.PreviewAsrProvider(RemoteAsrPresets.DeepSeek);
+            Save(remoteSetup, folder, "setup-remote-asr");
+        }
+        Save(Dialog.EndMeeting(), folder, "dialog-end-meeting");
+        if (demo) VerifyRecordsLayout(model, folder);
         var main = new MainWindow(model);
+        if (demo && ReadingScale.Interface.Factor >= 1.5) main.Width = main.MinWidth;
         Save(main, folder, "main-notes", keepOpen: true);
         SaveElement((FrameworkElement)main.NotesHost.Content, folder, "main-notes-terms", Brushes.White);
         main.ShowTab(notes: false);
-        Save(main, folder, "main-lines");
+        Save(main, folder, "main-lines", keepOpen: true);
+        if (latest != null)
+        {
+            SaveExportMenu(main, folder, "export-menu");
+            if (demo)
+            {
+                var zoomFactor = ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX;
+                SaveDropDown(main.SpeakerDisplayBox, folder, "dropdown-record-speakers", zoomFactor);
+                SaveDropDown(main.TemplateBox, folder, "dropdown-record-templates", zoomFactor);
+                main.SpeakerDisplayBox.SelectedIndex = 3;
+                Save(main, folder, "record-speakers-anonymous", keepOpen: true);
+                var defaultSpeakerDisplay = model.Settings.SpeakerDisplay;
+                model.Settings.SpeakerDisplay = SpeakerDisplayMode.NumberOnly;
+                main.SpeakerDisplayBox.SelectedIndex = 0;
+                Save(main, folder, "record-speakers-default-anonymous", keepOpen: true);
+                SaveDropDown(main.SpeakerDisplayBox, folder, "dropdown-record-speakers-default-anonymous", zoomFactor);
+                model.Settings.SpeakerDisplay = defaultSpeakerDisplay;
+
+                // Use an actual local WAV in the generated meeting, never a user's recording.
+                var file = Path.Combine(model.Store.SessionFolder(latest.Id), "audio.wav");
+                using (var wav = new HuiYi.Audio.Pcm16WavWriter(file)) wav.Write(new float[16000]);
+                SaveExportMenu(main, folder, "export-menu-recording");
+                await VerifyRecordingExport(model, main, latest.Id, file, folder);
+                await VerifyRecordingTranscript(model, main, latest.Id, folder);
+                Save(Dialog.MeetingDeletion(L.F("删除「{0}」？", latest.DisplayTitle),
+                    L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", 1), hasRecording: true),
+                    folder, "dialog-delete-recording");
+            }
+        }
+        if (demo) VerifyKnownGlossaryEdits(model, main, folder);
+        main.Close();
         Save(TermFixWindow.ForSnapshot("网管", 2), folder, "term-fix");
         Save(LineEditWindow.ForSnapshot("发言人 1", "14:05", "超时的问题定位到了，是网关的配置不对。", "We found the timeout: the gateway was misconfigured."), folder, "line-edit");
         if (latest != null) Save(new SpeakersWindow(model, latest.Id), folder, "speakers");
@@ -54,28 +104,44 @@ public static class Snapshot
             model.Settings.Providers.Add(ProviderPreset.Find("deepseek").Create());
         }
         var settings = new SettingsWindow(model);
+        var settingsWidth = settings.Width;
+        if (demo && ReadingScale.Interface.Factor >= 1.5) settings.Width = settings.MinWidth;
         Save(settings, folder, "settings", keepOpen: true);
-        var backend = settings.AsrBackendBox.SelectedIndex;
-        settings.AsrBackendBox.SelectedIndex = 1;
+        var settingsZoom = ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX;
+        SaveElement(settings.AsrModelList, folder, "settings-asr-models", settings.Background, settingsZoom);
+        if (demo) SaveElement(settings.AsrCardHeader, folder, "settings-asr-header-local", settings.Background, settingsZoom);
+        settings.PreviewAsrProvider(AsrBackends.Soniox);
         Save(settings, folder, "settings-soniox", keepOpen: true);
-        settings.AsrBackendBox.SelectedIndex = 2;
+        if (demo) SaveElement(settings.AsrCardHeader, folder, "settings-asr-header-remote", settings.Background, settingsZoom);
+        settings.Width = settingsWidth;
+        settings.PreviewAsrProvider(RemoteAsrPresets.OpenAi);
         Save(settings, folder, "settings-openai-asr", keepOpen: true);
-        settings.AsrBackendBox.SelectedIndex = backend;
+        settings.PreviewAsrProvider(null);
         settings.Pages.SelectedIndex = 4;
         Save(settings, folder, "settings-sync", keepOpen: true);
         settings.Pages.SelectedIndex = 5;
         Save(settings, folder, "settings-general", keepOpen: true);
+        if (demo && settings.InterfaceScaleBox.SelectedIndex == settings.InterfaceScaleBox.Items.Count - 1)
+        {
+            // Exercise the same selection change the user makes to get back from the largest zoom.
+            settings.InterfaceScaleBox.SelectedIndex = 2;
+            Save(settings, folder, "settings-general-reset-zoom", keepOpen: true);
+            settings.InterfaceScaleBox.SelectedIndex = settings.InterfaceScaleBox.Items.Count - 1;
+        }
         settings.Pages.SelectedIndex = 1;
         Save(settings, folder, "settings-ai", keepOpen: true);
-        // An open drop-down lives in its own popup: render its list on its own.
-        foreach (var (box, name) in new[] { (settings.PresetBox, "dropdown-platforms"), (settings.ModelBox, "dropdown-models") })
+        SaveDropDown(settings.PresetBox, folder, "dropdown-platforms");
+        SaveDropDown(settings.ModelBox, folder, "dropdown-models");
+        if (demo)
         {
-            box.IsDropDownOpen = true;
+            settings.Pages.SelectedIndex = 0;
             settings.UpdateLayout();
-            settings.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            if (box.Template.FindName("PART_Popup", box) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement list })
-                SaveElement(list, folder, name, new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA)));
-            box.IsDropDownOpen = false;
+            settings.SpeakerDisplayBox.BringIntoView();
+            var speakerDisplay = settings.SpeakerDisplayBox.SelectedIndex;
+            settings.SpeakerDisplayBox.SelectedIndex = 2;
+            Save(settings, folder, "settings-speaker-display", keepOpen: true);
+            SaveDropDown(settings.SpeakerDisplayBox, folder, "dropdown-settings-speakers", settingsZoom);
+            settings.SpeakerDisplayBox.SelectedIndex = speakerDisplay;
         }
         settings.Pages.SelectedIndex = 2;
         Save(settings, folder, "settings-speak", keepOpen: true);
@@ -86,7 +152,7 @@ public static class Snapshot
             SaveElement(voiceCard, folder, "settings-speak-clone", new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA)));
         settings.CloneVoiceOn.IsChecked = false;
         settings.Close();
-        var setup = new SetupWindow(model);
+        var setup = new SetupWindow(model, preview: true);
         setup.ShowStep(3);
         Save(setup, folder, "setup-speak");
 
@@ -104,6 +170,18 @@ public static class Snapshot
         glossary.TryBox.Text = "我周五前改好网管配置，跟普丽雅确认后跑一轮鸭测。";
         Save(glossary, folder, "glossary");
         Save(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, model.Glossary.TemplatesOf("支付项目")), folder, "glossary-scope");
+        if (glossaryProject != null && latest != null)
+        {
+            model.Glossary.SaveIn(glossaryProject.Id, new() { Text = "项目网关", Misheard = ["网管"] });
+            var scoped = new GlossaryWindow(model, initialProject: glossaryProject.Id);
+            scoped.TryBox.Text = "今天更新网管配置。";
+            Save(scoped, folder, "glossary-project");
+            var candidates = model.GlossaryReview.Collect([latest], s => model.GlossaryFor(s.Id), model.Glossary,
+                new HashSet<string>(), includeKnown: true);
+            Save(new GlossaryCandidatesWindow(model, candidates), folder, "glossary-review");
+            VerifyGlossaryReview(model, glossaryProject.Id, folder);
+            VerifyGlossaryPromotion(model, glossaryProject.Id, folder);
+        }
 
         // Notes in a work template, with owners, deadlines and risks.
         // The open meeting's own notes when they use sections (the --demo one does), else a sample.
@@ -114,7 +192,7 @@ public static class Snapshot
         var sheet = new System.Windows.Controls.Border
         {
             Width = 760, Padding = new Thickness(24), Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA)),
-            Child = NotesRenderer.Build(weekly, notesStart, 14, cards: true),
+            Child = NotesRenderer.Build(weekly, notesStart, DesktopType.Body, cards: true),
         };
         sheet.Measure(new Size(760, double.PositiveInfinity));
         sheet.Arrange(new Rect(sheet.DesiredSize));
@@ -170,7 +248,8 @@ public static class Snapshot
         Save(UpdateWindow.ForSnapshot(model, App.Updates, "0.1.5",
             ["单击托盘图标先打开面板，点「开始会议」才开始录制", "在实时面板里点发言人的名字就能改名，纪要跟着变",
              "新的删除按钮和确认弹窗", "发现新版本时先问你，点「立即更新」才下载"]), folder, "update");
-        Save(Dialog.ForSnapshot("删除「11月4日 支付项目周会」？", "逐字稿和纪要会一起删掉，删除后无法恢复。", "删除", true), folder, "dialog-delete");
+        Save(Dialog.MeetingDeletion(L.F("删除「{0}」？", "11月4日 支付项目周会"),
+            L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), hasRecording: false), folder, "dialog-delete");
 
         var subs = new SubtitleWindow(model);
         subs.Width = 900;
@@ -192,6 +271,411 @@ public static class Snapshot
         await Task.Delay(100);
     }
 
+    private static void SaveDropDown(System.Windows.Controls.ComboBox box, string folder, string name, double zoom = 1)
+    {
+        // The live ComboBox opens its own WPF popup; that surface is not part of the window image.
+        box.IsDropDownOpen = true;
+        box.UpdateLayout();
+        box.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (box.Template.FindName("PART_Popup", box) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement list })
+            SaveElement(list, folder, name, (Brush)Application.Current.FindResource("Ground"), zoom);
+        box.IsDropDownOpen = false;
+    }
+
+    private static void SaveExportMenu(MainWindow main, string folder, string name)
+    {
+        // Render the real menu and its template without moving keyboard focus to a screen popup.
+        var menu = main.BuildExportMenu();
+        var zoom = ((ScaleTransform)menu.LayoutTransform).ScaleX;
+        menu.LayoutTransform = Transform.Identity;
+        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        menu.Arrange(new Rect(menu.DesiredSize));
+        SaveElement(menu, folder, name, main.Background, zoom);
+    }
+
+    private static async Task VerifyRecordingExport(AppModel model, MainWindow main, string id, string source, string folder)
+    {
+        var button = main.ExportBtn;
+        var menu = button.ContextMenu;
+        var openArgs = typeof(ContextMenuEventArgs).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [typeof(object), typeof(bool)], null)!;
+        MenuItem? Entry(string key) => menu.Items.OfType<MenuItem>().SingleOrDefault(item => Equals(item.Header, L.T(key)));
+        const string saveLabel = "另存录音…";
+        const string missing = "本地录音已不存在。";
+        static void Check(bool condition, string failure)
+        {
+            if (!condition) throw new InvalidOperationException(failure);
+        }
+        void Prepare(bool left)
+        {
+            if (left)
+            {
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+                Check(menu.IsOpen, "Left click did not open Export.");
+                menu.IsOpen = false;
+            }
+            else
+            {
+                // Raise the actual opening event without a global mouse click or a system popup.
+                var args = (ContextMenuEventArgs)openArgs.Invoke([button, true]);
+                button.RaiseEvent(args);
+                Check(!args.Handled, "Right-click menu opening was suppressed.");
+            }
+        }
+
+        var bytes = File.ReadAllBytes(source);
+        var saved = source + ".fixture";
+        var destination = Path.Combine(folder, "export-verification.wav");
+        var toasts = new List<string>();
+        var picks = 0;
+        void OnToast(string message) => toasts.Add(message);
+        model.Toast += OnToast;
+        try
+        {
+            Prepare(left: true);
+            Check(Entry("打开录音文件") != null && Entry("在文件夹中显示") != null && Entry(saveLabel) != null,
+                "Left opening did not show the recording group.");
+            var stale = Entry(saveLabel)!;
+            File.Move(source, saved);
+            stale.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, stale));
+            Check(toasts.SequenceEqual([L.T(missing)]), "Missing archive did not yield the recording notice.");
+
+            Prepare(left: false);
+            Check(Entry(saveLabel) == null && Entry("打开录音文件") == null, "Right opening kept stale recording actions.");
+            File.Move(saved, source);
+            Prepare(left: false);
+            Check(Entry(saveLabel) != null, "Right opening missed a newly available recording.");
+            File.Move(source, saved);
+            Prepare(left: true);
+            Check(Entry(saveLabel) == null, "Left opening kept stale recording actions.");
+            File.Move(saved, source);
+
+            await main.SaveRecording(id, source, picker =>
+            {
+                picks++;
+                Check(picker.OverwritePrompt && picker.AddExtension && picker.DefaultExt == "wav"
+                    && Path.GetExtension(picker.FileName) == ".wav", "The native picker did not preserve the archive type or confirm overwrite.");
+                picker.FileName = destination;
+                return false;
+            });
+            Check(picks == 1 && !File.Exists(destination) && File.ReadAllBytes(source).SequenceEqual(bytes)
+                && toasts.Count == 1, "Cancelling the chooser changed files or showed a failure.");
+
+            await main.SaveRecording(id, source, picker =>
+            {
+                picker.FileName = destination;
+                File.Move(source, saved);
+                return true;
+            });
+            Check(toasts.SequenceEqual([L.T(missing), L.T(missing)]) && !File.Exists(destination),
+                "Removing the archive during selection did not stop export.");
+            File.Move(saved, source);
+            await main.SaveRecording(id, source, picker => { picker.FileName = destination; return true; });
+            Check(File.ReadAllBytes(destination).SequenceEqual(bytes) && File.ReadAllBytes(source).SequenceEqual(bytes),
+                "Ordinary export did not preserve the WAV bytes.");
+            File.WriteAllText(Path.Combine(folder, "recording-export-verification.txt"),
+                "PASS: alternating left/right opening refreshed recording actions; missing before and during save, cancelled chooser, and WAV byte-for-byte copy passed. Native dialog not displayed.");
+        }
+        finally
+        {
+            if (File.Exists(saved)) File.Move(saved, source);
+            File.Delete(destination);
+            model.Toast -= OnToast;
+        }
+    }
+
+    private static void VerifyGlossaryReview(AppModel model, string project, string folder)
+    {
+        var fixture = new[]
+        {
+            new TermReviewCandidate("Fixture original", "", ["discarded alias"], project, [GlossaryReview.Source("fixture", project, "Fixture original")]),
+            new TermReviewCandidate("Fixture global", "", [], project, [GlossaryReview.Source("fixture", project, "Fixture global")]),
+            new TermReviewCandidate("Fixture unselected", "", [], project, [GlossaryReview.Source("fixture", project, "Fixture unselected")]),
+        };
+        var cancelled = new GlossaryCandidatesWindow(model, fixture);
+        Prepare(cancelled);
+        Elements<System.Windows.Controls.TextBox>(cancelled).First().Text = "Fixture cancelled";
+        Elements<System.Windows.Controls.Button>(cancelled).First(b => Equals(b.Content, L.T("取消")))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        if (model.Glossary.TermsIn(project).Any(t => t.Text == "Fixture cancelled")) throw new InvalidOperationException("Review cancellation wrote a term.");
+
+        var batch = new GlossaryCandidatesWindow(model, fixture);
+        Prepare(batch);
+        var inputs = Elements<System.Windows.Controls.TextBox>(batch).ToArray();
+        inputs[0].Text = "Fixture edited";
+        inputs[1].Clear();
+        var picks = Elements<System.Windows.Controls.CheckBox>(batch).ToArray();
+        picks[1].IsChecked = true;
+        Elements<System.Windows.Controls.ComboBox>(batch).ElementAt(1).SelectedValue = "";
+        var submit = Elements<System.Windows.Controls.Button>(batch).First(b => Equals(b.Content, L.F("加入所选（{0}）", 2)));
+        submit.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        if (batch.SavedCount != 2 || model.GlossaryReview.Linked(fixture[0].Sources[0], model.Glossary) is not { Term.Text: "Fixture edited", Term.Misheard.Count: 0 } ||
+            !model.Glossary.Terms.Any(t => t.Text == "Fixture global") || model.Glossary.TermsIn(project).Any(t => t.Text == "Fixture unselected"))
+            throw new InvalidOperationException("Review submission did not respect edited fields, scope or selection.");
+        Save(batch, folder, "glossary-review-saved");
+    }
+
+    private static void VerifyGlossaryPromotion(AppModel model, string project, string folder)
+    {
+        var word = new GlossaryTerm { Text = "Promote fixture" };
+        if (model.Glossary.SaveIn(project, word) != GlossaryWriteResult.Saved) throw new InvalidOperationException("Could not seed project term.");
+        var editor = new GlossaryWindow(model, initialProject: project, termId: word.Id);
+        Prepare(editor);
+        void Respond(bool confirm)
+        {
+            DriveModal<Dialog>(editor.PromoteBtn, dialog =>
+            {
+                if (dialog.Title != L.T("提升为全局词条？")) throw new InvalidOperationException("Missing promotion confirmation.");
+                if (!confirm) SaveElement((FrameworkElement)dialog.Content, folder, "glossary-promote-confirm", Brushes.White);
+                Click(Elements<System.Windows.Controls.Button>(dialog).Single(b => Equals(b.Content, L.T(confirm ? "确认提升" : "取消"))));
+            });
+        }
+        Respond(false);
+        if (!model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || model.Glossary.Terms.Any(t => t.Id == word.Id))
+            throw new InvalidOperationException("Rejected promotion changed the glossary.");
+        Respond(true);
+        if (model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || !model.Glossary.Terms.Any(t => t.Id == word.Id && t.Enabled))
+            throw new InvalidOperationException("Confirmed promotion did not move the enabled word.");
+        editor.Close();
+    }
+
+    private static void VerifyKnownGlossaryEdits(AppModel model, MainWindow main, string folder)
+    {
+        var word = new GlossaryTerm { Text = "Known fixture" };
+        if (model.Glossary.SaveIn(null, word) != GlossaryWriteResult.Saved) throw new InvalidOperationException("Could not seed known term.");
+        var note = new NoteTerm { Name = word.Text };
+        var cardSource = GlossaryReview.Source("card-fixture", null, word.Text);
+        var card = (System.Windows.Controls.Button)main.LearnButton(cardSource.Session, note)!;
+        DriveModal<GlossaryWindow>(card, editor =>
+        {
+            editor.TextBox.Text = "Discard this rename";
+            Click(editor.CancelEditBtn);
+        });
+        if (model.GlossaryReview.Linked(cardSource, model.Glossary) != null || !model.Glossary.Terms.Any(t => t.Text == word.Text))
+            throw new InvalidOperationException("Cancel saved the candidate association or word.");
+        // The glossary may persist successfully even when the review sidecar cannot be replaced.
+        var reviewTemp = Path.Combine(Paths.Roaming, "glossary-review.json.tmp");
+        Directory.CreateDirectory(reviewTemp);
+        try
+        {
+            DriveModal<GlossaryWindow>(card, editor =>
+            {
+                editor.TextBox.Text = "Saved without association";
+                Click(editor.SaveBtn);
+                if (editor.SavedText.Text != L.F("已写入{0}，候选状态未保存；可重试。", L.T("全局词库")))
+                    throw new InvalidOperationException("The editor hid the review write error.");
+            });
+            if (model.GlossaryReview.Linked(cardSource, model.Glossary) != null ||
+                !model.Glossary.Terms.Any(t => t.Text == "Saved without association"))
+                throw new InvalidOperationException("Review failure did not leave only the successfully saved term.");
+        }
+        finally { Directory.Delete(reviewTemp); }
+        DriveModal<GlossaryWindow>(card, editor =>
+        {
+            editor.TextBox.Text = "Card renamed";
+            Click(editor.SaveBtn);
+        });
+        if (model.GlossaryReview.Linked(cardSource, model.Glossary) is not { Term.Text: "Card renamed" })
+            throw new InvalidOperationException("The notes card lost the renamed word.");
+
+        var sessions = new[] { "batch fixture A", "batch fixture B" }.Select(id => new Session
+        {
+            Id = id, Notes = new MeetingNotes { Terms = [new() { Name = "Card renamed" }] },
+        }).ToArray();
+        var candidates = model.GlossaryReview.Collect(sessions, s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>(), includeKnown: true);
+        var review = new GlossaryCandidatesWindow(model, candidates);
+        Prepare(review);
+        var edit = Elements<System.Windows.Controls.Button>(review).Single(b => Equals(b.Content, L.T("编辑词条…")));
+        DriveModal<GlossaryWindow>(edit, editor =>
+        {
+            editor.TextBox.Text = "Batch renamed";
+            Click(editor.SaveBtn);
+            Save(editor, folder, "glossary-review-edit-known", keepOpen: true);
+        });
+        if (candidates.Single().Sources.Any(source => model.GlossaryReview.Linked(source, model.Glossary) is not { Term.Text: "Batch renamed" }) ||
+            model.GlossaryReview.Linked(cardSource, model.Glossary) is not { Term.Text: "Batch renamed" } ||
+            model.GlossaryReview.Collect(sessions, s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>()).Count != 0)
+            throw new InvalidOperationException("A renamed known batch entry reappeared or lost an association.");
+        review.Close();
+    }
+
+    private static void Click(System.Windows.Controls.Button button) =>
+        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+
+    private static void DriveModal<T>(System.Windows.Controls.Button entry, Action<T> drive) where T : Window
+    {
+        Exception? error = null;
+        var action = entry.Dispatcher.InvokeAsync(() =>
+        {
+            var window = Application.Current.Windows.OfType<T>().Last(w => w.IsVisible);
+            try { drive(window); }
+            catch (Exception e) { error = e; }
+            finally { if (window.IsVisible) window.Close(); }
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Click(entry);
+        if (action.Status == System.Windows.Threading.DispatcherOperationStatus.Pending)
+        {
+            action.Abort();
+            throw new InvalidOperationException($"The entry did not open {typeof(T).Name}.");
+        }
+        if (error != null) throw new InvalidOperationException($"Could not exercise {typeof(T).Name}.", error);
+    }
+
+    private static IEnumerable<T> Elements<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) yield return match;
+        foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach (var descendant in Elements<T>(child)) yield return descendant;
+    }
+
+    private static void VerifyAsrBinding(string folder)
+    {
+        var settings = new AppSettings { AsrBackend = AsrBackends.OpenAi,
+            OpenAiAsrBaseUrl = "https://FIXTURE.invalid/v1/", OpenAiAsrModel = "fixture-model" };
+        var newKeyId = "fixture-new-openai";
+        const string original = "synthetic-old-key", replacement = "synthetic-new-key";
+        if (!AIKey.Save(OpenAiSpeechRecognizer.KeyId, original) || !AIKey.Save(newKeyId, replacement))
+            throw new InvalidOperationException("Isolated DPAPI fixture setup failed");
+        try
+        {
+            var confirmed = AppModel.CaptureMediaRecognitionRoute(settings).Cloud!;
+            if (confirmed.Destination != "OpenAI 兼容 (https://fixture.invalid/v1/audio/transcriptions)"
+                && !confirmed.Destination.EndsWith("(https://fixture.invalid/v1/audio/transcriptions)"))
+                throw new InvalidOperationException("Legacy endpoint normalization failed");
+            if (confirmed.ConfirmedKey?.Invoke() != original)
+                throw new InvalidOperationException("Legacy credential not read for the unchanged route");
+            var changed = confirmed with { Address = "https://fixture.invalid/v2" };
+            if (AppModel.ReadBoundKey(settings, changed) != null)
+                throw new InvalidOperationException("Same-host path change inherited the legacy key");
+            settings.OpenAiAsrBaseUrl = changed.Address;
+            settings.WindowsAsrCredentials = new() { [AsrBackends.OpenAi] = new(newKeyId, changed.CredentialDestination!) };
+            if (AppModel.ReadBoundKey(settings, confirmed) != null || AppModel.ReadBoundKey(settings, changed) != replacement
+                || confirmed.ConfirmedKey?.Invoke() != original)
+                throw new InvalidOperationException("Changed destination mutated the confirmed request or its key");
+            File.WriteAllText(Path.Combine(folder, "asr-binding-verification.txt"),
+                "Isolated synthetic DPAPI: legacy route, canonical endpoint, same-host path change, and confirmed key snapshot passed.");
+        }
+        finally
+        {
+            AIKey.Remove(OpenAiSpeechRecognizer.KeyId);
+            AIKey.Remove(newKeyId);
+        }
+    }
+
+    private static async Task VerifyRecordingTranscript(AppModel model, MainWindow main, string id, string folder)
+    {
+        var language = L.Language;
+        var backend = model.Settings.AsrBackend;
+        var baseUrl = model.Settings.OpenAiAsrBaseUrl;
+        var asrModel = model.Settings.OpenAiAsrModel;
+        var sync = model.Settings.Sync.Enabled;
+        var previous = model.Store.Snapshot(id)!;
+        var group = model.Store.GroupOf(id);
+        void Check(bool condition, string failure) { if (!condition) throw new InvalidOperationException(failure); }
+        try
+        {
+            L.SetLanguage("zh-CN");
+            Check(main.RecordingTranscriptButton.Visibility == Visibility.Visible, "entry missing from transcript tab");
+            var archived = AudioArchive.Identify(model.Store.SessionFolder(id))!;
+            var missing = model.Store.Import(new Session { Id = "snapshot-no-audio", Title = "演示：没有录音", StartedAt = DateTime.UtcNow.AddHours(-2), EndedAt = DateTime.UtcNow.AddHours(-1), Lines = [new() { Id = "fixture", Src = "演示用逐字稿" }] });
+            Save(main.OpenRecordingTranscript(missing, show: false)!, folder, "retranscribe-missing-zh");
+            model.Store.Delete(missing);
+            model.Glossary.SaveIn(group, new() { Text = "目标项目词", Misheard = ["错听词"] });
+            model.Glossary.SaveIn(null, new() { Text = "全局补充词", Misheard = ["错听词"] });
+            var other = model.Store.CreateGroup("并发项目演示");
+            model.Glossary.SaveIn(other.Id, new() { Text = "其他项目词" });
+            var local = main.OpenRecordingTranscript(id, show: false)!;
+            model.Glossary.SaveIn(group, new() { Text = "确认后新增词" });
+            Save(local, folder, "retranscribe-local-zh", keepOpen: true);
+            var sample = new Session { Lines = [new() { Id = "demo-retranscribed", T = 0.2, Src = "今天先确认网关配置，再跑一轮压测。" }] };
+            var cancellation = local.Run(false, recognize: async (_, _, _, token, _) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return sample;
+            });
+            local.Cancel();
+            await cancellation;
+            Check(local.Change(false, () => true) == null, "a canceled run yielded an adoptable draft");
+            await local.Run(false, recognize: (route, path, p, token, vocabulary) =>
+            {
+                Check(route.Cloud == null && path == archived.Path, "local route did not use archived recording");
+                Check(vocabulary.Fix("错听词").Text == "目标项目词" && vocabulary.Hotwords.Contains("全局补充词")
+                    && !vocabulary.Hotwords.Contains("其他项目词") && !vocabulary.Hotwords.Contains("确认后新增词"), "target vocabulary was not frozen and scoped");
+                p.Report(0.6);
+                return Task.FromResult(sample);
+            });
+            Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "preview changed original");
+            Check(local.Change(false, () => false) == null, "apply refusal was not respected");
+            Save(local, folder, "retranscribe-preview-zh", keepOpen: true);
+            Check(local.Change(false, () => true) == SessionStore.TranscriptChange.Success, "cannot apply preview");
+            Check(model.Store.Get(id)!.Lines[0].Id == "demo-retranscribed" && model.Store.GroupOf(id) == group, "apply changed project or missed original ID");
+            var restore = main.OpenRecordingTranscript(id, show: false)!;
+            Check(restore.Change(true, () => true) == SessionStore.TranscriptChange.Success, "cannot restore previous transcript");
+            Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "restore missed original transcript");
+
+            L.SetLanguage("en");
+            model.Settings.AsrBackend = HuiYi.Speech.AsrBackends.OpenAi;
+            model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19571/v1";
+            model.Settings.OpenAiAsrModel = "isolated-asr";
+            var cloud = main.OpenRecordingTranscript(id, show: false)!;
+            cloud.Width = 520;
+            Save(cloud, folder, "retranscribe-cloud-en-narrow", keepOpen: true);
+            var requests = 0;
+            await cloud.Run(false, confirmation: message =>
+            {
+                Check(message.Contains("127.0.0.1:19571/v1/audio/transcriptions") && message.Contains("isolated-asr") && message.Contains("vocabulary hints"), "incomplete consent");
+                return false;
+            }, recognize: (_, _, _, _, _) => { requests++; return Task.FromResult(sample); });
+            Check(requests == 0, "cloud refusal invoked recognition");
+            model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19572/v1";
+            await cloud.Run(false, confirmation: _ => true, recognize: (route, _, _, _, _) =>
+            {
+                Check(route.Cloud!.Destination.Contains("19571"), "destination changed after the preview opened");
+                return Task.FromException<Session>(new IOException("fixture failure"));
+            });
+            Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "cloud failure changed original");
+            Save(cloud, folder, "retranscribe-cloud-failed-en-narrow", keepOpen: true);
+            await cloud.Run(true, recognize: (route, _, _, _, _) =>
+            {
+                Check(route.Cloud == null, "explicit local retry used cloud");
+                return Task.FromResult(sample);
+            });
+            model.Settings.Sync.Enabled = true;
+            cloud.Refresh();
+            Save(cloud, folder, "retranscribe-sync-en-narrow", keepOpen: true);
+            Check(cloud.Change(false, () => true) == SessionStore.TranscriptChange.SyncEnabled, "sync did not block apply");
+            cloud.Close();
+            model.Settings.Sync.Enabled = false;
+            var host = new Window { Width = 100, Height = 100 };
+            Prepare(host);
+            var owned = main.OpenRecordingTranscript(id, show: false)!;
+            owned.Owner = host;
+            Prepare(owned);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var cancelled = false;
+            var closing = owned.Run(false, confirmation: _ => true, recognize: async (_, _, progress, token, _) =>
+            {
+                entered.TrySetResult();
+                try { await Task.Delay(Timeout.Infinite, token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { cancelled = true; progress.Report(0.9); throw; }
+                return sample;
+            });
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            host.Close();
+            await closing.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(cancelled && owned.Change(false, () => true) == null, "owner close did not cancel the active request");
+            File.WriteAllText(Path.Combine(folder, "retranscribe-verification.txt"), "Synthetic archive: entry, no recording, cancellation, local preview, apply refusal, adopt, restore, fixed cloud destination, cloud refusal/failure, local retry and sync blocking passed.");
+        }
+        finally
+        {
+            model.Settings.Sync.Enabled = sync;
+            model.Settings.AsrBackend = backend;
+            model.Settings.OpenAiAsrBaseUrl = baseUrl;
+            model.Settings.OpenAiAsrModel = asrModel;
+            L.SetLanguage(language);
+        }
+    }
+
     private static void Prepare(Window w)
     {
         w.ShowActivated = false;
@@ -202,25 +686,27 @@ public static class Snapshot
         w.UpdateLayout();
     }
 
-    private static void Save(Window w, string folder, string name, bool keepOpen = false)
+    private static void Save(Window w, string folder, string name, bool keepOpen = false, bool showWindowOpacity = false)
     {
         Prepare(w);
         w.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         // A transparent window shows on the desktop: give it a neutral backdrop.
         var back = w.AllowsTransparency ? new SolidColorBrush(Color.FromRgb(0x6B, 0x70, 0x80)) : w.Background;
-        SaveElement((FrameworkElement)w.Content, folder, name, back);
+        SaveElement((FrameworkElement)w.Content, folder, name, back, opacity: showWindowOpacity ? w.Opacity : 1);
         if (!keepOpen) w.Close();
     }
 
-    private static void SaveElement(FrameworkElement root, string folder, string name, Brush back)
+    private static void SaveElement(FrameworkElement root, string folder, string name, Brush back, double zoom = 1, double opacity = 1)
     {
-        var width = (int)Math.Ceiling(root.ActualWidth);
-        var height = (int)Math.Ceiling(root.ActualHeight);
+        var width = (int)Math.Ceiling(root.ActualWidth * zoom);
+        var height = (int)Math.Ceiling(root.ActualHeight * zoom);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
             dc.DrawRectangle(back, null, new Rect(0, 0, width + 40, height + 40));
+            dc.PushOpacity(opacity);
             dc.DrawRectangle(new VisualBrush(root), null, new Rect(20, 20, width, height));
+            dc.Pop();
         }
         // HUIYI_SNAPSHOT_SCALE=2: sharp captures for a 1080p film or a retina README.
         var scale = double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SCALE"), out var s) && s > 0 ? s : 1;
