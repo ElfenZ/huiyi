@@ -94,8 +94,8 @@ public sealed partial class AppModel
     public bool IsListening => Meeting?.IsListening == true;
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
-    public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => ActiveAsrBackend == AsrBackends.Local ? Models.IsReady(ActiveAsrModel) : Models.IsVadReady;
+    public AsrModel ActiveAsrModel => AppSettings.AsrChoiceLocalModel(EffectiveRealtimeChoice) ?? AsrModels.Parse(Settings.AsrModel);
+    public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice) && Models.IsVadReady;
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -164,7 +164,7 @@ public sealed partial class AppModel
         {
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-            if (ModelsReady) loading = Task.Run(Load);
+            if (ModelsReady) _ = EnsureRealtimeEngines(RealtimeChoice);
             ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
@@ -179,18 +179,23 @@ public sealed partial class AppModel
 
     /// Loads the active speech recognizer and builds the engines that need it.
     private sealed record AsrEngines(ISpeechRecognizer Recognizer, Recognizer? EchoOnly,
-        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak) : IDisposable
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, AsrModel? HeldModel) : IDisposable
     {
         public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
     }
 
-    private void Load() => InstallEngines(PrepareEngines(ActiveAsrBackend == AsrBackends.Local
-        ? null : CaptureCloudAsrRoute(Settings, ActiveAsrBackend)));
-
-    private AsrEngines PrepareEngines(CloudAsrRoute? route)
+    private void LoadRealtimeEngines(string choice)
     {
-        var asrModel = ActiveAsrModel;
-        var asrLang = Settings.AsrLanguage;
+        var backend = AppSettings.AsrChoiceRemoteBackend(choice);
+        InstallEngines(PrepareEngines(backend == null ? null : CaptureCloudAsrRoute(Settings, backend), choice));
+    }
+
+    private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
+    {
+        choice ??= route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend);
+        var baseline = AsrModels.Parse(Settings.AsrModel);
+        var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
+        var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
         var language = route == null ? asrLang : route.Language;
         var (rec, local) = LoadRecognizer(asrModel, asrLang, route);
         // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
@@ -233,7 +238,7 @@ public sealed partial class AppModel
             if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
         });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-        meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+        meeting.StateChanged += () => Ui(() => { StateChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
@@ -248,14 +253,16 @@ public sealed partial class AppModel
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
-        speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
+        speak.StateChanged += () => Ui(() => { SpeakChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak);
+        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak, choice, local?.Model);
     }
 
     private void InstallEngines(AsrEngines engines)
     {
+        loadedRealtimeChoice = engines.Choice;
+        loadedLocalModel = engines.HeldModel;
         listenEngine = engines.Listen;
         echoOnlyRecognizer = engines.EchoOnly;
         Recognizer = engines.Recognizer;
@@ -269,6 +276,8 @@ public sealed partial class AppModel
         var oldListen = listenEngine;
         var oldPrints = voiceprints;
         var oldEcho = echoOnlyRecognizer;
+        loadedRealtimeChoice = null;
+        loadedLocalModel = null;
         echoOnlyRecognizer = null;
         Recognizer = null;
         listenEngine = null;
@@ -286,6 +295,9 @@ public sealed partial class AppModel
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
         if (AsrBusy) return false;
+        Settings.AsrTranscribeChoice ??= Settings.OnboardingDone ? TranscribeChoice : AppSettings.LocalAsrChoice(nextModel);
+        if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == null)
+            Settings.AsrRealtimeChoice = AppSettings.LocalAsrChoice(nextModel);
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
@@ -295,29 +307,19 @@ public sealed partial class AppModel
     /// Deletes a non-active ASR model's files to free disk space.
     public bool DeleteAsrModel(AsrModel target)
     {
-        if (!CanDeleteAsrModel(target)) return false;
-        Models.DeleteAsr(target);
+        lock (transcribeGate)
+        {
+            if (!CanDeleteAsrModel(target)) return false;
+            Models.DeleteAsr(target);
+        }
         StateChanged?.Invoke();
         return true;
     }
 
     /// Makes sure the engines exist: false when the models still need downloading.
-    public async Task<bool> EnsureEngines()
-    {
-        if (applyingWindowsAsr) return false;
-        if (Meeting != null) return true;
-        if (!ModelsReady) return false;
-        loading ??= Task.Run(Load);
-        try { await loading; }
-        catch (Exception e)
-        {
-            loading = null;
-            Log.Debug($"app: recognizer failed {e.Message}");
-            Toast?.Invoke(L.T("识别模型加载失败：") + e.Message);
-            return false;
-        }
-        return Meeting != null;
-    }
+    public Task<bool> EnsureEngines() => applyingWindowsAsr ? Task.FromResult(false)
+        : (IsListening || AsrBusy) && Meeting != null ? Task.FromResult(true)
+        : EnsureRealtimeEngines(RealtimeChoice);
 
     /// Developer switch (--feed): listen to this audio file instead of the PC, at real speed.
     public string? FeedFile { get; set; }
@@ -325,10 +327,11 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? project = null)
+    public async Task<bool> StartListening(string? project = null, string? choice = null)
     {
         if (IsListening) return true;
-        if (!await EnsureEngines()) return false;
+        if (choice != null && !IsAsrChoiceReady(choice)) return false;
+        if (!await EnsureRealtimeEngines(choice ?? RealtimeChoice)) return false;
         if (IsListening) return true;
         IAudioSource source;
         if (FeedFile != null)
@@ -690,7 +693,7 @@ public sealed partial class AppModel
 
     private async Task PressSpeak()
     {
-        if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
+        if (!(IsListening ? await EnsureEngines() : await EnsureRealtimeEngines(RealtimeChoice))) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
         lock (transcribeGate)
         {
             if (separateTranscriber || applyingWindowsAsr)

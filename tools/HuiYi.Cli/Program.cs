@@ -30,6 +30,7 @@ var cmd = args.FirstOrDefault() ?? "help";
 var cliSettings = AppSettings.Load();
 var models = new ModelStore { PreferChinaMirror = cliSettings.ChinaMirror };
 var modelOverride = Environment.GetEnvironmentVariable("HUIYI_ASR");
+// Transcribe is always on-device; a cloud selection resolves to the local baseline.
 var asrModel = cmd == "transcribe" && string.IsNullOrWhiteSpace(modelOverride)
     ? cliSettings.LocalTranscribeModel() : AsrModels.Parse(modelOverride);
 var asrLang = Environment.GetEnvironmentVariable("HUIYI_ASR_LANG");

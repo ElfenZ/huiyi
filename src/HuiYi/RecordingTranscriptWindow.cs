@@ -13,8 +13,6 @@ internal sealed class RecordingTranscriptWindow : Window
     private readonly AppModel model;
     private readonly Store.TranscriptPreview original;
     private readonly AudioArchive.Identity? archive;
-    private readonly AppModel.MediaRecognitionRoute route;
-    private readonly SpeechVocabulary vocabulary, localVocabulary;
     private readonly TextBlock routeText = Text(), status = Text(), sync = Text();
     private readonly Button start, retry, apply, restore, close;
     private readonly ProgressBar progress = new() { Height = 5, Maximum = 1, Visibility = Visibility.Collapsed };
@@ -29,9 +27,6 @@ internal sealed class RecordingTranscriptWindow : Window
         this.model = model;
         this.original = original;
         archive = AudioArchive.Identify(model.Store.SessionFolder(SessionId));
-        route = model.CaptureMediaRecognitionRoute();
-        vocabulary = model.CaptureRecordingVocabulary(SessionId, route);
-        localVocabulary = route.Cloud == null ? vocabulary : model.CaptureRecordingVocabulary(SessionId, route with { Cloud = null });
         UiText.Set(this, "Title", () => L.T("重新转录录音"));
         Width = 820;
         Height = 620;
@@ -44,7 +39,7 @@ internal sealed class RecordingTranscriptWindow : Window
         root.Children.Add(header);
         header.Children.Add(new TextBlock { Text = original.Meeting.DisplayTitle, FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         header.Children.Add(routeText);
-        DescribeRoute(route);
+        DescribeRoute(model.CaptureMediaRecognitionRoute(sessionId: SessionId));
         header.Children.Add(UiText.Bind(Text(), ("Text", () => L.T("新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。"))));
         header.Children.Add(sync);
         var footer = new StackPanel { Margin = new(0, 10, 0, 0) };
@@ -149,7 +144,7 @@ internal sealed class RecordingTranscriptWindow : Window
         if (closed || running != null || stale || archive == null) return;
         if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
-        var use = local ? route with { Cloud = null } : route;
+        var use = model.CaptureMediaRecognitionRoute(sessionId: SessionId, localOnly: local);
         DescribeRoute(use);
         if (use.Cloud is { } cloud)
         {
@@ -180,8 +175,8 @@ internal sealed class RecordingTranscriptWindow : Window
                 progress.Value = value;
             });
             var result = recognize == null
-                ? await model.TranscribeMedia(use, archive.Path, reporter, token, null, local ? localVocabulary : vocabulary)
-                : await recognize(use, archive.Path, reporter, token, local ? localVocabulary : vocabulary);
+                ? await model.TranscribeMedia(use, archive.Path, reporter, token, null, archived: true)
+                : await recognize(use, archive.Path, reporter, token, use.Vocabulary!);
             token.ThrowIfCancellationRequested();
             if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
             if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }

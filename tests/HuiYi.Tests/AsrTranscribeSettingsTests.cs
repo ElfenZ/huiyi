@@ -3,27 +3,109 @@ using HuiYi.Speech;
 
 namespace HuiYi.Tests;
 
-public class AsrTranscribeSettingsTests
+[Collection("AI key store")]
+public class AsrTranscribeSettingsTests : IDisposable
 {
-    [Fact]
-    public void OldSettingsFollowTheLiveModel()
+    private readonly string oldRoaming = Paths.Roaming, oldLocal = Paths.Local;
+    private readonly string fixture = Directory.CreateTempSubdirectory("huiyi-asr-settings-").FullName;
+    private string FilePath => Path.Combine(fixture, "settings.json");
+
+    public AsrTranscribeSettingsTests() => Paths.Local = Paths.Roaming = fixture;
+
+    [Theory]
+    [InlineData("local", "follow", "local:whisper-small", "local:whisper-small")]
+    [InlineData("local", "sensevoice", "local:whisper-small", "local:sensevoice")]
+    [InlineData("soniox", "follow", "remote:soniox", "remote:soniox")]
+    [InlineData("soniox", "sensevoice", "remote:soniox", "local:sensevoice")]
+    [InlineData("soniox", null, "remote:soniox", "remote:soniox")]
+    [InlineData("unknown", "unknown", "local:whisper-small", "local:whisper-small")]
+    [InlineData(null, null, "local:whisper-small", "local:whisper-small")]
+    public void MigratesLegacyChoicesOnce(string? backend, string? transcribe, string realtime, string transcription)
     {
-        var settings = JsonSerializer.Deserialize<AppSettings>("""{"asrModel":"whisper-small"}""", Json.Options)!;
-        Assert.Equal(AppSettings.FollowLiveAsr, settings.AsrTranscribeModel);
-        Assert.Null(settings.ExplicitTranscribeModel());
-        Assert.Equal(AsrModel.WhisperSmall, settings.LocalTranscribeModel());
-        settings.AsrModel = "sensevoice";
-        Assert.Equal(AsrModel.SenseVoice, settings.LocalTranscribeModel());
+        WriteOld(backend, transcribe);
+        var first = AppSettings.Load();
+        Assert.Equal(realtime, first.AsrRealtimeChoice);
+        Assert.Equal(transcription, first.AsrTranscribeChoice);
+        Assert.Equal("whisper-small", first.AsrModel);
+        Assert.Equal("ja", first.AsrLanguage);
+        var bytes = File.ReadAllText(FilePath);
+        Assert.Equal(transcription, AppSettings.Load().AsrTranscribeChoice);
+        Assert.Equal(bytes, File.ReadAllText(FilePath));
     }
 
     [Fact]
-    public void ExplicitLocalModelSurvivesRoundTripAndCloudBackendChanges()
+    public void PreservesExistingChoiceAndMigratesOnlyMissingOne()
     {
-        var settings = new AppSettings { AsrModel = "sensevoice", AsrTranscribeModel = "qwen3-asr-1.7b" };
-        var restored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings, Json.Options), Json.Options)!;
-        restored.AsrBackend = AsrBackends.Soniox;
-        Assert.Equal(AsrModel.Qwen3Asr17B, restored.ExplicitTranscribeModel());
-        Assert.Equal(AsrModel.Qwen3Asr17B, restored.LocalTranscribeModel());
-        Assert.Equal("sensevoice", restored.AsrModel);
+        File.WriteAllText(FilePath, """{"asrRealtimeChoice":"remote:volc","asrBackend":"local","asrModel":"whisper-small"}""");
+        var first = AppSettings.Load();
+        Assert.Equal("remote:volc", first.AsrRealtimeChoice);
+        Assert.Equal("remote:volc", first.AsrTranscribeChoice);
+        Assert.Equal("volc", first.AsrBackend);
+        File.WriteAllText(FilePath, """{"asrTranscribeChoice":"local:sensevoice","asrBackend":"soniox"}""");
+        var second = AppSettings.Load();
+        Assert.Equal("remote:soniox", second.AsrRealtimeChoice);
+        Assert.Equal("local:sensevoice", second.AsrTranscribeChoice);
+    }
+
+    [Fact]
+    public void FailedWritebackReturnsMigratedValuesAndRetriesOnNextRead()
+    {
+        WriteOld("soniox", "follow");
+        using (File.Open(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal("remote:soniox", AppSettings.Load().AsrTranscribeChoice);
+            Assert.DoesNotContain("asrTranscribeChoice", File.ReadAllText(FilePath));
+        }
+        Assert.Equal("remote:soniox", AppSettings.Load().AsrTranscribeChoice);
+        Assert.Contains("asrTranscribeChoice", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void LegacyOpenAiSlotAndTimeoutDoNotChangeAndroidOrCliBehavior()
+    {
+        File.WriteAllText(FilePath, """
+            {"asrBackend":"openai-compatible","asrModel":"whisper-small","useRemoteAsr":true,
+             "remoteAsr":{"provider":"deepseek","model":"android-model"},
+             "openAiAsrBaseUrl":"https://api.groq.com/openai/v1","openAiAsrModel":"groq-model",
+             "windowsAsrCredentials":{"openai-compatible":{"keyId":"synthetic-id","destination":"https://api.groq.com/openai/v1/audio/transcriptions"}},
+             "windowsAsrTimeoutSeconds":33}
+            """);
+        var settings = AppSettings.Load();
+        Assert.Equal(RemoteAsrPresets.Groq, settings.SelectedOpenAiPreset());
+        var slot = Assert.Single(settings.WindowsOpenAiSlots!).Value;
+        Assert.Equal("groq-model", slot.Model);
+        Assert.Equal("synthetic-id", slot.Credential!.KeyId);
+        Assert.All(AsrBackends.Remote, id => Assert.Equal(33, settings.AsrTimeout(id)));
+        Assert.True(settings.UseRemoteAsr);
+        Assert.Equal("android-model", settings.RemoteAsr.Model);
+        Assert.Equal("whisper-small", settings.AsrModel);
+        Assert.Equal(AsrModel.WhisperSmall, settings.LocalTranscribeModel());
+        settings.AsrTranscribeChoice = "local:sensevoice";
+        Assert.Equal(AsrModel.SenseVoice, settings.LocalTranscribeModel());
+    }
+
+    [Theory]
+    [InlineData("remote:soniox", null, AsrModel.WhisperSmall)]
+    [InlineData("remote:soniox", AsrModel.WhisperBase, AsrModel.WhisperBase)]
+    [InlineData("local:sensevoice", AsrModel.WhisperBase, AsrModel.SenseVoice)]
+    public void AutomaticRedoAlwaysResolvesALocalModel(string choice, AsrModel? currentLocal, AsrModel expected)
+    {
+        var settings = new AppSettings { AsrTranscribeChoice = choice, AsrModel = "whisper-small" };
+        Assert.Equal(expected, settings.LocalRedoModel(currentLocal));
+    }
+
+    private void WriteOld(string? backend, string? transcribe)
+    {
+        var values = new Dictionary<string, string> { ["asrModel"] = "whisper-small", ["asrLanguage"] = "ja" };
+        if (backend != null) values["asrBackend"] = backend;
+        if (transcribe != null) values["asrTranscribeModel"] = transcribe;
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(values));
+    }
+
+    public void Dispose()
+    {
+        Paths.Roaming = oldRoaming;
+        Paths.Local = oldLocal;
+        Directory.Delete(fixture, recursive: true);
     }
 }

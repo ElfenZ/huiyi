@@ -16,8 +16,8 @@ public partial class SettingsWindow
         try
         {
             AsrTranscribeBox.Items.Clear();
-            var selected = model.Settings.ExplicitTranscribeModel();
-            Add(AppSettings.FollowLiveAsr, "跟随实时模型", selected == null);
+            var selected = AppSettings.AsrChoiceLocalModel(model.TranscribeChoice);
+            Add(AppSettings.FollowLiveAsr, "跟随实时模型", model.TranscribeChoice == model.RealtimeChoice);
             foreach (var info in AsrModels.All.Where(info => model.Models.IsAsrReady(info.Model) && model.Models.IsVadReady))
                 Add(info.Id, info.NameKey, selected == info.Model);
             if (AsrTranscribeBox.SelectedItem == null)
@@ -37,8 +37,8 @@ public partial class SettingsWindow
     private void AsrTranscribe_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (loading || renderingTranscribe || model.AsrBusy || TagOf(AsrTranscribeBox) is not { Length: > 0 } selected) return;
-        model.Settings.AsrTranscribeModel = selected;
-        model.Settings.Save();
+        var choice = selected == AppSettings.FollowLiveAsr ? model.RealtimeChoice : AppSettings.LocalAsrChoice(AsrModels.Parse(selected));
+        model.TrySetTranscribeChoice(choice);
         RenderModels();
     }
 }

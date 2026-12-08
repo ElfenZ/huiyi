@@ -78,10 +78,30 @@ public static partial class Snapshot
                 "post-commit listener fault prevented consistent publication");
         }
         finally { model.StateChanged -= ThrowingObserver; }
+        var currentEngine = model.Recognizer;
+        var currentChoice = model.RealtimeChoice;
+        var groq = new AppModel.CloudAsrRoute(AsrBackends.OpenAi, "en", "fixture-groq", RemoteAsrPresets.Find(RemoteAsrPresets.Groq).DefaultBaseUrl)
+            { PresetId = RemoteAsrPresets.Groq, Timeout = TimeSpan.FromSeconds(25) };
+        SyncCheck(model.TrySaveAsrProvider(groq, "isolated-fixture-groq"), "could not save an inactive preset");
+        SyncCheck(ReferenceEquals(currentEngine, model.Recognizer) && model.RealtimeChoice == currentChoice
+            && model.Settings.SelectedOpenAiPreset() == RemoteAsrPresets.Custom, "saving an inactive preset altered realtime");
+        SyncCheck(AppModel.ReadBoundKey(model.Settings, groq) == "isolated-fixture-groq"
+            && AppModel.ReadBoundKey(model.Settings, next) == newKey
+            && AppModel.ReadBoundKey(model.Settings, groq with { Address = next.Address }) == null, "preset bindings overlapped");
+        var oldTranscribe = model.Settings.AsrTranscribeChoice;
+        try
+        {
+            model.Settings.AsrTranscribeChoice = AppSettings.LocalAsrChoice(AsrModel.WhisperSmall);
+            SyncCheck(!model.CanDeleteAsrModel(AsrModel.WhisperSmall) && !model.DeleteAsrModel(AsrModel.WhisperSmall),
+                "the transcription default did not prevent deletion");
+            var route = model.CaptureMediaRecognitionRoute();
+            SyncCheck(route.Cloud == null && route.LocalModel == AsrModel.WhisperSmall, "transcription did not resolve independently of realtime");
+        }
+        finally { model.Settings.AsrTranscribeChoice = oldTranscribe; }
         File.WriteAllText(Path.Combine(folder, "asr-rollback.txt"),
             "Recognizer factory exception => false; real Windows sharing violation replacing settings.json => false. " +
             "Both preserved settings bytes, old recognizer and meeting identity, DPAPI binding and key; candidate key cleaned up. " +
-            "Throwing StateChanged listener after disk commit => true; new settings, recognizer and binding still published.");
+            "Throwing StateChanged listener after disk commit => true; new settings, recognizer and binding still published. Inactive preset save preserves realtime; preset bindings and transcription deletion protection passed.");
     }
 
     private static async Task VerifySetupTrial(AppModel model, string folder)

@@ -102,15 +102,67 @@ public sealed class AppSettings
     public bool LaunchAtLogin { get; set; }
     /// Prefer China mirror (hf-mirror) when downloading on-device speech models; falls back to official hosts on failure.
     public bool ChinaMirror { get; set; } = true;
-    /// On-device model for live listening and speak-back.
+    /// Local baseline used for Windows fallback and echo recognition, and the Android model.
     public string AsrModel { get; set; } = "sensevoice";
     public const string FollowLiveAsr = "follow";
-    /// Follow the live backend, or use a specific on-device model for media import and post-meeting ASR.
+    /// Legacy Windows setting used only when migrating a missing transcription choice.
     public string AsrTranscribeModel { get; set; } = FollowLiveAsr;
 
     public Speech.AsrModel? ExplicitTranscribeModel() => Speech.AsrModels.All.FirstOrDefault(m =>
         m.Id.Equals(AsrTranscribeModel?.Trim(), StringComparison.OrdinalIgnoreCase))?.Model;
-    public Speech.AsrModel LocalTranscribeModel() => ExplicitTranscribeModel() ?? Speech.AsrModels.Parse(AsrModel);
+    public Speech.AsrModel LocalTranscribeModel() => AsrChoiceLocalModel(TranscribeAsrChoice()) ?? Speech.AsrModels.Parse(AsrModel);
+    public Speech.AsrModel LocalRedoModel(Speech.AsrModel? currentLocal) =>
+        AsrChoiceLocalModel(TranscribeAsrChoice()) ?? currentLocal ?? Speech.AsrModels.Parse(AsrModel);
+    public string? AsrRealtimeChoice { get; set; }
+    public string? AsrTranscribeChoice { get; set; }
+
+    public static string LocalAsrChoice(Speech.AsrModel model) => "local:" + Speech.AsrModels.IdOf(model);
+    public static string RemoteAsrChoice(string backend) => "remote:" + backend;
+    public static Speech.AsrModel? AsrChoiceLocalModel(string? choice) => Speech.AsrModels.All
+        .FirstOrDefault(m => choice == "local:" + m.Id)?.Model;
+    public static string? AsrChoiceRemoteBackend(string? choice) => choice?.StartsWith("remote:", StringComparison.Ordinal) == true
+        && Speech.AsrBackends.Normalize(choice[7..]) != Speech.AsrBackends.Local ? choice[7..] : null;
+
+    public string RealtimeAsrChoice()
+    {
+        var backend = Speech.AsrBackends.Normalize(AsrBackend);
+        return AsrRealtimeChoice ?? (backend == Speech.AsrBackends.Local
+            ? LocalAsrChoice(Speech.AsrModels.Parse(AsrModel)) : RemoteAsrChoice(backend));
+    }
+    public string TranscribeAsrChoice() => AsrTranscribeChoice ?? (ExplicitTranscribeModel() is { } local
+        ? LocalAsrChoice(local) : RealtimeAsrChoice());
+
+    public void SyncLegacyWindowsAsr()
+    {
+        var choice = RealtimeAsrChoice();
+        AsrBackend = AsrChoiceRemoteBackend(choice) ?? Speech.AsrBackends.Local;
+        if (AsrChoiceLocalModel(choice) is { } model) AsrModel = Speech.AsrModels.IdOf(model);
+    }
+
+    private bool MigrateWindowsAsr(JsonElement source)
+    {
+        var changed = false;
+        if (!source.TryGetProperty("asrRealtimeChoice", out _)) { AsrRealtimeChoice = RealtimeAsrChoice(); changed = true; }
+        if (!source.TryGetProperty("asrTranscribeChoice", out _)) { AsrTranscribeChoice = TranscribeAsrChoice(); changed = true; }
+        if (WindowsAsrTimeouts == null)
+        {
+            WindowsAsrTimeouts = Speech.AsrBackends.Remote.ToDictionary(id => id, _ => WindowsAsrTimeoutSeconds);
+            changed = true;
+        }
+        if (WindowsOpenAiSlots == null)
+        {
+            var preset = SelectedOpenAiPreset();
+            WindowsOpenAiPreset = preset;
+            WindowsOpenAiSlots = new();
+            if (Speech.OpenAiSpeechRecognizer.TryBaseUrl(OpenAiAsrBaseUrl, out var baseUrl))
+                WindowsOpenAiSlots[preset] = new(OpenAiAsrBaseUrl, OpenAiAsrModel, OpenAiAsrLanguage,
+                    WindowsAsrCredentials?.GetValueOrDefault(Speech.AsrBackends.OpenAi)
+                    ?? new(Speech.OpenAiSpeechRecognizer.KeyId, baseUrl + "/audio/transcriptions"));
+            changed = true;
+        }
+        return changed;
+    }
+
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
     /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
@@ -123,6 +175,22 @@ public sealed class AppSettings
     public bool WindowsAsrFallback { get; set; } = true;
     /// Zero preserves each legacy adapter's default timeout.
     public int WindowsAsrTimeoutSeconds { get; set; }
+    public Dictionary<string, int>? WindowsAsrTimeouts { get; set; }
+    public int AsrTimeout(string backend) => WindowsAsrTimeouts?.GetValueOrDefault(backend, WindowsAsrTimeoutSeconds) ?? WindowsAsrTimeoutSeconds;
+    public string? WindowsOpenAiPreset { get; set; }
+    public Dictionary<string, OpenAiAsrSlot>? WindowsOpenAiSlots { get; set; }
+    public sealed record OpenAiAsrSlot(string Address, string Model, string Language, AsrCredentialBinding? Credential = null);
+
+    public static Speech.RemoteAsrPreset OpenAiPresetForAddress(string? address)
+    {
+        if (Speech.OpenAiSpeechRecognizer.TryBaseUrl(address, out var url))
+            foreach (var preset in Speech.RemoteAsrPresets.All)
+                if (preset.Id is not (Speech.RemoteAsrPresets.DeepSeek or Speech.RemoteAsrPresets.Custom) && preset.DefaultBaseUrl == url)
+                    return preset;
+        return Speech.RemoteAsrPresets.Find(Speech.RemoteAsrPresets.Custom);
+    }
+
+    public string SelectedOpenAiPreset() => WindowsOpenAiPreset ?? OpenAiPresetForAddress(OpenAiAsrBaseUrl).Id;
     public string DeepSeekAsrLanguage { get; set; } = "auto";
     public string SonioxAsrModel { get; set; } = Speech.SonioxRecognizer.DefaultModel;
     public string SonioxAsrLanguage { get; set; } = "auto";
@@ -168,7 +236,13 @@ public sealed class AppSettings
         try
         {
             if (System.IO.File.Exists(File))
-                return JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(File), Json.Options) ?? new();
+            {
+                using var source = JsonDocument.Parse(System.IO.File.ReadAllText(File));
+                var settings = source.RootElement.Deserialize<AppSettings>(Json.Options) ?? new();
+                if (OperatingSystem.IsWindows() && source.RootElement.ValueKind == JsonValueKind.Object && settings.MigrateWindowsAsr(source.RootElement))
+                    settings.TrySave();
+                return settings;
+            }
         }
         catch (Exception e)
         {
@@ -186,6 +260,7 @@ public sealed class AppSettings
         string? pending = null;
         try
         {
+            if (OperatingSystem.IsWindows()) SyncLegacyWindowsAsr();
             Directory.CreateDirectory(Paths.Roaming);
             pending = File + "." + Guid.NewGuid().ToString("N") + ".tmp";
             System.IO.File.WriteAllText(pending, JsonSerializer.Serialize(this, Json.Options));

@@ -190,7 +190,7 @@ internal sealed class AsrRouteForm : StackPanel
     }
 
     private string ProviderOf(string backend) => backend == AsrBackends.OpenAi
-        ? AppModel.OpenAiPreset(model.Settings.OpenAiAsrBaseUrl).Id : backend;
+        ? model.Settings.SelectedOpenAiPreset() : backend;
 
     private void Pick(string id)
     {
@@ -205,18 +205,18 @@ internal sealed class AsrRouteForm : StackPanel
         loading = true;
         var id = SelectedTag(provider);
         var backend = Backend(id);
-        var stored = AppModel.DescribeCloudAsrRoute(model.Settings, backend);
+        var stored = AppModel.DescribeCloudAsrRoute(model.Settings, backend, id);
         var preset = RemoteAsrPresets.All.FirstOrDefault(p => p.Id == id);
         var same = ProviderOf(backend) == id;
-        address.Text = backend != AsrBackends.OpenAi ? "" : same && !string.IsNullOrWhiteSpace(stored.Address) ? stored.Address : preset!.DefaultBaseUrl;
+        address.Text = backend != AsrBackends.OpenAi ? "" : !string.IsNullOrWhiteSpace(stored.Address) ? stored.Address : preset!.DefaultBaseUrl;
         address.IsReadOnly = id != RemoteAsrPresets.Custom;
         workspace.Text = stored.Address;
         region.SelectedItem = region.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, stored.Region)) ?? region.Items[0];
         modelBox.ItemsSource = preset?.Models.Select(m => m.Id).ToArray() ?? [stored.ModelLabel];
-        modelBox.Text = same && !string.IsNullOrWhiteSpace(stored.Model) ? stored.Model : preset?.DefaultModel ?? stored.ModelLabel;
+        modelBox.Text = !string.IsNullOrWhiteSpace(stored.Model) ? stored.Model : preset?.DefaultModel ?? stored.ModelLabel;
         language.Text = stored.Language is null or "auto" ? "" : stored.Language;
         fallback.IsChecked = model.Settings.WindowsAsrFallback;
-        var configuredTimeout = model.Settings.WindowsAsrTimeoutSeconds;
+        var configuredTimeout = model.Settings.AsrTimeout(backend);
         var sec = configuredTimeout == 0 && (model.ActiveAsrBackend == AsrBackends.Local || !same) ? "15" : configuredTimeout.ToString();
         timeout.SelectedItem = timeout.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, sec)) ?? timeout.Items[0];
         modelRow.Visibility = backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs ? Visibility.Visible : Visibility.Collapsed;
@@ -282,7 +282,7 @@ internal sealed class AsrRouteForm : StackPanel
         var place = dash ? workspace.Text.Trim().ToLowerInvariant() : canonical;
         var area = dash ? SelectedTag(region) : "";
         typed = password.Password.Trim();
-        route = new(backend, lang.Length == 0 ? "auto" : lang, name, place, area);
+        route = new(backend, lang.Length == 0 ? "auto" : lang, name, place, area) { PresetId = isOpenAi ? SelectedTag(provider) : null };
         saved = validUrl ? AppModel.ReadBoundKey(model.Settings, route) : null;
         var key = typed.Length == 0 ? saved : typed;
         route = route with

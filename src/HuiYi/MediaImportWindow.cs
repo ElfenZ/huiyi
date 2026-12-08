@@ -168,7 +168,7 @@ public sealed class MediaImportWindow : Window
         if (cancellation != null || ImportedId != null) return;
         var route = model.CaptureMediaRecognitionRoute();
         ShowRoute(route);
-        if (route.Cloud != null && !Dialog.Confirm(this, L.T("发送音频进行云识别？"), RouteDescription(route), L.T("发送并识别")))
+        if (route.Cloud != null && !Dialog.Confirm(this, L.T("发送音频进行云识别？"), L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", route.Cloud.Destination, route.Cloud.ModelLabel), L.T("发送并识别")))
             return;
 
         cancellation = new();

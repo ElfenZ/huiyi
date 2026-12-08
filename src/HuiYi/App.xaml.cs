@@ -305,15 +305,15 @@ public partial class App : Application
         notesWindow.ShowReady();
     }
 
-    public async Task StartListening(string? project = null)
+    public async Task StartListening(string? project = null, string? choice = null)
     {
         if (Model.IsListening) return;
-        if (!Model.ModelsReady)
+        if (choice == null && !Model.ModelsReady)
         {
             OpenSetup();
             return;
         }
-        if (await Model.StartListening(project)) ShowLive();
+        if (await Model.StartListening(project, choice)) ShowLive();
     }
 
     internal void RequestEndMeeting(string? sessionId)

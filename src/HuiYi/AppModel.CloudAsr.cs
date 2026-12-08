@@ -6,7 +6,7 @@ namespace HuiYi.App;
 
 public sealed partial class AppModel
 {
-    public string ActiveAsrBackend => AsrBackends.Normalize(Settings.AsrBackend);
+    public string ActiveAsrBackend => AsrBackends.Normalize(AppSettings.AsrChoiceRemoteBackend(EffectiveRealtimeChoice));
     private volatile bool applyingWindowsAsr;
     internal bool AsrBusy => applyingWindowsAsr || LiveAsrBusy || Meeting?.IsRedoing == true || Volatile.Read(ref transcribing) != 0;
     private bool LiveAsrBusy => IsListening || Speak?.Status is not (null or SpeakEngine.State.Idle);
@@ -42,13 +42,10 @@ public sealed partial class AppModel
         if (freeze)
         {
             var fixer = new TermFixer(terms);
-            return new(terms, fixer.Fix, target);
+            return new(terms.AsReadOnly(), fixer.Fix, target);
         }
         return new(terms, text => Glossary.FixWithDetails(text, context.Template, context.Project), target);
     }
-
-    internal SpeechVocabulary CaptureRecordingVocabulary(string id, MediaRecognitionRoute route) =>
-        Vocabulary(GlossaryFor(id), route.Cloud is { } cloud ? cloud.Language : route.LocalLanguage, freeze: true);
 
     internal sealed record CloudAsrRoute(string Backend, string? Language, string Model = "", string Address = "", string Region = "")
     {
@@ -56,7 +53,9 @@ public sealed partial class AppModel
         internal Func<string?>? ConfirmedKey { get; init; }
         internal bool AutoFallback { get; init; }
         internal TimeSpan? Timeout { get; init; }
-        internal bool AllowsAnonymous => Backend == AsrBackends.OpenAi && OpenAiPreset(Address).Id == RemoteAsrPresets.Custom;
+        internal string? PresetId { get; init; }
+        internal string OpenAiSlot => PresetId ?? OpenAiPreset(Address).Id;
+        internal bool AllowsAnonymous => Backend == AsrBackends.OpenAi && OpenAiSlot == RemoteAsrPresets.Custom;
 
         internal string ModelLabel => Backend switch
         {
@@ -91,20 +90,28 @@ public sealed partial class AppModel
         {
             ConfirmedKey = () => key,
             AutoFallback = settings.WindowsAsrFallback,
-            Timeout = settings.WindowsAsrTimeoutSeconds == 0 ? null : TimeSpan.FromSeconds(Math.Clamp(settings.WindowsAsrTimeoutSeconds, 5, 60)),
+            Timeout = settings.AsrTimeout(backend) is var seconds && seconds != 0 ? TimeSpan.FromSeconds(Math.Clamp(seconds, 5, 60)) : null,
         };
     }
 
-    internal static CloudAsrRoute DescribeCloudAsrRoute(AppSettings settings, string backend) => backend switch
+    internal static CloudAsrRoute DescribeCloudAsrRoute(AppSettings settings, string backend, string? presetId = null) => backend switch
     {
         AsrBackends.DeepSeek => new(backend, settings.DeepSeekAsrLanguage),
         AsrBackends.Soniox => new(backend, settings.SonioxAsrLanguage, settings.SonioxAsrModel),
         AsrBackends.ElevenLabs => new(backend, settings.ElevenLabsAsrLanguage, settings.ElevenLabsAsrModel),
         AsrBackends.Volc => new(backend, settings.VolcAsrLanguage),
         AsrBackends.DashScope => new(backend, settings.DashScopeAsrLanguage, Address: settings.DashScopeAsrWorkspace, Region: settings.DashScopeAsrRegion),
-        AsrBackends.OpenAi => new(backend, settings.OpenAiAsrLanguage, settings.OpenAiAsrModel, settings.OpenAiAsrBaseUrl),
+        AsrBackends.OpenAi => DescribeOpenAi(settings, presetId ?? settings.SelectedOpenAiPreset()),
         _ => throw new ArgumentOutOfRangeException(nameof(backend)),
     };
+
+    private static CloudAsrRoute DescribeOpenAi(AppSettings settings, string presetId)
+    {
+        var slot = settings.WindowsOpenAiSlots?.GetValueOrDefault(presetId);
+        if (slot == null && settings.WindowsOpenAiSlots == null && presetId == settings.SelectedOpenAiPreset())
+            slot = new(settings.OpenAiAsrBaseUrl, settings.OpenAiAsrModel, settings.OpenAiAsrLanguage);
+        return new(AsrBackends.OpenAi, slot?.Language ?? "auto", slot?.Model ?? "", slot?.Address ?? "") { PresetId = presetId };
+    }
 
     private (ISpeechRecognizer Active, Recognizer? Local) LoadRecognizer(AsrModel asrModel, string? asrLang, CloudAsrRoute? route)
     {
@@ -119,12 +126,16 @@ public sealed partial class AppModel
         return (LoadCloudRecognizer(route, route.AutoFallback ? fallback : null, LiveCloudFailed), fallback);
     }
 
-    private Recognizer? LoadLocalAsrFallback(AsrModel asrModel, string? asrLang)
+    private AsrModel? FindLocalAsrFallback(AsrModel preferred) => AsrModels.All.Select(m => m.Model)
+        .Where(m => !AsrModels.IsQwen(m)).Prepend(preferred).Distinct()
+        .Where(Models.IsAsrReady).Select(model => (AsrModel?)model).FirstOrDefault();
+
+    private Recognizer? LoadLocalAsrFallback(AsrModel preferred, string? language) => FindLocalAsrFallback(preferred) is { } model
+        ? TryLoadLocalAsrFallback(model, model == preferred ? language : null) : null;
+
+    private Recognizer? TryLoadLocalAsrFallback(AsrModel model, string? language)
     {
-        var ready = AsrModels.All.Select(m => m.Model).Where(m => !AsrModels.IsQwen(m))
-            .Prepend(asrModel).Distinct().Where(Models.IsAsrReady).ToList();
-        if (ready.Count == 0) return null;
-        try { return LoadLocal(ready[0], asrLang); }
+        try { return LoadLocal(model, language); }
         catch (Exception e)
         {
             Log.Debug($"asr: local fallback load failed ({e.GetType().Name})");
@@ -156,23 +167,24 @@ public sealed partial class AppModel
         };
     }
 
-    internal static RemoteAsrPreset OpenAiPreset(string? address)
-    {
-        if (OpenAiSpeechRecognizer.TryBaseUrl(address, out var normalized))
-        {
-            foreach (var preset in RemoteAsrPresets.All.Where(p => p.Id is not (RemoteAsrPresets.DeepSeek or RemoteAsrPresets.Custom)))
-                if (normalized == preset.DefaultBaseUrl) return preset;
-        }
-        return RemoteAsrPresets.Find(RemoteAsrPresets.Custom);
-    }
+    internal static RemoteAsrPreset OpenAiPreset(string? address) => AppSettings.OpenAiPresetForAddress(address);
 
     internal static string? ReadBoundKey(AppSettings settings, CloudAsrRoute route)
     {
         if (route.CredentialDestination is not { } destination) return null;
-        if (settings.WindowsAsrCredentials?.GetValueOrDefault(route.Backend) is { } binding)
+        var binding = route.Backend == AsrBackends.OpenAi && settings.WindowsOpenAiSlots != null
+            ? settings.WindowsOpenAiSlots.GetValueOrDefault(route.OpenAiSlot)?.Credential
+            : settings.WindowsAsrCredentials?.GetValueOrDefault(route.Backend);
+        if (binding != null)
             return binding.Destination == destination ? AIKey.Read(binding.KeyId) : null;
+        // Once migrated, the OpenAI slot owns its binding. An empty slot must never inherit another preset's key.
+        if (route.Backend == AsrBackends.OpenAi && settings.WindowsOpenAiSlots != null) return null;
         // Legacy keys are eligible only for the unchanged legacy endpoint and provider.
-        if (DescribeCloudAsrRoute(settings, route.Backend).CredentialDestination != destination) return null;
+        if (route.Backend == AsrBackends.OpenAi
+            && (OpenAiPreset(settings.OpenAiAsrBaseUrl).Id != route.OpenAiSlot
+                || !OpenAiSpeechRecognizer.TryBaseUrl(settings.OpenAiAsrBaseUrl, out var legacyBase)
+                || legacyBase + "/audio/transcriptions" != destination)) return null;
+        if (DescribeCloudAsrRoute(settings, route.Backend, route.PresetId).CredentialDestination != destination) return null;
         return AIKey.Read(route.Backend switch
         {
             AsrBackends.DeepSeek => DeepSeekSpeechRecognizer.KeyId,
@@ -182,6 +194,32 @@ public sealed partial class AppModel
             AsrBackends.DashScope => DashScopeSpeechRecognizer.KeyId,
             _ => OpenAiSpeechRecognizer.KeyId,
         });
+    }
+
+    // Saving a provider does not select it or replace an engine in use.
+    internal bool TrySaveAsrProvider(CloudAsrRoute route, string? typedKey, bool selectOpenAiPreset = false)
+    {
+        if (applyingWindowsAsr || !AsrBackends.Remote.Contains(route.Backend) || route.CredentialDestination == null) return false;
+        var key = string.IsNullOrWhiteSpace(typedKey) ? ReadBoundKey(Settings, route) : typedKey;
+        if (key == null && !route.AllowsAnonymous || route.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(route.Model)) return false;
+        var id = !string.IsNullOrWhiteSpace(typedKey) || route.AllowsAnonymous && key == null ? $"asr-{route.Backend}-{Guid.NewGuid():N}" : null;
+        if (!string.IsNullOrWhiteSpace(typedKey) && !AIKey.Save(id!, typedKey)) return false;
+        var next = Settings.CopyForAsrEdit();
+        ConfigureAsr(next, route, id, selectRealtime: false, selectOpenAiPreset);
+        if (!next.TrySave())
+        {
+            if (id != null) AIKey.Remove(id);
+            return false;
+        }
+        ConfigureAsr(Settings, route, id, selectRealtime: false, selectOpenAiPreset);
+        if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == route.Backend
+            && (route.Backend != AsrBackends.OpenAi || Settings.SelectedOpenAiPreset() == route.OpenAiSlot))
+        {
+            refreshRealtime = true;
+            RefreshRealtimeWhenIdle();
+        }
+        NotifyAsrConfigurationState();
+        return true;
     }
 
     internal async Task<bool> ApplyWindowsAsr(CloudAsrRoute? route, string? typedKey, CancellationToken token)
@@ -215,9 +253,11 @@ public sealed partial class AppModel
             }
             next = Settings.CopyForAsrEdit();
             ConfigureAsr(next, route, newId);
+            if (route != null) next.WindowsAsrFallback = route.AutoFallback;
             if (!next.TrySave()) return false;
             saved = true;
-            ConfigureAsr(Settings, route, newId, next.WindowsAsrCredentials);
+            ConfigureAsr(Settings, route, newId);
+            Settings.WindowsAsrFallback = next.WindowsAsrFallback;
             UnloadEngines();
             if (candidate != null) InstallEngines(candidate);
             candidate = null;
@@ -250,22 +290,23 @@ public sealed partial class AppModel
         }
     }
 
-    private static void ConfigureAsr(AppSettings settings, CloudAsrRoute? route, string? newId,
-        Dictionary<string, AppSettings.AsrCredentialBinding>? preparedBindings = null)
+    private static void ConfigureAsr(AppSettings settings, CloudAsrRoute? route, string? newId, bool selectRealtime = true, bool selectOpenAiPreset = true)
     {
-        settings.AsrBackend = route?.Backend ?? AsrBackends.Local;
-        if (route == null) return;
-        if (newId != null)
+        if (selectRealtime)
         {
-            if (preparedBindings != null) settings.WindowsAsrCredentials = preparedBindings;
-            else
-            {
-                settings.WindowsAsrCredentials = settings.WindowsAsrCredentials == null ? new() : new(settings.WindowsAsrCredentials);
-                settings.WindowsAsrCredentials[route.Backend] = new(newId, route.CredentialDestination!);
-            }
+            var previousTranscribe = settings.TranscribeAsrChoice();
+            settings.AsrRealtimeChoice = route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend);
+            settings.AsrTranscribeChoice ??= settings.OnboardingDone ? previousTranscribe : settings.AsrRealtimeChoice;
+            settings.SyncLegacyWindowsAsr();
         }
-        settings.WindowsAsrFallback = route.AutoFallback;
-        settings.WindowsAsrTimeoutSeconds = (int)(route.Timeout?.TotalSeconds ?? 0);
+        if (route == null) return;
+        if (newId != null && route.Backend != AsrBackends.OpenAi)
+        {
+            settings.WindowsAsrCredentials = settings.WindowsAsrCredentials == null ? new() : new(settings.WindowsAsrCredentials);
+            settings.WindowsAsrCredentials[route.Backend] = new(newId, route.CredentialDestination!);
+        }
+        settings.WindowsAsrTimeouts = settings.WindowsAsrTimeouts == null ? new() : new(settings.WindowsAsrTimeouts);
+        settings.WindowsAsrTimeouts[route.Backend] = (int)(route.Timeout?.TotalSeconds ?? 0);
         var language = route.Language ?? "auto";
         switch (route.Backend)
         {
@@ -279,9 +320,24 @@ public sealed partial class AppModel
                 settings.DashScopeAsrRegion = route.Region;
                 break;
             case AsrBackends.OpenAi:
-                settings.OpenAiAsrLanguage = language;
-                settings.OpenAiAsrModel = route.Model;
-                settings.OpenAiAsrBaseUrl = route.Address;
+                var slotId = route.OpenAiSlot;
+                var oldSlots = settings.WindowsOpenAiSlots;
+                settings.WindowsOpenAiSlots = oldSlots == null ? new() : new(oldSlots);
+                var binding = newId != null ? new AppSettings.AsrCredentialBinding(newId, route.CredentialDestination!)
+                    : oldSlots?.GetValueOrDefault(slotId)?.Credential;
+                settings.WindowsOpenAiSlots[slotId] = new(route.Address, route.Model, language, binding);
+                if (selectOpenAiPreset)
+                {
+                    settings.WindowsOpenAiPreset = slotId;
+                    settings.OpenAiAsrBaseUrl = route.Address;
+                    settings.OpenAiAsrModel = route.Model;
+                    settings.OpenAiAsrLanguage = language;
+                    if (binding != null)
+                    {
+                        settings.WindowsAsrCredentials = settings.WindowsAsrCredentials == null ? new() : new(settings.WindowsAsrCredentials);
+                        settings.WindowsAsrCredentials[route.Backend] = binding;
+                    }
+                }
                 break;
         }
     }

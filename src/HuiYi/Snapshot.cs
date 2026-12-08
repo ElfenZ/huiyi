@@ -530,7 +530,7 @@ public static partial class Snapshot
 
     private static void VerifyAsrBinding(string folder)
     {
-        var settings = new AppSettings { AsrBackend = AsrBackends.OpenAi,
+        var settings = new AppSettings { AsrTranscribeChoice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi),
             OpenAiAsrBaseUrl = "https://FIXTURE.invalid/v1/", OpenAiAsrModel = "fixture-model" };
         var newKeyId = "fixture-new-openai";
         const string original = "synthetic-old-key", replacement = "synthetic-new-key";
@@ -565,7 +565,7 @@ public static partial class Snapshot
     private static async Task VerifyRecordingTranscript(AppModel model, MainWindow main, string id, string folder)
     {
         var language = L.Language;
-        var backend = model.Settings.AsrBackend;
+        var transcribeChoice = model.Settings.AsrTranscribeChoice;
         var baseUrl = model.Settings.OpenAiAsrBaseUrl;
         var asrModel = model.Settings.OpenAiAsrModel;
         var sync = model.Settings.Sync.Enabled;
@@ -585,7 +585,7 @@ public static partial class Snapshot
             var other = model.Store.CreateGroup("并发项目演示");
             model.Glossary.SaveIn(other.Id, new() { Text = "其他项目词" });
             var local = main.OpenRecordingTranscript(id, show: false)!;
-            model.Glossary.SaveIn(group, new() { Text = "确认后新增词" });
+            model.Glossary.SaveIn(group, new() { Text = "开窗后新增词" });
             Save(local, folder, "retranscribe-local-zh", keepOpen: true);
             var sample = new Session { Lines = [new() { Id = "demo-retranscribed", T = 0.2, Src = "今天先确认网关配置，再跑一轮压测。" }] };
             var cancellation = local.Run(false, recognize: async (_, _, _, token, _) =>
@@ -600,7 +600,7 @@ public static partial class Snapshot
             {
                 Check(route.Cloud == null && path == archived.Path, "local route did not use archived recording");
                 Check(vocabulary.Fix("错听词").Text == "目标项目词" && vocabulary.Hotwords.Contains("全局补充词")
-                    && !vocabulary.Hotwords.Contains("其他项目词") && !vocabulary.Hotwords.Contains("确认后新增词"), "target vocabulary was not frozen and scoped");
+                    && !vocabulary.Hotwords.Contains("其他项目词") && vocabulary.Hotwords.Contains("开窗后新增词"), "submission vocabulary was not current and scoped");
                 p.Report(0.6);
                 return Task.FromResult(sample);
             });
@@ -614,7 +614,7 @@ public static partial class Snapshot
             Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "restore missed original transcript");
 
             L.SetLanguage("en");
-            model.Settings.AsrBackend = HuiYi.Speech.AsrBackends.OpenAi;
+            model.Settings.AsrTranscribeChoice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi);
             model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19571/v1";
             model.Settings.OpenAiAsrModel = "isolated-asr";
             var cloud = main.OpenRecordingTranscript(id, show: false)!;
@@ -627,10 +627,15 @@ public static partial class Snapshot
                 return false;
             }, recognize: (_, _, _, _, _) => { requests++; return Task.FromResult(sample); });
             Check(requests == 0, "cloud refusal invoked recognition");
-            model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19572/v1";
-            await cloud.Run(false, confirmation: _ => true, recognize: (route, _, _, _, _) =>
+            await cloud.Run(false, confirmation: _ =>
             {
-                Check(route.Cloud!.Destination.Contains("19571"), "destination changed after the preview opened");
+                model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19572/v1";
+                model.Glossary.SaveIn(group, new() { Text = "确认后新增词" });
+                return true;
+            }, recognize: (route, _, _, _, vocabulary) =>
+            {
+                Check(route.Cloud!.Destination.Contains("19571") && !vocabulary.Hotwords.Contains("确认后新增词"),
+                    "destination or vocabulary changed after consent");
                 return Task.FromException<Session>(new IOException("fixture failure"));
             });
             Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "cloud failure changed original");
@@ -669,7 +674,7 @@ public static partial class Snapshot
         finally
         {
             model.Settings.Sync.Enabled = sync;
-            model.Settings.AsrBackend = backend;
+            model.Settings.AsrTranscribeChoice = transcribeChoice;
             model.Settings.OpenAiAsrBaseUrl = baseUrl;
             model.Settings.OpenAiAsrModel = asrModel;
             L.SetLanguage(language);
