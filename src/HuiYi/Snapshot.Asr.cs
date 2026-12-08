@@ -33,7 +33,7 @@ public static partial class Snapshot
         var soniox = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
         var custom = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi);
         SyncCheck(model.IsAsrChoiceReady(local), "SenseVoice model files are not ready");
-        SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", "stt-async-v4"), "isolated-snapshot-soniox"), "cannot seed Soniox");
+        SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", SonioxRecognizer.DefaultModel), "isolated-snapshot-soniox"), "cannot seed Soniox");
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.OpenAi, "en", "Systran/faster-whisper-large-v3", "http://127.0.0.1:19571/v1")
             { PresetId = RemoteAsrPresets.Custom }, null, selectOpenAiPreset: true), "cannot seed custom ASR");
         var latest = model.Store.All.First(s => s.Lines.Count > 0);
@@ -80,6 +80,46 @@ public static partial class Snapshot
             Save(settings, folder, "settings-small-viewport", keepOpen: true);
             Metric("settings small viewport", settings, settings.Pages);
             SyncCheck(((ScaleTransform)settings.Pages.LayoutTransform).ScaleX < 2, "small viewport did not fit the requested scale");
+        }
+        // Use the existing ASR acceptance window and isolated data; never test a provider over the network.
+        settings.PreviewAsrProvider(null);
+        settings.Width = settings.MinWidth = 1104;
+        settings.Height = Math.Min(SystemParameters.WorkArea.Height * .95, 910);
+        var library = (AsrModelLibrary)settings.AsrLibraryHost.Child;
+        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+        {
+            SyncCheck(!model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(id)), "unsaved provider is selectable");
+            library.ProviderHeader(id).BringIntoView();
+        }
+        Save(settings, folder, "settings-new-providers", keepOpen: true);
+        Metric("new providers", settings, settings.Pages);
+        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+        {
+            settings.PreviewAsrProvider(id);
+            form = library.ExpandedForm!;
+            settings.UpdateLayout();
+            library.ProviderHeader(id).BringIntoView();
+            form.BringIntoView(new Rect(0, 0, form.ActualWidth, Math.Min(form.ActualHeight, 150)));
+            Save(settings, folder, $"settings-{id}-expanded", keepOpen: true);
+            form.SaveButton.BringIntoView();
+            Save(settings, folder, $"settings-{id}-actions", keepOpen: true);
+        }
+        if (ReadingScale.Interface.Factor == 2)
+        {
+            settings.MinWidth = 560;
+            settings.Width = 800;
+            settings.Height = 620;
+            foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+            {
+                settings.PreviewAsrProvider(id);
+                form = library.ExpandedForm!;
+                settings.UpdateLayout();
+                form.BringIntoView(new Rect(0, 0, form.ActualWidth, Math.Min(form.ActualHeight, 150)));
+                Save(settings, folder, $"settings-{id}-narrow", keepOpen: true);
+                form.SaveButton.BringIntoView();
+                Save(settings, folder, $"settings-{id}-narrow-actions", keepOpen: true);
+            }
+            Metric("new providers narrow", settings, settings.Pages);
         }
         settings.Close();
 

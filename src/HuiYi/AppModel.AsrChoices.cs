@@ -42,7 +42,8 @@ public sealed partial class AppModel
         var route = DescribeCloudAsrRoute(Settings, backend, presetId);
         return route.CredentialDestination != null
             && (backend != AsrBackends.OpenAi || !string.IsNullOrWhiteSpace(route.Model))
-            && (ReadBoundKey(Settings, route) != null || route.AllowsAnonymous);
+            && (ReadBoundKey(Settings, route) != null || route.AllowsAnonymous &&
+                (Settings.WindowsOpenAiSlots == null || Settings.WindowsOpenAiSlots.GetValueOrDefault(route.OpenAiSlot)?.Credential?.Destination == route.CredentialDestination));
     }
 
     public bool TrySetTranscribeChoice(string choice)

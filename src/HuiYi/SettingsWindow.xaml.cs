@@ -311,6 +311,7 @@ public partial class SettingsWindow : Window
     private void ImportDelive_Click(object sender, RoutedEventArgs e)
     {
         new DeliveImportWindow(model) { Owner = this }.ShowDialog();
+        asrLibrary.ReloadImportedParameters();
     }
 
     private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)

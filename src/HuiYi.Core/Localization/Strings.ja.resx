@@ -5020,4 +5020,43 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>現在の認識処理が終わってから設定を変更してください。</value></data>
   <data name="正在保存…" xml:space="preserve"><value>保存中…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>フォールバック用のローカルモデルがありません。</value></data>
+  <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
+    <value>自動検出は空欄。言語コード、または多言語の場合は multi を入力します。</value>
+  </data>
+  <data name="可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。" xml:space="preserve">
+    <value>自動検出は空欄。複数の言語コードは zh,en のようにカンマで区切ります。</value>
+  </data>
+  <data name="支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。" xml:space="preserve">
+    <value>用語集対応の Voxtral モデルには関連用語も送信します。それ以外には音声のみ送信します。</value>
+  </data>
+  <data name="会译按片段使用 Soniox 实时接口，请填写实时模型。" xml:space="preserve">
+    <value>HuiYi は音声断片を Soniox のリアルタイム API に送信します。リアルタイムモデルを入力してください。</value>
+  </data>
+  <data name="只导入识别参数" xml:space="preserve">
+    <value>音声認識設定のみをインポート</value>
+  </data>
+  <data name="未知服务商" xml:space="preserve">
+    <value>不明なサービス</value>
+  </data>
+  <data name="备份中没有识别参数。" xml:space="preserve">
+    <value>バックアップに音声認識設定がありません。</value>
+  </data>
+  <data name="已导入识别参数，未更改实时识别或转录选择。" xml:space="preserve">
+    <value>音声認識設定をインポートしました。モデルの選択は変わりません。</value>
+  </data>
+  <data name="识别参数无需更新。" xml:space="preserve">
+    <value>音声認識設定は更新不要です。</value>
+  </data>
+  <data name="保留已有配置（参数冲突）：{0}" xml:space="preserve">
+    <value>競合のため既存の設定を保持しました：{0}</value>
+  </data>
+  <data name="请到字幕页的模型库填写 API Key（自建服务可直接保存）：{0}" xml:space="preserve">
+    <value>字幕 → モデルライブラリで API キーを入力してください。自前サーバーはそのまま保存できます：{0}</value>
+  </data>
+  <data name="暂不支持：{0}" xml:space="preserve">
+    <value>未対応：{0}</value>
+  </data>
+  <data name="无法读取识别参数，请检查 Delive 备份 JSON。" xml:space="preserve">
+    <value>音声認識設定を読み込めません。Delive のバックアップ JSON を確認してください。</value>
+  </data>
 </root>

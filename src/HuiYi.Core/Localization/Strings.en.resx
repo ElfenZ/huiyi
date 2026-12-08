@@ -5020,4 +5020,43 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>Wait for the current recognition task to finish before changing this setting.</value></data>
   <data name="正在保存…" xml:space="preserve"><value>Saving…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>No local fallback model is ready.</value></data>
+  <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
+    <value>Leave blank for detection, or enter a language code. Use multi for multilingual audio.</value>
+  </data>
+  <data name="可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。" xml:space="preserve">
+    <value>Leave blank for detection, or enter comma-separated codes such as zh,en.</value>
+  </data>
+  <data name="支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。" xml:space="preserve">
+    <value>Voxtral models that support vocabulary receive relevant terms. Other models receive only audio.</value>
+  </data>
+  <data name="会译按片段使用 Soniox 实时接口，请填写实时模型。" xml:space="preserve">
+    <value>HuiYi sends clips to the Soniox real-time API. Enter a real-time model.</value>
+  </data>
+  <data name="只导入识别参数" xml:space="preserve">
+    <value>Import speech settings only</value>
+  </data>
+  <data name="未知服务商" xml:space="preserve">
+    <value>Unknown provider</value>
+  </data>
+  <data name="备份中没有识别参数。" xml:space="preserve">
+    <value>No speech settings in this backup.</value>
+  </data>
+  <data name="已导入识别参数，未更改实时识别或转录选择。" xml:space="preserve">
+    <value>Speech settings imported. Model selections are unchanged.</value>
+  </data>
+  <data name="识别参数无需更新。" xml:space="preserve">
+    <value>Speech settings are already up to date.</value>
+  </data>
+  <data name="保留已有配置（参数冲突）：{0}" xml:space="preserve">
+    <value>Kept existing settings due to conflicts: {0}</value>
+  </data>
+  <data name="请到字幕页的模型库填写 API Key（自建服务可直接保存）：{0}" xml:space="preserve">
+    <value>In Subtitles → Model library, enter API keys or save your custom server: {0}</value>
+  </data>
+  <data name="暂不支持：{0}" xml:space="preserve">
+    <value>Not supported yet: {0}</value>
+  </data>
+  <data name="无法读取识别参数，请检查 Delive 备份 JSON。" xml:space="preserve">
+    <value>Unable to read speech settings. Check the Delive backup JSON.</value>
+  </data>
 </root>

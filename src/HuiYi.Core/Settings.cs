@@ -199,6 +199,10 @@ public sealed class AppSettings
     public string OpenAiAsrLanguage { get; set; } = "auto";
     public string ElevenLabsAsrModel { get; set; } = Speech.ElevenLabsRecognizer.DefaultModel;
     public string ElevenLabsAsrLanguage { get; set; } = "auto";
+    public string DeepgramAsrModel { get; set; } = Speech.DeepgramSpeechRecognizer.DefaultModel;
+    public string DeepgramAsrLanguage { get; set; } = "auto";
+    public string MistralAsrModel { get; set; } = Speech.MistralSpeechRecognizer.DefaultModel;
+    public string MistralAsrLanguage { get; set; } = "auto";
     public string VolcAsrLanguage { get; set; } = "auto";
     public string DashScopeAsrWorkspace { get; set; } = "";
     public string DashScopeAsrRegion { get; set; } = Speech.DashScopeSpeechRecognizer.Beijing;

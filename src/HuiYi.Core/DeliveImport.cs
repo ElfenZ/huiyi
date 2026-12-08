@@ -24,6 +24,7 @@ public sealed class DeliveImportResult
     public int CreatedGroups { get; internal set; }
     public int GroupedRecords { get; internal set; }
     public int PreservedGroups { get; internal set; }
+    public IReadOnlyList<DeliveImport.AsrParameter> AsrParameters { get; internal set; } = [];
     public List<DeliveImportIssue> Issues { get; } = [];
 }
 
@@ -57,7 +58,7 @@ public static partial class DeliveImport
         var backup = JsonSerializer.DeserializeAsync<Backup>(stream, options, token).AsTask().GetAwaiter().GetResult();
         var sessions = backup?.Sessions ?? throw new InvalidDataException("Missing sessions array");
         var groups = ResolveProjectGroups(backup!.Topics);
-        var result = new DeliveImportResult { Total = Math.Min(sessions.Count, limit ?? int.MaxValue), ProjectGroups = groups.Count };
+        var result = new DeliveImportResult { Total = Math.Min(sessions.Count, limit ?? int.MaxValue), ProjectGroups = groups.Count, AsrParameters = ParseAsrParameters(backup.Settings) };
         var assignments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (groups.Count > 0) store?.EnsureDeliveOrganizationAvailable();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -233,7 +234,7 @@ public static partial class DeliveImport
         public override void Write(Utf8JsonWriter writer, Input value, JsonSerializerOptions options) => throw new NotSupportedException();
     }
 
-    private sealed record Backup(List<Input?>? Sessions, JsonElement Topics);
+    private sealed record Backup(List<Input?>? Sessions, JsonElement Topics, JsonElement Settings);
     private sealed record Input(string? Id, string? Title, long? CreatedAt, string? Date, string? Time, double? Duration,
         string? Transcript, Translation? TranslatedTranscript, List<Part?>? Segments, List<Speaker?>? Speakers, Source? SourceMeta, Notes? PostProcess,
         JsonElement ProjectIds, JsonElement TopicId, JsonElement DefaultSaveProjectId);

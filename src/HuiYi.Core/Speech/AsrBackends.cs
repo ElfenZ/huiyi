@@ -13,7 +13,10 @@ public static class AsrBackends
 
     public const string DashScope = "dashscope";
 
-    public static IReadOnlyList<string> Remote { get; } = Array.AsReadOnly(new[] { DeepSeek, Soniox, OpenAi, ElevenLabs, Volc, DashScope });
+    public const string Deepgram = "deepgram";
+    public const string Mistral = "mistral";
 
-    public static string Normalize(string? value) => value is DeepSeek or Soniox or OpenAi or ElevenLabs or Volc or DashScope ? value : Local;
+    public static IReadOnlyList<string> Remote { get; } = Array.AsReadOnly(new[] { DeepSeek, Soniox, OpenAi, ElevenLabs, Volc, DashScope, Deepgram, Mistral });
+
+    public static string Normalize(string? value) => value is DeepSeek or Soniox or OpenAi or ElevenLabs or Volc or DashScope or Deepgram or Mistral ? value : Local;
 }

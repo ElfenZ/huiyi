@@ -16,6 +16,8 @@ public sealed partial class AppModel
         AsrBackends.DeepSeek => "DeepSeek ASR",
         AsrBackends.Soniox => "Soniox",
         AsrBackends.ElevenLabs => "ElevenLabs",
+        AsrBackends.Deepgram => "Deepgram",
+        AsrBackends.Mistral => "Mistral Voxtral",
         AsrBackends.Volc => L.T("豆包语音"),
         AsrBackends.DashScope => L.T("阿里云百炼"),
         AsrBackends.OpenAi => L.T("OpenAI 兼容"),
@@ -72,6 +74,8 @@ public sealed partial class AppModel
             AsrBackends.DeepSeek => DeepSeekSpeechRecognizer.Endpoint.AbsoluteUri,
             AsrBackends.Soniox => SonioxRecognizer.Endpoint.AbsoluteUri,
             AsrBackends.ElevenLabs => ElevenLabsRecognizer.Endpoint.AbsoluteUri,
+            AsrBackends.Deepgram => DeepgramSpeechRecognizer.Endpoint.AbsoluteUri,
+            AsrBackends.Mistral => MistralSpeechRecognizer.Endpoint.AbsoluteUri,
             AsrBackends.Volc => VolcSpeechRecognizer.Endpoint.AbsoluteUri,
             AsrBackends.DashScope => DashScopeSpeechRecognizer.WorkspaceEndpoint(Address.ToLowerInvariant(), Region)?.AbsoluteUri,
             AsrBackends.OpenAi when OpenAiSpeechRecognizer.TryBaseUrl(Address, out var url) => url + "/audio/transcriptions",
@@ -97,13 +101,19 @@ public sealed partial class AppModel
     internal static CloudAsrRoute DescribeCloudAsrRoute(AppSettings settings, string backend, string? presetId = null) => backend switch
     {
         AsrBackends.DeepSeek => new(backend, settings.DeepSeekAsrLanguage),
-        AsrBackends.Soniox => new(backend, settings.SonioxAsrLanguage, settings.SonioxAsrModel),
+        AsrBackends.Soniox => new(backend, settings.SonioxAsrLanguage, SonioxRealtimeModel(settings.SonioxAsrModel)),
         AsrBackends.ElevenLabs => new(backend, settings.ElevenLabsAsrLanguage, settings.ElevenLabsAsrModel),
+        AsrBackends.Deepgram => new(backend, settings.DeepgramAsrLanguage, settings.DeepgramAsrModel),
+        AsrBackends.Mistral => new(backend, settings.MistralAsrLanguage, settings.MistralAsrModel),
         AsrBackends.Volc => new(backend, settings.VolcAsrLanguage),
         AsrBackends.DashScope => new(backend, settings.DashScopeAsrLanguage, Address: settings.DashScopeAsrWorkspace, Region: settings.DashScopeAsrRegion),
         AsrBackends.OpenAi => DescribeOpenAi(settings, presetId ?? settings.SelectedOpenAiPreset()),
         _ => throw new ArgumentOutOfRangeException(nameof(backend)),
     };
+
+    // Files and meetings both use the Soniox real-time socket, one clip at a time.
+    private static string SonioxRealtimeModel(string? model) => string.IsNullOrWhiteSpace(model) || model.StartsWith("stt-async-", StringComparison.Ordinal)
+        ? SonioxRecognizer.DefaultModel : model;
 
     private static CloudAsrRoute DescribeOpenAi(AppSettings settings, string presetId)
     {
@@ -157,6 +167,8 @@ public sealed partial class AppModel
                 route.Language, fallback: fallback, failed: failed, timeout: route.Timeout),
             AsrBackends.ElevenLabs => new ElevenLabsRecognizer(key, route.Model,
                 route.Language, fallback: fallback, failed: failed, timeout: route.Timeout),
+            AsrBackends.Deepgram => new DeepgramSpeechRecognizer(key, route.Model, route.Language, fallback, failed, route.Timeout),
+            AsrBackends.Mistral => new MistralSpeechRecognizer(key, route.Model, route.Language, fallback, failed, route.Timeout),
             AsrBackends.Volc => new VolcSpeechRecognizer(key, route.Language,
                 fallback: fallback, failed: failed, timeout: route.Timeout),
             AsrBackends.DashScope => new DashScopeSpeechRecognizer(route.Address, route.Region,
@@ -185,15 +197,17 @@ public sealed partial class AppModel
                 || !OpenAiSpeechRecognizer.TryBaseUrl(settings.OpenAiAsrBaseUrl, out var legacyBase)
                 || legacyBase + "/audio/transcriptions" != destination)) return null;
         if (DescribeCloudAsrRoute(settings, route.Backend, route.PresetId).CredentialDestination != destination) return null;
-        return AIKey.Read(route.Backend switch
+        var legacyId = route.Backend switch
         {
             AsrBackends.DeepSeek => DeepSeekSpeechRecognizer.KeyId,
             AsrBackends.Soniox => SonioxRecognizer.KeyId,
             AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
             AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
             AsrBackends.DashScope => DashScopeSpeechRecognizer.KeyId,
-            _ => OpenAiSpeechRecognizer.KeyId,
-        });
+            AsrBackends.OpenAi => OpenAiSpeechRecognizer.KeyId,
+            _ => null,
+        };
+        return legacyId == null ? null : AIKey.Read(legacyId);
     }
 
     // Saving a provider does not select it or replace an engine in use.
@@ -313,6 +327,8 @@ public sealed partial class AppModel
             case AsrBackends.DeepSeek: settings.DeepSeekAsrLanguage = language; break;
             case AsrBackends.Soniox: settings.SonioxAsrLanguage = language; settings.SonioxAsrModel = route.Model; break;
             case AsrBackends.ElevenLabs: settings.ElevenLabsAsrLanguage = language; settings.ElevenLabsAsrModel = route.Model; break;
+            case AsrBackends.Deepgram: settings.DeepgramAsrLanguage = language; settings.DeepgramAsrModel = route.Model; break;
+            case AsrBackends.Mistral: settings.MistralAsrLanguage = language; settings.MistralAsrModel = route.Model; break;
             case AsrBackends.Volc: settings.VolcAsrLanguage = language; break;
             case AsrBackends.DashScope:
                 settings.DashScopeAsrLanguage = language;
@@ -340,6 +356,27 @@ public sealed partial class AppModel
                 }
                 break;
         }
+    }
+
+    internal (DeliveImport.AsrMergeResult Result, string[] Pending, bool Saved) ImportDeliveAsr(IReadOnlyList<DeliveImport.AsrParameter> parameters)
+    {
+        var next = Settings.CopyForAsrEdit();
+        var result = DeliveImport.MergeAsrParameters(next, parameters);
+        if (result.Changed)
+        {
+            if (applyingWindowsAsr || !next.TrySave()) return (result, [], false);
+            DeliveImport.MergeAsrParameters(Settings, parameters);
+            // An in-use recognizer keeps its captured route; normal idle refresh handles any changed defaults.
+            if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) != null)
+            {
+                refreshRealtime = true;
+                RefreshRealtimeWhenIdle();
+            }
+            NotifyAsrConfigurationState();
+        }
+        var pending = result.Providers.Select(p => p.Provider).Distinct().Where(id =>
+            AsrBackends.Remote.Contains(id) ? !IsAsrProviderReady(id) : !IsAsrProviderReady(AsrBackends.OpenAi, id)).ToArray();
+        return (result, pending, true);
     }
 
     internal async Task<bool> ReloadAsr()

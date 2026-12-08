@@ -27,6 +27,13 @@ internal sealed class AsrRouteForm : StackPanel
     private readonly TextBlock termsHelp;
     private CancellationTokenSource? pending;
     private bool testing;
+    private string LanguageHelp => backend switch
+    {
+        AsrBackends.Deepgram => "可留空自动检测，或填语言代码；多语言模式填 multi。",
+        AsrBackends.Soniox => "可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。",
+        _ => "可留空自动检测，或填语言代码，例如 zh、en。",
+    };
+    private bool HasModel => backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs or AsrBackends.Deepgram or AsrBackends.Mistral;
     private bool loading;
     internal bool IsBusy => pending != null;
     private (string, string, string, string, string, string) loadedFields;
@@ -49,7 +56,7 @@ internal sealed class AsrRouteForm : StackPanel
         regionRow = Row("地域", region);
         workspaceRow = Row("业务空间 ID", workspace);
         Row("识别语言", language);
-        Help(fields, "可留空自动检测，或填语言代码，例如 zh、en。");
+        Help(fields, LanguageHelp);
         if (backend == AsrBackends.Volc) Row("APP ID", appId);
         Row(backend == AsrBackends.Volc ? "Access Token / API Key" : "API Key", password);
         Help(fields, "API Key 已加密保存，留空则保持不变", () =>
@@ -124,6 +131,11 @@ internal sealed class AsrRouteForm : StackPanel
         loading = false;
     }
 
+    internal void ReloadImportedParameters()
+    {
+        if (!IsEdited && !IsBusy) LoadProvider();
+    }
+
     private void LoadProvider()
     {
         loading = true;
@@ -139,7 +151,7 @@ internal sealed class AsrRouteForm : StackPanel
         var configuredTimeout = model.Settings.AsrTimeout(backend);
         var sec = configuredTimeout.ToString();
         timeout.SelectedItem = timeout.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, sec)) ?? timeout.Items[0];
-        modelRow.Visibility = backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs ? Visibility.Visible : Visibility.Collapsed;
+        modelRow.Visibility = HasModel ? Visibility.Visible : Visibility.Collapsed;
         addressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;
         regionRow.Visibility = workspaceRow.Visibility = backend == AsrBackends.DashScope ? Visibility.Visible : Visibility.Collapsed;
         UiText.Set(termsHelp, "Text", () => backend switch
@@ -147,6 +159,8 @@ internal sealed class AsrRouteForm : StackPanel
             AsrBackends.Soniox => L.T("使用词库时，Soniox 也会收到适用于当前会议的词条。"),
             AsrBackends.ElevenLabs => L.T("开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。"),
             AsrBackends.Volc => L.T("开启词库时，服务商也会收到当前会议的相关词条。") + " " + L.T("新版只填 API Key；旧版分别填 APP ID 和 Access Token。"),
+            AsrBackends.Deepgram => L.T("开启词库时，服务商也会收到当前会议的相关词条。"),
+            AsrBackends.Mistral => L.T("支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。"),
             AsrBackends.DashScope => L.T("开启词库时，服务商也会收到当前会议的相关词条。"),
             _ => "",
         });
@@ -188,6 +202,7 @@ internal sealed class AsrRouteForm : StackPanel
         var canonical = "";
         var lang = language.Text.Trim().ToLowerInvariant();
         var name = modelBox.Text.Trim();
+        if (backend == AsrBackends.Soniox) lang = string.Join(',', lang.Split(',', StringSplitOptions.TrimEntries));
         var dash = backend == AsrBackends.DashScope;
         var isOpenAi = backend == AsrBackends.OpenAi;
         var volc = backend == AsrBackends.Volc;
@@ -209,14 +224,23 @@ internal sealed class AsrRouteForm : StackPanel
         };
         error = !validUrl ? "请输入有效的接口地址。"
             : dash && !DashScopeSpeechRecognizer.ValidWorkspace(place) ? "请填写有效的百炼业务空间 ID。"
-            : name.Length == 0 && backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs ? "请填写云识别的模型名称。"
-            : lang.Length > 0 && lang != "auto" && (lang.Length is < 2 or > 3 || !lang.All(char.IsAsciiLetterLower)) ? "可留空自动检测，或填语言代码，例如 zh、en。"
+            : backend == AsrBackends.Soniox && name.StartsWith("stt-async-", StringComparison.Ordinal) ? "会译按片段使用 Soniox 实时接口，请填写实时模型。"
+            : name.Length == 0 && HasModel ? "请填写云识别的模型名称。"
+            : lang.Length > 0 && lang != "auto" && !ValidLanguage(lang) ? LanguageHelp
             : volc && !VolcSpeechRecognizer.SupportsLanguage(lang) ? "火山引擎不支持此语言代码。"
             : incompleteVolc || (key == null && !route.AllowsAnonymous) || key?.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) == true ? "请填写此服务商的 API Key。"
             : volc && key != null && !VolcSpeechRecognizer.ValidCredential(key) ? "新版只填 API Key；旧版分别填 APP ID 和 Access Token。"
             : "";
         return error.Length == 0;
     }
+
+    private bool ValidLanguage(string code) => backend switch
+    {
+        AsrBackends.Deepgram => code == "multi" || System.Text.RegularExpressions.Regex.IsMatch(code, "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"),
+        AsrBackends.Soniox => code.Split(',', StringSplitOptions.TrimEntries).All(IsIsoCode),
+        _ => IsIsoCode(code),
+    };
+    private static bool IsIsoCode(string code) => code.Length is 2 or 3 && code.All(char.IsAsciiLetterLower);
 
     private async Task Execute(bool probe)
     {

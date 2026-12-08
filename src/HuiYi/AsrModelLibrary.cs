@@ -32,7 +32,7 @@ internal sealed class AsrModelLibrary : StackPanel
         Children.Add(local);
         if (localPreferences != null) Children.Add(localPreferences);
         Children.Add(Section("远程"));
-        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope];
+        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
         foreach (var id in providerIds) AddProvider(id);
         if (!setup)
         {
@@ -126,9 +126,17 @@ internal sealed class AsrModelLibrary : StackPanel
 
     private static TextBlock TextBlockForName() => new() { FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
 
+    internal FrameworkElement ProviderHeader(string id) => (FrameworkElement)providers[id].Row.Header;
+
     internal void PreviewProvider(string? id)
     {
         foreach (var (key, p) in providers) p.Row.IsExpanded = key == id;
+    }
+
+    internal void ReloadImportedParameters()
+    {
+        foreach (var provider in providers.Values) provider.Form.ReloadImportedParameters();
+        Refresh();
     }
 
     internal void Localize()

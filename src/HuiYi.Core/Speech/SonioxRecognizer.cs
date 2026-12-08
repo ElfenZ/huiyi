@@ -15,7 +15,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
     private readonly Uri endpoint;
     private readonly string key;
     private readonly string model;
-    private readonly string? language;
+    private readonly string[]? languageHints;
     private readonly Func<SonioxContext?>? context;
 
     public SonioxRecognizer(string key, string model, string? language = null, Func<SonioxContext?>? context = null,
@@ -29,7 +29,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         this.endpoint = endpoint;
         this.key = key;
         this.model = model;
-        this.language = LanguageHint(language);
+        var hints = (language ?? "").Split(',').Select(LanguageHint).OfType<string>().Distinct().ToArray();
+        languageHints = hints.Length == 0 ? null : hints;
         this.context = context;
     }
 
@@ -42,7 +43,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
         await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false);
-        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, language == null ? null : [language], glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms, glossary.TranslationTarget)));
+        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms, glossary.TranslationTarget)));
         var reading = ReadFinal(socket, token);
         var sending = SendAudio(socket, config, samples, token);
         try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }

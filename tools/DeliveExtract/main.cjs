@@ -39,7 +39,7 @@ async function run() {
       fs.mkdirSync(path.join(profile, 'Local Storage'));
       stores.push([storage, path.join(profile, 'Local Storage', 'leveldb')]);
     } else {
-      console.error('No sibling Local Storage/leveldb: extracting sessions without project definitions.');
+      console.error('No sibling Local Storage/leveldb: project definitions may be absent.');
     }
     const before = fingerprint(stores);
     for (const [from, to] of stores) {
@@ -62,7 +62,7 @@ async function run() {
     const metadata = await execute('openSnapshot()');
     const fd = fs.openSync(temporary, 'wx');
     try {
-      const header = { version: '5.0', schemaVersion: 5, exportedAt: new Date().toISOString(), topics: metadata.topics };
+      const header = { version: '5.0', schemaVersion: 5, exportedAt: new Date().toISOString(), topics: metadata.topics, settings: metadata.settings };
       fs.writeFileSync(fd, `${JSON.stringify(header).slice(0, -1)},"sessions":[`);
       for (let i = 0; i < metadata.keys.length; i++) {
         const json = await execute(`readSession(${JSON.stringify(metadata.keys[i])})`);

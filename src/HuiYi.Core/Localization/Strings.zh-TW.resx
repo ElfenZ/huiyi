@@ -5020,4 +5020,43 @@
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>請等目前的辨識結束後再調整設定。</value></data>
   <data name="正在保存…" xml:space="preserve"><value>儲存中…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>尚無可用的本機後援模型。</value></data>
+  <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
+    <value>留空自動偵測，或填語言代碼；多語模式填 multi。</value>
+  </data>
+  <data name="可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。" xml:space="preserve">
+    <value>留空自動偵測，或用逗號分隔多個語言代碼，例如 zh,en。</value>
+  </data>
+  <data name="支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。" xml:space="preserve">
+    <value>支援詞庫的 Voxtral 模型會收到相關詞條；其他模型只傳送音訊。</value>
+  </data>
+  <data name="会译按片段使用 Soniox 实时接口，请填写实时模型。" xml:space="preserve">
+    <value>會譯使用 Soniox 即時介面處理音訊片段，請填寫即時模型。</value>
+  </data>
+  <data name="只导入识别参数" xml:space="preserve">
+    <value>只匯入辨識參數</value>
+  </data>
+  <data name="未知服务商" xml:space="preserve">
+    <value>未知服務商</value>
+  </data>
+  <data name="备份中没有识别参数。" xml:space="preserve">
+    <value>備份中沒有辨識參數。</value>
+  </data>
+  <data name="已导入识别参数，未更改实时识别或转录选择。" xml:space="preserve">
+    <value>已匯入辨識參數，未變更即時辨識或轉錄選擇。</value>
+  </data>
+  <data name="识别参数无需更新。" xml:space="preserve">
+    <value>辨識參數無需更新。</value>
+  </data>
+  <data name="保留已有配置（参数冲突）：{0}" xml:space="preserve">
+    <value>保留現有設定（參數衝突）：{0}</value>
+  </data>
+  <data name="请到字幕页的模型库填写 API Key（自建服务可直接保存）：{0}" xml:space="preserve">
+    <value>請到字幕頁面的模型庫填寫 API Key（自架服務可直接儲存）：{0}</value>
+  </data>
+  <data name="暂不支持：{0}" xml:space="preserve">
+    <value>暫不支援：{0}</value>
+  </data>
+  <data name="无法读取识别参数，请检查 Delive 备份 JSON。" xml:space="preserve">
+    <value>無法讀取辨識參數，請檢查 Delive 備份 JSON。</value>
+  </data>
 </root>
