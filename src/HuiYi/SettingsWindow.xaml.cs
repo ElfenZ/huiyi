@@ -140,12 +140,13 @@ public partial class SettingsWindow : Window
         loading = false;
     }
 
-    private static void Fill(ComboBox box, (string Tag, string Text)[] items, string selected)
+    private static void Fill(ComboBox box, (string Tag, string Text)[] items, string selected, DataTemplate? itemTemplate = null)
     {
         box.Items.Clear();
         foreach (var (tag, text) in items)
         {
             var item = new ComboBoxItem { Content = text, Tag = tag };
+            if (itemTemplate != null) item.ContentTemplate = itemTemplate;
             box.Items.Add(item);
             if (tag == selected) box.SelectedItem = item;
         }
@@ -549,7 +550,9 @@ public partial class SettingsWindow : Window
         var s = model.Settings;
         var was = loading;
         loading = true;
-        Fill(ActiveBox, s.Providers.Select(p => (p.Id, $"{p.Name} · {p.Model}")).ToArray(), s.ActiveProvider()?.Id ?? "");
+        // Set the template before selection so the closed field can wrap long service and model names too.
+        Fill(ActiveBox, s.Providers.Select(p => (p.Id, $"{p.Name} · {p.Model}")).ToArray(), s.ActiveProvider()?.Id ?? "",
+            (DataTemplate)FindResource("DesktopPhraseComboText"));
         if (s.Providers.Count == 0) ActiveBox.Items.Add(UiText.Bind(new ComboBoxItem { Content = L.T("还没有添加 AI 服务"), Tag = "", IsEnabled = false }, ("Content", () => L.T("还没有添加 AI 服务"))));
         if (s.Providers.Count == 0) ActiveBox.SelectedIndex = 0;
         loading = was;

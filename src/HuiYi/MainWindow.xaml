@@ -33,7 +33,7 @@
                 <StackPanel Margin="4,0,6,0">
                     <DockPanel>
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="AppName" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
                     <!-- One wide action, then four compact 2x2 tools with icons. -->
                     <StackPanel x:Name="ListenProjectPanel" Margin="0,12,0,0">
@@ -54,7 +54,7 @@
                         <Button x:Name="TodoButton" Style="{StaticResource Btn}" Padding="8,7" Margin="4,0,0,4" HorizontalContentAlignment="Stretch" Click="Todos_Click">
                             <DockPanel x:Name="TodoBadgeRow" VerticalAlignment="Center" SizeChanged="TodoBadgeRow_SizeChanged">
                                 <Border x:Name="TodoBadge" DockPanel.Dock="Right" Background="{DynamicResource PrimarySoft}" CornerRadius="7" Padding="5,1" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                    <TextBlock x:Name="TodoBadgeText" FontSize="{x:Static local:DesktopType.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" TextWrapping="NoWrap"/>
+                                    <TextBlock x:Name="TodoBadgeText" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" TextWrapping="NoWrap"/>
                                 </Border>
                                 <DockPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="TodoIcon" DockPanel.Dock="Left" Text="&#xE73A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Primary}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -89,7 +89,6 @@
                     <Border Background="{DynamicResource Hover}" CornerRadius="7" Padding="2" Margin="0,10,0,0">
                         <Border.Resources>
                             <Style x:Key="ScopeTab" TargetType="RadioButton" BasedOn="{StaticResource Seg}">
-                                <Setter Property="FontSize" Value="{x:Static local:DesktopType.Detail}"/>
                                 <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
                                 <Setter Property="ContentTemplate">
                                     <Setter.Value>
@@ -118,8 +117,9 @@
                         </Border.Resources>
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto" MinWidth="40"/>
+                                <!-- Give the longest English label more of the available space without unbounding translated tabs. -->
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="Auto" MinWidth="32"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <RadioButton x:Name="ActiveScope" Content="{local:Loc Key='未归档'}" Tag="0" GroupName="archiveScope" Style="{StaticResource ScopeTab}" IsChecked="True" Checked="LibraryScope_Checked" ToolTip="{local:Loc Key='未归档'}"/>
@@ -129,7 +129,7 @@
                     </Border>
                     <DockPanel Margin="4,14,0,0">
                         <Button DockPanel.Dock="Right" Content="＋" Width="26" FontSize="17" Padding="2" Style="{StaticResource GhostBtn}" Foreground="{DynamicResource Muted}" ToolTip="{local:Loc Key='新建分组'}" AutomationProperties.Name="{local:Loc Key='新建分组'}" Click="NewGroup_Click"/>
-                        <TextBlock Text="{local:Loc Key='分组'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{local:Loc Key='分组'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center"/>
                     </DockPanel>
                 </StackPanel>
                 <!-- What the tray menu offers, here too: the translation switch and settings. -->
@@ -197,7 +197,7 @@
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,5,0" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE898;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Primary}" Margin="0,0,6,0"
                                                Visibility="{Binding ExportBadge}" ToolTip="{Binding ExportFolder}" AutomationProperties.Name="{local:Loc Key='已绑定导出文件夹'}"/>
-                                    <TextBlock Text="{Binding Count}" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}"/>
+                                    <TextBlock Text="{Binding Count}" FontSize="{DynamicResource DesktopType.Caption}" Foreground="{DynamicResource Muted}"/>
                                 </StackPanel>
                             </Grid>
                         </HierarchicalDataTemplate>
@@ -243,7 +243,7 @@
         <!-- One meeting -->
         <Grid Grid.Column="2">
             <StackPanel x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
-                <TextBlock x:Name="EmptyTitle" Text="{local:Loc Key='还没有会议记录'}" FontSize="{x:Static local:DesktopType.Section}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="EmptyTitle" Text="{local:Loc Key='还没有会议记录'}" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                 <TextBlock x:Name="EmptyHint" Style="{StaticResource DesktopHelper}" TextAlignment="Center" Margin="0,6,0,0"
                            Text="{local:Loc Key='点左上角「开始收听」，或单击任务栏通知区域的图标。会议里听到的内容会整理在这里。'}"/>
             </StackPanel>
@@ -254,7 +254,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" FontSize="{x:Static local:DesktopType.MeetingTitle}" Margin="-7,0,16,0" TextWrapping="Wrap" MaxHeight="70"
+                        <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" Margin="-7,0,16,0" TextWrapping="Wrap" MaxHeight="70"
                                  Foreground="{DynamicResource Ink}" LostFocus="Title_LostFocus" KeyDown="Title_KeyDown" ToolTip="{local:Loc Key='点击修改标题'}"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="{DynamicResource Primary}" Background="{DynamicResource PrimarySoft}" BorderBrush="{DynamicResource Line}"
@@ -276,7 +276,7 @@
                         <Border x:Name="SpeakersPanel" Grid.Column="1" Margin="16,0,0,0" Visibility="Collapsed" MaxWidth="270">
                             <Button Style="{StaticResource GhostBtn}" Padding="6,3" Click="Speakers_Click" ToolTip="{local:Loc Key='管理发言人'}" AutomationProperties.Name="{local:Loc Key='管理发言人'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="SpeakersCount" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SpeakersCount" FontSize="{DynamicResource DesktopType.Caption}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="SpeakersPreview" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}" MaxWidth="130" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     <TextBlock Text="⌄" Foreground="{DynamicResource Faint}" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
@@ -300,12 +300,12 @@
                         </Border>
                         <WrapPanel x:Name="NotesTools" Grid.Column="1" HorizontalAlignment="Right">
                             <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
-                                <TextBlock Text="{local:Loc Key='发言人显示'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{local:Loc Key='发言人显示'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <ComboBox x:Name="SpeakerDisplayBox" Width="228" Style="{StaticResource DesktopPhraseComboBox}"
                                           ToolTip="{local:Loc Key='这场会议的发言人显示方式（仅编号可用于匿名纪要）'}" SelectionChanged="SpeakerDisplay_Changed"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,10,4">
-                                <TextBlock Text="{local:Loc Key='模板'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="{local:Loc Key='模板'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <ComboBox x:Name="TemplateBox" Width="208" Style="{StaticResource DesktopPhraseComboBox}" MaxDropDownHeight="420"
                                           ToolTip="{local:Loc Key='这场会议的纪要模板：换了就按新模板重新整理'}" SelectionChanged="Template_Changed"/>
                             </StackPanel>
@@ -343,7 +343,7 @@
                                             <TextBlock Text="{local:Loc Key='我的笔记'}" FontSize="{x:Static local:DesktopType.Label}" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
                                             <Border x:Name="UserNotesStarBadge" Background="{DynamicResource WarningBack}" BorderBrush="{DynamicResource WarningLine}" BorderThickness="1" CornerRadius="8"
                                                     Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                                <TextBlock x:Name="UserNotesStarText" FontSize="{x:Static local:DesktopType.Detail}" FontWeight="Medium" Foreground="{DynamicResource PaperWarning}"/>
+                                                <TextBlock x:Name="UserNotesStarText" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="Medium" Foreground="{DynamicResource PaperWarning}"/>
                                             </Border>
                                         </StackPanel>
                                     </DockPanel>
@@ -362,7 +362,7 @@
                             <Border x:Name="SnapshotsCard" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1.1" CornerRadius="12" Margin="0,0,0,12" Padding="16,12" Visibility="Collapsed">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
-                                        <TextBlock x:Name="SnapshotsCountText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="SnapshotsCountText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource DesktopType.Caption}" VerticalAlignment="Center"/>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource PrimarySoft}" Margin="0,0,8,0">
                                                 <TextBlock Text="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Primary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -481,7 +481,7 @@
                                             <StackPanel Grid.Column="1">
                                                 <local:SelectableText Text="{Binding Src}" Marks="{Binding Fixes}" FontSize="{x:Static local:DesktopType.Body}"
                                                                       ContextMenuOpening="Src_ContextMenuOpening" Loaded="LineBox_Loaded"/>
-                                                <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" Margin="0,3,0,0"
+                                                <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Body}" Margin="0,3,0,0"
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>
                                             <Border x:Name="editLineBtn" Grid.Column="2" CornerRadius="4" Padding="5,2" Margin="8,-2,0,0"

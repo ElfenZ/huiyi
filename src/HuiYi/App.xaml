@@ -57,6 +57,13 @@
         </Style>
         <FontFamily x:Key="UiFont">Microsoft YaHei UI, Segoe UI</FontFamily>
 
+        <x:Static x:Key="DesktopType.Caption" Member="local:DesktopType.Caption"/>
+        <x:Static x:Key="DesktopType.Detail" Member="local:DesktopType.Detail"/>
+        <x:Static x:Key="DesktopType.Label" Member="local:DesktopType.Label"/>
+        <x:Static x:Key="DesktopType.Body" Member="local:DesktopType.Body"/>
+        <x:Static x:Key="DesktopType.Heading" Member="local:DesktopType.Heading"/>
+        <x:Static x:Key="DesktopType.Title" Member="local:DesktopType.Title"/>
+
         <!-- Reading text size in the live panel (transcript and notes only). -->
         <ScaleTransform x:Key="ReadingTransform"
                         ScaleX="{Binding Factor, Source={x:Static local:ReadingScale.LivePanel}}"
@@ -64,6 +71,7 @@
 
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
         </Style>
 
         <!-- The tray menu: no icon column (the items have no icons), a ✓ only where an item is on. -->
@@ -86,7 +94,7 @@
         <Style TargetType="MenuItem">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -146,29 +154,26 @@
         <Style x:Key="Helper" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Detail}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
         <Style x:Key="Overline" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Caption}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Primary}"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
         <Style x:Key="DesktopHelper" TargetType="TextBlock" BasedOn="{StaticResource Helper}">
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="FontSize" Value="{x:Static local:DesktopType.Detail}"/>
             <Setter Property="LineHeight" Value="20"/>
         </Style>
         <Style x:Key="DesktopSectionLabel" TargetType="TextBlock" BasedOn="{StaticResource Overline}">
-            <Setter Property="FontSize" Value="{x:Static local:DesktopType.Label}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <Style x:Key="DesktopRecordMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-            <Setter Property="FontSize" Value="{x:Static local:DesktopType.Label}"/>
-        </Style>
+        <Style x:Key="DesktopRecordMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}"/>
         <Style x:Key="Panel" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
@@ -186,10 +191,14 @@
         <DataTemplate x:Key="MeetingDeletionActionText">
             <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/>
         </DataTemplate>
+        <Style TargetType="TabItem">
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
+        </Style>
         <Style x:Key="Btn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
@@ -224,6 +233,7 @@
         <Style x:Key="DeleteBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
@@ -281,7 +291,7 @@
         <Style x:Key="NightIconBtn" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource NightMuted}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Template">
@@ -308,7 +318,7 @@
         <Style x:Key="Seg" TargetType="RadioButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -503,6 +513,7 @@
             <Setter Property="Padding" Value="11,0,30,0"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -516,7 +527,7 @@
                                               IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}"/>
                             <!-- Editable: type a value or pick one (a model name, say). -->
                             <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="4,2,28,2" Padding="6,4" MinHeight="0"
-                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center"
+                                     BorderThickness="0" Background="Transparent" VerticalAlignment="Center" FontSize="{TemplateBinding FontSize}"
                                      IsReadOnly="{TemplateBinding IsReadOnly}"/>
                             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="4"
                                    AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
@@ -544,6 +555,7 @@
         </Style>
         <Style TargetType="ComboBoxItem">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -573,18 +585,13 @@
         </Style>
         <!-- The desktop selectors that show full phrases, not compact codes. Keep the native
              ComboBox and use the same text template in the field and in the popup. -->
+        <DataTemplate x:Key="DesktopPhraseComboText">
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="335"/>
+        </DataTemplate>
         <Style x:Key="DesktopPhraseComboItem" TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-            <Setter Property="FontSize" Value="{x:Static local:DesktopType.Label}"/>
-            <Setter Property="ContentTemplate">
-                <Setter.Value>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="335"/>
-                    </DataTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="ContentTemplate" Value="{StaticResource DesktopPhraseComboText}"/>
         </Style>
         <Style x:Key="DesktopPhraseComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="FontSize" Value="{x:Static local:DesktopType.Label}"/>
             <Setter Property="ItemContainerStyle" Value="{StaticResource DesktopPhraseComboItem}"/>
             <Setter Property="Padding" Value="11,3,30,3"/>
         </Style>
@@ -593,6 +600,7 @@
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Background" Value="{DynamicResource ControlLine}"/>
             <Setter Property="Margin" Value="0,5"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -671,12 +679,14 @@
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Margin" Value="0,5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="Margin" Value="0,0,16,0"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
@@ -690,7 +700,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="CaretBrush" Value="{DynamicResource Primary}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource Primary}"/>
             <Setter Property="Template">
@@ -744,7 +754,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PanelLine}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="CaretBrush" Value="{DynamicResource NightText}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource Primary}"/>
             <Setter Property="Template">
@@ -780,7 +790,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Padding" Value="6,2"/>
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Title}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <!-- Every other text box: white on cards, as tall as a dropdown. -->
@@ -790,7 +800,6 @@
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="12"/>
         </Style>
         <Style TargetType="PasswordBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource HuiYiFocus}"/>
@@ -800,7 +809,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="CaretBrush" Value="{DynamicResource Primary}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource Primary}"/>

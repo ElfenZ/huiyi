@@ -48,12 +48,14 @@ public static class Theme
     }
 }
 
-/// Desktop records and settings type sizes, in DIPs before interface zoom.
+/// Desktop type sizes, in DIPs before interface zoom.
 public static class DesktopType
 {
+    public const double Caption = 11;
     public const double Detail = 13;
     public const double Label = 14;
     public const double Body = 15;
-    public const double Section = 16;
-    public const double MeetingTitle = 22;
+    public const double Heading = 18;
+    public const double Title = 22;
+    public const double MeetingTitle = Title;
 }
