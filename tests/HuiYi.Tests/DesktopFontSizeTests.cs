@@ -34,12 +34,18 @@ public class DesktopFontSizeTests
             {
                 var source = File.ReadAllText(path);
                 var lines = source.ReplaceLineEndings("\n").Split('\n');
-                foreach (Match match in NumericAssignment.Matches(source))
+                foreach (Match match in NumericAssignments(source))
                 {
                     var line = source.AsSpan(0, match.Index).Count('\n');
                     var current = lines[line].Trim();
                     var previous = line > 0 ? lines[line - 1].Trim() : "";
-                    if (!codeExceptions.Remove((file, previous, current)))
+                    var hasGlyph = file switch
+                    {
+                        "MainWindow.xaml.cs" or "MeetingPromptWindow.cs" when previous.StartsWith("Style =", StringComparison.Ordinal) => line >= 2 && lines[line - 2].Trim() == "Content = \"×\",",
+                        _ => (previous + current).Contains("Icons", StringComparison.Ordinal) || (previous + current).Contains("Glyph", StringComparison.Ordinal)
+                            || (previous + current).Any(c => "●!✎✓•".Contains(c)),
+                    };
+                    if (!hasGlyph || !codeExceptions.Remove((file, previous, current)))
                         errors.Add($"{file}:{line + 1}: {match.Value.Trim()}");
                 }
             }
@@ -49,7 +55,8 @@ public class DesktopFontSizeTests
                 if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) return;
                 var identity = (string?)element.Attribute("Text") ?? (string?)element.Attribute("Content")
                     ?? (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ?? "";
-                if (!xamlExceptions.Remove((file, element.Name.LocalName, identity, value)))
+                var display = file == "SubtitleWindow.xaml" && identity is "TranslationText" or "SourceText";
+                if (!(display || IsIconGlyph(identity, (string?)element.Attribute("FontFamily"))) || !xamlExceptions.Remove((file, element.Name.LocalName, identity, value)))
                     errors.Add($"{file}:{location.LineNumber}: FontSize={value}");
             }
         }
@@ -71,8 +78,23 @@ public class DesktopFontSizeTests
     // Existing fractional sizes for icons are optical corrections; do not use them for text.
     // Dialog uses DesktopType × interface scale; NotesWindow uses a separate ReadingTransform.
     // SubtitleWindow.RefreshSize sets both streams from Display, not from the interface scale.
-    private static readonly Regex NumericAssignment = new(
-        @"\b(?:FontSize|fontSize)\s*=\s*(?:\(\s*)*(?:[+-]\s*)?(?:\d|\.\d)|\b(?:FontSize|fontSize)\s*=\s*[^,;\r\n{}]*[?:]\s*(?:\(\s*)*(?:[+-]\s*)?(?:\d|\.\d)");
+    private static readonly Regex FontExpression = new(
+        @"(?:\b(?:FontSize|fontSize)\s*=(?!=)|\b(?:SetValue|Setter)\s*\(\s*(?:\w+\.)*FontSizeProperty\s*,)\s*(?<value>[^,;{}\r\n]+)");
+    private static readonly Regex NumericLiteral = new(@"(?<![\w.])(?:0[xX][0-9a-fA-F_]+|[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9_]+)(?:[eE][+-]?[0-9_]+)?[fFdDmM]?(?!\w)");
+    private static IEnumerable<Match> NumericAssignments(string source) => FontExpression.Matches(source).Cast<Match>()
+        .Where(m => NumericLiteral.IsMatch(m.Groups["value"].Value));
+
+    [Theory]
+    [InlineData("SetValue(TextBlock.FontSizeProperty, 14d)")]
+    [InlineData("new Setter(Control.FontSizeProperty, 14d)")]
+    [InlineData("FontSize = scale * 14")]
+    [InlineData("FontSize = (double)14")]
+    public void DetectsBareSizesInAlternateSyntax(string code) => Assert.Single(NumericAssignments(code));
+
+    private static bool IsIconGlyph(string text, string? font) => text == "{Binding StarGlyph}"
+        || text.Length == 1 && ("⌕＋›⋯✎▶▾".Contains(text[0])
+            || text[0] is >= '' and <= '' && font?.Contains("Segoe", StringComparison.Ordinal) == true
+                && (font.Contains("Icons", StringComparison.Ordinal) || font.Contains("MDL2", StringComparison.Ordinal)));
 
     private static readonly (string File, string Element, string Identity, string Value)[] XamlExceptions =
     [
