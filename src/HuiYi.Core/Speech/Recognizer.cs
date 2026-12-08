@@ -29,6 +29,7 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
     }
 }
 
+/// Common speech-to-text contract implemented by on-device `Recognizer` and cloud `RemoteAsrRecognizer`.
 /// Offline speech recognition through sherpa-onnx: SenseVoice by default (fast non-autoregressive,
 /// zh/en/ja/ko/yue), or Whisper Small (99 languages, autoregressive 30 s window). Thread-safe (one
 /// decode at a time); listening and speak-back share it.

@@ -296,6 +296,15 @@ public static class ConfigPairing
         }
         catch { }
 
+        try
+        {
+            reader.reset();
+            hints[DecodeHintType.PURE_BARCODE] = true;
+            var r3 = reader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(source)), hints);
+            if (!string.IsNullOrEmpty(r3?.Text)) return r3.Text;
+        }
+        catch { }
+
         return null;
     }
 

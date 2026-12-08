@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HuiYi.Localization;
 
 namespace HuiYi;
 
@@ -93,11 +95,15 @@ public static class AIKey
     public static string Masked(string key) => key.Length <= 8 ? "••••" : key[..3] + new string('•', 12) + key[^4..];
 }
 
-public enum AiFailure { NoKey, InvalidKey, RateLimited, Hijacked, Timeout, Http, Network, Parse }
+public enum AiFailure { NoKey, InvalidKey, Forbidden, RateLimited, Hijacked, Timeout, Http, Network, Parse }
 
-public sealed class AiException(AiFailure failure, int code = 0) : Exception($"ai: {failure}{(code > 0 ? $" {code}" : "")}")
+public sealed class AiException(AiFailure failure, int code = 0, string? detail = null)
+    : Exception($"ai: {failure}{(code > 0 ? $" {code}" : "")}")
 {
     public AiFailure Failure { get; } = failure;
+    public int StatusCode { get; } = code;
+    /// Short error message extracted from the provider's JSON error payload (for UI display; never logged).
+    public string? Detail { get; } = detail;
 }
 
 /// The AI service in use (see `AiProvider`): any OpenAI-compatible chat completions API. One shared
@@ -111,7 +117,30 @@ public sealed class AiClient
     public enum KeyState { None, Unchecked, Checking, Ok, Invalid, Unreachable }
 
     private static readonly string[] HijackPrefixes = ["根据现有检索证据", "暂未找到足够可靠的信息", "根据检索"];
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    /// Default User-Agent sent on every AI HTTP request so gateways/WAFs that block empty UA accept HuiYi.
+    public static string DefaultUserAgent { get; } = BuildDefaultUserAgent();
+    private static readonly HttpClient SharedHttp = CreateDefaultHttpClient();
+    private readonly HttpClient http;
+
+    internal static HttpClient CreateDefaultHttpClient(HttpMessageHandler? handler = null)
+    {
+        var client = handler != null
+            ? new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan }
+            : new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(DefaultUserAgent);
+        return client;
+    }
+
+    private static string BuildDefaultUserAgent()
+    {
+        var entry = Assembly.GetEntryAssembly()?.GetName();
+        if (entry?.Name?.StartsWith("HuiYi", StringComparison.OrdinalIgnoreCase) == true && entry.Version is { } v
+            && (v.Major > 0 || v.Minor > 0 || v.Build > 0))
+        {
+            return v.Build >= 0 ? $"HuiYi/{v.Major}.{v.Minor}.{v.Build}" : $"HuiYi/{v.Major}.{v.Minor}";
+        }
+        return "HuiYi/1.0";
+    }
 
     /// The service in use, from settings; nil when none is set up.
     public Func<AiProvider?> Provider = () => null;
@@ -120,7 +149,7 @@ public sealed class AiClient
     private VoiceCloneClient? voiceClone;
     internal VoiceCloneClient VoiceClone
     {
-        get => voiceClone ??= new VoiceCloneClient(Http);
+        get => voiceClone ??= new VoiceCloneClient(http);
         set => voiceClone = value;
     }
 
@@ -152,7 +181,13 @@ public sealed class AiClient
     /// "DeepSeek · deepseek-chat", for the UI.
     public string Describe => Current is { } p ? $"{p.Name} · {p.Model}" : "未设置";
 
-    public AiClient() => Refresh();
+    public AiClient() : this(null) { }
+
+    internal AiClient(HttpClient? httpClient)
+    {
+        http = httpClient ?? SharedHttp;
+        Refresh();
+    }
 
     /// The service or its key changed: start over from "not checked".
     public void Refresh()
@@ -183,6 +218,11 @@ public sealed class AiClient
             SetState(KeyState.Ok);
         }
         catch (AiException e) when (e.Failure == AiFailure.InvalidKey) { CheckError = null; SetState(KeyState.Invalid); }
+        catch (AiException e) when (e.Failure == AiFailure.Forbidden)
+        {
+            CheckError = FormatForbiddenError(e.Detail);
+            SetState(KeyState.Unreachable);
+        }
         catch (AiException e) when (e.Failure == AiFailure.RateLimited) { SetState(KeyState.Ok); }
         catch (AiException e) when (e.Failure == AiFailure.Http)
         {
@@ -198,14 +238,66 @@ public sealed class AiClient
         Log.Debug($"ai: check {p.Preset} → {State}");
     }
 
+    public static string FormatForbiddenError(string? detail) =>
+        string.IsNullOrWhiteSpace(detail)
+            ? L.T("服务拒绝访问（403），可能是客户端限制、地区或额度问题")
+            : L.F("服务拒绝访问（403）：{0}", detail);
+
+    /// Extracts a concise single-line message from common OpenAI / New API JSON error payloads.
+    internal static string? ExtractErrorMessage(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return null;
+        try
+        {
+            var root = JsonNode.Parse(body);
+            string? raw = null;
+            if (root is JsonObject obj)
+            {
+                if (obj["error"] is JsonObject errObj)
+                    raw = TryReadString(errObj["message"]) ?? TryReadString(errObj["msg"]);
+                raw ??= TryReadString(obj["error"])
+                    ?? TryReadString(obj["message"])
+                    ?? TryReadString(obj["msg"])
+                    ?? TryReadString(obj["detail"]);
+            }
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var compact = string.Join(" ", raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (compact.Length == 0) return null;
+            return compact.Length > 140 ? compact[..140] + "…" : compact;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? TryReadString(JsonNode? node) =>
+        node is JsonValue val && val.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    private static async Task<string?> TryReadErrorDetailAsync(HttpResponseMessage resp, CancellationToken ct)
+    {
+        try
+        {
+            return ExtractErrorMessage(await resp.Content.ReadAsStringAsync(ct));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// The models the service offers (GET /models), for picking one.
-    public static async Task<List<string>> ListModels(AiProvider p)
+    public static Task<List<string>> ListModels(AiProvider p) => ListModels(p, SharedHttp);
+
+    internal static async Task<List<string>> ListModels(AiProvider p, HttpClient httpClient)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(BaseOf(p), "models"));
         if (AIKey.Read(p.Id) is { } key) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var resp = await Http.SendAsync(req, cts.Token);
-        if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new AiException(AiFailure.InvalidKey);
+        using var resp = await httpClient.SendAsync(req, cts.Token);
+        if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new AiException(AiFailure.InvalidKey, 401);
+        if (resp.StatusCode == HttpStatusCode.Forbidden)
+            throw new AiException(AiFailure.Forbidden, 403, await TryReadErrorDetailAsync(resp, cts.Token));
         if (!resp.IsSuccessStatusCode) throw new AiException(AiFailure.Http, (int)resp.StatusCode);
         var root = JsonNode.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
         var list = (root?["data"] as JsonArray ?? root?["models"] as JsonArray ?? [])
@@ -372,13 +464,16 @@ public sealed class AiClient
         req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(20));
-        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         switch (resp.StatusCode)
         {
             case HttpStatusCode.OK: break;
-            case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
+            case HttpStatusCode.Unauthorized:
                 SetState(KeyState.Invalid);
-                throw new AiException(AiFailure.InvalidKey);
+                throw new AiException(AiFailure.InvalidKey, 401);
+            case HttpStatusCode.Forbidden:
+                Log.Debug("ai: speech HTTP 403");
+                throw new AiException(AiFailure.Forbidden, 403, await TryReadErrorDetailAsync(resp, cts.Token));
             case HttpStatusCode.TooManyRequests: throw new AiException(AiFailure.RateLimited);
             default: throw new AiException(AiFailure.Http, (int)resp.StatusCode);
         }
@@ -452,7 +547,7 @@ public sealed class AiClient
         HttpResponseMessage resp;
         try
         {
-            resp = await Http.SendAsync(req, cts.Token);
+            resp = await http.SendAsync(req, cts.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -468,9 +563,12 @@ public sealed class AiClient
             switch (resp.StatusCode)
             {
                 case HttpStatusCode.OK: break;
-                case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
+                case HttpStatusCode.Unauthorized:
                     if (State != KeyState.Invalid) SetState(KeyState.Invalid);
-                    throw new AiException(AiFailure.InvalidKey);
+                    throw new AiException(AiFailure.InvalidKey, 401);
+                case HttpStatusCode.Forbidden:
+                    Log.Debug("ai: HTTP 403");
+                    throw new AiException(AiFailure.Forbidden, 403, await TryReadErrorDetailAsync(resp, cts.Token));
                 case HttpStatusCode.TooManyRequests:
                     throw new AiException(AiFailure.RateLimited);
                 default:

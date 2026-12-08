@@ -239,6 +239,8 @@ public partial class App : Application
         }
         var listening = Model.IsListening;
         Item(listening ? L.T("结束本场会议") : L.T("开始收听"), () => _ = ToggleListening());
+        if (listening)
+            Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), () => Model.TogglePaused());
         Item(Model.Settings.Display == DisplayMode.Notes ? L.T("打开实时面板") : L.T("打开悬浮字幕"), ShowLive, listening);
         var translate = Item(L.T("翻译字幕"), () => Model.SetTranslation(!Model.Settings.TranslationOn));
         translate.IsCheckable = false;
@@ -356,7 +358,8 @@ public partial class App : Application
     private void UpdateTrayText()
     {
         if (tray == null) return;
-        tray.ToolTipText = Model.IsListening ? L.F("{0} · 收听中（单击打开面板，右键结束会议）", Brand.Name)
+        tray.ToolTipText = Model.IsListening
+            ? (Model.IsPaused ? L.F("{0} · 已暂停（单击打开面板，右键继续或结束）", Brand.Name) : L.F("{0} · 收听中（单击打开面板，右键结束会议）", Brand.Name))
             : Model.Settings.TrayClickStarts ? L.F("{0} · 单击开始收听", Brand.Name) : L.F("{0} · 单击打开面板", Brand.Name);
     }
 

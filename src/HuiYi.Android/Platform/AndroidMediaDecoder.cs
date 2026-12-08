@@ -1,4 +1,5 @@
 using Android.Content;
+using Android.Content.Res;
 using Android.Media;
 using Android.OS;
 using Android.Provider;
@@ -16,8 +17,8 @@ public sealed class AndroidMediaDecoder
 {
     private const int Pcm24BitPackedEncodingValue = 21; // AudioFormat.ENCODING_PCM_24BIT_PACKED (API 31+)
     private const int Pcm32BitEncodingValue = 22;       // AudioFormat.ENCODING_PCM_32BIT (API 31+)
-    private const long CodecTimeoutUs = 10_000;
-    private const int MaxEosDrainTimeouts = 1_000;      // 10s guard after input EOS
+    private const long CodecTimeoutUs = 1_000;
+    private const int MaxEosDrainTimeouts = 10_000;     // 10s guard after input EOS
 
     private AndroidMediaDecoder() { }
 
@@ -64,6 +65,182 @@ public sealed class AndroidMediaDecoder
         return L.T("导入音视频");
     }
 
+    /// Decodes the entire audio track into a 16 kHz mono 16-bit PCM WAV file at full native speed
+    /// and immediately releases MediaCodec, MediaExtractor, and the source file descriptor before ASR
+    /// begins. This prevents OEM hardware codecs from stalling behind SenseVoice or dropping frames.
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
+        Context context,
+        Uri uri,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(uri);
+        var appContext = context.ApplicationContext ?? context;
+        var resolver = appContext.ContentResolver
+            ?? throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+        var title = ResolveTitle(appContext, uri);
+        var afd = resolver.OpenAssetFileDescriptor(uri, "r");
+        if (afd != null) return DecodeToWav(afd, title, outputWavPath, token);
+        var fd = resolver.OpenFileDescriptor(uri, "r")
+            ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
+        return DecodeToWav(fd, title, outputWavPath, token);
+    }
+
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
+        AssetFileDescriptor afd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(afd);
+        return DecodeToWavCore(afd, fd: null, title, outputWavPath, token);
+    }
+
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
+        ParcelFileDescriptor fd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(fd);
+        return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
+    }
+
+    public static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWav(
+        string filePath,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var fd = ParcelFileDescriptor.Open(new Java.IO.File(filePath), ParcelFileMode.ReadOnly)
+            ?? throw new FileNotFoundException("Unable to open local media file.", filePath);
+        return DecodeToWavCore(afd: null, fd, title, outputWavPath, token);
+    }
+
+    private static (string Title, double Duration, double ActiveSeconds, double LastActiveSeconds) DecodeToWavCore(
+        AssetFileDescriptor? afd,
+        ParcelFileDescriptor? fd,
+        string title,
+        string outputWavPath,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputWavPath);
+        token.ThrowIfCancellationRequested();
+
+        var (resolvedTitle, _, source) = OpenCore(afd, fd, title);
+        var dir = Path.GetDirectoryName(outputWavPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? failure = null;
+        long totalSamples = 0;
+        long activeSamples = 0;
+        long lastActiveSamples = 0;
+
+        try
+        {
+            using (source)
+            using (var writer = new Pcm16WavWriter(outputWavPath, Recognizer.SampleRate))
+            {
+                void OnSamples(float[] chunk)
+                {
+                    if (chunk.Length == 0 || token.IsCancellationRequested) return;
+                    writer.Write(chunk);
+                    totalSamples += chunk.Length;
+                    // Track non-silent samples (~>-50 dB) for diagnostics and sparse-cache detection.
+                    for (var i = 0; i < chunk.Length; i++)
+                    {
+                        if (Math.Abs(chunk[i]) > 0.003f)
+                        {
+                            activeSamples += chunk.Length;
+                            lastActiveSamples = totalSamples;
+                            break;
+                        }
+                    }
+                }
+                void OnFailed(string msg) { failure = msg; done.TrySetResult(); }
+                void OnFinished() => done.TrySetResult();
+
+                source.Samples += OnSamples;
+                source.Failed += OnFailed;
+                source.Finished += OnFinished;
+                try
+                {
+                    if (source is AndroidMediaFileSource mediaSource)
+                        mediaSource.AppendTrailingSilence = false;
+                    using var reg = token.Register(() =>
+                    {
+                        source.Stop();
+                        done.TrySetCanceled(token);
+                    });
+                    source.Start();
+                    done.Task.GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    source.Samples -= OnSamples;
+                    source.Failed -= OnFailed;
+                    source.Finished -= OnFinished;
+                }
+            }
+
+            token.ThrowIfCancellationRequested();
+            if (failure != null) throw new InvalidOperationException(failure);
+            if (totalSamples <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+
+            var actualSec = totalSamples / (double)Recognizer.SampleRate;
+            var activeSec = activeSamples / (double)Recognizer.SampleRate;
+            var lastActiveSec = lastActiveSamples / (double)Recognizer.SampleRate;
+            Log.Debug($"media-decoder: wav ready total={actualSec:F1}s active={activeSec:F1}s lastActive={lastActiveSec:F1}s");
+            return (resolvedTitle, actualSec, activeSec, lastActiveSec);
+        }
+        catch
+        {
+            try { if (File.Exists(outputWavPath)) File.Delete(outputWavPath); } catch { }
+            throw;
+        }
+    }
+
+    /// Prefers Android's reference software audio decoder (c2.android.* / OMX.google.*) for offline
+    /// transcription: software audio decoding runs >100x faster than real time and avoids vendor DSP bugs.
+    private static MediaCodec CreateAudioDecoder(string mime)
+    {
+        try
+        {
+            var list = new MediaCodecList(MediaCodecListKind.RegularCodecs);
+            string? preferred = null;
+            foreach (var codecInfo in list.GetCodecInfos() ?? [])
+            {
+                if (codecInfo.IsEncoder) continue;
+                var name = codecInfo.Name ?? "";
+                var isGoogleSw = name.StartsWith("c2.android.", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("OMX.google.", StringComparison.OrdinalIgnoreCase);
+                if (!isGoogleSw) continue;
+                foreach (var type in codecInfo.GetSupportedTypes() ?? [])
+                {
+                    if (string.Equals(type, mime, StringComparison.OrdinalIgnoreCase))
+                    {
+                        preferred = name;
+                        break;
+                    }
+                }
+                if (preferred != null) break;
+            }
+            if (preferred != null)
+            {
+                Log.Debug($"media-decoder: using sw codec {preferred}");
+                return MediaCodec.CreateByCodecName(preferred);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"media-decoder: sw codec lookup skipped ({ex.GetType().Name})");
+        }
+        return MediaCodec.CreateDecoderByType(mime);
+    }
+
     /// Probes the first audio track from `uri` and returns its display title, duration in seconds,
     /// and a finite 16 kHz mono float audio source. Throws InvalidOperationException if no audio track exists.
     public static (string Title, double Duration, IFiniteAudioSource Source) Open(Context context, Uri uri)
@@ -76,7 +253,37 @@ public sealed class AndroidMediaDecoder
             ?? throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
 
         var title = ResolveTitle(appContext, uri);
-        ParcelFileDescriptor? fd = null;
+        var afd = resolver.OpenAssetFileDescriptor(uri, "r");
+        if (afd != null) return Open(afd, title);
+        var fd = resolver.OpenFileDescriptor(uri, "r")
+            ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
+        return Open(fd, title);
+    }
+
+    /// Probes the first audio track from a pre-opened `AssetFileDescriptor` (taking ownership of `afd`).
+    public static (string Title, double Duration, IFiniteAudioSource Source) Open(AssetFileDescriptor afd, string title)
+    {
+        ArgumentNullException.ThrowIfNull(afd);
+        return OpenCore(afd, fd: null, title);
+    }
+
+    /// Probes the first audio track from a pre-opened `ParcelFileDescriptor` (taking ownership of `fd`
+    /// and closing it on error or source disposal). Used for external share intents so temporary URI
+    /// grants captured on the Activity survive background handoff on OEM ROMs.
+    public static (string Title, double Duration, IFiniteAudioSource Source) Open(ParcelFileDescriptor fd, string title)
+    {
+        ArgumentNullException.ThrowIfNull(fd);
+        return OpenCore(afd: null, fd, title);
+    }
+
+    private static (string Title, double Duration, IFiniteAudioSource Source) OpenCore(
+        AssetFileDescriptor? afd,
+        ParcelFileDescriptor? fd,
+        string title)
+    {
+        var resolvedTitle = string.IsNullOrWhiteSpace(title) ? L.T("导入音视频") : title.Trim();
+        AssetFileDescriptor? ownedAfd = afd;
+        ParcelFileDescriptor? ownedFd = fd;
         MediaExtractor? extractor = null;
         MediaFormat? selectedFormat = null;
         string? selectedMime = null;
@@ -84,15 +291,18 @@ public sealed class AndroidMediaDecoder
 
         try
         {
-            fd = resolver.OpenFileDescriptor(uri, "r")
-                ?? throw new FileNotFoundException("Unable to open selected document descriptor.");
-            var nativeFd = fd.FileDescriptor
+            var nativeFd = (ownedAfd?.FileDescriptor ?? ownedFd?.FileDescriptor)
                 ?? throw new IOException("Invalid native file descriptor.");
+            var startOffset = ownedAfd?.StartOffset ?? 0L;
+            var declaredLength = ownedAfd?.DeclaredLength ?? AssetFileDescriptor.UnknownLength;
 
             extractor = new MediaExtractor();
             try
             {
-                extractor.SetDataSource(nativeFd);
+                if (startOffset > 0 || declaredLength > 0)
+                    extractor.SetDataSource(nativeFd, startOffset, declaredLength > 0 ? declaredLength : long.MaxValue);
+                else
+                    extractor.SetDataSource(nativeFd);
             }
             catch (Java.Lang.Exception ex)
             {
@@ -119,11 +329,14 @@ public sealed class AndroidMediaDecoder
             if (selectedTrack < 0 || selectedFormat == null || string.IsNullOrWhiteSpace(selectedMime))
                 throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
 
-            var durationUs = selectedFormat.ContainsKey(MediaFormat.KeyDuration)
-                ? selectedFormat.GetLong(MediaFormat.KeyDuration)
-                : 0L;
-            if (durationUs <= 0)
-                throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+            var durationSec = selectedFormat.ContainsKey(MediaFormat.KeyDuration)
+                ? selectedFormat.GetLong(MediaFormat.KeyDuration) / 1_000_000.0
+                : 0.0;
+            var retrieverDurationSec = ProbeDurationViaRetriever(nativeFd, startOffset, declaredLength);
+            if (retrieverDurationSec > durationSec) durationSec = retrieverDurationSec;
+            // Some streaming/raw AAC/AMR/MP3 files omit header duration; keep a small positive estimate
+            // for progress reporting and let MediaImport determine the true duration from decoded samples.
+            if (durationSec <= 0) durationSec = 1.0;
 
             extractor.SelectTrack(selectedTrack);
 
@@ -131,8 +344,11 @@ public sealed class AndroidMediaDecoder
             var channelCount = ReadPositiveInt(selectedFormat, MediaFormat.KeyChannelCount, 1);
             var (bitsPerSample, isFloat) = ReadPcmFormat(selectedFormat, defaultBits: 16, defaultFloat: false);
 
+            Log.Debug($"media-decoder: opened {selectedMime} {sampleRate}Hz {channelCount}ch header={durationSec:F1}s");
+
             var source = new AndroidMediaFileSource(
-                fd,
+                ownedAfd,
+                ownedFd,
                 extractor,
                 selectedFormat,
                 selectedMime,
@@ -142,20 +358,47 @@ public sealed class AndroidMediaDecoder
                 isFloat);
 
             // Ownership transferred to AndroidMediaFileSource.
-            fd = null;
+            ownedAfd = null;
+            ownedFd = null;
             extractor = null;
             selectedFormat = null;
 
-            return (title, durationUs / 1_000_000.0, source);
+            return (resolvedTitle, durationSec, source);
         }
         catch
         {
             try { selectedFormat?.Dispose(); } catch { }
             try { extractor?.Release(); } catch { }
             try { extractor?.Dispose(); } catch { }
-            try { fd?.Close(); } catch { }
-            try { fd?.Dispose(); } catch { }
+            try { ownedAfd?.Close(); } catch { }
+            try { ownedAfd?.Dispose(); } catch { }
+            try { ownedFd?.Close(); } catch { }
+            try { ownedFd?.Dispose(); } catch { }
             throw;
+        }
+    }
+
+    private static double ProbeDurationViaRetriever(Java.IO.FileDescriptor nativeFd, long startOffset, long declaredLength)
+    {
+        MediaMetadataRetriever? retriever = null;
+        try
+        {
+            retriever = new MediaMetadataRetriever();
+            if (startOffset > 0 || declaredLength > 0)
+                retriever.SetDataSource(nativeFd, startOffset, declaredLength > 0 ? declaredLength : long.MaxValue);
+            else
+                retriever.SetDataSource(nativeFd);
+            var raw = retriever.ExtractMetadata(MetadataKey.Duration);
+            return long.TryParse(raw, out var ms) && ms > 0 ? ms / 1000.0 : 0.0;
+        }
+        catch
+        {
+            return 0.0;
+        }
+        finally
+        {
+            try { retriever?.Release(); } catch { }
+            try { retriever?.Dispose(); } catch { }
         }
     }
 
@@ -185,7 +428,8 @@ public sealed class AndroidMediaDecoder
     }
 
     private sealed class AndroidMediaFileSource(
-        ParcelFileDescriptor fd,
+        AssetFileDescriptor? afd,
+        ParcelFileDescriptor? fd,
         MediaExtractor extractor,
         MediaFormat format,
         string mime,
@@ -195,12 +439,14 @@ public sealed class AndroidMediaDecoder
         bool isFloat) : IFiniteAudioSource
     {
         public bool CanWait => true;
+        public bool AppendTrailingSilence { get; set; } = true;
         public event Action<float[]>? Samples;
         public event Action<string>? Failed;
         public event Action? Finished;
 
         private readonly object lifecycleGate = new();
         private readonly CancellationTokenSource cts = new();
+        private AssetFileDescriptor? afd = afd;
         private ParcelFileDescriptor? fd = fd;
         private MediaExtractor? extractor = extractor;
         private MediaFormat? format = format;
@@ -260,10 +506,10 @@ public sealed class AndroidMediaDecoder
 
             try
             {
-                if (extractor == null || format == null || fd == null)
+                if (extractor == null || format == null || (afd == null && fd == null))
                     throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
 
-                codec = MediaCodec.CreateDecoderByType(mime);
+                codec = CreateAudioDecoder(mime);
                 codec.Configure(format, surface: null, crypto: null, flags: MediaCodecConfigFlags.None);
                 codec.Start();
                 codecStarted = true;
@@ -279,32 +525,37 @@ public sealed class AndroidMediaDecoder
                 var inputDone = false;
                 var outputDone = false;
                 var eosTimeouts = 0;
+                long inputFrames = 0;
+                long decodedSamples16k = 0;
 
                 while (!outputDone && !token.IsCancellationRequested)
                 {
                     var fedInput = false;
-                    if (!inputDone)
+                    while (!inputDone && !token.IsCancellationRequested)
                     {
                         var inIdx = codec.DequeueInputBuffer(0);
-                        if (inIdx >= 0)
+                        if (inIdx < 0) break;
+                        using var inputBuffer = codec.GetInputBuffer(inIdx);
+                        if (inputBuffer == null)
                         {
-                            fedInput = true;
-                            using var inputBuffer = codec.GetInputBuffer(inIdx);
-                            inputBuffer?.Clear();
-                            var sampleSize = inputBuffer != null ? extractor.ReadSampleData(inputBuffer, 0) : -1;
-                            if (sampleSize < 0)
-                            {
-                                codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
-                                inputDone = true;
-                            }
-                            else
-                            {
-                                var pts = extractor.SampleTime;
-                                if (pts < 0) pts = 0;
-                                codec.QueueInputBuffer(inIdx, 0, sampleSize, pts, MediaCodecBufferFlags.None);
-                                extractor.Advance();
-                            }
+                            // Never mistake a transient null input buffer for stream EOF.
+                            codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.None);
+                            break;
                         }
+                        fedInput = true;
+                        inputBuffer.Clear();
+                        var sampleSize = extractor.ReadSampleData(inputBuffer, 0);
+                        if (sampleSize < 0)
+                        {
+                            codec.QueueInputBuffer(inIdx, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
+                            inputDone = true;
+                            break;
+                        }
+                        var pts = extractor.SampleTime;
+                        if (pts < 0) pts = 0;
+                        codec.QueueInputBuffer(inIdx, 0, sampleSize, pts, MediaCodecBufferFlags.None);
+                        inputFrames++;
+                        extractor.Advance();
                     }
 
                     var waitUs = fedInput ? 0L : CodecTimeoutUs;
@@ -341,6 +592,8 @@ public sealed class AndroidMediaDecoder
                         if (outIdx < 0)
                             continue;
 
+                        float[]? resampled = null;
+                        var isEos = (info.Flags & MediaCodecBufferFlags.EndOfStream) != 0;
                         try
                         {
                             if ((info.Flags & MediaCodecBufferFlags.CodecConfig) == 0 && info.Size > 0)
@@ -348,7 +601,7 @@ public sealed class AndroidMediaDecoder
                                 using var outBuf = codec.GetOutputBuffer(outIdx);
                                 if (outBuf != null)
                                 {
-                                    EmitOutputPcm(
+                                    resampled = DecodeOutputPcm(
                                         outBuf,
                                         info.Offset,
                                         info.Size,
@@ -362,10 +615,18 @@ public sealed class AndroidMediaDecoder
                         }
                         finally
                         {
+                            // Always release the codec output buffer before invoking Samples, which may block
+                            // on ListenEngine's bounded queue while SenseVoice decodes on mobile CPU.
                             codec.ReleaseOutputBuffer(outIdx, false);
                         }
 
-                        if ((info.Flags & MediaCodecBufferFlags.EndOfStream) != 0)
+                        if (resampled is { Length: > 0 })
+                        {
+                            decodedSamples16k += resampled.Length;
+                            Samples?.Invoke(resampled);
+                        }
+
+                        if (isEos)
                         {
                             outputDone = true;
                             break;
@@ -375,10 +636,14 @@ public sealed class AndroidMediaDecoder
 
                 if (outputDone && !token.IsCancellationRequested)
                 {
-                    // Append 2 seconds of silence so ListenEngine flushes the final sentence.
-                    for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+                    Log.Debug($"media-decoder: finished decoded={decodedSamples16k / (double)Recognizer.SampleRate:F1}s frames={inputFrames}");
+                    if (AppendTrailingSilence)
                     {
-                        Samples?.Invoke(new float[Recognizer.SampleRate / 10]);
+                        // Append 2 seconds of silence so ListenEngine flushes the final sentence.
+                        for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+                        {
+                            Samples?.Invoke(new float[Recognizer.SampleRate / 10]);
+                        }
                     }
                     if (!token.IsCancellationRequested)
                     {
@@ -414,7 +679,7 @@ public sealed class AndroidMediaDecoder
             }
         }
 
-        private void EmitOutputPcm(
+        private static float[]? DecodeOutputPcm(
             Java.Nio.ByteBuffer outBuf,
             int offset,
             int size,
@@ -425,9 +690,9 @@ public sealed class AndroidMediaDecoder
             ref byte[] scratch)
         {
             var capacity = outBuf.Capacity();
-            if (offset < 0 || size <= 0 || offset >= capacity) return;
+            if (offset < 0 || size <= 0 || offset >= capacity) return null;
             var readable = Math.Min(size, capacity - offset);
-            if (readable <= 0) return;
+            if (readable <= 0) return null;
 
             if (scratch.Length < readable)
                 scratch = new byte[readable];
@@ -439,11 +704,18 @@ public sealed class AndroidMediaDecoder
 
             var span = scratch.AsSpan(0, readable);
             var mono = ConvertToMonoFloat(span, channels, bits, floatPcm);
-            if (mono.Length == 0) return;
+            if (mono.Length == 0) return null;
+
+            for (var i = 0; i < mono.Length; i++)
+            {
+                var v = mono[i];
+                if (!float.IsFinite(v)) mono[i] = 0f;
+                else if (v > 1f) mono[i] = 1f;
+                else if (v < -1f) mono[i] = -1f;
+            }
 
             var resampled = resampler.Process(mono);
-            if (resampled.Length > 0)
-                Samples?.Invoke(resampled);
+            return resampled.Length > 0 ? resampled : null;
         }
 
         private static float[] ConvertToMonoFloat(ReadOnlySpan<byte> buffer, int channels, int bits, bool floatPcm)
@@ -516,6 +788,7 @@ public sealed class AndroidMediaDecoder
         {
             MediaFormat? localFormat;
             MediaExtractor? localExtractor;
+            AssetFileDescriptor? localAfd;
             ParcelFileDescriptor? localFd;
 
             lock (lifecycleGate)
@@ -524,6 +797,8 @@ public sealed class AndroidMediaDecoder
                 format = null;
                 localExtractor = extractor;
                 extractor = null;
+                localAfd = afd;
+                afd = null;
                 localFd = fd;
                 fd = null;
             }
@@ -531,6 +806,8 @@ public sealed class AndroidMediaDecoder
             try { localFormat?.Dispose(); } catch { }
             try { localExtractor?.Release(); } catch { }
             try { localExtractor?.Dispose(); } catch { }
+            try { localAfd?.Close(); } catch { }
+            try { localAfd?.Dispose(); } catch { }
             try { localFd?.Close(); } catch { }
             try { localFd?.Dispose(); } catch { }
         }

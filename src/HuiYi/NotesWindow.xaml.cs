@@ -53,10 +53,12 @@ public partial class NotesWindow : Window
         model.StateChanged += RenderSpeak;
         model.StateChanged += RenderTranslate;
         model.StateChanged += RenderMic;
+        model.StateChanged += RenderPauseState;
         model.StateChanged += RenderNotes;
         clock.Tick += (_, _) => Tick();
         RenderTranslate();
         RenderMic();
+        RenderPauseState();
     }
 
     private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -91,6 +93,26 @@ public partial class NotesWindow : Window
     private static readonly System.Windows.Media.Brush MicOffBrush = Frozen(0xFF, 0x6B, 0x78);
 
     private void Mic_Click(object sender, RoutedEventArgs e) => model.SetMic(!model.Settings.ListenMic);
+
+    private void Pause_Click(object sender, RoutedEventArgs e) => model.TogglePaused();
+
+    private void RenderPauseState()
+    {
+        if (!model.IsListening) return;
+        var paused = model.IsPaused;
+        LiveDot.Visibility = Visibility.Visible;
+        LiveDot.Fill = paused ? PauseDotBrush : LiveDotBrush;
+        UiText.Set(StateText, "Text", () => paused ? L.T("已暂停") : L.T("收听中"));
+        StateText.Foreground = paused ? PauseTextBrush : OnAirText;
+        OnAirPill.Background = paused ? PauseFillBrush : OnAirFill;
+        PauseBtn.Visibility = Visibility.Visible;
+        UiText.Set(PauseBtn, "Content", () => paused ? L.T("继续") : L.T("暂停"));
+        UiText.Set(PauseBtn, "ToolTip", () => paused ? L.T("继续收听本场会议") : L.T("暂停收听（不结束本场会议）"));
+        PauseBtn.Foreground = paused ? PauseTextBrush : OnAirText;
+        if (paused) LivePanel.Visibility = Visibility.Collapsed;
+        Tick();
+        FitHeader();
+    }
 
     private void Mode_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetDisplay(DisplayMode.Subtitles);
 
@@ -170,6 +192,7 @@ public partial class NotesWindow : Window
         OnAirPill.Background = Theme.NightRaised;
         ClockText.Text = DateTime.Now.ToString("HH:mm");
         clock.Stop();
+        PauseBtn.Visibility = Visibility.Collapsed;
         StopBtn.Visibility = Visibility.Collapsed;
         StartBtn.Visibility = Visibility.Collapsed;
         ModeBtn.Visibility = Visibility.Collapsed;
@@ -186,6 +209,7 @@ public partial class NotesWindow : Window
         var active = model.ActiveAsrModel;
         if (model.ActiveAsrBackend != AsrBackends.Local || AsrModels.IsWhisper(active))
         {
+            var preset = RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider);
             ReadyModelBadge.Visibility = Visibility.Visible;
             var name = model.ActiveAsrBackend == AsrBackends.Local
                 ? L.T(AsrModels.InfoOf(active).NameKey) : AppModel.AsrBackendName(model.ActiveAsrBackend);
@@ -225,12 +249,9 @@ public partial class NotesWindow : Window
             EndBanner.Visibility = Visibility.Collapsed;
             TabLines.IsChecked = true;
         }
-        LiveDot.Visibility = Visibility.Visible;
-        UiText.Set(StateText, "Text", () => L.T("收听中"));
-        StateText.Foreground = OnAirText;
-        OnAirPill.Background = OnAirFill;
         StopBtn.Visibility = Visibility.Visible;
         ModeBtn.Visibility = Visibility.Visible;
+        RenderPauseState();
         clock.Start();
         ApplyOpacity();
         RenderNotes();
@@ -263,9 +284,13 @@ public partial class NotesWindow : Window
         FitHeader();
     }
 
-    // Listening: a red recording dot on the panel's own indigo, not the app's green.
+    // Listening: a red recording dot on the panel's own indigo; paused: warm amber.
     private static readonly System.Windows.Media.Brush OnAirFill = Frozen(0x2C, 0x31, 0x48);
     private static readonly System.Windows.Media.Brush OnAirText = Frozen(0xE8, 0xEA, 0xF2);
+    private static readonly System.Windows.Media.Brush LiveDotBrush = Frozen(0xFF, 0x5C, 0x6C);
+    private static readonly System.Windows.Media.Brush PauseFillBrush = Frozen(0x3A, 0x2F, 0x22);
+    private static readonly System.Windows.Media.Brush PauseTextBrush = Frozen(0xF3, 0xC9, 0x95);
+    private static readonly System.Windows.Media.Brush PauseDotBrush = Frozen(0xE6, 0xA2, 0x3C);
 
     private static System.Windows.Media.Brush Frozen(byte r, byte g, byte b)
     {
@@ -281,6 +306,7 @@ public partial class NotesWindow : Window
         UiText.Set(StateText, "Text", () => model.Ai.HasKey ? L.T("已结束 · 正在整理纪要") : L.T("已结束"));
         StateText.Foreground = Theme.NightMuted;
         OnAirPill.Background = Theme.NightRaised;
+        PauseBtn.Visibility = Visibility.Collapsed;
         StopBtn.Visibility = Visibility.Collapsed;
         ModeBtn.Visibility = Visibility.Collapsed;
         StartBtn.Visibility = Visibility.Visible;
@@ -292,7 +318,10 @@ public partial class NotesWindow : Window
 
     private void Tick()
     {
-        ClockText.Text = TranscriptExport.Clock((DateTime.Now - startedAt).TotalSeconds);
+        var elapsed = model.Meeting?.IsListening == true
+            ? model.Meeting.ElapsedSeconds
+            : (DateTime.Now - startedAt).TotalSeconds;
+        ClockText.Text = TranscriptExport.Clock(elapsed);
         if (pending != null)
         {
             var left = Math.Max(0, (int)(pending.Deadline - DateTime.Now).TotalSeconds);

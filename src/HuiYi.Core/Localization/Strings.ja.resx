@@ -4383,4 +4383,334 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="原文不能为空" xml:space="preserve">
     <value>原文は空にできません</value>
   </data>
+  <data name="服务拒绝访问（403），可能是客户端限制、地区或额度问题" xml:space="preserve">
+    <value>アクセスが拒否されました（403）。クライアント制限・地域・利用枠をご確認ください</value>
+  </data>
+  <data name="服务拒绝访问（403）：{0}" xml:space="preserve">
+    <value>アクセスが拒否されました（403）：{0}</value>
+  </data>
+  <data name="视频可能未完整缓存" xml:space="preserve">
+    <value>動画が完全にキャッシュされていない可能性があります</value>
+  </data>
+  <data name="检测到该音视频后半段为纯静音（总长 {0}，仅前 {1} 有声），可能是微信等应用尚未完整缓存原视频，建议先在原应用中「保存视频」到相册后再导入。" xml:space="preserve">
+    <value>後半が無音です（全体 {0}、音声は最初の {1} のみ）。WeChat などで動画全体が未ダウンロードの可能性があります。先に「動画を保存」してから再度インポートしてください。</value>
+  </data>
+  <data name="取消导入" xml:space="preserve">
+    <value>インポートをキャンセル</value>
+  </data>
+  <data name="仅识别前段" xml:space="preserve">
+    <value>前半のみ文字起こし</value>
+  </data>
+  <data name="检测到后半段纯静音（仅前 {0} 有声），建议先保存完整视频后再导入" xml:space="preserve">
+    <value>最初の {0} のみ音声を検出しました。先に動画を完全保存してから再インポートしてください</value>
+  </data>
+  <data name="导入 B 站链接" xml:space="preserve">
+    <value>Bilibili リンクをインポート</value>
+  </data>
+  <data name="导入 B 站视频" xml:space="preserve">
+    <value>Bilibili 動画をインポート</value>
+  </data>
+  <data name="粘贴 B 站视频链接或分享文案" xml:space="preserve">
+    <value>Bilibili 動画リンクまたは共有テキストを貼り付け</value>
+  </data>
+  <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
+    <value>Bilibili 公開動画の URL、b23.tv 短縮リンク、または Bilibili からの直接共有に対応しています。</value>
+  </data>
+  <data name="正在解析 B 站视频…" xml:space="preserve">
+    <value>Bilibili 動画を解析中…</value>
+  </data>
+  <data name="正在下载 B 站音频…" xml:space="preserve">
+    <value>Bilibili 音声をダウンロード中…</value>
+  </data>
+  <data name="正在解码音频…" xml:space="preserve">
+    <value>音声をデコード中…</value>
+  </data>
+  <data name="未检测到有效的 B 站视频链接" xml:space="preserve">
+    <value>有効な Bilibili 動画リンクが見つかりません</value>
+  </data>
+  <data name="找不到该 B 站视频或视频已下架" xml:space="preserve">
+    <value>Bilibili 動画が見つからないか削除されています</value>
+  </data>
+  <data name="该 B 站视频需要登录、大会员或地区限制，暂不支持导入" xml:space="preserve">
+    <value>この Bilibili 動画はログイン・会員限定または地域制限のためインポートできません</value>
+  </data>
+  <data name="暂不支持番剧或付费课程，仅支持公开投稿视频" xml:space="preserve">
+    <value>番劇・有料講座には対応していません（公開投稿動画のみ対応）</value>
+  </data>
+  <data name="B 站视频解析失败，请稍后重试" xml:space="preserve">
+    <value>Bilibili 動画の解析に失敗しました。後ほど再試行してください</value>
+  </data>
+  <data name="B 站接口请求失败（HTTP {0}），请稍后重试" xml:space="preserve">
+    <value>Bilibili リクエストに失敗しました（HTTP {0}）。後ほど再試行してください</value>
+  </data>
+  <data name="B 站音频下载失败，请检查网络后重试" xml:space="preserve">
+    <value>Bilibili 音声のダウンロードに失敗しました。ネットワークを確認して再試行してください</value>
+  </data>
+  <data name="B 站音频文件过大，暂不支持导入" xml:space="preserve">
+    <value>Bilibili 音声ファイルが大きすぎるためインポートできません</value>
+  </data>
+  <data name="暂停" xml:space="preserve">
+    <value>一時停止</value>
+  </data>
+  <data name="继续" xml:space="preserve">
+    <value>再開</value>
+  </data>
+  <data name="已暂停" xml:space="preserve">
+    <value>一時停止中</value>
+  </data>
+  <data name="暂停会议" xml:space="preserve">
+    <value>会議を一時停止</value>
+  </data>
+  <data name="继续会议" xml:space="preserve">
+    <value>会議を再開</value>
+  </data>
+  <data name="会议已暂停" xml:space="preserve">
+    <value>会議は一時停止中です</value>
+  </data>
+  <data name="暂停收听（不结束本场会议）" xml:space="preserve">
+    <value>会議を終了せずに音声認識を一時停止</value>
+  </data>
+  <data name="继续收听本场会议" xml:space="preserve">
+    <value>この会議の音声認識を再開</value>
+  </data>
+  <data name="会议已暂停，点「继续」恢复收听" xml:space="preserve">
+    <value>一時停止中。「再開」を押してリスニングを再開します</value>
+  </data>
+  <data name="有人说话时字幕会出现在这里" xml:space="preserve">
+    <value>誰かが話すとここに字幕が表示されます</value>
+  </data>
+  <data name="正在说" xml:space="preserve">
+    <value>発話中</value>
+  </data>
+  <data name="{0} · 已暂停（单击打开面板，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 一時停止中（クリックでパネル、右クリックで再開・終了）</value>
+  </data>
+  <data name=" · 已暂停" xml:space="preserve">
+    <value> · 一時停止中</value>
+  </data>
+  <data name="闭麦" xml:space="preserve">
+    <value>ミュート</value>
+  </data>
+  <data name="已闭麦" xml:space="preserve">
+    <value>ミュート中</value>
+  </data>
+  <data name="已闭麦 · 暂停拾音" xml:space="preserve">
+    <value>マイクミュート中</value>
+  </data>
+  <data name="麦克风已闭麦，点此取消闭麦" xml:space="preserve">
+    <value>マイクはミュート中です。タップして解除</value>
+  </data>
+  <data name="开" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="开启悬浮字幕需要允许「在其他应用上层显示」，授权后返回即可自动开启。" xml:space="preserve">
+    <value>フローティング字幕には「他のアプリの上に重ねて表示」権限が必要です。許可後に戻ると自動でオンになります。</value>
+  </data>
+  <data name="前往授权" xml:space="preserve">
+    <value>権限を許可</value>
+  </data>
+  <data name="无法打开系统悬浮窗设置" xml:space="preserve">
+    <value>オーバーレイ権限設定を開けません</value>
+  </data>
+  <data name="DeepSeek ASR" xml:space="preserve">
+    <value>DeepSeek ASR</value>
+  </data>
+  <data name="硅基流动（SenseVoice）" xml:space="preserve">
+    <value>SiliconFlow (SenseVoice)</value>
+  </data>
+  <data name="Groq（Whisper Turbo）" xml:space="preserve">
+    <value>Groq (Whisper Turbo)</value>
+  </data>
+  <data name="OpenAI Transcribe" xml:space="preserve">
+    <value>OpenAI Transcribe</value>
+  </data>
+  <data name="OpenAI 兼容 / 自建服务" xml:space="preserve">
+    <value>OpenAI 互換 / セルフホスト</value>
+  </data>
+  <data name="本地识别" xml:space="preserve">
+    <value>ローカル</value>
+  </data>
+  <data name="远程 ASR" xml:space="preserve">
+    <value>リモート ASR</value>
+  </data>
+  <data name="启用远程识别后，本机仅运行轻量语音检测（几乎不占 CPU），语音片段将发往所选服务商完成转写；请注意隐私与接口费用。" xml:space="preserve">
+    <value>有効にすると軽量な音声区間検出のみローカルで実行され（CPU負荷極小）、音声区間は選択したサービスへ送信されます。プライバシーと料金にご注意ください。</value>
+  </data>
+  <data name="远程服务商" xml:space="preserve">
+    <value>プロバイダー</value>
+  </data>
+  <data name="接口协议" xml:space="preserve">
+    <value>プロトコル</value>
+  </data>
+  <data name="模型名称" xml:space="preserve">
+    <value>モデル名</value>
+  </data>
+  <data name="超时时间" xml:space="preserve">
+    <value>タイムアウト</value>
+  </data>
+  <data name="远程失败时自动回退本地模型" xml:space="preserve">
+    <value>リモート失敗時にローカルモデルへ自動切替</value>
+  </data>
+  <data name="测试连接" xml:space="preserve">
+    <value>接続テスト</value>
+  </data>
+  <data name="保存并应用" xml:space="preserve">
+    <value>保存して適用</value>
+  </data>
+  <data name="{0} 秒" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="已保存加密密钥（留空则保持不变；输入新值保存可更新）。密钥仅加密存于本机，不会写入设置或日志。" xml:space="preserve">
+    <value>暗号化キー保存済み（空欄で維持、入力して保存で更新）。キーは端末内にのみ暗号化保存されます。</value>
+  </data>
+  <data name="密钥仅加密保存在本机，不会写入设置、日志或导出文件。" xml:space="preserve">
+    <value>キーは端末内にのみ暗号化保存され、設定やログには記録されません。</value>
+  </data>
+  <data name="自建内网服务若无需鉴权可留空。" xml:space="preserve">
+    <value>認証不要のセルフホストサーバーでは空欄にできます。</value>
+  </data>
+  <data name="已切换回本机语音识别" xml:space="preserve">
+    <value>ローカル音声認識に戻しました</value>
+  </data>
+  <data name="正在保存并应用…" xml:space="preserve">
+    <value>保存して適用中…</value>
+  </data>
+  <data name="已启用远程 ASR" xml:space="preserve">
+    <value>リモート ASR を有効にしました</value>
+  </data>
+  <data name="已切换为远程 ASR：{0}" xml:space="preserve">
+    <value>リモート ASR に切り替えました：{0}</value>
+  </data>
+  <data name="当前模型：远程 · {0}" xml:space="preserve">
+    <value>現在のモデル：リモート · {0}</value>
+  </data>
+  <data name="下载语音检测模型失败，请检查网络后重试" xml:space="preserve">
+    <value>音声検出モデルのダウンロードに失敗しました。ネットワークを確認して再試行してください</value>
+  </data>
+  <data name="远程语音识别暂时不可用，已自动回退本机模型" xml:space="preserve">
+    <value>リモート音声認識が一時利用できないため、ローカルモデルに切り替えました</value>
+  </data>
+  <data name="远程语音识别请求失败，请检查网络或配置" xml:space="preserve">
+    <value>リモート音声認識に失敗しました。ネットワークまたは設定を確認してください</value>
+  </data>
+  <data name="请输入有效的远程 ASR 接口地址" xml:space="preserve">
+    <value>有効なリモート ASR の URL を入力してください</value>
+  </data>
+  <data name="请先填写远程 ASR 的 API Key" xml:space="preserve">
+    <value>リモート ASR の API Key を入力してください</value>
+  </data>
+  <data name="连接成功（{0} ms）" xml:space="preserve">
+    <value>接続成功（{0} ms）</value>
+  </data>
+  <data name="API Key 无效或已过期" xml:space="preserve">
+    <value>API Key が無効または期限切れです</value>
+  </data>
+  <data name="服务拒绝访问（403），请检查密钥权限或模型名称" xml:space="preserve">
+    <value>アクセスが拒否されました（403）。キー権限またはモデル名を確認してください</value>
+  </data>
+  <data name="接口路径不存在（404），请检查接口地址与协议" xml:space="preserve">
+    <value>エンドポイントが見つかりません（404）。URL とプロトコルを確認してください</value>
+  </data>
+  <data name="远程 ASR 请求失败（HTTP {0}）" xml:space="preserve">
+    <value>リモート ASR リクエスト失敗（HTTP {0}）</value>
+  </data>
+  <data name="远程 ASR 请求超时，请检查网络或调大超时时间" xml:space="preserve">
+    <value>リモート ASR がタイムアウトしました。ネットワークを確認するか時間を延ばしてください</value>
+  </data>
+  <data name="无法连接到远程 ASR 服务，请检查网络与地址" xml:space="preserve">
+    <value>リモート ASR サービスに接続できません。ネットワークと URL を確認してください</value>
+  </data>
+  <data name="✓ 远程已就绪" xml:space="preserve">
+    <value>✓ リモート準備完了</value>
+  </data>
+  <data name="待配置" xml:space="preserve">
+    <value>未設定</value>
+  </data>
+  <data name="远程 ASR · {0}" xml:space="preserve">
+    <value>リモート ASR · {0}</value>
+  </data>
+  <data name="支持 DeepSeek ASR、硅基流动、Groq 及自建 OpenAI 兼容服务 · 极低本机 CPU 占用" xml:space="preserve">
+    <value>DeepSeek ASR・SiliconFlow・Groq・セルフホスト OpenAI 互換に対応 · 低 CPU 負荷</value>
+  </data>
+  <data name="修改配置" xml:space="preserve">
+    <value>設定を変更</value>
+  </data>
+  <data name="配置并启用" xml:space="preserve">
+    <value>設定して有効化</value>
+  </data>
+  <data name="配置远程 ASR" xml:space="preserve">
+    <value>リモート ASR 設定</value>
+  </data>
+  <data name="已保存加密密钥（留空保持不变）" xml:space="preserve">
+    <value>暗号化キー保存済み（空欄で維持）</value>
+  </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（默认 · 极速多语）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall（標準・高速多言語）</value>
+  </data>
+  <data name="TeleAI/TeleSpeechASR（中文语音转写）" xml:space="preserve">
+    <value>TeleAI/TeleSpeechASR（中国語音声認識）</value>
+  </data>
+  <data name="whisper-large-v3-turbo（默认 · 极速多语）" xml:space="preserve">
+    <value>whisper-large-v3-turbo（標準・高速多言語）</value>
+  </data>
+  <data name="whisper-large-v3（最高精度）" xml:space="preserve">
+    <value>whisper-large-v3（最高精度）</value>
+  </data>
+  <data name="gpt-4o-mini-transcribe（默认 · 轻量高性价比）" xml:space="preserve">
+    <value>gpt-4o-mini-transcribe（標準・軽量高コスパ）</value>
+  </data>
+  <data name="gpt-4o-transcribe（高精度）" xml:space="preserve">
+    <value>gpt-4o-transcribe（高精度）</value>
+  </data>
+  <data name="gpt-transcribe（最新文件转写）" xml:space="preserve">
+    <value>gpt-transcribe（最新ファイル文字起こし）</value>
+  </data>
+  <data name="whisper-1（经典兼容）" xml:space="preserve">
+    <value>whisper-1（定番互換）</value>
+  </data>
+  <data name="whisper-1（通用默认）" xml:space="preserve">
+    <value>whisper-1（汎用デフォルト）</value>
+  </data>
+  <data name="Systran/faster-whisper-large-v3（faster-whisper）" xml:space="preserve">
+    <value>Systran/faster-whisper-large-v3（faster-whisper）</value>
+  </data>
+  <data name="FunAudioLLM/SenseVoiceSmall（SenseVoice）" xml:space="preserve">
+    <value>FunAudioLLM/SenseVoiceSmall（SenseVoice）</value>
+  </data>
+  <data name="whisper-large-v3-turbo（Whisper Turbo）" xml:space="preserve">
+    <value>whisper-large-v3-turbo（Whisper Turbo）</value>
+  </data>
+  <data name="自定义模型 ID" xml:space="preserve">
+    <value>カスタムモデル ID</value>
+  </data>
+  <data name="自定义模型 ID…" xml:space="preserve">
+    <value>カスタムモデル ID…</value>
+  </data>
+  <data name="输入自定义模型 ID" xml:space="preserve">
+    <value>カスタムモデル ID を入力</value>
+  </data>
+  <data name="收起配置" xml:space="preserve">
+    <value>設定を閉じる</value>
+  </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>音声認識方式を選択</value>
+  </data>
+  <data name="保存并启用" xml:space="preserve">
+    <value>保存して有効化</value>
+  </data>
+  <data name="远程 ASR（低 CPU · 云端或自建）" xml:space="preserve">
+    <value>リモート ASR（低 CPU・クラウドまたはセルフホスト）</value>
+  </data>
+  <data name="支持 DeepSeek ASR、硅基流动、Groq 及自建服务 · 仅需下载约 1.8 MB 语音检测" xml:space="preserve">
+    <value>DeepSeek ASR・SiliconFlow・Groq・セルフホストに対応 · 約 1.8 MB の音声検出のみ必要</value>
+  </data>
+  <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
+    <value>約 1.8 MB の軽量音声検出のみ必要 · 低 CPU 負荷 · 設定からいつでもローカルに戻せます</value>
+  </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>リモート ASR を保存して有効化すると次へ進めます</value>
+  </data>
+  <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
+    <value>軽量音声検出モデル（約 1.8 MB）をダウンロード中…</value>
+  </data>
 </root>

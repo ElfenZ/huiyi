@@ -233,6 +233,71 @@ public sealed class TranscriptEditAndImportAudioTests
         }
     }
 
+    [Fact]
+    public void ResolveImportedDuration_PrefersActualDecodedLengthOverUnderReportedHeader()
+    {
+        // VBR MP3 / phone recording header says 60s, but decoder decoded 600s (+ 2s trailing silence).
+        Assert.Equal(600.0, MediaImport.ResolveImportedDuration(estimatedDuration: 60.0, fedSeconds: 602.0, lastSegmentEnd: 598.5), precision: 3);
+        // Normal file with trailing music after last word.
+        Assert.Equal(300.0, MediaImport.ResolveImportedDuration(estimatedDuration: 300.0, fedSeconds: 302.0, lastSegmentEnd: 285.0), precision: 3);
+        // Very short clip below 2.2s keeps raw fed seconds.
+        Assert.Equal(1.8, MediaImport.ResolveImportedDuration(estimatedDuration: 1.8, fedSeconds: 1.8, lastSegmentEnd: 1.5), precision: 3);
+        // Speech timestamp beyond decodedSeconds still wins.
+        Assert.Equal(605.0, MediaImport.ResolveImportedDuration(estimatedDuration: 60.0, fedSeconds: 602.0, lastSegmentEnd: 605.0), precision: 3);
+    }
+
+    [Fact]
+    public void LooksPartiallyCached_DetectsSparseTailSilenceWithoutFalsePositives()
+    {
+        // WeChat 10:30 video with only the first 56.7 s cached.
+        Assert.True(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 56.7, lastActiveSeconds: 56.7));
+        // WeChat 10:30 video scrubbed up to 5:00 with uncached gaps inside.
+        Assert.True(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 215.0, lastActiveSeconds: 300.0));
+        // Full 10:30 video with normal speech throughout.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 630.3, activeSeconds: 630.1, lastActiveSeconds: 630.1));
+        // 10-min lecture with 7.5 min talk and 2.5 min trailing silence (active ratio >= 60%).
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 600.0, activeSeconds: 450.0, lastActiveSeconds: 450.0));
+        // Short clip (< 90s) never triggers.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 60.0, activeSeconds: 10.0, lastActiveSeconds: 10.0));
+        // Completely silent file falls through to normal empty-speech error.
+        Assert.False(MediaImport.LooksPartiallyCached(totalSeconds: 300.0, activeSeconds: 0.0, lastActiveSeconds: 0.0));
+    }
+
+    [Fact]
+    public async Task Pcm16WavSource_StreamsWrittenSamplesAndAppendsTrailingSilence()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "HuiYi-wavsrc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var wav = Path.Combine(dir, "clip.wav");
+            var input = new float[4000]; // 0.25 s at 16 kHz
+            for (var i = 0; i < input.Length; i++) input[i] = i % 2 == 0 ? 0.5f : -0.5f;
+            using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(input);
+
+            var received = new List<float>();
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string? err = null;
+            using var src = new Pcm16WavSource(wav);
+            src.Samples += chunk => { lock (received) received.AddRange(chunk); };
+            src.Failed += m => { err = m; done.TrySetResult(); };
+            src.Finished += () => done.TrySetResult();
+            src.Start();
+
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Null(err);
+            // 4000 written samples + 32000 trailing silence samples (2.0 s at 16 kHz)
+            Assert.Equal(4000 + 32000, received.Count);
+            Assert.InRange(received[0], 0.49f, 0.51f);
+            Assert.InRange(received[1], -0.51f, -0.49f);
+            Assert.Equal(0f, received[^1]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
     {
         public void Report(T value) => onReport(value);

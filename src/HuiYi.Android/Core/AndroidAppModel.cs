@@ -31,7 +31,7 @@ public sealed class AndroidAppModel
     public SyncEngine Sync { get; }
     public AndroidUpdater Updates { get; }
     public MeetingController? Meeting { get; private set; }
-    public Recognizer? Recognizer { get; private set; }
+    public ISpeechRecognizer? Recognizer { get; private set; }
 
     public IReadOnlyList<NoteTemplate> Templates => NoteTemplates.All(MyTemplates);
 
@@ -42,7 +42,9 @@ public sealed class AndroidAppModel
         SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
 
     public bool IsListening => Meeting?.IsListening == true;
+    public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    public bool IsMicMuted { get; private set; }
     public bool IsMicSilenced { get; private set; }
     public MeetingController.Subtitle? CurrentSubtitle { get; private set; }
     public MeetingEndWatch.Pending? CurrentEndPending { get; private set; }
@@ -168,7 +170,9 @@ public sealed class AndroidAppModel
     }
 
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Models.IsReady(ActiveAsrModel);
+    public bool ModelsReady => Settings.UseRemoteAsr
+        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
+        : Models.IsReady(ActiveAsrModel);
 
     /// Ensures the speech recognizer and meeting controller are loaded; returns false when models are missing or fail to load.
     public async Task<bool> EnsureEnginesAsync()
@@ -211,7 +215,7 @@ public sealed class AndroidAppModel
 
     private bool LoadCore()
     {
-        Recognizer? rec = null;
+        ISpeechRecognizer? rec = null;
         ListenEngine? listen = null;
         try
         {
@@ -219,20 +223,41 @@ public sealed class AndroidAppModel
             var threads = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
             var asrModel = ActiveAsrModel;
             var asrLang = Settings.AsrLanguage;
-            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
+            var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
+            TimeSpan partialInterval;
+            float maxSpeech;
+            if (useRemote)
             {
-                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
-            };
-            // Whisper decodes autoregressively over a 30 s window: use 10 s max segments (cut at acoustic
-            // energy valleys) for full-sentence context without mid-word chops; Base keeps paced live drafts
-            // (1.4 s) while heavier Small decodes finished segments only.
-            var partialInterval = asrModel switch
+                rec = new RemoteAsrRecognizer(
+                    Settings.RemoteAsr,
+                    localFallbackFactory: () => Models.IsReady(asrModel)
+                        ? new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
+                        : null,
+                    onRemoteFailure: Say)
+                {
+                    Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
+                };
+                partialInterval = TimeSpan.Zero;
+                maxSpeech = 10f;
+            }
+            else
             {
-                AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1400),
-                AsrModel.WhisperSmall => TimeSpan.Zero,
-                _ => TimeSpan.FromMilliseconds(600),
-            };
-            listen = new ListenEngine(rec, Models, partialInterval, maxSpeech: AsrModels.IsWhisper(asrModel) ? 10f : 12f);
+                rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
+                {
+                    Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, [])
+                };
+                // Whisper decodes autoregressively over a 30 s window: use 10 s max segments (cut at acoustic
+                // energy valleys) for full-sentence context without mid-word chops; Base keeps paced live drafts
+                // (1.4 s) while heavier Small decodes finished segments only.
+                partialInterval = asrModel switch
+                {
+                    AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1400),
+                    AsrModel.WhisperSmall => TimeSpan.Zero,
+                    _ => TimeSpan.FromMilliseconds(600),
+                };
+                maxSpeech = AsrModels.IsWhisper(asrModel) ? 10f : 12f;
+            }
+            listen = new ListenEngine(rec, Models, partialInterval, maxSpeech: maxSpeech);
             // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
             Voiceprints? Prints()
             {
@@ -299,7 +324,9 @@ public sealed class AndroidAppModel
                 listenEngine = listen;
                 Meeting = meeting;
             }
-            Log.Debug($"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
+            Log.Debug(useRemote
+                ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
+                : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
             return true;
         }
         catch
@@ -314,10 +341,55 @@ public sealed class AndroidAppModel
         }
     }
 
+    /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
+    public async Task<bool> ApplyRemoteAsrSettingsAsync(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
+    {
+        if (IsListening) return false;
+        if (apiKeyTouched)
+        {
+            if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
+            else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
+        }
+        Settings.UseRemoteAsr = useRemote;
+        Settings.RemoteAsr = config.Clone();
+        Settings.Save();
+
+        if (useRemote && !Models.IsVadReady)
+        {
+            try
+            {
+                await Models.EnsureVadAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"remote-asr: vad download failed ({ex.GetType().Name})");
+                Say(L.T("下载语音检测模型失败，请检查网络后重试"));
+                return false;
+            }
+        }
+
+        Task<bool>? pending;
+        lock (engineGate) pending = loading;
+        if (pending != null)
+        {
+            try { await pending; } catch { }
+        }
+        DisposeCachedEngines();
+        Ui(() => StateChanged?.Invoke());
+        if (ModelsReady)
+        {
+            var ok = await EnsureEnginesAsync();
+            Ui(() => StateChanged?.Invoke());
+            return ok;
+        }
+        return true;
+    }
+
     /// Switches the active ASR model (and/or Whisper language hint) when idle, unloading old engines.
     public async Task<bool> SwitchAsrModelAsync(AsrModel nextModel, string? language = null)
     {
         if (IsListening) return false;
+        Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
@@ -340,7 +412,7 @@ public sealed class AndroidAppModel
 
     private void DisposeCachedEngines()
     {
-        Recognizer? rec;
+        ISpeechRecognizer? rec;
         Voiceprints? prints;
         ListenEngine? listen;
         lock (engineGate)
@@ -380,6 +452,26 @@ public sealed class AndroidAppModel
         ArgumentNullException.ThrowIfNull(context);
         OnStopMeetingRequested?.Invoke(context);
     }
+
+    public void SetPaused(bool paused)
+    {
+        Meeting?.SetPaused(paused);
+    }
+
+    public void TogglePaused()
+    {
+        Meeting?.TogglePaused();
+    }
+
+    public void SetMicMuted(bool muted)
+    {
+        if (IsMicMuted == muted) return;
+        IsMicMuted = muted;
+        Log.Debug($"mic: user mute {(muted ? "on" : "off")}");
+        Ui(() => StateChanged?.Invoke());
+    }
+
+    public void ToggleMicMuted() => SetMicMuted(!IsMicMuted);
 
     /// Loads engines if needed and begins listening on the supplied audio source.
     public async Task<bool> StartListeningInternalAsync(IAudioSource source)
@@ -433,6 +525,7 @@ public sealed class AndroidAppModel
                 return false;
             }
 
+            IsMicMuted = false;
             ReportMicSilenced(false);
             meeting.Start(source);
 
@@ -469,6 +562,7 @@ public sealed class AndroidAppModel
             meeting = Meeting;
         }
         meeting?.Stop();
+        IsMicMuted = false;
         ReportMicSilenced(false);
         Ui(() =>
         {
@@ -857,7 +951,7 @@ public sealed class AndroidAppModel
     {
         if (IsListening || IsBackgroundServiceBusy() || Notes.IsBusy) return;
 
-        Recognizer? rec;
+        ISpeechRecognizer? rec;
         Voiceprints? prints;
         ListenEngine? listen;
         lock (engineGate)

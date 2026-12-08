@@ -25,10 +25,12 @@ public sealed class MeetingForegroundService : Service
     private const int RequestCodeLaunch = 100;
     private const int RequestCodeStop = 101;
     private const int RequestCodeCancelTask = 102;
+    private const int RequestCodeTogglePause = 103;
     private const long WakeLockTimeoutMs = 8L * 60 * 60 * 1000;
 
     private const string ActionStartRecording = "io.github.lingyichen.huiyi.action.START_RECORDING";
     private const string ActionStopRecording = "io.github.lingyichen.huiyi.action.STOP_RECORDING";
+    private const string ActionTogglePause = "io.github.lingyichen.huiyi.action.TOGGLE_PAUSE";
     private const string ActionRunBackgroundTask = "io.github.lingyichen.huiyi.action.RUN_BACKGROUND_TASK";
     private const string ActionCancelBackgroundTask = "io.github.lingyichen.huiyi.action.CANCEL_BACKGROUND_TASK";
     private const string ExtraForegroundStart = "io.github.lingyichen.huiyi.extra.FOREGROUND_START";
@@ -315,6 +317,13 @@ public sealed class MeetingForegroundService : Service
             case ActionCancelBackgroundTask:
                 HandleCancelBackgroundTaskCommand(startedViaForegroundService);
                 break;
+            case ActionTogglePause:
+                if (Model.IsListening)
+                {
+                    Model.TogglePaused();
+                    UpdateRecordingNotification();
+                }
+                break;
             default:
                 if (!IsBusy)
                 {
@@ -446,7 +455,10 @@ public sealed class MeetingForegroundService : Service
 
         // Android AudioRecord streams continuous hardware-clocked PCM (including during silence), so
         // wrapping it in SteadySource is unnecessary and can inject artificial silence holes on jitter.
-        var mic = new AndroidMicSource(this);
+        var mic = new AndroidMicSource(this)
+        {
+            IsMuted = Model.IsMicMuted,
+        };
 
         Action<bool> onSilenced = silenced =>
         {
@@ -611,6 +623,8 @@ public sealed class MeetingForegroundService : Service
     private void OnModelStateChanged()
     {
         long myToken = -1;
+        AndroidMicSource? micToSync = null;
+        var shouldRefreshNotification = false;
         lock (stateGate)
         {
             if (phase == ServicePhase.Recording && !Model.IsListening)
@@ -619,9 +633,21 @@ public sealed class MeetingForegroundService : Service
                 stopRequestedBeforeStart = true;
                 phase = ServicePhase.PostProcessing;
             }
+            else if (phase is ServicePhase.StartingRecording or ServicePhase.Recording)
+            {
+                micToSync = activeMic;
+                shouldRefreshNotification = true;
+            }
         }
 
-        if (myToken < 0) return;
+        if (micToSync != null)
+            micToSync.IsMuted = Model.IsMicMuted;
+
+        if (myToken < 0)
+        {
+            if (shouldRefreshNotification) UpdateRecordingNotification();
+            return;
+        }
 
         Log.Debug("fgs: meeting stopped by controller, checking post-processing");
         StopDurationTick();
@@ -982,10 +1008,12 @@ public sealed class MeetingForegroundService : Service
             startMs = recordingStartElapsedMs;
         }
 
-        var elapsed = startMs > 0
-            ? TimeSpan.FromMilliseconds(Math.Max(0, SystemClock.ElapsedRealtime() - startMs))
-            : TimeSpan.Zero;
-        Notify(BuildRecordingNotification(elapsed, silenced));
+        var elapsed = Model.Meeting?.IsListening == true
+            ? TimeSpan.FromSeconds(Model.Meeting.ElapsedSeconds)
+            : startMs > 0
+                ? TimeSpan.FromMilliseconds(Math.Max(0, SystemClock.ElapsedRealtime() - startMs))
+                : TimeSpan.Zero;
+        Notify(BuildRecordingNotification(elapsed, silenced, paused: Model.IsPaused, muted: Model.IsMicMuted));
     }
 
     private void EnsureNotificationChannel()
@@ -1048,20 +1076,25 @@ public sealed class MeetingForegroundService : Service
         }
     }
 
-    private Notification BuildRecordingNotification(TimeSpan elapsed, bool silenced)
+    private Notification BuildRecordingNotification(TimeSpan elapsed, bool silenced, bool paused = false, bool muted = false)
     {
         var duration = elapsed.TotalHours >= 1
             ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
             : $"{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        var contentText = silenced
-            ? $"{duration} · {L.T("麦克风被系统静音")}"
-            : duration;
+        var contentText = paused
+            ? $"{duration} · {L.T("已暂停")}"
+            : muted
+                ? $"{duration} · {L.T("已闭麦")}"
+                : silenced
+                    ? $"{duration} · {L.T("麦克风被系统静音")}"
+                    : duration;
 
         return CreateBaseNotificationBuilder(
-                title: Brand.Name + L.T(" · 正在记录"),
+                title: Brand.Name + (paused ? L.T(" · 已暂停") : L.T(" · 正在记录")),
                 text: contentText,
-                accentColorHex: silenced ? "#D9822B" : "#22B07D",
+                accentColorHex: paused || silenced ? "#D9822B" : muted ? "#D5484D" : "#22B07D",
                 category: NotificationCompat.CategoryService)
+            .AddAction(0, paused ? L.T("继续") : L.T("暂停"), BuildServicePendingIntent(ActionTogglePause, RequestCodeTogglePause))!
             .AddAction(0, L.T("结束会议"), BuildServicePendingIntent(ActionStopRecording, RequestCodeStop))!
             .Build()!;
     }

@@ -514,7 +514,7 @@ public sealed class PostProcessWaitTests : IDisposable
     private readonly string originalLocal = Paths.Local;
     private readonly IKeyStore? originalBackend = AIKey.Backend;
     private readonly string root = Path.Combine(Path.GetTempPath(), "huiyi-wait-test-" + Guid.NewGuid().ToString("N"));
-    private readonly HttpListener listener = new();
+    private readonly HttpListener listener;
     private readonly string baseUrl;
     private Func<int, Task<string>>? handleChat;
     private int chatIndex;
@@ -545,20 +545,9 @@ public sealed class PostProcessWaitTests : IDisposable
         Paths.Local = Path.Combine(root, "local");
         AIKey.Backend = new MemoryKeyStore();
 
-        var port = FreePort();
-        baseUrl = $"http://localhost:{port}/v1";
-        listener.Prefixes.Add($"http://localhost:{port}/");
-        listener.Start();
+        listener = TestHttpListener.Start(out var prefix, host: "localhost");
+        baseUrl = prefix + "v1";
         _ = Task.Run(ServeAsync);
-    }
-
-    private static int FreePort()
-    {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var port = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return port;
     }
 
     private async Task ServeAsync()

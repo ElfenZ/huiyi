@@ -11,6 +11,7 @@ public partial class SubtitleWindow : Window
 {
     private readonly AppModel model;
     private readonly DispatcherTimer quiet = new() { Interval = TimeSpan.FromSeconds(6) };
+    private MeetingController.Subtitle? lastSubtitle;
     private bool placed;
     private bool syncingOpacity = true;
 
@@ -32,10 +33,15 @@ public partial class SubtitleWindow : Window
         quiet.Tick += (_, _) =>
         {
             quiet.Stop();
-            Idle();
+            lastSubtitle = null;
+            if (!model.IsPaused) Idle();
         };
         model.StateChanged += RenderMic;
+        model.StateChanged += RenderPause;
+        model.LineChanged += _ => RefreshSpeakerBadge();
+        model.Store.Changed += () => Dispatcher.BeginInvoke(RefreshSpeakerBadge);
         RenderMic();
+        RenderPause();
         Idle();
     }
 
@@ -51,6 +57,13 @@ public partial class SubtitleWindow : Window
     }
 
     private static readonly System.Windows.Media.Brush MicOffBrush = MakeFrozen(0xFF, 0x6B, 0x78);
+    private static readonly System.Windows.Media.Brush LiveDotBrush = MakeFrozen(0x22, 0xB0, 0x7D);
+    private static readonly System.Windows.Media.Brush BadgeDefaultBg = MakeFrozen(0x25, 0x29, 0x39);
+    private static readonly System.Windows.Media.Brush BadgeDefaultBorder = MakeFrozen(0x3A, 0x3F, 0x55);
+    private static readonly System.Windows.Media.Brush BadgeDefaultText = MakeFrozen(0xE8, 0xEA, 0xF2);
+    private static readonly System.Windows.Media.Brush PauseAmberBrush = MakeFrozen(0xE6, 0xA2, 0x3C);
+    private static readonly System.Windows.Media.Brush PauseBgBrush = MakeFrozen(0x3A, 0x2F, 0x22);
+    private static readonly System.Windows.Media.Brush PauseTextBrush = MakeFrozen(0xF3, 0xC9, 0x95);
 
     private static System.Windows.Media.Brush MakeFrozen(byte r, byte g, byte b)
     {
@@ -61,11 +74,80 @@ public partial class SubtitleWindow : Window
 
     private void Mic_Click(object sender, RoutedEventArgs e) => model.SetMic(!model.Settings.ListenMic);
 
+    private void Pause_Click(object sender, RoutedEventArgs e) => model.TogglePaused();
+
+    private void RenderPause()
+    {
+        var paused = model.IsPaused;
+        PauseIcon.Text = paused ? "\uE768" : "\uE769";
+        UiText.Set(PauseLabel, "Text", () => paused ? L.T("继续") : L.T("暂停"));
+        PauseBtn.Foreground = paused ? PauseTextBrush : Theme.NightMuted;
+        UiText.Set(PauseBtn, "ToolTip", () => paused ? L.T("继续收听本场会议") : L.T("暂停收听（不结束本场会议）"));
+        if (!IsVisible) return;
+        if (paused)
+        {
+            quiet.Stop();
+            lastSubtitle = null;
+            ShowPausedView();
+        }
+        else if (lastSubtitle is { } s)
+        {
+            Show(s);
+        }
+        else
+        {
+            Idle();
+        }
+    }
+
+    private void ShowPausedView()
+    {
+        WhoBadge.Background = PauseBgBrush;
+        WhoBadge.BorderBrush = PauseAmberBrush;
+        WhoDot.Fill = PauseAmberBrush;
+        WhoText.Foreground = PauseTextBrush;
+        UiText.Set(WhoText, "Text", () => L.T("已暂停"));
+        UiText.Set(StatusText, "Text", () => L.T("会议已暂停，点「继续」恢复收听"));
+        Bar.BorderBrush = PauseAmberBrush;
+        TranslationText.Text = "";
+        SourceText.Text = "";
+        Fit();
+    }
+
+    private void RefreshSpeakerBadge()
+    {
+        if (!IsVisible || model.IsPaused || lastSubtitle is not { } s) return;
+        ApplySpeakerBadge(s);
+    }
+
+    private void ApplySpeakerBadge(MeetingController.Subtitle s)
+    {
+        var (_, number) = model.SpeakerOf(s.LineId);
+        var accent = number is { } n ? Theme.Speaker(n) : Theme.Primary;
+        WhoBadge.Background = BadgeDefaultBg;
+        WhoBadge.BorderBrush = accent;
+        WhoDot.Fill = accent;
+        WhoText.Foreground = BadgeDefaultText;
+        UiText.Set(WhoText, "Text", () => model.SpeakerOf(s.LineId).Who);
+        UiText.Set(StatusText, "Text", () => s.Live ? L.T("正在说") : "");
+        Bar.BorderBrush = accent;
+    }
+
     private void Panel_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetDisplay(DisplayMode.Notes);
 
     private void Idle()
     {
-        UiText.Set(WhoText, "Text", () => L.T("收听中 · 有人说话时字幕会出现在这里"));
+        if (model.IsPaused)
+        {
+            ShowPausedView();
+            return;
+        }
+        WhoBadge.Background = BadgeDefaultBg;
+        WhoBadge.BorderBrush = BadgeDefaultBorder;
+        WhoDot.Fill = LiveDotBrush;
+        WhoText.Foreground = BadgeDefaultText;
+        UiText.Set(WhoText, "Text", () => L.T("收听中"));
+        UiText.Set(StatusText, "Text", () => L.T("有人说话时字幕会出现在这里"));
         Bar.BorderBrush = Theme.Primary;
         TranslationText.Text = "";
         SourceText.Text = "";
@@ -134,20 +216,25 @@ public partial class SubtitleWindow : Window
         Fit();
         Show();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(KeepOnScreen));
+        RenderPause();
     }
 
     public void Show(MeetingController.Subtitle s)
     {
         if (!IsVisible) return;
+        if (model.IsPaused)
+        {
+            ShowPausedView();
+            return;
+        }
         if (s.Source.Length == 0 && s.Translation.Length == 0)
         {
+            lastSubtitle = null;
             Idle();
             return;
         }
-        var (_, number) = model.SpeakerOf(s.LineId);
-        UiText.Set(WhoText, "Text", () => s.Live
-            ? L.F("{0} · 正在说", model.SpeakerOf(s.LineId).Who) : model.SpeakerOf(s.LineId).Who);
-        Bar.BorderBrush = number is { } n ? Theme.Speaker(n) : Theme.Primary;
+        lastSubtitle = s;
+        ApplySpeakerBadge(s);
         Fit();
         // The boxes show the end of each stream; what is far out of sight needn't be laid out.
         TranslationText.Text = model.Settings.TranslationOn ? Tail(s.Translation, 400) : "";

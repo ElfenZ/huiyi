@@ -894,34 +894,25 @@
             android:layout_height="0dp"
             android:layout_weight="1" />
 
-        <LinearLayout
-            android:id="@+id/liveTranslatePill"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/livePauseBtn"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
             android:layout_marginEnd="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="11dp"
-            android:paddingEnd="7dp">
-
-          <TextView
-              android:id="@+id/liveTranslateLabel"
-              android:layout_width="wrap_content"
-              android:layout_height="wrap_content"
-              android:layout_marginEnd="7dp"
-              android:text="翻译"
-              android:textColor="@color/huiyi_night_text"
-              android:textSize="12.5sp"
-              android:textStyle="bold" />
-
-          <com.google.android.material.materialswitch.MaterialSwitch
-              android:id="@+id/liveTranslateSwitch"
-              style="@style/Widget.HuiYi.Switch.DarkCompact"
-              android:layout_width="wrap_content"
-              android:layout_height="wrap_content" />
-        </LinearLayout>
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="13dp"
+            android:paddingVertical="0dp"
+            android:text="暂停"
+            android:textColor="@color/huiyi_night_text"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            app:backgroundTint="#252939"
+            app:cornerRadius="17dp"
+            app:strokeColor="#3A4058"
+            app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/liveStopBtn"
@@ -942,6 +933,78 @@
             app:strokeColor="#6A3443"
             app:strokeWidth="1dp" />
       </LinearLayout>
+
+      <!-- Quick live controls: mic mute, floating subtitles toggle, translation switch -->
+      <HorizontalScrollView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:overScrollMode="never"
+          android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+          <TextView
+              android:id="@+id/liveMicBtn"
+              android:layout_width="wrap_content"
+              android:layout_height="32dp"
+              android:layout_marginEnd="8dp"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:paddingHorizontal="12dp"
+              android:text="闭麦"
+              android:textColor="@color/huiyi_night_text"
+              android:textSize="12.5sp"
+              android:textStyle="bold" />
+
+          <TextView
+              android:id="@+id/liveOverlayBtn"
+              android:layout_width="wrap_content"
+              android:layout_height="32dp"
+              android:layout_marginEnd="8dp"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:paddingHorizontal="12dp"
+              android:text="悬浮字幕"
+              android:textColor="@color/huiyi_night_text"
+              android:textSize="12.5sp"
+              android:textStyle="bold" />
+
+          <LinearLayout
+              android:id="@+id/liveTranslatePill"
+              android:layout_width="wrap_content"
+              android:layout_height="32dp"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:orientation="horizontal"
+              android:paddingStart="11dp"
+              android:paddingEnd="7dp">
+
+            <TextView
+                android:id="@+id/liveTranslateLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="7dp"
+                android:text="翻译"
+                android:textColor="@color/huiyi_night_text"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/liveTranslateSwitch"
+                style="@style/Widget.HuiYi.Switch.DarkCompact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+          </LinearLayout>
+        </LinearLayout>
+      </HorizontalScrollView>
 
       <!-- Mic-silenced warning badge -->
       <LinearLayout

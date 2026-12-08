@@ -90,6 +90,7 @@ public sealed partial class AppModel
     private Native.KeyWatch? keyWatch;
 
     public bool IsListening => Meeting?.IsListening == true;
+    public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
     public bool ModelsReady => ActiveAsrBackend == AsrBackends.Local ? Models.IsReady(ActiveAsrModel) : Models.IsVadReady;
@@ -356,6 +357,9 @@ public sealed partial class AppModel
         StateChanged?.Invoke();
         Sync.RequestAutoSync(4000);
     }
+
+    public void SetPaused(bool paused) => Meeting?.SetPaused(paused);
+    public void TogglePaused() => Meeting?.TogglePaused();
 
     public void KeepGoing() => Meeting?.KeepGoing();
 

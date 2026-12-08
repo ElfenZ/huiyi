@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Content.Res;
 using Android.Graphics;
 using Android.OS;
 using Android.Util;
@@ -15,6 +16,7 @@ using HuiYi.App.Core;
 using HuiYi.App.Platform;
 using HuiYi.App.UI;
 using HuiYi.Localization;
+using HuiYi.Speech;
 using Fragment = AndroidX.Fragment.App.Fragment;
 
 namespace HuiYi.App;
@@ -23,12 +25,21 @@ namespace HuiYi.App;
     Name = "io.github.lingyichen.huiyi.MainActivity",
     MainLauncher = true,
     Exported = true,
-    LaunchMode = LaunchMode.SingleTop,
+    LaunchMode = LaunchMode.SingleTask,
     Theme = "@style/Theme.HuiYi",
     ConfigurationChanges = ConfigChanges.Orientation
         | ConfigChanges.ScreenSize
         | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize)]
+[IntentFilter(
+    [Intent.ActionSend],
+    Categories = [Intent.CategoryDefault],
+    DataMimeTypes = ["audio/*", "video/*", "application/ogg", "text/plain"])]
+[IntentFilter(
+    [Intent.ActionView],
+    Categories = [Intent.CategoryDefault],
+    DataSchemes = [ContentResolver.SchemeContent, ContentResolver.SchemeFile],
+    DataMimeTypes = ["audio/*", "video/*", "application/ogg"])]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
 public sealed class MainActivity : AppCompatActivity
 {
@@ -50,6 +61,10 @@ public sealed class MainActivity : AppCompatActivity
     private int currentTabId = Resource.Id.nav_meeting;
     private bool setupLaunched;
     private bool isResumed;
+    private AssetFileDescriptor? pendingSharedAfd;
+    private ParcelFileDescriptor? pendingSharedFd;
+    private string? pendingSharedTitle;
+    private string? pendingSharedBilibiliText;
     private AndroidX.AppCompat.App.AlertDialog? updateDialog;
     private static bool keyStoreSelfTested;
     private static bool startupUpdateChecked;
@@ -162,6 +177,231 @@ public sealed class MainActivity : AppCompatActivity
                     live.TriggerQuickStart();
                 }
             }
+            return;
+        }
+
+        if (action is Intent.ActionSend or Intent.ActionView)
+        {
+            HandleIncomingMediaIntent(intent!);
+        }
+    }
+
+    private void HandleIncomingMediaIntent(Intent intent)
+    {
+        var uri = ExtractSharedMediaUri(intent);
+        var sharedText = ExtractSharedText(intent);
+        // Consume immediately so rotation or Activity recreation never re-imports the same shared item.
+        intent.SetAction(null);
+        intent.SetData(null);
+        intent.RemoveExtra(Intent.ExtraStream);
+        intent.RemoveExtra(Intent.ExtraText);
+        intent.RemoveExtra(Intent.ExtraSubject);
+        intent.ClipData = null;
+
+        if (uri == null && !string.IsNullOrWhiteSpace(sharedText))
+        {
+            if (!BilibiliAudio.TryExtractReference(sharedText, out _))
+            {
+                Model.Say(L.T("未检测到有效的 B 站视频链接"));
+                return;
+            }
+
+            if (Model.IsListening)
+            {
+                Model.Say(L.T("请先结束当前会议再导入音视频"));
+                return;
+            }
+
+            if (!Model.Settings.OnboardingDone || !Model.Models.Ready)
+            {
+                Model.Say(L.T("请先完成识别模型下载"));
+                if (!setupLaunched)
+                {
+                    setupLaunched = true;
+                    OpenSetup();
+                }
+                return;
+            }
+
+            ClearPendingSharedMedia();
+            pendingSharedBilibiliText = sharedText;
+            TryDispatchPendingSharedMedia();
+            return;
+        }
+
+        if (uri == null || !IsAllowedExternalMediaUri(uri))
+        {
+            Model.Say(L.T("无法读取所选文件，请重新选择"));
+            return;
+        }
+
+        if (Model.IsListening)
+        {
+            Model.Say(L.T("请先结束当前会议再导入音视频"));
+            return;
+        }
+
+        if (!Model.Settings.OnboardingDone || !Model.Models.Ready)
+        {
+            Model.Say(L.T("请先完成识别模型下载"));
+            if (!setupLaunched)
+            {
+                setupLaunched = true;
+                OpenSetup();
+            }
+            return;
+        }
+
+        // Open the descriptor immediately while the Activity holds the temporary URI grant
+        // so OEM ROMs (MIUI/HyperOS, etc.) cannot revoke permission before background decoding starts.
+        AssetFileDescriptor? afd = null;
+        ParcelFileDescriptor? fd = null;
+        var title = L.T("导入音视频");
+        try
+        {
+            title = AndroidMediaDecoder.ResolveTitle(this, uri);
+            afd = ContentResolver?.OpenAssetFileDescriptor(uri, "r");
+            if (afd == null)
+                fd = ContentResolver?.OpenFileDescriptor(uri, "r");
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"share: open failed ({ex.GetType().Name})");
+        }
+
+        if (afd == null && fd == null)
+        {
+            Model.Say(L.T("无法读取所选文件，请重新选择"));
+            return;
+        }
+
+        ClearPendingSharedMedia();
+        pendingSharedAfd = afd;
+        pendingSharedFd = fd;
+        pendingSharedTitle = title;
+        TryDispatchPendingSharedMedia();
+    }
+
+    /// Dispatches a queued shared media import once the Activity is resumed and FragmentManager
+    /// state is unlocked (OnNewIntent runs while IsStateSaved == true after returning from WeChat).
+    private void TryDispatchPendingSharedMedia()
+    {
+        if (pendingSharedAfd == null && pendingSharedFd == null && string.IsNullOrWhiteSpace(pendingSharedBilibiliText)) return;
+        if (!isResumed || IsDestroyed || IsFinishing || SupportFragmentManager.IsDestroyed || SupportFragmentManager.IsStateSaved)
+            return;
+
+        var afd = pendingSharedAfd;
+        var fd = pendingSharedFd;
+        var title = pendingSharedTitle ?? L.T("导入音视频");
+        var bilibiliText = pendingSharedBilibiliText;
+        pendingSharedAfd = null;
+        pendingSharedFd = null;
+        pendingSharedTitle = null;
+        pendingSharedBilibiliText = null;
+
+        SelectTab(Resource.Id.nav_records);
+        if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is not RecordsFragment)
+        {
+            currentTabId = Resource.Id.nav_records;
+            ShowTab(Resource.Id.nav_records);
+            CoordinateChrome();
+        }
+        SupportFragmentManager.ExecutePendingTransactions();
+
+        if (SupportFragmentManager.FindFragmentById(Resource.Id.tabContainer) is RecordsFragment records)
+        {
+            if (!string.IsNullOrWhiteSpace(bilibiliText))
+                records.ImportBilibiliLink(bilibiliText);
+            else
+                records.ImportSharedMedia(afd, fd, title);
+        }
+        else
+        {
+            try { afd?.Close(); } catch { }
+            try { afd?.Dispose(); } catch { }
+            try { fd?.Close(); } catch { }
+            try { fd?.Dispose(); } catch { }
+        }
+    }
+
+    private void ClearPendingSharedMedia()
+    {
+        try { pendingSharedAfd?.Close(); } catch { }
+        try { pendingSharedAfd?.Dispose(); } catch { }
+        try { pendingSharedFd?.Close(); } catch { }
+        try { pendingSharedFd?.Dispose(); } catch { }
+        pendingSharedAfd = null;
+        pendingSharedFd = null;
+        pendingSharedTitle = null;
+        pendingSharedBilibiliText = null;
+    }
+
+    private static string? ExtractSharedText(Intent intent)
+    {
+        if (intent.Action != Intent.ActionSend) return null;
+        var extraText = intent.GetStringExtra(Intent.ExtraText);
+        if (!string.IsNullOrWhiteSpace(extraText)) return extraText.Trim();
+        var clipText = intent.ClipData is { ItemCount: > 0 } clip ? clip.GetItemAt(0)?.Text?.ToString() : null;
+        if (!string.IsNullOrWhiteSpace(clipText)) return clipText.Trim();
+        var subject = intent.GetStringExtra(Intent.ExtraSubject);
+        return !string.IsNullOrWhiteSpace(subject) ? subject.Trim() : null;
+    }
+
+    private static Android.Net.Uri? ExtractSharedMediaUri(Intent intent)
+    {
+        if (intent.Action == Intent.ActionSend)
+        {
+            Android.Net.Uri? extra = null;
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                extra = intent.GetParcelableExtra(Intent.ExtraStream, Java.Lang.Class.FromType(typeof(Android.Net.Uri))) as Android.Net.Uri;
+            }
+            else
+            {
+#pragma warning disable CA1422
+                extra = intent.GetParcelableExtra(Intent.ExtraStream) as Android.Net.Uri;
+#pragma warning restore CA1422
+            }
+            if (extra != null) return extra;
+            return intent.ClipData is { ItemCount: > 0 } sendClip ? sendClip.GetItemAt(0)?.Uri : null;
+        }
+
+        if (intent.Action == Intent.ActionView)
+        {
+            if (intent.Data != null) return intent.Data;
+            return intent.ClipData is { ItemCount: > 0 } viewClip ? viewClip.GetItemAt(0)?.Uri : null;
+        }
+
+        return null;
+    }
+
+    private bool IsAllowedExternalMediaUri(Android.Net.Uri uri)
+    {
+        var scheme = uri.Scheme;
+        if (string.Equals(scheme, ContentResolver.SchemeContent, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!string.Equals(scheme, ContentResolver.SchemeFile, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var rawPath = uri.Path;
+        if (string.IsNullOrWhiteSpace(rawPath)) return false;
+        try
+        {
+            var canonical = new Java.IO.File(rawPath).CanonicalPath;
+            var privateRoot = ApplicationInfo?.DataDir is { Length: > 0 } dir
+                ? new Java.IO.File(dir).CanonicalPath
+                : null;
+            if (!string.IsNullOrEmpty(privateRoot)
+                && (canonical.Equals(privateRoot, StringComparison.Ordinal)
+                    || canonical.StartsWith(privateRoot + "/", StringComparison.Ordinal)))
+            {
+                return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -187,6 +427,12 @@ public sealed class MainActivity : AppCompatActivity
         ApplyLanguage();
     }
 
+    protected override void OnPostResume()
+    {
+        base.OnPostResume();
+        TryDispatchPendingSharedMedia();
+    }
+
     protected override void OnPause()
     {
         isResumed = false;
@@ -202,6 +448,7 @@ public sealed class MainActivity : AppCompatActivity
 
     protected override void OnDestroy()
     {
+        ClearPendingSharedMedia();
         updateDialog?.Dismiss();
         updateDialog = null;
         L.Changed -= OnLanguageChanged;

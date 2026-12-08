@@ -65,7 +65,16 @@ public sealed class AndroidMicSource : IAudioSource
     private Thread? captureThread;
     private volatile bool running;
     private volatile bool disposed;
+    private volatile bool muted;
     private bool lastSilenced;
+
+    /// Software mute gate: outputs zeroed PCM while keeping AudioRecord alive so Android 14+
+    /// foreground microphone permissions are never revoked mid-meeting.
+    public bool IsMuted
+    {
+        get => muted;
+        set => muted = value;
+    }
 
     public AndroidMicSource(Context? context = null)
     {
@@ -348,6 +357,11 @@ public sealed class AndroidMicSource : IAudioSource
                 {
                     samples = new float[captureChunkSamples];
                     Array.Copy(mono, samples, captureChunkSamples);
+                }
+
+                if (muted)
+                {
+                    Array.Clear(samples);
                 }
 
                 for (var i = 0; i < samples.Length; i++)

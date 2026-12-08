@@ -30,6 +30,7 @@ public sealed class ListenEngine : IDisposable
     public event Action<int, float[]>? Audio;
 
     public bool IsRunning { get; private set; }
+    public bool IsPaused => isPaused;
     /// Where another person starts talking inside a stretch of speech (sample offsets; empty: one
     /// voice, or speakers aren't told apart). Each part becomes its own line: in a quick exchange
     /// with no pause the VAD hands over both people at once.
@@ -57,11 +58,33 @@ public sealed class ListenEngine : IDisposable
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource cancellation = new();
     private readonly object partialGate = new();
+    private volatile bool isPaused;
+    private static readonly float[] PauseFlushMarker = [];
     /// Completes after queued audio and the trailing sentence have been decoded.
     public Task Completion => completion.Task;
     /// File EOF closes input without dropping queued speech.
     public void CompleteInput() { foreach (var c in channels) c.Queue.CompleteAdding(); }
     public void CancelInput() { cancellation.Cancel(); CompleteInput(); }
+
+    /// Pauses or resumes audio ingestion across all active channels without dropping the session.
+    /// Pausing enqueues a flush marker so any in-progress utterance finishes cleanly and audio/VAD
+    /// timestamps stay aligned with recorded audio when resumed.
+    public void SetPaused(bool paused)
+    {
+        if (!IsRunning || isPaused == paused) return;
+        isPaused = paused;
+        if (paused)
+        {
+            foreach (var c in channels)
+            {
+                if (!c.Queue.IsAddingCompleted)
+                {
+                    try { c.Queue.TryAdd(PauseFlushMarker); }
+                    catch (InvalidOperationException) { }
+                }
+            }
+        }
+    }
 
     private sealed class Channel(int index, IAudioSource source)
     {
@@ -96,6 +119,7 @@ public sealed class ListenEngine : IDisposable
     {
         if (IsRunning) Stop();
         IsRunning = true;
+        isPaused = false;
         completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         cancellation = new();
         var token = cancellation.Token;
@@ -127,6 +151,7 @@ public sealed class ListenEngine : IDisposable
             var mute = c.Index == 1 ? both?.MuteMic : both?.MutePc;
             c.Feed = samples =>
             {
+                if (isPaused) return;
                 // Silence mic during push-to-talk (becomes a 我 line) and silence loopback/mic during
                 // local speak-back monitor playback so translated audio isn't re-captured as a speaker.
                 if (mute?.Invoke() == true) samples = new float[samples.Length];
@@ -182,6 +207,7 @@ public sealed class ListenEngine : IDisposable
     {
         if (!IsRunning) return;
         IsRunning = false;
+        isPaused = false;
         foreach (var c in channels)
         {
             if (c.Feed != null) c.Source.Samples -= c.Feed;
@@ -431,9 +457,41 @@ public sealed class ListenEngine : IDisposable
 
         try
         {
-            foreach (var chunk in c.Queue.GetConsumingEnumerable(token))
+            foreach (var rawChunk in c.Queue.GetConsumingEnumerable(token))
             {
-                Interlocked.Add(ref c.QueuedSamples, -chunk.Length);
+                if (ReferenceEquals(rawChunk, PauseFlushMarker))
+                {
+                    // Commit any buffered speech right at the pause boundary so nothing spoken
+                    // just before pausing is lost, and clear partial drafts cleanly.
+                    vad.Flush();
+                    while (!vad.IsEmpty())
+                    {
+                        var seg = vad.Front();
+                        var samples = seg.Samples;
+                        long start = seg.Start;
+                        vad.Pop();
+                        if (start + samples.Length <= consumed + rate / 5) continue;
+                        if (start < consumed)
+                        {
+                            samples = samples[(int)(consumed - start)..];
+                            start = consumed;
+                        }
+                        Finish(c, samples, start, cut: false, token);
+                        consumed = Math.Max(consumed, start + samples.Length);
+                    }
+                    speechStart = -1;
+                    runStart = -1;
+                    lastPartialText = "";
+                    keptTo = -1;
+                    kept = "";
+                    lastHeard = null;
+                    if (partialShown) SetPartial(c, "", "");
+                    partialShown = false;
+                    continue;
+                }
+
+                Interlocked.Add(ref c.QueuedSamples, -rawChunk.Length);
+                var chunk = SanitizeChunk(rawChunk);
                 Audio?.Invoke(c.Index, chunk);
                 for (var i = 0; i < chunk.Length; i++) history[(fed + i) % history.Length] = chunk[i];
                 fed += chunk.Length;
@@ -617,6 +675,25 @@ public sealed class ListenEngine : IDisposable
         {
             vad.Dispose();
         }
+    }
+
+    /// Replaces non-finite samples (NaN/Infinity) with silence so a single bad decoder frame
+    /// can never poison Silero VAD's recurrent LSTM state for the rest of a recording.
+    private static float[] SanitizeChunk(float[] chunk)
+    {
+        var dirty = false;
+        for (var i = 0; i < chunk.Length; i++)
+        {
+            if (!float.IsFinite(chunk[i])) { dirty = true; break; }
+        }
+        if (!dirty) return chunk;
+        var clean = new float[chunk.Length];
+        for (var i = 0; i < chunk.Length; i++)
+        {
+            var v = chunk[i];
+            clean[i] = float.IsFinite(v) ? Math.Clamp(v, -1f, 1f) : 0f;
+        }
+        return clean;
     }
 
     private static float[] Slice(float[] history, long from, long to)

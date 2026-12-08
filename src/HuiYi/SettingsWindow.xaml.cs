@@ -664,6 +664,11 @@ public partial class SettingsWindow : Window
         {
             UiText.Set(ModelHint, "Text", () => L.T("key 不对或没有权限，请检查"));
         }
+        catch (AiException ex) when (ex.Failure == AiFailure.Forbidden)
+        {
+            var detail = ex.Detail;
+            UiText.Set(ModelHint, "Text", () => AiClient.FormatForbiddenError(detail));
+        }
         catch (Exception)
         {
             UiText.Set(ModelHint, "Text", () => L.T("这个服务不支持获取模型列表，请直接输入模型名"));
@@ -1336,6 +1341,7 @@ public partial class SettingsWindow : Window
     {
         AiException { Failure: AiFailure.NoKey } => () => L.T("未配置 API Key 或音色 ID，请检查后重试"),
         AiException { Failure: AiFailure.InvalidKey } => () => L.T("API Key 无效或没有权限，请检查后重新填写"),
+        AiException { Failure: AiFailure.Forbidden, Detail: var detail } => () => AiClient.FormatForbiddenError(detail),
         AiException { Failure: AiFailure.RateLimited } => () => L.T("请求过于频繁或额度不足，请稍后再试"),
         AiException { Failure: AiFailure.Timeout } => () => L.T("请求超时，请检查网络连接后重试"),
         AiException { Failure: AiFailure.Network } => () => L.T("无法连接到云端服务，请检查网络或代理设置"),

@@ -448,7 +448,8 @@ public sealed class SettingsFragment : Fragment
                 }
                 Model.Settings.AndroidFloatingSubtitles = args.IsChecked;
                 Model.SaveSettings();
-                FloatingSubtitleOverlay.Refresh();
+                if (args.IsChecked) FloatingSubtitleOverlay.ShowForSession();
+                else FloatingSubtitleOverlay.Refresh();
             };
         }
         if (rowFloatingOpacity != null) rowFloatingOpacity.Click += (_, _) => ShowFloatingOpacityDialog();
@@ -661,18 +662,24 @@ public sealed class SettingsFragment : Fragment
         if (modelsTitle != null) modelsTitle.Text = L.T("语音识别模型");
         var activeAsr = Model.ActiveAsrModel;
         var activeInfo = AsrModels.InfoOf(activeAsr);
+        var useRemoteAsr = Model.Settings.UseRemoteAsr;
+        var remotePreset = RemoteAsrPresets.Find(Model.Settings.RemoteAsr.Provider);
         var modelsReady = Model.ModelsReady;
         if (modelsSub != null)
         {
-            modelsSub.Text = modelsReady
-                ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
-                : L.T("选择本机语音识别模型");
+            modelsSub.Text = useRemoteAsr
+                ? L.F("当前模型：远程 · {0}", L.T(remotePreset.NameKey))
+                : modelsReady
+                    ? L.F("当前模型：{0}", L.T(activeInfo.NameKey))
+                    : L.T("选择本机语音识别模型");
         }
         if (modelsBadge != null)
         {
             ApplyBadge(
                 modelsBadge,
-                modelsReady ? L.T("✓ 模型已就绪") : L.T("尚未下载"),
+                modelsReady
+                    ? (useRemoteAsr ? L.T("✓ 远程已就绪") : L.T("✓ 模型已就绪"))
+                    : (useRemoteAsr ? L.T("待配置") : L.T("尚未下载")),
                 modelsReady ? ColorOnAir : ColorWarn,
                 modelsReady ? ColorOnAirSoft : ColorWarnSoft,
                 dp);
@@ -1268,6 +1275,11 @@ public sealed class SettingsFragment : Fragment
         AsrModel? downloading = null;
         int downloadPct = 0;
         CancellationTokenSource? downloadCts = null;
+        var remoteExpanded = Model.Settings.UseRemoteAsr;
+        var remoteTesting = false;
+        RemoteAsrFormView? inlineRemoteForm = null;
+        string? inlineRemoteStatus = null;
+        bool inlineRemoteStatusOk = false;
 
         var scroll = new ScrollView(ctx);
         var root = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
@@ -1310,13 +1322,217 @@ public sealed class SettingsFragment : Fragment
         {
             if (!IsAlive()) return;
             var active = Model.ActiveAsrModel;
+            var useRemote = Model.Settings.UseRemoteAsr;
             var busy = Model.IsListening;
             busyHint.Visibility = busy ? ViewStates.Visible : ViewStates.Gone;
             cardsHost.RemoveAllViews();
 
+            // Remote ASR card (inline expandable dropdown form — no nested dialogs)
+            {
+                var remoteCfg = Model.Settings.RemoteAsr;
+                var preset = RemoteAsrPresets.Find(remoteCfg.Provider);
+                var remoteCard = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
+                var rBg = new Android.Graphics.Drawables.GradientDrawable();
+                rBg.SetColor(useRemote ? Color.ParseColor("#F3F5FF") : Color.White);
+                rBg.SetCornerRadius(12f * dp);
+                rBg.SetStroke(Dp(useRemote ? 1.5f : 1f), useRemote ? new Color(ColorPrimary) : Color.ParseColor("#E2E5EF"));
+                remoteCard.Background = rBg;
+                remoteCard.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+                var rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                rLp.SetMargins(0, 0, 0, Dp(10));
+                remoteCard.LayoutParameters = rLp;
+
+                var rTitle = new TextView(ctx)
+                {
+                    Text = useRemote ? L.F("远程 ASR · {0}", L.T(preset.NameKey)) : L.T("远程 ASR"),
+                    TextSize = 14.5f,
+                };
+                rTitle.SetTextColor(new Color(ColorInk));
+                rTitle.SetTypeface(null, TypefaceStyle.Bold);
+                remoteCard.AddView(rTitle);
+
+                var rDesc = new TextView(ctx)
+                {
+                    Text = L.T("支持 DeepSeek ASR、硅基流动、Groq 及自建 OpenAI 兼容服务 · 极低本机 CPU 占用"),
+                    TextSize = 12f,
+                };
+                rDesc.SetTextColor(new Color(ColorMuted));
+                var rdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                rdLp.SetMargins(0, Dp(2), 0, Dp(8));
+                rDesc.LayoutParameters = rdLp;
+                remoteCard.AddView(rDesc);
+
+                var rRow = new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
+                rRow.SetGravity(GravityFlags.CenterVertical | GravityFlags.End);
+                rRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+
+                if (useRemote)
+                {
+                    var badge = new TextView(ctx) { Text = L.T("使用中"), TextSize = 12f };
+                    badge.SetTypeface(null, TypefaceStyle.Bold);
+                    badge.SetPadding(Dp(10), Dp(4), Dp(10), Dp(4));
+                    ApplyBadge(badge, L.T("使用中"), ColorPrimary, ColorPrimarySoft, dp);
+                    var bLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+                    bLp.SetMargins(0, 0, Dp(8), 0);
+                    badge.LayoutParameters = bLp;
+                    rRow.AddView(badge);
+                }
+
+                var toggleBtn = new MaterialButton(ctx)
+                {
+                    Text = remoteExpanded ? L.T("收起配置") : (useRemote ? L.T("修改配置") : L.T("配置并启用")),
+                    TextSize = 12.5f,
+                    Enabled = !busy && downloading == null,
+                };
+                toggleBtn.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(new Color(remoteExpanded || useRemote ? ColorPrimarySoft : ColorPrimary));
+                toggleBtn.SetTextColor(remoteExpanded || useRemote ? new Color(ColorPrimary) : Color.White);
+                toggleBtn.CornerRadius = Dp(8);
+                toggleBtn.Click += (_, _) =>
+                {
+                    remoteExpanded = !remoteExpanded;
+                    RenderDialog();
+                };
+                rRow.AddView(toggleBtn);
+                remoteCard.AddView(rRow);
+
+                if (remoteExpanded)
+                {
+                    inlineRemoteForm ??= new RemoteAsrFormView(ctx, remoteCfg, showFallbackSwitch: true, showPrivacyHint: true);
+                    if (inlineRemoteForm.Root.Parent is ViewGroup oldParent)
+                        oldParent.RemoveView(inlineRemoteForm.Root);
+                    var formLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                    formLp.SetMargins(0, Dp(8), 0, 0);
+                    inlineRemoteForm.Root.LayoutParameters = formLp;
+                    remoteCard.AddView(inlineRemoteForm.Root);
+
+                    var statusTv = new TextView(ctx)
+                    {
+                        Text = inlineRemoteStatus ?? "",
+                        TextSize = 12f,
+                        Visibility = string.IsNullOrEmpty(inlineRemoteStatus) ? ViewStates.Gone : ViewStates.Visible,
+                    };
+                    statusTv.SetTextColor(new Color(inlineRemoteStatusOk ? ColorOnAir : ColorDanger));
+                    var stLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                    stLp.SetMargins(0, Dp(6), 0, Dp(4));
+                    statusTv.LayoutParameters = stLp;
+                    remoteCard.AddView(statusTv);
+
+                    var btnRow = new LinearLayout(ctx) { Orientation = Orientation.Horizontal };
+                    btnRow.SetGravity(GravityFlags.CenterVertical | GravityFlags.End);
+                    var brLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                    brLp.SetMargins(0, Dp(6), 0, 0);
+                    btnRow.LayoutParameters = brLp;
+
+                    var testBtn = new MaterialButton(ctx)
+                    {
+                        Text = L.T("测试连接"),
+                        TextSize = 12.5f,
+                        Enabled = !remoteTesting,
+                    };
+                    testBtn.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(new Color(ColorPrimarySoft));
+                    testBtn.SetTextColor(new Color(ColorPrimary));
+                    testBtn.CornerRadius = Dp(8);
+                    var tbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+                    tbLp.SetMargins(0, 0, Dp(8), 0);
+                    testBtn.LayoutParameters = tbLp;
+                    testBtn.Click += async (_, _) =>
+                    {
+                        if (remoteTesting || inlineRemoteForm == null) return;
+                        remoteTesting = true;
+                        testBtn.Enabled = false;
+                        statusTv.Visibility = ViewStates.Visible;
+                        statusTv.SetTextColor(new Color(ColorMuted));
+                        statusTv.Text = L.T("正在测试连接…");
+                        try
+                        {
+                            var res = await RemoteAsrRecognizer.TestConnectionAsync(inlineRemoteForm.CollectSettings(), inlineRemoteForm.EffectiveApiKey());
+                            if (!IsAlive()) return;
+                            inlineRemoteStatus = res.Message;
+                            inlineRemoteStatusOk = res.Ok;
+                            statusTv.SetTextColor(new Color(res.Ok ? ColorOnAir : ColorDanger));
+                            statusTv.Text = res.Message;
+                        }
+                        finally
+                        {
+                            remoteTesting = false;
+                            if (IsAlive()) testBtn.Enabled = true;
+                        }
+                    };
+                    btnRow.AddView(testBtn);
+
+                    var saveBtn = new MaterialButton(ctx)
+                    {
+                        Text = L.T("保存并应用"),
+                        TextSize = 12.5f,
+                        Enabled = !busy && !remoteTesting,
+                    };
+                    saveBtn.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(new Color(ColorPrimary));
+                    saveBtn.SetTextColor(Color.White);
+                    saveBtn.CornerRadius = Dp(8);
+                    saveBtn.Click += async (_, _) =>
+                    {
+                        if (inlineRemoteForm == null) return;
+                        if (Model.IsListening) { ShowToast(L.T("结束当前会议后可切换或删除模型")); return; }
+                        var cfg = inlineRemoteForm.CollectSettings();
+                        if (!cfg.HasValidEndpoint())
+                        {
+                            inlineRemoteStatus = L.T("请输入有效的远程 ASR 接口地址");
+                            inlineRemoteStatusOk = false;
+                            statusTv.Visibility = ViewStates.Visible;
+                            statusTv.SetTextColor(new Color(ColorDanger));
+                            statusTv.Text = inlineRemoteStatus;
+                            return;
+                        }
+                        var pickedPreset = RemoteAsrPresets.Find(cfg.Provider);
+                        if (pickedPreset.RequiresKey && string.IsNullOrWhiteSpace(inlineRemoteForm.EffectiveApiKey()))
+                        {
+                            inlineRemoteStatus = L.T("请先填写远程 ASR 的 API Key");
+                            inlineRemoteStatusOk = false;
+                            statusTv.Visibility = ViewStates.Visible;
+                            statusTv.SetTextColor(new Color(ColorDanger));
+                            statusTv.Text = inlineRemoteStatus;
+                            return;
+                        }
+
+                        saveBtn.Enabled = false;
+                        statusTv.Visibility = ViewStates.Visible;
+                        statusTv.SetTextColor(new Color(ColorMuted));
+                        statusTv.Text = L.T("正在保存并应用…");
+                        try
+                        {
+                            var typed = inlineRemoteForm.TypedApiKey;
+                            var touchKey = inlineRemoteForm.KeyDirty && (typed.Length > 0 || !pickedPreset.RequiresKey);
+                            var ok = await Model.ApplyRemoteAsrSettingsAsync(useRemote: true, cfg, typed, apiKeyTouched: touchKey);
+                            if (!IsAlive()) return;
+                            if (ok)
+                            {
+                                inlineRemoteForm.ClearTypedKeyAfterSave();
+                                inlineRemoteStatus = L.T("已启用远程 ASR");
+                                inlineRemoteStatusOk = true;
+                                ShowToast(L.F("已切换为远程 ASR：{0}", L.T(pickedPreset.NameKey)));
+                                RenderDialog();
+                                RefreshAll();
+                            }
+                            else
+                            {
+                                saveBtn.Enabled = true;
+                            }
+                        }
+                        catch
+                        {
+                            if (IsAlive()) saveBtn.Enabled = true;
+                        }
+                    };
+                    btnRow.AddView(saveBtn);
+                    remoteCard.AddView(btnRow);
+                }
+
+                cardsHost.AddView(remoteCard);
+            }
+
             foreach (var info in AsrModels.All)
             {
-                var isActive = info.Model == active;
+                var isActive = !useRemote && info.Model == active;
                 var installed = Model.Models.IsReady(info.Model);
                 var isDl = downloading == info.Model;
 

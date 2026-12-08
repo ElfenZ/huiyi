@@ -22,6 +22,12 @@
                         <Button x:Name="MicBtn" Style="{StaticResource NightIconBtn}" Click="Mic_Click" Margin="0,0,2,0" VerticalAlignment="Center">
                             <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
                         </Button>
+                        <Button x:Name="PauseBtn" Style="{StaticResource NightIconBtn}" Click="Pause_Click" Margin="0,0,4,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="PauseIcon" Text="&#xE769;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PauseLabel" Text="{local:Loc Key='暂停'}" FontSize="11" Margin="4,0,0,1" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="OpacityBtn" Style="{StaticResource NightIconBtn}" Click="OpacityBtn_Click" Margin="0,0,2,0" VerticalAlignment="Center"
                                 ToolTip="{local:Loc Key='调整透明度和文字大小'}">
                             <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12.5"/>
@@ -60,9 +66,14 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="7" Height="7" Fill="#22B07D" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                        <TextBlock x:Name="WhoText" Text="{local:Loc Key='收听中'}" Foreground="#8E94A8" FontSize="12"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="WhoBadge" Background="#252939" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="WhoDot" Width="7" Height="7" Fill="#22B07D" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="WhoText" Text="{local:Loc Key='收听中'}" Foreground="#E8EAF2" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="StatusText" Text="" Foreground="#8E94A8" FontSize="11.5" VerticalAlignment="Center"/>
                     </StackPanel>
                 </DockPanel>
                 <!-- Each stream keeps a fixed two lines and shows its end: new words push old lines out at
