@@ -963,9 +963,8 @@ public sealed class SyncEngine : IDisposable
             else if (!hasL && hasR) byId.Add(r!);
             else if (hasL && hasR)
             {
-                if (l!.UpdatedAt > r!.UpdatedAt) byId.Add(l);
-                else if (r.UpdatedAt > l.UpdatedAt) byId.Add(r);
-                else byId.Add(localModified && !remoteModified ? l : r);
+                var winner = l!.UpdatedAt > r!.UpdatedAt || (l.UpdatedAt == r.UpdatedAt && localModified && !remoteModified) ? l : r;
+                byId.Add(KeepCentered(winner, ReferenceEquals(winner, l) ? r : l));
             }
         }
 
@@ -974,12 +973,10 @@ public sealed class SyncEngine : IDisposable
         foreach (var p in byId)
         {
             var key = p.Name.Trim();
-            if (!deduped.TryGetValue(key, out var existing)
-                || p.UpdatedAt > existing.UpdatedAt
-                || (p.UpdatedAt == existing.UpdatedAt && p.Samples > existing.Samples))
-            {
-                deduped[key] = p;
-            }
+            if (!deduped.TryGetValue(key, out var existing)) deduped[key] = p;
+            else if (p.UpdatedAt > existing.UpdatedAt || (p.UpdatedAt == existing.UpdatedAt && p.Samples > existing.Samples))
+                deduped[key] = KeepCentered(p, existing);
+            else deduped[key] = KeepCentered(existing, p);
         }
 
         return new SyncVoicesPayload
@@ -987,6 +984,17 @@ public sealed class SyncEngine : IDisposable
             Profiles = deduped.Values.OrderBy(p => p.Id, StringComparer.Ordinal).ToList(),
             DeletedIds = deleted,
         };
+
+        // A legacy client can update the raw profile while dropping fields it cannot read.
+        static VoiceProfile KeepCentered(VoiceProfile winner, VoiceProfile other) =>
+            winner.Centered == null && other.Centered?.Length == winner.Embedding.Length
+                ? new VoiceProfile
+                {
+                    Id = winner.Id, Name = winner.Name, UpdatedAt = winner.UpdatedAt,
+                    Embedding = winner.Embedding, Samples = winner.Samples,
+                    Centered = other.Centered, CenteredSamples = other.CenteredSamples,
+                }
+                : winner;
     }
 
     internal static Session MergeSessions(Session local, Session remote, bool preferLocal)

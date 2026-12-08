@@ -21,6 +21,7 @@ public sealed class SpeakersWindow : Window
         public TextBlock Badge = badge;
         public Button Remember = remember;
         public string Saved = name.Text;
+        public VoiceGuess? Guess;
     }
     private readonly Dictionary<int, SpeakerRow> rows = [];
     private readonly AppModel model;
@@ -83,7 +84,9 @@ public sealed class SpeakersWindow : Window
             ("Text", () => L.T("没有匹配的发言人")));
         list.Children.Add(empty);
         root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = root;
+        var viewport = new Border { Child = root };
+        Content = viewport;
+        ReadingScale.ApplyTo(this, viewport, root, minWidth: 444);
         RefreshSpeakers();
         model.Store.Changed += StoreChanged;
         model.Voices.Changed += StoreChanged;
@@ -116,15 +119,17 @@ public sealed class SpeakersWindow : Window
                 row = CreateRow(voice, names.GetValueOrDefault(number, ""));
                 rows.Add(voice, row);
             }
-            var currentName = names.GetValueOrDefault(number, "");
+            row.Guess = session.VoiceNames?.ContainsKey(voice.ToString()) != true
+                ? session.VoiceGuesses?.GetValueOrDefault(voice.ToString()) : null;
+            var currentName = names.GetValueOrDefault(number, row.Guess?.Name ?? "");
             if (!row.Name.IsKeyboardFocusWithin && row.Name.Text.Trim() == row.Saved)
                 row.Name.Text = row.Saved = currentName;
             row.Number = number;
             row.Badge.Text = number.ToString();
             ((Border)row.View.Children[0]).Background = Theme.Speaker(number);
             UiText.Set(row.Label, "Text", () => L.F("发言人 {0}", number));
-            row.Name.ToolTip = session.VoiceNames?.ContainsKey(voice.ToString()) != true
-                && session.VoiceGuesses?.GetValueOrDefault(voice.ToString()) is { } guess ? guess.Evidence : null;
+            row.Name.ToolTip = row.Guess?.Evidence == VoiceLibrary.GuessEvidence
+                ? L.F("疑似：{0}", row.Guess.Name) : row.Guess?.Evidence;
             UpdateRememberButton(row);
             if (list.Children.IndexOf(row.View) != index)
             {
@@ -181,10 +186,12 @@ public sealed class SpeakersWindow : Window
         };
         remember.Click += (_, _) =>
         {
-            Save(row);
             var trimmed = row.Name.Text.Trim();
             if (trimmed.Length == 0) return;
-            if (model.EnrollVoice(SessionId, row.Voice, trimmed))
+            var confirming = row.Guess?.Name == trimmed;
+            if (!confirming) Save(row);
+            if (confirming ? model.ConfirmVoiceGuess(SessionId, row.Voice, trimmed)
+                : model.EnrollVoice(SessionId, row.Voice, trimmed))
             {
                 model.Say(L.F("已记住「{0}」的声纹", trimmed));
                 RefreshSpeakers();
@@ -199,9 +206,10 @@ public sealed class SpeakersWindow : Window
         row.Remember.Visibility = Visibility.Visible;
         var trimmed = row.Name.Text.Trim();
         var enrolled = trimmed.Length > 0 && model.Voices.HasName(trimmed);
-        row.Remember.Content = enrolled ? L.T("✓ 已记声纹") : L.T("记住声纹");
+        var confirming = row.Guess?.Name == trimmed && canEnroll;
+        row.Remember.Content = confirming ? L.T("确认疑似") : enrolled ? L.T("✓ 已记声纹") : L.T("记住声纹");
         row.Remember.IsEnabled = canEnroll && trimmed.Length > 0;
-        row.Remember.Foreground = !canEnroll ? Theme.Grey2 : enrolled ? Theme.OnAir : Theme.Primary;
+        row.Remember.Foreground = !canEnroll ? Theme.Grey2 : enrolled && !confirming ? Theme.OnAir : Theme.Primary;
         row.Remember.ToolTip = canEnroll
             ? L.T("仅存声纹特征向量，不保留录音；跨会议自动认出老面孔")
             : L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹");

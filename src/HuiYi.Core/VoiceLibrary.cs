@@ -9,8 +9,12 @@ public sealed class VoiceProfile
     public string Name { get; set; } = "";
     public float[] Embedding { get; set; } = [];
     public int Samples { get; set; } = 1;
+    public float[]? Centered { get; set; }
+    public int? CenteredSamples { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
+
+public sealed record VoiceMatchDecision(string? LegacyName, string? Name, bool Automatic, float? RawScore, float? CenteredScore);
 
 public enum VoiceRenameResult { Saved, EmptyName, DuplicateName, NotFound, SaveFailed }
 
@@ -20,6 +24,14 @@ public sealed class VoiceLibrary
 {
     public const float DefaultMinSim = 0.62f;
     public const float DefaultMargin = 0.05f;
+    public const float CenteredMinSim = 0.60f;
+    public const float CenteredMargin = 0.20f;
+    public const string LegacyEvidence = "声纹库自动识别";
+    public const string GuessEvidence = "声纹库疑似匹配";
+    public const float RawMinSim = 0.85f;
+    public const float RawMargin = 0.10f;
+    public const float RawGuessMinSim = 0.60f;
+    public const float CenteredGuessMinSim = 0.40f;
 
     private readonly string path;
     private readonly object gate = new();
@@ -31,6 +43,7 @@ public sealed class VoiceLibrary
     {
         path = filePath ?? Path.Combine(Paths.Roaming, "voice-library.json");
         Load();
+        if (filePath == null) MigrateCentered(Paths.Sessions);
     }
 
     public IReadOnlyList<VoiceProfile> Profiles
@@ -51,25 +64,45 @@ public sealed class VoiceLibrary
     }
 
     /// Enrolls a normalized voiceprint embedding under `name`. If `name` already exists, merges by running average.
-    public VoiceProfile? Enroll(string name, float[] embedding)
+    public VoiceProfile? Enroll(string name, float[] embedding, float[]? centered = null)
     {
         var clean = (name ?? "").Trim();
         if (clean.Length == 0 || embedding == null || embedding.Length == 0) return null;
         var norm = Normalize(embedding);
         if (norm == null) return null;
 
+        var centeredNorm = centered?.Length == norm.Length ? Normalize(centered) : null;
         VoiceProfile result;
         lock (gate)
         {
+            var original = profiles;
+            profiles = new(profiles);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Name, clean, StringComparison.CurrentCultureIgnoreCase));
             if (existing != null && existing.Embedding.Length == norm.Length)
             {
+                var index = profiles.IndexOf(existing);
+                profiles[index] = existing = Clone(existing);
                 var weight = Math.Clamp(existing.Samples, 1, 10);
                 var merged = new float[norm.Length];
                 for (var i = 0; i < norm.Length; i++)
                     merged[i] = existing.Embedding[i] * weight + norm[i];
                 existing.Embedding = Normalize(merged) ?? norm;
                 existing.Samples = Math.Min(existing.Samples + 1, 100);
+                if (centeredNorm != null)
+                {
+                    if (existing.Centered is { } previous && previous.Length == centeredNorm.Length)
+                    {
+                        var weightCentered = Math.Clamp(existing.CenteredSamples ?? 1, 1, 10);
+                        var sum = centeredNorm.Select((x, i) => x + previous[i] * weightCentered).ToArray();
+                        existing.Centered = Normalize(sum) ?? centeredNorm;
+                        existing.CenteredSamples = Math.Min((existing.CenteredSamples ?? 1) + 1, 100);
+                    }
+                    else
+                    {
+                        existing.Centered = centeredNorm;
+                        existing.CenteredSamples = 1;
+                    }
+                }
                 existing.Name = clean;
                 existing.UpdatedAt = DateTime.UtcNow;
                 result = Clone(existing);
@@ -83,12 +116,18 @@ public sealed class VoiceLibrary
                     Name = clean,
                     Embedding = norm,
                     Samples = 1,
+                    Centered = centeredNorm,
+                    CenteredSamples = centeredNorm == null ? null : 1,
                     UpdatedAt = DateTime.UtcNow,
                 };
                 profiles.Add(created);
                 result = Clone(created);
             }
-            SaveLocked();
+            if (!SaveLocked())
+            {
+                profiles = original;
+                return null;
+            }
         }
         Changed?.Invoke();
         return result;
@@ -186,6 +225,105 @@ public sealed class VoiceLibrary
         }
     }
 
+    public static VoiceMatchDecision Compare(IReadOnlyList<VoiceProfile> profiles, float[] raw, float[]? centered,
+        float centeredMin = CenteredMinSim, float centeredMargin = CenteredMargin)
+    {
+        var norm = Normalize(raw);
+        if (norm == null) return new(null, null, false, null, null);
+        var rawScores = profiles.Where(p => p.Embedding.Length == norm.Length)
+            .Select(p => (Profile: p, Score: Dot(norm, p.Embedding))).OrderByDescending(x => x.Score).ToArray();
+        if (rawScores.Length == 0) return new(null, null, false, null, null);
+        var (rawBest, rawScore) = rawScores[0];
+        var rawSecond = rawScores.Length > 1 ? rawScores[1].Score : -1f;
+        var legacy = rawScore >= DefaultMinSim && (rawSecond < 0 || rawScore - rawSecond >= DefaultMargin) ? rawBest.Name : null;
+        var centeredScores = centered == null ? [] : rawScores.Where(x => x.Profile.Centered?.Length == centered.Length)
+            .Select(x => (x.Profile, Score: Dot(centered, x.Profile.Centered!))).OrderByDescending(x => x.Score).ToArray();
+        if (centeredScores.Length > 0)
+        {
+            var (best, score) = centeredScores[0];
+            var gap = centeredScores.Length > 1 ? score - centeredScores[1].Score : float.PositiveInfinity;
+            // Scores from the two spaces are not comparable. An independently credible raw-only
+            // candidate may veto an automatic assignment, but cannot outrank one by numeric score.
+            var rawConflict = rawScores.Any(x => x.Profile.Centered?.Length != centered!.Length && x.Score >= RawMinSim);
+            var auto = score >= centeredMin && gap >= centeredMargin && !rawConflict;
+            if (auto || score >= CenteredGuessMinSim)
+                return new(legacy, best.Name, auto, rawScore, score);
+        }
+        var centeredTop = centeredScores.Length > 0 ? centeredScores[0].Score : (float?)null;
+        // In a centered meeting only a profile with no centered data may fall back to raw.
+        if (centered == null || rawBest.Centered?.Length != centered.Length)
+        {
+            var auto = rawScore >= RawMinSim && rawScore - rawSecond >= RawMargin;
+            if (auto || rawScore >= RawGuessMinSim) return new(legacy, rawBest.Name, auto, rawScore, centeredTop);
+        }
+        return new(legacy, null, false, rawScore, centeredTop);
+    }
+
+    internal bool MigrateCentered(string sessionsDir)
+    {
+        lock (gate)
+        {
+            if (!profiles.Any(p => p.Centered == null) || !Directory.Exists(sessionsDir)) return false;
+            try
+            {
+                var pending = profiles.Where(p => p.Centered == null).ToList();
+                var samples = new Dictionary<string, List<float[]>>(StringComparer.CurrentCultureIgnoreCase);
+                foreach (var dir in Directory.EnumerateDirectories(sessionsDir))
+                {
+                    var file = Path.Combine(dir, "session.json");
+                    if (!File.Exists(file)) continue;
+                    try
+                    {
+                        var (vectors, names) = VoiceCentering.ReadHistory(file);
+                        foreach (var (key, centered) in VoiceCentering.Center(vectors))
+                        {
+                            if (!names.TryGetValue(key, out var name) || string.IsNullOrWhiteSpace(name)
+                                || !pending.Any(p => p.Embedding.Length == centered.Length && string.Equals(p.Name.Trim(), name.Trim(), StringComparison.CurrentCultureIgnoreCase))) continue;
+                            if (!samples.TryGetValue(name.Trim(), out var list)) samples[name.Trim()] = list = [];
+                            list.Add(centered);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                    {
+                        Log.Debug($"voices: migration skipped session ({ex.GetType().Name})");
+                    }
+                }
+                var changes = new List<(VoiceProfile Profile, float[] Centered, int Count)>();
+                foreach (var p in pending)
+                {
+                    if (!samples.TryGetValue(p.Name.Trim(), out var list)) continue;
+                    var sum = new float[p.Embedding.Length];
+                    var count = 0;
+                    foreach (var centered in list.Where(v => v.Length == sum.Length))
+                    {
+                        for (var i = 0; i < sum.Length; i++) sum[i] += centered[i];
+                        count++;
+                    }
+                    if (Normalize(sum) is { } norm) changes.Add((p, norm, count));
+                }
+                if (changes.Count == 0) return false;
+                File.Copy(path, path + $".bak-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}");
+                var original = profiles;
+                profiles = profiles.Select(Clone).ToList();
+                var now = DateTime.UtcNow;
+                foreach (var (p, centered, count) in changes)
+                {
+                    var copy = profiles[original.IndexOf(p)];
+                    copy.Centered = centered;
+                    copy.CenteredSamples = count;
+                    copy.UpdatedAt = now;
+                }
+                if (SaveLocked()) return true;
+                profiles = original;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug($"voices: migration failed ({ex.GetType().Name})");
+            }
+            return false;
+        }
+    }
+
     private void Load()
     {
         try
@@ -223,7 +361,7 @@ public sealed class VoiceLibrary
     {
         double sq = 0;
         for (var i = 0; i < v.Length; i++) sq += (double)v[i] * v[i];
-        if (sq <= 1e-12) return null;
+        if (!double.IsFinite(sq) || sq <= 1e-12) return null;
         var inv = (float)(1.0 / Math.Sqrt(sq));
         var res = new float[v.Length];
         for (var i = 0; i < v.Length; i++) res[i] = v[i] * inv;
@@ -243,6 +381,8 @@ public sealed class VoiceLibrary
         Name = p.Name,
         Embedding = (float[])p.Embedding.Clone(),
         Samples = p.Samples,
+        Centered = p.Centered?.ToArray(),
+        CenteredSamples = p.CenteredSamples,
         UpdatedAt = p.UpdatedAt,
     };
 }

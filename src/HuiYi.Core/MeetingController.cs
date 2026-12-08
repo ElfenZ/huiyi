@@ -206,6 +206,16 @@ public sealed class MeetingController
     /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
     public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
 
+    public Dictionary<string, float[]> StableVoiceCentroids()
+    {
+        int[] stable;
+        lock (gate) stable = voiceSampleCounts.Where(x => x.Value >= 2).Select(x => x.Key).ToArray();
+        var centroids = new Dictionary<string, float[]>();
+        foreach (var voice in stable)
+            if (VoiceCentroid(voice) is { } centroid) centroids[voice.ToString()] = centroid;
+        return centroids;
+    }
+
     public void Start(IAudioSource source, string? project = null, string? resumeSessionId = null,
         Func<float[], CancellationToken, Task<Recognized?>>? refinement = null)
     {
@@ -868,24 +878,65 @@ public sealed class MeetingController
         if ((count & (count - 1)) == 0)
             store.SetVoiceVector(sessionId, voice, centroid);
 
+        if (count >= 2) EvaluateVoiceProfiles(sessionId, voice.ToString(), reevaluate: count == 2);
+    }
+
+    private void EvaluateVoiceProfiles(string sessionId, string? key, bool reevaluate)
+    {
         if (voiceLibrary == null || voiceLibrary.Count == 0) return;
-        // Require at least 2 utterances for stable recognition against the global voiceprint library.
-        if (count < 2) return;
-        var snap = store.Snapshot(sessionId);
-        if (snap == null) return;
-        var key = voice.ToString();
-        if (snap.VoiceNames?.ContainsKey(key) == true || snap.VoiceGuesses?.ContainsKey(key) == true) return;
-        if (voiceLibrary.Match(centroid) is not { } hit) return;
+        var legacy = string.Equals(settings.VoiceMatchMode, "legacy", StringComparison.OrdinalIgnoreCase);
+        if (legacy && key == null) return;
+        var stable = StableVoiceCentroids();
+        var centered = VoiceCentering.Center(stable);
+        var profiles = voiceLibrary.Profiles;
+        var changed = false;
+        // When a voice first becomes stable the whole meeting mean changes. Revisit all
+        // unnamed voices then; in legacy mode only the current voice is ever assigned.
+        var revisit = !legacy && reevaluate;
+        var candidates = revisit ? stable.Keys.Order(StringComparer.Ordinal).ToArray()
+            : key != null && stable.ContainsKey(key) ? [key] : [];
+        store.MutateIfChanged(sessionId, s =>
+        {
+            if (revisit && s.VoiceGuesses != null)
+                foreach (var candidate in s.VoiceGuesses.Where(kv => kv.Value.Evidence == VoiceLibrary.GuessEvidence).Select(kv => kv.Key).ToArray())
+                    changed |= s.VoiceGuesses.Remove(candidate);
+            foreach (var candidate in candidates)
+            {
+                if (s.VoiceNames?.ContainsKey(candidate) == true) continue;
+                var previous = s.VoiceGuesses?.GetValueOrDefault(candidate);
+                if (previous != null && (legacy || previous.Evidence != VoiceLibrary.GuessEvidence)) continue;
+                var decision = VoiceLibrary.Compare(profiles, stable[candidate], centered.GetValueOrDefault(candidate));
+                var oldName = Taken(s, candidate, decision.LegacyName) ? null : decision.LegacyName;
+                var newName = Taken(s, candidate, decision.Name) ? null : decision.Name;
+                static string Logged(string? name) => name == null ? "none" : System.Text.Json.JsonSerializer.Serialize(name);
+                Log.Debug(FormattableString.Invariant($"voices: legacy={Logged(oldName)} centered={Logged(newName)}{(newName != null && !decision.Automatic ? " (guess)" : "")} raw={decision.RawScore:F3} residual={decision.CenteredScore:F3} stable={stable.Count}"));
+                var selected = legacy ? oldName : newName;
+                if (!legacy && selected != null && decision.Automatic)
+                {
+                    (s.VoiceNames ??= new())[candidate] = selected;
+                    s.VoiceGuesses?.Remove(candidate);
+                    changed = true;
+                }
+                else if (selected != null)
+                {
+                    var next = new VoiceGuess(selected, legacy ? VoiceLibrary.LegacyEvidence : VoiceLibrary.GuessEvidence);
+                    if (next == previous) continue;
+                    (s.VoiceGuesses ??= new())[candidate] = next;
+                    changed = true;
+                }
+                else if (previous != null)
+                {
+                    s.VoiceGuesses!.Remove(candidate);
+                    changed = true;
+                }
+            }
+            return changed;
+        });
+        if (changed) LineChanged?.Invoke("");
 
-        // Avoid assigning the same person to two distinct voices automatically.
-        var taken = (snap.VoiceNames?.Values ?? Enumerable.Empty<string>())
-            .Concat(snap.VoiceGuesses?.Values.Select(g => g.Name) ?? Enumerable.Empty<string>())
-            .Any(n => string.Equals(n, hit.Name, StringComparison.CurrentCultureIgnoreCase));
-        if (taken) return;
-
-        store.SetVoiceGuess(sessionId, voice, new VoiceGuess(hit.Name, "声纹库自动识别"));
-        Log.Debug($"voices: auto-matched voice {voice} from global library");
-        LineChanged?.Invoke("");
+        static bool Taken(Session s, string key, string? name) => name != null &&
+            (s.VoiceNames?.Any(kv => kv.Key != key && string.Equals(kv.Value, name, StringComparison.CurrentCultureIgnoreCase)) == true
+             || s.VoiceGuesses?.Any(kv => kv.Key != key && string.Equals(kv.Value.Name, name, StringComparison.CurrentCultureIgnoreCase)) == true);
     }
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the
@@ -1081,7 +1132,9 @@ public sealed class MeetingController
     private void Relabel(int from, int into)
     {
         if (SessionId is not { } id) return;
+        MergeVoiceCounts(from, into);
         store.Mutate(id, s => SpeakerLabels.MergeVoice(s, from, into));
+        EvaluateVoiceProfiles(id, key: null, reevaluate: true);
         LineChanged?.Invoke("");
     }
 
@@ -1090,10 +1143,22 @@ public sealed class MeetingController
     public void MergeVoices(string id, int from, int into)
     {
         if (from == into) return;
-        if (id == SessionId) speakers?.Merge(from, into);
+        if (id == SessionId)
+        {
+            speakers?.Merge(from, into);
+            MergeVoiceCounts(from, into);
+        }
         store.Mutate(id, s => SpeakerLabels.MergeVoice(s, from, into));
+        if (id == SessionId) EvaluateVoiceProfiles(id, key: null, reevaluate: true);
         Log.Debug($"speakers: voice {from} merged into {into} (same name)");
         LineChanged?.Invoke("");
+    }
+
+    private void MergeVoiceCounts(int from, int into)
+    {
+        lock (gate)
+            if (voiceSampleCounts.Remove(from, out var count))
+                voiceSampleCounts[into] = voiceSampleCounts.GetValueOrDefault(into) + count;
     }
 
     /// Something I said into the room (speak-back), recorded as "me".

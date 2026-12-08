@@ -3417,6 +3417,12 @@
   <data name="移除声纹" xml:space="preserve">
     <value>移除声纹</value>
   </data>
+  <data name="确认疑似" xml:space="preserve">
+    <value>确认疑似</value>
+  </data>
+  <data name="疑似：{0}" xml:space="preserve">
+    <value>疑似：{0}</value>
+  </data>
   <data name="记住声纹" xml:space="preserve">
     <value>记住声纹</value>
   </data>

@@ -41,6 +41,7 @@ public sealed class AppSettings
     public string MachineTranslator { get; set; } = MachineTranslators.Auto;
     /// Tell the other side's voices apart (发言人 1、发言人 2…). On by default.
     public bool SpeakerVoices { get; set; } = true;
+    public string VoiceMatchMode { get; set; } = "centered";
     /// After a meeting, check who said what again over its whole recording (kept until then). On by default.
     public bool RedoSpeakers { get; set; } = true;
     /// Default way named speakers appear across transcripts, notes and exports.

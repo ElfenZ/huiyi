@@ -833,7 +833,11 @@ public sealed class AndroidAppModel
     {
         var vec = VoiceVectorOf(sessionId, voice);
         if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
-        var ok = Voices.Enroll(name, vec) != null;
+        MeetingController? meeting;
+        lock (engineGate) meeting = Meeting;
+        var stable = meeting?.SessionId == sessionId
+            ? meeting.StableVoiceCentroids() : VoiceCentering.StableFrom(Store.Snapshot(sessionId));
+        var ok = Voices.Enroll(name, vec, VoiceCentering.Center(stable).GetValueOrDefault(voice.ToString())) != null;
         if (ok) Ui(() => StateChanged?.Invoke());
         return ok;
     }

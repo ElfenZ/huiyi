@@ -596,7 +596,7 @@ public static class SpeakerLabels
             {
                 if (mine.Length > 0) outp[n] = mine;
             }
-            else if (s.VoiceGuesses?.TryGetValue(v.ToString(), out var g) == true)
+            else if (s.VoiceGuesses?.TryGetValue(v.ToString(), out var g) == true && g.Evidence != VoiceLibrary.GuessEvidence)
             {
                 guessed[n] = (g.Name, s.Lines.Count(l => l.Speaker == "them" && l.Voice == v));
             }
@@ -744,7 +744,7 @@ public static class SpeakerLabels
     public static string? NameOf(Session s, int voice)
     {
         if (s.VoiceNames?.TryGetValue(voice.ToString(), out var mine) == true) return mine.Length > 0 ? mine : null;
-        return s.VoiceGuesses?.TryGetValue(voice.ToString(), out var g) == true ? g.Name : null;
+        return s.VoiceGuesses?.TryGetValue(voice.ToString(), out var g) == true && g.Evidence != VoiceLibrary.GuessEvidence ? g.Name : null;
     }
 
     /// Another voice on show that already goes by `name`: the user giving a second voice the same

@@ -546,7 +546,20 @@ public sealed partial class AppModel
     {
         var vec = VoiceVectorOf(sessionId, voice);
         if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
-        return Voices.Enroll(name, vec) != null;
+        var stable = Meeting?.SessionId == sessionId
+            ? Meeting.StableVoiceCentroids() : VoiceCentering.StableFrom(Store.Snapshot(sessionId));
+        return Voices.Enroll(name, vec, VoiceCentering.Center(stable).GetValueOrDefault(voice.ToString())) != null;
+    }
+
+    public bool ConfirmVoiceGuess(string sessionId, int voice, string name)
+    {
+        var s = Store.Snapshot(sessionId);
+        var key = voice.ToString();
+        if (s == null || s.VoiceNames?.ContainsKey(key) == true || s.VoiceGuesses?.GetValueOrDefault(key)?.Name != name)
+            return false;
+        if (!EnrollVoice(sessionId, voice, name)) return false;
+        RenameVoice(sessionId, voice, name);
+        return true;
     }
 
     private float[]? VoiceVectorOf(string sessionId, int voice)

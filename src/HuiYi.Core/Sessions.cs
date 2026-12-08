@@ -261,13 +261,14 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void Mutate(string id, Action<Session> change)
+    public void Mutate(string id, Action<Session> change) => MutateIfChanged(id, s => { change(s); return true; });
+
+    internal void MutateIfChanged(string id, Func<Session, bool> change)
     {
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
-            change(s);
+            if (s == null || !change(s)) return;
             dirty.Add(id);
         }
         ScheduleSave();
