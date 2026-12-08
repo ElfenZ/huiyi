@@ -68,7 +68,7 @@ public sealed class TodoCenterWindow : Window
             Content = L.T("导出日历 (.ics)"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(14, 7, 14, 7),
-            FontSize = 12.5,
+            FontSize = DesktopType.Label,
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
         };
@@ -105,13 +105,13 @@ public sealed class TodoCenterWindow : Window
         titleCol.Children.Add(new TextBlock
         {
             Text = L.T("全局待办中心"),
-            FontSize = 16.5,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
         });
         statsText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             Margin = new Thickness(0, 2, 0, 0),
         };
@@ -120,8 +120,8 @@ public sealed class TodoCenterWindow : Window
         topDock.Children.Add(leftHead);
         headerStack.Children.Add(topDock);
 
-        // Filter row: status segmented pill + owner dropdown + group dropdown + search
-        var filterDock = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+        // Keep a readable search field when the filter controls fill the first row.
+        var filters = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
 
         var segBorder = new Border
         {
@@ -151,31 +151,28 @@ public sealed class TodoCenterWindow : Window
         AddSeg("全部", 1, false);
         AddSeg("已完成", 2, false);
         segBorder.Child = segStack;
-        DockPanel.SetDock(segBorder, Dock.Left);
-        filterDock.Children.Add(segBorder);
+        filters.Children.Add(segBorder);
 
         ownerBox = new ComboBox { Width = 126, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         ownerBox.SelectionChanged += (_, _) => { if (!suppressFilter) RenderList(); };
-        DockPanel.SetDock(ownerBox, Dock.Left);
-        filterDock.Children.Add(ownerBox);
+        filters.Children.Add(ownerBox);
 
         groupBox = new ComboBox { Width = 126, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         groupBox.SelectionChanged += (_, _) => { if (!suppressFilter) RenderList(); };
-        DockPanel.SetDock(groupBox, Dock.Left);
-        filterDock.Children.Add(groupBox);
+        filters.Children.Add(groupBox);
 
-        var searchWrap = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        var searchWrap = new Grid { Width = 220, Margin = new Thickness(0, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center };
         searchBox = new TextBox
         {
             Style = (Style)Application.Current.FindResource("Field"),
             Padding = new Thickness(10, 5, 10, 5),
-            FontSize = 12.5,
+            FontSize = DesktopType.Label,
         };
         searchHint = new TextBlock
         {
             Text = L.T("搜索待办或会议…"),
             Foreground = Theme.Grey2,
-            FontSize = 12.5,
+            FontSize = DesktopType.Label,
             Margin = new Thickness(11, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -187,9 +184,9 @@ public sealed class TodoCenterWindow : Window
         };
         searchWrap.Children.Add(searchBox);
         searchWrap.Children.Add(searchHint);
-        filterDock.Children.Add(searchWrap);
+        filters.Children.Add(searchWrap);
 
-        headerStack.Children.Add(filterDock);
+        headerStack.Children.Add(filters);
         headerBar.Child = headerStack;
         DockPanel.SetDock(headerBar, Dock.Top);
         root.Children.Add(headerBar);
@@ -296,7 +293,7 @@ public sealed class TodoCenterWindow : Window
                         new TextBlock
                         {
                             Text = all.Count == 0 ? L.T("暂无会议待办事项") : L.T("当前筛选条件下没有待办"),
-                            FontSize = 15,
+                            FontSize = DesktopType.Label,
                             FontWeight = FontWeights.SemiBold,
                             Foreground = Theme.Ink,
                             HorizontalAlignment = HorizontalAlignment.Center,
@@ -306,7 +303,7 @@ public sealed class TodoCenterWindow : Window
                             Text = all.Count == 0
                                 ? L.T("生成会议纪要后，AI 提炼的待办事项会自动汇总到这里。")
                                 : L.T("试试切换上方筛选条件或清空搜索关键词。"),
-                            FontSize = 12.5,
+                            FontSize = DesktopType.Detail,
                             Foreground = Theme.Grey,
                             Margin = new Thickness(0, 6, 0, 0),
                             HorizontalAlignment = HorizontalAlignment.Center,
@@ -353,7 +350,7 @@ public sealed class TodoCenterWindow : Window
         var titleBlock = new TextBlock
         {
             Text = item.Text,
-            FontSize = 13.5,
+            FontSize = DesktopType.Body,
             FontWeight = item.Done ? FontWeights.Normal : FontWeights.Medium,
             Foreground = item.Done ? Theme.Grey2 : Theme.Ink,
             TextWrapping = TextWrapping.Wrap,
@@ -385,7 +382,7 @@ public sealed class TodoCenterWindow : Window
         var sessionLink = new TextBlock
         {
             Text = $"{item.SessionTitle} ↗",
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Primary,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(2, 2, 6, 2),
@@ -407,7 +404,7 @@ public sealed class TodoCenterWindow : Window
         {
             Content = ".ics",
             Style = (Style)Application.Current.FindResource("GhostBtn"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(8, 3, 8, 3),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
@@ -430,7 +427,7 @@ public sealed class TodoCenterWindow : Window
         CornerRadius = new CornerRadius(7),
         Padding = new Thickness(7, 2, 7, 2),
         Margin = new Thickness(0, 0, 6, 3),
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg, FontWeight = FontWeights.Medium },
+        Child = new TextBlock { Text = text, FontSize = DesktopType.Caption, Foreground = fg, FontWeight = FontWeights.Medium },
     };
 
     private void ExportEntries(IReadOnlyList<TodoEntry> entries, string defaultName)

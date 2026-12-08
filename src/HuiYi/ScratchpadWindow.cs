@@ -66,7 +66,7 @@ public sealed class ScratchpadWindow : Window
                 Text = starredLines.Count > 0
                     ? L.F("★ {0} 句已标星", starredLines.Count)
                     : session.DisplayTitle,
-                FontSize = 11.5,
+                FontSize = DesktopType.Detail,
                 FontWeight = FontWeights.Medium,
                 Foreground = starredLines.Count > 0 ? StarInk : Theme.Grey,
                 MaxWidth = 170,
@@ -104,14 +104,14 @@ public sealed class ScratchpadWindow : Window
         titleLines.Children.Add(new TextBlock
         {
             Text = L.T("随手记"),
-            FontSize = 15,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
         });
         titleLines.Children.Add(new TextBlock
         {
             Text = L.T("AI 整理纪要时会优先纳入"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             Margin = new Thickness(0, 2, 0, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -137,7 +137,7 @@ public sealed class ScratchpadWindow : Window
         {
             Content = L.T("清空"),
             Style = (Style)Application.Current.FindResource("GhostBtn"),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(10, 5, 10, 5),
             Margin = new Thickness(0, 0, 6, 0),
             Cursor = Cursors.Hand,
@@ -172,12 +172,12 @@ public sealed class ScratchpadWindow : Window
         footerDock.Children.Add(rightBtns);
 
         var leftInfo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        charCount = new TextBlock { FontSize = 11.5, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
+        charCount = new TextBlock { FontSize = DesktopType.Caption, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
         leftInfo.Children.Add(charCount);
         leftInfo.Children.Add(new TextBlock
         {
             Text = "  ·  " + L.T("Ctrl+Enter 保存"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey2,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -212,7 +212,7 @@ public sealed class ScratchpadWindow : Window
                 Child = new TextBlock
                 {
                     Text = L.T(labelKey),
-                    FontSize = 11.5,
+                    FontSize = DesktopType.Caption,
                     FontWeight = FontWeights.Medium,
                     Foreground = Theme.Primary,
                 },
@@ -240,7 +240,7 @@ public sealed class ScratchpadWindow : Window
                 Child = new TextBlock
                 {
                     Text = $"★ {L.F("已标星 {0} 句原话，最近一句：", starredLines.Count)}“{latestStar}”",
-                    FontSize = 11.5,
+                    FontSize = DesktopType.Detail,
                     Foreground = StarInk,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 },
@@ -270,7 +270,7 @@ public sealed class ScratchpadWindow : Window
         {
             Text = L.T("点上方标签快速记录，或直接输入你的会议重点、待确认问题…"),
             Foreground = Theme.Grey2,
-            FontSize = 13.5,
+            FontSize = DesktopType.Detail,
             LineHeight = 22,
             TextWrapping = TextWrapping.Wrap,
             IsHitTestVisible = false,
@@ -287,7 +287,7 @@ public sealed class ScratchpadWindow : Window
             Background = Brushes.Transparent,
             Foreground = Theme.Ink,
             CaretBrush = Theme.Primary,
-            FontSize = 14,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(0),
         };
         TextBlock.SetLineHeight(editor, 22);

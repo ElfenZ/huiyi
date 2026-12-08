@@ -23,18 +23,18 @@ public sealed class GroupNameWindow : Window
         FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI");
         UiText.Set(this, "Title", () => editGroup == null ? L.T("新建分组") : L.T("重命名分组"));
         var body = new StackPanel { Margin = new Thickness(24, 22, 24, 22) };
-        body.Children.Add(UiText.Bind(new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink,
+        body.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink,
             Margin = new Thickness(0, 0, 0, 16) }, ("Text", () => editGroup == null ? L.T("新建分组") : L.T("重命名分组"))));
-        body.Children.Add(UiText.Bind(new TextBlock { FontSize = 12, Foreground = Theme.Grey, Margin = new Thickness(0, 0, 0, 6) },
+        body.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Label, Foreground = Theme.Grey, Margin = new Thickness(0, 0, 0, 6) },
             ("Text", () => L.T("分组名称"))));
         var name = UiText.Bind(new TextBox { Style = (Style)FindResource("Field"), MaxLength = 80, Text = editGroup?.Name ?? "" },
             ("Tag", () => L.T("例如：项目周会、客户沟通")));
         body.Children.Add(name);
-        var error = new TextBlock { Foreground = Theme.Warn, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+        var error = new TextBlock { Foreground = Theme.Warn, FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
         body.Children.Add(error);
         if (meetingId != null)
-            body.Children.Add(UiText.Bind(new TextBlock { Foreground = Theme.Grey, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            body.Children.Add(UiText.Bind(new TextBlock { Foreground = Theme.Grey, FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 8, 0, 0) }, ("Text", () => L.T("新建后将会议移入此分组。"))));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 20, 0, 0) };

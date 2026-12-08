@@ -116,7 +116,7 @@ public partial class GlossaryWindow : Window
             ListHost.Children.Add(new TextBlock
             {
                 Text = L.T("还没有词条。把常被认错的人名、产品名、术语加进来，以后的会议都会自动纠正。"),
-                TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Theme.Grey2, Margin = new Thickness(6, 12, 8, 0),
+                TextWrapping = TextWrapping.Wrap, FontSize = DesktopType.Detail, Foreground = Theme.Grey2, Margin = new Thickness(6, 12, 8, 0),
             });
         var groups = shown.GroupBy(t => t.Group).OrderBy(g => g.Key.Length == 0 ? 0 : 1).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
         foreach (var group in groups)
@@ -135,14 +135,14 @@ public partial class GlossaryWindow : Window
         var panel = new DockPanel { Margin = new Thickness(6, 12, 6, 4) };
         if (group.Length > 0)
         {
-            var set = new TextBlock { Text = L.T("设置"), FontSize = 11, Foreground = Theme.Primary, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+            var set = new TextBlock { Text = L.T("设置"), FontSize = DesktopType.Label, Foreground = Theme.Primary, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
             set.MouseLeftButtonUp += (_, _) => EditScope(group);
             DockPanel.SetDock(set, Dock.Right);
             panel.Children.Add(set);
         }
         panel.Children.Add(new TextBlock
         {
-            Text = (group.Length == 0 ? L.T("通用") : group) + " · " + where, FontSize = 11, FontWeight = FontWeights.SemiBold,
+            Text = (group.Length == 0 ? L.T("通用") : group) + " · " + where, FontSize = DesktopType.Caption, FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Grey2, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = where,
         });
         return panel;
@@ -169,7 +169,7 @@ public partial class GlossaryWindow : Window
         var body = new StackPanel();
         body.Children.Add(new TextBlock
         {
-            Text = t.Text, FontSize = 13, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+            Text = t.Text, FontSize = DesktopType.Label, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
             TextTrimming = TextTrimming.CharacterEllipsis, Foreground = t.Enabled ? Theme.Ink : Theme.Grey2,
         });
         var detail = new List<string>();
@@ -179,7 +179,7 @@ public partial class GlossaryWindow : Window
         if (detail.Count > 0)
             body.Children.Add(new TextBlock
             {
-                Text = string.Join(" · ", detail), FontSize = 11, Foreground = Theme.Grey2,
+                Text = string.Join(" · ", detail), FontSize = DesktopType.Detail, Foreground = Theme.Grey2,
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0),
             });
         var row = new Border

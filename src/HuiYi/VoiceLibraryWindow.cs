@@ -67,13 +67,13 @@ public sealed class VoiceLibraryWindow : Window
         var titleCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titleCol.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 16,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         }, ("Text", () => L.T("跨会议全局声纹库"))));
         statsText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = DesktopTheme.Brush("Muted"),
             Margin = new Thickness(0, 2, 0, 0),
             TextWrapping = TextWrapping.Wrap,
@@ -105,7 +105,7 @@ public sealed class VoiceLibraryWindow : Window
         footerDock.Children.Add(closeBtn);
         footerDock.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = DesktopTheme.Brush("Muted"),
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -164,7 +164,7 @@ public sealed class VoiceLibraryWindow : Window
                         new TextBlock
                         {
                             Text = L.T("还没有记住任何发言人声纹"),
-                            FontSize = 14.5,
+                            FontSize = DesktopType.Label,
                             FontWeight = FontWeights.SemiBold,
                             TextWrapping = TextWrapping.Wrap,
                             TextAlignment = TextAlignment.Center,
@@ -172,7 +172,7 @@ public sealed class VoiceLibraryWindow : Window
                         new TextBlock
                         {
                             Text = L.T("开完会后在会议右上角点「发言人」，给常客起好名字并点「记住声纹」，以后开会就能自动认出。"),
-                            FontSize = 12.5,
+                            FontSize = DesktopType.Detail,
                             Foreground = DesktopTheme.Brush("Muted"),
                             TextWrapping = TextWrapping.Wrap,
                             TextAlignment = TextAlignment.Center,
@@ -216,7 +216,7 @@ public sealed class VoiceLibraryWindow : Window
                 {
                     Text = initial,
                     Foreground = Brushes.White,
-                    FontSize = 13,
+                    FontSize = DesktopType.Caption,
                     FontWeight = FontWeights.SemiBold,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -229,14 +229,14 @@ public sealed class VoiceLibraryWindow : Window
             info.Children.Add(new TextBlock
             {
                 Text = p.Name,
-                FontSize = 14,
+                FontSize = DesktopType.Label,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             });
             info.Children.Add(new TextBlock
             {
                 Text = $"{L.F("已学习 {0} 次发言", p.Samples)} · {p.UpdatedAt.ToLocalTime():MM-dd HH:mm}",
-                FontSize = 11.5,
+                FontSize = DesktopType.Detail,
                 Foreground = DesktopTheme.Brush("Muted"),
                 Margin = new Thickness(0, 2, 0, 0),
                 TextWrapping = TextWrapping.Wrap,
@@ -247,14 +247,14 @@ public sealed class VoiceLibraryWindow : Window
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var rename = UiText.Bind(new Button
             {
-                Style = (Style)FindResource("Btn"), FontSize = 12, Padding = new Thickness(10, 5, 10, 5),
+                Style = (Style)FindResource("Btn"), FontSize = DesktopType.Label, Padding = new Thickness(10, 5, 10, 5),
                 Margin = new Thickness(0, 0, 4, 0),
             }, ("Content", () => L.T("改名")));
             rename.Click += (_, _) => new VoiceRenameWindow(voices, p, this).ShowDialog();
             actions.Children.Add(rename);
             var del = UiText.Bind(new Button
             {
-                Style = (Style)FindResource("GhostBtn"), FontSize = 12, Padding = new Thickness(10, 5, 10, 5),
+                Style = (Style)FindResource("GhostBtn"), FontSize = DesktopType.Label, Padding = new Thickness(10, 5, 10, 5),
             }, ("Content", () => L.T("移除")));
             del.Click += (_, _) =>
             {

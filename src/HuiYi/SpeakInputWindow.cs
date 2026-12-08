@@ -48,7 +48,7 @@ public sealed class SpeakInputWindow : Window
             Style = (Style)Application.Current.FindResource("NightField"),
             Tag = L.T("输入文字，转译后播报给对方…"),
             Text = draft,
-            FontSize = 13,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(8, 6, 8, 6),
             VerticalContentAlignment = VerticalAlignment.Center,
         }, ("Tag", () => L.T("输入文字，转译后播报给对方…")));
@@ -87,7 +87,7 @@ public sealed class SpeakInputWindow : Window
         var hint = UiText.Bind(new TextBlock
         {
             Text = L.T("按 Enter 转译并播报给对方，Esc 关闭"),
-            FontSize = 11,
+            FontSize = DesktopType.Detail,
             Foreground = muted,
             Margin = new Thickness(2, 5, 0, 0),
         }, ("Text", () => L.T("按 Enter 转译并播报给对方，Esc 关闭")));

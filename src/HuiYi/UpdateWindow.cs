@@ -67,20 +67,20 @@ public sealed class UpdateWindow : Window
         DockPanel.SetDock(close, Dock.Right);
         titleRow.Children.Add(close);
         titleRow.Children.Add(new Image { Source = Icons.Mark(64, false), Width = 30, Height = 30, Margin = new Thickness(0, 0, 10, 0) });
-        titleRow.Children.Add(UiText.Bind(new TextBlock { Text = L.T("发现新版本"), FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Center }, ("Text", () => L.T("发现新版本"))));
+        titleRow.Children.Add(UiText.Bind(new TextBlock { Text = L.T("发现新版本"), FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Center }, ("Text", () => L.T("发现新版本"))));
 
         // v0.1.4 ▷ v0.1.5
-        var jump = new TextBlock { FontSize = 13, Margin = new Thickness(0, 16, 0, 0), FontFamily = new FontFamily("Consolas, Microsoft YaHei UI") };
+        var jump = new TextBlock { FontSize = DesktopType.Detail, Margin = new Thickness(0, 16, 0, 0), FontFamily = new FontFamily("Consolas, Microsoft YaHei UI") };
         jump.Inlines.Add(new System.Windows.Documents.Run($"v{updates.Version}") { Foreground = grey });
         jump.Inlines.Add(new System.Windows.Documents.Run("  ▷  ") { Foreground = grey });
         jump.Inlines.Add(new System.Windows.Documents.Run($"v{next}") { Foreground = Theme.Primary, FontWeight = FontWeights.Bold });
 
         notesHost.Margin = new Thickness(0, 10, 0, 0);
-        notesHost.Children.Add(UiText.Bind(new TextBlock { Text = L.T("正在读取更新内容…"), Foreground = grey, FontSize = 13 }, ("Text", () => L.T("正在读取更新内容…"))));
+        notesHost.Children.Add(UiText.Bind(new TextBlock { Text = L.T("正在读取更新内容…"), Foreground = grey, FontSize = DesktopType.Detail }, ("Text", () => L.T("正在读取更新内容…"))));
         var notes = new ScrollViewer { Content = notesHost, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed, Foreground = Theme.Primary };
-        status = new TextBlock { FontSize = 12, Foreground = grey, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
+        status = new TextBlock { FontSize = DesktopType.Detail, Foreground = grey, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
         if (model.IsListening) UiText.Set(status, "Text", () => L.T("正在记录会议：更新会先结束本场会议（记录会保存），再重启会译。"));
 
         later = UiText.Bind(new Button { Content = L.T("下次提醒"), Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(20, 7, 20, 7), Margin = new Thickness(0, 0, 10, 0), IsCancel = true }, ("Content", () => L.T("下次提醒")));
@@ -115,7 +115,7 @@ public sealed class UpdateWindow : Window
         notesHost.Children.Clear();
         if (lines.Count == 0)
         {
-            notesHost.Children.Add(UiText.Bind(new TextBlock { Text = L.T("改进了使用体验，修复了一些问题。"), FontSize = 13, Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x3F, 0x4E)) }, ("Text", () => L.T("改进了使用体验，修复了一些问题。"))));
+            notesHost.Children.Add(UiText.Bind(new TextBlock { Text = L.T("改进了使用体验，修复了一些问题。"), FontSize = DesktopType.Body, Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x3F, 0x4E)) }, ("Text", () => L.T("改进了使用体验，修复了一些问题。"))));
             return;
         }
         foreach (var line in lines)
@@ -126,7 +126,7 @@ public sealed class UpdateWindow : Window
             row.Children.Add(dot);
             row.Children.Add(new TextBlock
             {
-                Text = line, FontSize = 13, TextWrapping = TextWrapping.Wrap, LineHeight = 20,
+                Text = line, FontSize = DesktopType.Body, TextWrapping = TextWrapping.Wrap, LineHeight = 20,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x3A, 0x3F, 0x4E)),
             });
             notesHost.Children.Add(row);

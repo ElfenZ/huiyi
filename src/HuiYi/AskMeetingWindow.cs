@@ -130,7 +130,7 @@ public sealed class AskMeetingWindow : Window
         {
             Content = L.T("清空"),
             Style = (Style)Application.Current.FindResource("GhostBtn"),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(8, 4, 8, 4),
             Margin = new Thickness(8, 0, 0, 0),
             Visibility = Visibility.Collapsed,
@@ -154,14 +154,14 @@ public sealed class AskMeetingWindow : Window
         titleLines.Children.Add(new TextBlock
         {
             Text = session?.DisplayTitle ?? L.T("AI 追问"),
-            FontSize = 15,
+            FontSize = DesktopType.Title,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         metaText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             Margin = new Thickness(0, 2, 0, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -192,7 +192,7 @@ public sealed class AskMeetingWindow : Window
         errorText = new TextBlock
         {
             Foreground = DangerText,
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             TextWrapping = TextWrapping.Wrap,
         };
         errorBar.Child = errorText;
@@ -221,7 +221,7 @@ public sealed class AskMeetingWindow : Window
         {
             Text = L.T("输入想追问的问题，例如：这次会议确定的核心结论是什么？"),
             Foreground = Theme.Grey2,
-            FontSize = 13.5,
+            FontSize = DesktopType.Detail,
             IsHitTestVisible = false,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(2, 2, 2, 2),
@@ -233,7 +233,7 @@ public sealed class AskMeetingWindow : Window
             Background = Brushes.Transparent,
             Foreground = Theme.Ink,
             CaretBrush = Theme.Primary,
-            FontSize = 13.5,
+            FontSize = DesktopType.Label,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MaxHeight = 110,
@@ -262,7 +262,7 @@ public sealed class AskMeetingWindow : Window
             Content = L.T("发送 ↑"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(16, 6, 16, 6),
-            FontSize = 12.5,
+            FontSize = DesktopType.Label,
             Cursor = Cursors.Hand,
         };
         sendBtn.Click += (_, _) => _ = SendAsync(inputBox.Text);
@@ -283,7 +283,7 @@ public sealed class AskMeetingWindow : Window
         };
         var modelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         modelDot = new Ellipse { Width = 6.5, Height = 6.5, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        modelLabel = new TextBlock { FontSize = 11.5, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
+        modelLabel = new TextBlock { FontSize = DesktopType.Detail, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
         modelStack.Children.Add(modelDot);
         modelStack.Children.Add(modelLabel);
         modelChip.Child = modelStack;
@@ -293,7 +293,7 @@ public sealed class AskMeetingWindow : Window
         leftMeta.Children.Add(new TextBlock
         {
             Text = L.T("Enter 发送 · Shift+Enter 换行"),
-            FontSize = 11,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey2,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(10, 0, 0, 0),
@@ -324,7 +324,7 @@ public sealed class AskMeetingWindow : Window
         emptyInner.Children.Add(new TextBlock
         {
             Text = L.T("想从这场会议里了解什么？"),
-            FontSize = 19,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -333,7 +333,7 @@ public sealed class AskMeetingWindow : Window
         emptyInner.Children.Add(new TextBlock
         {
             Text = L.T("基于完整双语逐字稿、标星重点与个人随手记作答，也可切换「同分组」跨多场对比"),
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center,
@@ -370,7 +370,7 @@ public sealed class AskMeetingWindow : Window
             Content = L.T("去配置 AI 服务 →"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(14, 6, 14, 6),
-            FontSize = 12.5,
+            FontSize = DesktopType.Label,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
             Cursor = Cursors.Hand,
@@ -383,14 +383,14 @@ public sealed class AskMeetingWindow : Window
         bannerText.Children.Add(new TextBlock
         {
             Text = L.T("尚未配置 AI 大模型"),
-            FontSize = 13,
+            FontSize = DesktopType.Label,
             FontWeight = FontWeights.SemiBold,
             Foreground = WarnText,
         });
         bannerText.Children.Add(new TextBlock
         {
             Text = L.T("接入 DeepSeek、通义千问或豆包等任意模型后，即可随时追问会议细节。"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = WarnText,
             Opacity = 0.85,
             TextWrapping = TextWrapping.Wrap,
@@ -511,7 +511,7 @@ public sealed class AskMeetingWindow : Window
         topRow.Children.Add(new TextBlock
         {
             Text = L.T(titleKey),
-            FontSize = 13.5,
+            FontSize = DesktopType.Label,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
             VerticalAlignment = VerticalAlignment.Center,
@@ -520,7 +520,7 @@ public sealed class AskMeetingWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = L.T(descKey),
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0),
@@ -674,7 +674,7 @@ public sealed class AskMeetingWindow : Window
             {
                 Text = text,
                 Foreground = Brushes.White,
-                FontSize = 13.5,
+                FontSize = DesktopType.Body,
                 LineHeight = 20,
                 TextWrapping = TextWrapping.Wrap,
             },
@@ -694,7 +694,7 @@ public sealed class AskMeetingWindow : Window
         top.Children.Add(new TextBlock
         {
             Text = L.T("AI 正在阅读会议内容并整理回答…"),
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -739,7 +739,7 @@ public sealed class AskMeetingWindow : Window
             Content = L.T("复制"),
             Style = (Style)Application.Current.FindResource("GhostBtn"),
             Padding = new Thickness(8, 2, 8, 2),
-            FontSize = 11.5,
+            FontSize = DesktopType.Label,
             Cursor = Cursors.Hand,
         };
         copyBtn.Click += async (_, _) =>
@@ -765,7 +765,7 @@ public sealed class AskMeetingWindow : Window
         left.Children.Add(new TextBlock
         {
             Text = model.Ai.Describe,
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             FontWeight = FontWeights.Medium,
             Foreground = Theme.Grey,
             VerticalAlignment = VerticalAlignment.Center,
@@ -780,7 +780,7 @@ public sealed class AskMeetingWindow : Window
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             Foreground = Theme.Ink,
-            FontSize = 13.5,
+            FontSize = DesktopType.Body,
             TextWrapping = TextWrapping.Wrap,
             Padding = new Thickness(0),
         };

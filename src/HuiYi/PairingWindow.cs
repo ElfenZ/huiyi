@@ -42,14 +42,14 @@ public sealed class PairingWindow : Window
         root.Children.Add(new TextBlock
         {
             Text = L.T("同步配置到手机"),
-            FontSize = 19,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
         });
         root.Children.Add(new TextBlock
         {
             Text = L.T("在手机版会译的「设置 › 云同步」里扫码、选截图或粘贴加密配对码，即可一键导入。全程本机加密，不经过任何服务器。"),
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 14),
@@ -71,7 +71,7 @@ public sealed class PairingWindow : Window
                 : L.T("包含云同步配置（尚未保存云同步凭据）"),
             IsChecked = hasSync,
             IsEnabled = hasSync,
-            FontSize = 13,
+            FontSize = DesktopType.Label,
             Foreground = Theme.Ink,
             Margin = new Thickness(0, 0, 0, 8),
         };
@@ -86,7 +86,7 @@ public sealed class PairingWindow : Window
                 : L.T("包含当前 AI 服务（尚未配置 AI 服务）"),
             IsChecked = hasAi,
             IsEnabled = hasAi,
-            FontSize = 13,
+            FontSize = DesktopType.Label,
             Foreground = Theme.Ink,
             Margin = new Thickness(0, 0, 0, 14),
         };
@@ -115,7 +115,7 @@ public sealed class PairingWindow : Window
         emptyNote = new TextBlock
         {
             Text = L.T("请先勾选至少一项已保存的配置（云同步或 AI 服务）。"),
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
@@ -153,12 +153,12 @@ public sealed class PairingWindow : Window
         pinInfo.Children.Add(new TextBlock
         {
             Text = L.T("6 位配对解锁码（手机导入时输入）"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
         });
         pinText = new TextBlock
         {
-            FontSize = 22,
+            FontSize = DesktopType.Title,
             FontWeight = FontWeights.Bold,
             Foreground = Theme.Primary,
             Margin = new Thickness(0, 2, 0, 0),
@@ -170,7 +170,7 @@ public sealed class PairingWindow : Window
 
         copyStatus = new TextBlock
         {
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.OnAir,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),

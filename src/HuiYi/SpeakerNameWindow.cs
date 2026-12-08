@@ -46,7 +46,7 @@ public sealed class SpeakerNameWindow : Window
         box = UiText.Bind(new TextBox
         {
             Style = (Style)Application.Current.FindResource("NightField"), Tag = L.T("例如：张三、Daniel"),
-            Text = current, FontSize = 14, Margin = new Thickness(0, 10, 0, 0),
+            Text = current, FontSize = DesktopType.Label, Margin = new Thickness(0, 10, 0, 0),
         }, ("Tag", () => L.T("例如：张三、Daniel")));
         box.KeyDown += (_, e) =>
         {
@@ -78,13 +78,13 @@ public sealed class SpeakerNameWindow : Window
         var body = new StackPanel { Width = 280 };
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number), FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Text = isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number), FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF8)),
         }, ("Text", () => isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number))));
         body.Children.Add(box);
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = 11, Foreground = muted,
+            Text = isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = DesktopType.Detail, Foreground = muted,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         }, ("Text", () => isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"))));
         body.Children.Add(buttons);

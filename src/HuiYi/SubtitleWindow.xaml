@@ -17,7 +17,7 @@
                 <DockPanel Grid.Row="0" Margin="0,0,0,4">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                         <Border x:Name="Shared" Background="{DynamicResource PanelLine}" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center">
-                            <TextBlock Text="{local:Loc Key='对方看不到'}" Foreground="{DynamicResource NightText}" FontSize="11"/>
+                            <TextBlock Text="{local:Loc Key='对方看不到'}" Foreground="{DynamicResource NightText}" FontSize="{DynamicResource DesktopType.Caption}"/>
                         </Border>
                         <Button x:Name="MicBtn" Style="{StaticResource NightIconBtn}" Click="Mic_Click" Margin="0,0,2,0" VerticalAlignment="Center">
                             <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
@@ -25,7 +25,7 @@
                         <Button x:Name="PauseBtn" Style="{StaticResource NightIconBtn}" Click="Pause_Click" Margin="0,0,4,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="PauseIcon" Text="&#xE769;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="PauseLabel" Text="{local:Loc Key='暂停'}" FontSize="11" Margin="4,0,0,1" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PauseLabel" Text="{local:Loc Key='暂停'}" FontSize="{DynamicResource DesktopType.Label}" Margin="4,0,0,1" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="OpacityBtn" Style="{StaticResource NightIconBtn}" Click="OpacityBtn_Click" Margin="0,0,2,0" VerticalAlignment="Center"
@@ -37,15 +37,15 @@
                             <Border Background="{DynamicResource OverlayPopup}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
-                                        <TextBlock x:Name="QuickOpacityValue" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource NightText}" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{local:Loc Key='不透明度'}" Foreground="{DynamicResource NightMuted}" FontSize="12"/>
+                                        <TextBlock x:Name="QuickOpacityValue" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource NightText}" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{local:Loc Key='不透明度'}" Foreground="{DynamicResource NightMuted}" FontSize="{DynamicResource DesktopType.Label}"/>
                                     </DockPanel>
                                     <Slider x:Name="QuickOpacitySlider" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                                             ValueChanged="QuickOpacity_Changed"/>
                                     <!-- The subtitle size, here and in settings (the panel's text size is separate). -->
                                     <DockPanel Margin="0,10,0,6">
-                                        <TextBlock x:Name="QuickFontValue" DockPanel.Dock="Right" Text="26" Foreground="{DynamicResource NightText}" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="{DynamicResource NightMuted}" FontSize="12"/>
+                                        <TextBlock x:Name="QuickFontValue" DockPanel.Dock="Right" Text="26" Foreground="{DynamicResource NightText}" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{local:Loc Key='文字大小'}" Foreground="{DynamicResource NightMuted}" FontSize="{DynamicResource DesktopType.Label}"/>
                                     </DockPanel>
                                     <Slider x:Name="QuickFontSlider" Minimum="16" Maximum="72" TickFrequency="2" IsSnapToTickEnabled="True"
                                             ValueChanged="QuickFont_Changed"/>
@@ -56,13 +56,13 @@
                                 ToolTip="{local:Loc Key='切换成实时面板：逐字稿和纪要'}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8A0;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='面板'}" FontSize="11" Margin="5,0,0,1" VerticalAlignment="Center"/>
+                                <TextBlock Text="{local:Loc Key='面板'}" FontSize="{DynamicResource DesktopType.Label}" Margin="5,0,0,1" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="CloseBtn" Style="{StaticResource NightIconBtn}" ToolTip="{local:Loc Key='结束这场会议的收听'}" Click="Stop_Click" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE71A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Text="{local:Loc Key='结束'}" FontSize="11" Margin="5,0,0,1" VerticalAlignment="Center"/>
+                                <TextBlock Text="{local:Loc Key='结束'}" FontSize="{DynamicResource DesktopType.Label}" Margin="5,0,0,1" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -70,10 +70,10 @@
                         <Border x:Name="WhoBadge" Background="#252939" BorderBrush="#3A3F55" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse x:Name="WhoDot" Width="7" Height="7" Fill="#22B07D" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock x:Name="WhoText" Text="{local:Loc Key='收听中'}" Foreground="{DynamicResource NightText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="WhoText" Text="{local:Loc Key='收听中'}" Foreground="{DynamicResource NightText}" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock x:Name="StatusText" Text="" Foreground="{DynamicResource NightMuted}" FontSize="11.5" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText" Text="" Foreground="{DynamicResource NightMuted}" FontSize="{DynamicResource DesktopType.Detail}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </DockPanel>
                 <!-- Each stream keeps a fixed two lines and shows its end: new words push old lines out at

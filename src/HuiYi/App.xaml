@@ -189,7 +189,7 @@
 
         <!-- Buttons: flat, small radius -->
         <DataTemplate x:Key="MeetingDeletionActionText">
-            <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/>
+            <TextBlock Text="{Binding}" FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}" TextWrapping="Wrap" TextAlignment="Center"/>
         </DataTemplate>
         <Style TargetType="TabItem">
             <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>

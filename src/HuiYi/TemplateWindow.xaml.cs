@@ -46,7 +46,7 @@ public partial class TemplateWindow : Window
         {
             ListHost.Children.Add(new TextBlock
             {
-                Text = group.All(t => t.BuiltIn) || group.Key == "我的模板" ? L.T(group.Key) : group.Key, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.Grey2, Margin = new Thickness(6, 12, 0, 4),
+                Text = group.All(t => t.BuiltIn) || group.Key == "我的模板" ? L.T(group.Key) : group.Key, FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, Foreground = Theme.Grey2, Margin = new Thickness(6, 12, 0, 4),
             });
             foreach (var t in group) ListHost.Children.Add(Row(t));
         }
@@ -61,17 +61,17 @@ public partial class TemplateWindow : Window
             var badge = new Border
             {
                 Background = Theme.PrimarySoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1),
-                Child = UiText.Bind(new TextBlock { Text = L.T("默认"), FontSize = 10, Foreground = Theme.Primary, FontWeight = FontWeights.SemiBold }, ("Text", () => L.T("默认"))),
+                Child = UiText.Bind(new TextBlock { Text = L.T("默认"), FontSize = DesktopType.Caption, Foreground = Theme.Primary, FontWeight = FontWeights.SemiBold }, ("Text", () => L.T("默认"))),
             };
             DockPanel.SetDock(badge, Dock.Right);
             name.Children.Add(badge);
         }
-        name.Children.Add(new TextBlock { Text = t.BuiltIn ? L.T(t.Name) : t.Name, FontSize = 13, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis });
+        name.Children.Add(new TextBlock { Text = t.BuiltIn ? L.T(t.Name) : t.Name, FontSize = DesktopType.Label, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis });
         var body = new StackPanel();
         body.Children.Add(name);
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = t.Description.Length > 0 ? (t.BuiltIn ? L.T(t.Description) : t.Description) : L.F("{0} 个部分", t.Sections.Count), FontSize = 11, Foreground = Theme.Grey2,
+            Text = t.Description.Length > 0 ? (t.BuiltIn ? L.T(t.Description) : t.Description) : L.F("{0} 个部分", t.Sections.Count), FontSize = DesktopType.Detail, Foreground = Theme.Grey2,
             TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0),
         }, ("Text", () => t.Description.Length > 0 ? (t.BuiltIn ? L.T(t.Description) : t.Description) : L.F("{0} 个部分", t.Sections.Count))));
         var row = new Border
@@ -146,7 +146,7 @@ public partial class TemplateWindow : Window
 
         // Options
         var opts = Card(L.T("固定部分"));
-        opts.Children.Add(Body(L.T("概要总是会写；以下部分可以选。"), Theme.Grey2, 12));
+        opts.Children.Add(Body(L.T("概要总是会写；以下部分可以选。"), Theme.Grey2, DesktopType.Detail));
         opts.Children.Add(Toggle(L.T("议题时间线"), L.T("按时间列出议题和要点，每条标出在会上的真实时间"), t.Topics, v => t.Topics = v, mine));
         opts.Children.Add(Toggle(L.T("原因分析"), L.T("讨论原因时整理成问题和几条原因"), t.Fishbone, v => t.Fishbone = v, mine));
         opts.Children.Add(Toggle(L.T("人名与术语"), L.T("纠正识别错的人名，解释陌生术语"), t.Terms, v => t.Terms = v, mine));
@@ -180,10 +180,10 @@ public partial class TemplateWindow : Window
         if (!mine)
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new TextBlock { Text = s.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = s.Title, FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             foreach (var tag in Tags(s)) head.Children.Add(TagChip(tag));
             box.Children.Add(head);
-            box.Children.Add(Body(s.Instruction, Theme.Grey, 12, top: 3));
+            box.Children.Add(Body(s.Instruction, Theme.Grey, DesktopType.Detail, top: 3));
         }
         else
         {
@@ -243,7 +243,7 @@ public partial class TemplateWindow : Window
         return inner;
     }
 
-    private static TextBlock Body(string text, Brush? brush = null, double size = 14, double top = 0) => new()
+    private static TextBlock Body(string text, Brush? brush = null, double size = DesktopType.Body, double top = 0) => new()
     {
         Text = text, FontSize = size, Foreground = brush ?? Theme.Ink, TextWrapping = TextWrapping.Wrap,
         LineHeight = Math.Round(size * 1.6), LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, top, 0, 0),
@@ -251,22 +251,22 @@ public partial class TemplateWindow : Window
 
     private static TextBlock Small(string text, double top) => new()
     {
-        Text = text, FontSize = 12, Foreground = Theme.Grey2, Margin = new Thickness(0, top, 0, 4),
+        Text = text, FontSize = DesktopType.Label, Foreground = Theme.Grey2, Margin = new Thickness(0, top, 0, 4),
     };
 
     private static UIElement TagChip(string text) => new Border
     {
         Background = Theme.PrimarySoft, CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0),
         VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = Theme.Primary },
+        Child = new TextBlock { Text = text, FontSize = DesktopType.Caption, Foreground = Theme.Primary },
     };
 
     private static UIElement Label(string text, double top, string? help = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, top, 0, 6) };
-        row.Children.Add(new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
+        row.Children.Add(new TextBlock { Text = text, FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
         if (help != null)
-            row.Children.Add(new TextBlock { Text = help, FontSize = 12, Foreground = Theme.Grey2, Margin = new Thickness(8, 1, 0, 0) });
+            row.Children.Add(new TextBlock { Text = help, FontSize = DesktopType.Detail, Foreground = Theme.Grey2, Margin = new Thickness(8, 1, 0, 0) });
         return row;
     }
 
@@ -287,7 +287,7 @@ public partial class TemplateWindow : Window
 
     private CheckBox Switch(string label, bool value, Action<bool> set)
     {
-        var c = new CheckBox { Content = label, IsChecked = value, Style = (Style)FindResource("Switch"), Margin = new Thickness(0, 4, 18, 0), FontSize = 13 };
+        var c = new CheckBox { Content = label, IsChecked = value, Style = (Style)FindResource("Switch"), Margin = new Thickness(0, 4, 18, 0), FontSize = DesktopType.Label };
         c.Click += (_, _) => set(c.IsChecked == true);
         return c;
     }
@@ -300,8 +300,8 @@ public partial class TemplateWindow : Window
         DockPanel.SetDock(sw, Dock.Right);
         row.Children.Add(sw);
         var text = new StackPanel();
-        text.Children.Add(new TextBlock { Text = title, FontSize = 14 });
-        text.Children.Add(new TextBlock { Text = help, FontSize = 12, Foreground = Theme.Grey2, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = title, FontSize = DesktopType.Label });
+        text.Children.Add(new TextBlock { Text = help, FontSize = DesktopType.Detail, Foreground = Theme.Grey2, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
         row.Children.Add(text);
         return row;
     }

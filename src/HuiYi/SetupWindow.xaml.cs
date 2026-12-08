@@ -90,7 +90,7 @@ public partial class SetupWindow : Window
         {
             var current = i == page;
             var done = i < page || (i == 0 && model.ModelsReady);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
             var dot = new Border
             {
                 Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 10, 0),
@@ -101,10 +101,11 @@ public partial class SetupWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 },
             };
+            DockPanel.SetDock(dot, Dock.Left);
             row.Children.Add(dot);
             row.Children.Add(new TextBlock
             {
-                Text = L.T(StepNames[i]), FontSize = DesktopType.Detail, VerticalAlignment = VerticalAlignment.Center,
+                Text = L.T(StepNames[i]), FontSize = DesktopType.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = current ? Brushes.White : Theme.NightMuted, FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal,
             });
             Steps.Children.Add(row);

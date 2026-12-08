@@ -16,7 +16,7 @@
                 <StackPanel DockPanel.Dock="Top">
                     <Image x:Name="Logo" Width="40" Height="40" HorizontalAlignment="Left"/>
                     <TextBlock x:Name="Heading" FontSize="{x:Static local:DesktopType.Heading}" FontWeight="SemiBold" Foreground="White" Margin="0,14,0,0"/>
-                    <TextBlock Text="{local:Loc Key='听懂每一场跨语言会议'}" Foreground="#8E94A8" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,4,0,28"/>
+                    <TextBlock Text="{local:Loc Key='听懂每一场跨语言会议'}" Foreground="#8E94A8" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap" Margin="0,4,0,28"/>
                 </StackPanel>
                 <StackPanel x:Name="Steps"/>
             </DockPanel>
@@ -41,7 +41,7 @@
                 <!-- 2 -->
                 <StackPanel x:Name="Page1" Visibility="Collapsed">
                     <TextBlock Text="{local:Loc Key='第 2 步 · 试听'}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{local:Loc Key='放一段外语视频试试'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='放一段外语视频试试'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Style="{StaticResource Helper}" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,8,0,0"
                                Text="{local:Loc Key='点「开始收听」，然后在电脑上播放任意外语视频或会议录音，译文会实时出现在下面。'}"/>
                     <Border Background="#111320" CornerRadius="12" Padding="18,14" Margin="0,20,0,0" MinHeight="96">
@@ -55,7 +55,7 @@
                 <!-- 3 -->
                 <StackPanel x:Name="Page2" Visibility="Collapsed">
                     <TextBlock Text="{local:Loc Key='第 3 步 · AI 服务（可跳过）'}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{local:Loc Key='接入一个大模型'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='接入一个大模型'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Style="{StaticResource Helper}" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,8,0,0"
                                Text="{local:Loc Key='接入后，开会时会自动整理纪要、识别发言人姓名，人名术语也翻得更准。不接也能正常看字幕。之后可以在设置里添加更多服务、改 Base URL 或换模型。'}"/>
                     <DockPanel Margin="0,20,0,0">
@@ -75,7 +75,7 @@
                 <!-- 4 -->
                 <StackPanel x:Name="Page3" Visibility="Collapsed">
                     <TextBlock Text="{local:Loc Key='第 4 步 · 同声传译（可跳过）'}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{local:Loc Key='让对方听懂你说的话'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='让对方听懂你说的话'}" FontSize="{x:Static local:DesktopType.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Style="{StaticResource Helper}" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="{local:Loc Key='按住右 Ctrl 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。'}"/>
                     <Border Style="{StaticResource Panel}" Background="#F5F6FA" BorderThickness="0" Margin="0,22,0,0">

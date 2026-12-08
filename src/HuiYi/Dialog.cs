@@ -75,16 +75,16 @@ public sealed class Dialog : Window
 
         var scale = meetingDeletion ? ReadingScale.Interface.Factor : 1;
         var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0) };
-        if (!meetingDeletion) text.Width = 300;
+        if (!meetingDeletion) text.Width = 350;
         var heading = new TextBlock
         {
-            Text = title, FontSize = 16 * scale, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            Text = title, FontSize = DesktopType.Heading * scale, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
             Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x35)),
         };
         text.Children.Add(heading);
         var description = new TextBlock
         {
-            Text = message, FontSize = safeDefault ? 14 : 13 * scale, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 21 * scale,
+            Text = message, FontSize = (safeDefault ? DesktopType.Label : DesktopType.Detail) * scale, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 21 * scale,
             Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x5F, 0x6B)),
         };
         text.Children.Add(description);
@@ -169,7 +169,7 @@ public sealed class Dialog : Window
             foreach (Button button in buttons.Children)
             {
                 button.ContentTemplate = actionText;
-                button.FontSize = 13 * scale;
+                button.FontSize = DesktopType.Label * scale;
                 button.Margin = new Thickness(0, 6, button == ok ? 0 : 8, 0);
             }
             DockPanel.SetDock(buttons, Dock.Bottom);

@@ -87,7 +87,7 @@ public sealed class MeetingPromptWindow : Window
         textStack.Children.Add(new TextBlock
         {
             Text = L.F("检测到 {0} 正在开会", appName),
-            FontSize = 14,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Ink,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -95,7 +95,7 @@ public sealed class MeetingPromptWindow : Window
         textStack.Children.Add(new TextBlock
         {
             Text = L.T("要开始记录实时字幕与 AI 纪要吗？"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = Theme.Grey,
             Margin = new Thickness(0, 2, 0, 0),
             TextWrapping = TextWrapping.Wrap,
@@ -115,7 +115,7 @@ public sealed class MeetingPromptWindow : Window
             Content = L.T("暂不需要"),
             Style = (Style)Application.Current.FindResource("Btn"),
             Padding = new Thickness(12, 5, 12, 5),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Margin = new Thickness(0, 0, 8, 0),
             Cursor = Cursors.Hand,
         };
@@ -126,7 +126,7 @@ public sealed class MeetingPromptWindow : Window
             Content = L.T("开始记录"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(14, 5, 14, 5),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Cursor = Cursors.Hand,
         };
         startBtn.Click += (_, _) => { Close(); onStart(); };

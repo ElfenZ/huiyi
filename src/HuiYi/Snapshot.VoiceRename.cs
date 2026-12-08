@@ -71,7 +71,7 @@ public static partial class Snapshot
                     "Save refreshes the list; reopening the file matches the original synthetic vector to the new label and same ID.");
 
                 L.SetLanguage("en");
-                ReadingScale.Interface.Factor = 1;
+                ReadingScale.Interface.Factor = Math.Max(1, scale);
                 library.Width = library.MinWidth;
                 Save(library, folder, "04-library-en-narrow", keepOpen: true);
                 Edit(library, other.Name, (dialog, field) =>

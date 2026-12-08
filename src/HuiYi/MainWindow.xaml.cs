@@ -1026,7 +1026,7 @@ public partial class MainWindow : Window
                 {
                     Text = caption,
                     Foreground = System.Windows.Media.Brushes.White,
-                    FontSize = 13,
+                    FontSize = DesktopType.Caption,
                     TextWrapping = TextWrapping.Wrap,
                 },
             };

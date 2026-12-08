@@ -47,11 +47,11 @@ public sealed class SpeakersWindow : Window
         var root = new DockPanel { Margin = new Thickness(22, 20, 22, 16) };
         var heading = new StackPanel();
         DockPanel.SetDock(heading, Dock.Top);
-        count = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink };
+        count = new TextBlock { FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink };
         heading.Children.Add(count);
         heading.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 12, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 16)
+            FontSize = DesktopType.Detail, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 16)
         }, ("Text", () => L.T("回车或离开输入框保存，留空恢复默认名称。"))));
         search = UiText.Bind(new TextBox { Style = (Style)FindResource("Field"), Margin = new Thickness(0, 0, 0, 14) },
             ("Tag", () => L.T("搜索发言人或姓名")));
@@ -147,22 +147,22 @@ public sealed class SpeakersWindow : Window
         view.ColumnDefinitions.Add(new ColumnDefinition());
         view.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var badge = new TextBlock { Foreground = System.Windows.Media.Brushes.White,
-            FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            FontSize = DesktopType.Caption, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         view.Children.Add(new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15),
             HorizontalAlignment = HorizontalAlignment.Left, Child = badge });
-        var label = new TextBlock { FontSize = 12, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { FontSize = DesktopType.Label, Foreground = Theme.Grey, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(label, 1);
         view.Children.Add(label);
         var name = UiText.Bind(new TextBox
         {
-            Style = (Style)FindResource("Field"), Text = current, FontSize = 13, VerticalAlignment = VerticalAlignment.Center
+            Style = (Style)FindResource("Field"), Text = current, FontSize = DesktopType.Label, VerticalAlignment = VerticalAlignment.Center
         }, ("Tag", () => L.T("起个名字")));
         Grid.SetColumn(name, 2);
         view.Children.Add(name);
         var remember = new Button
         {
             Style = (Style)FindResource("Btn"),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(10, 5, 10, 5),
             VerticalAlignment = VerticalAlignment.Center,

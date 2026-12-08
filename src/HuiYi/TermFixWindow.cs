@@ -39,10 +39,10 @@ public sealed class TermFixWindow : Window
         var ink = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x35));
         var muted = new SolidColorBrush(Color.FromRgb(0x5A, 0x5F, 0x6B));
         var body = new StackPanel { Width = 380 };
-        body.Children.Add(new TextBlock { Text = L.T("改正并加入词库"), FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = ink });
+        body.Children.Add(new TextBlock { Text = L.T("改正并加入词库"), FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = ink });
         body.Children.Add(new TextBlock
         {
-            Text = L.F("识别成「{0}」的，以后都改成下面的写法。", heard), FontSize = 13, TextWrapping = TextWrapping.Wrap,
+            Text = L.F("识别成「{0}」的，以后都改成下面的写法。", heard), FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 12), Foreground = muted,
         });
         right = new TextBox { Text = heard, Style = (Style)Application.Current.FindResource("Field"), Tag = L.T("正确写法") };

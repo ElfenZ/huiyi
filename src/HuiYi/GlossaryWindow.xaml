@@ -16,7 +16,7 @@
         <Border Background="White" BorderBrush="#E3E6EE" BorderThickness="0,0,1,0">
             <DockPanel Margin="16,18,8,14">
                 <StackPanel DockPanel.Dock="Top" Margin="2,0,8,10">
-                    <TextBlock Text="{local:Loc Key='词库'}" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='词库'}" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold"/>
                     <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
                                Text="{local:Loc Key='人名、产品名、行业术语：识别、翻译和纪要都按这里的写法来。'}"/>
                     <ComboBox x:Name="ScopeBox" Margin="0,10,0,0" MinHeight="32" SelectionChanged="Scope_Selected"
@@ -55,7 +55,7 @@
                     <Button x:Name="SaveBtn" Content="{local:Loc Key='保存'}" Style="{StaticResource PrimaryBtn}" MinWidth="72" Click="Save_Click"/>
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TitleText" FontSize="{DynamicResource DesktopType.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="SavedText" FontSize="{x:Static local:DesktopType.Label}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
             </DockPanel>
@@ -91,7 +91,7 @@
                         <StackPanel>
                             <TextBlock Text="{local:Loc Key='试一试'}" Style="{StaticResource Overline}"/>
                             <TextBox x:Name="TryBox" Tag="{local:Loc Key='输入一句识别出来的话，看看会被改成什么'}" TextChanged="Try_Changed"/>
-                            <TextBlock x:Name="TryResult" FontSize="14" TextWrapping="Wrap" Margin="2,10,0,0"/>
+                            <TextBlock x:Name="TryResult" FontSize="{DynamicResource DesktopType.Detail}" TextWrapping="Wrap" Margin="2,10,0,0"/>
                             <TextBlock x:Name="TryFixes" Style="{StaticResource Helper}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>

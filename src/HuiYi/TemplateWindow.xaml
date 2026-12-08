@@ -15,7 +15,7 @@
         <Border Background="White" BorderBrush="#E3E6EE" BorderThickness="0,0,1,0">
             <DockPanel Margin="16,18,8,14">
                 <StackPanel DockPanel.Dock="Top" Margin="2,0,8,10">
-                    <TextBlock Text="{local:Loc Key='纪要模板'}" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='纪要模板'}" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold"/>
                     <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='选一个模板，AI 就按它的结构写纪要。'}"/>
                 </StackPanel>
                 <Button DockPanel.Dock="Bottom" Content="{local:Loc Key='＋ 新建空白模板'}" Style="{StaticResource Btn}" Margin="2,10,8,0" Click="New_Click"/>
@@ -35,14 +35,14 @@
                     <Button x:Name="SaveBtn" Content="{local:Loc Key='保存'}" Style="{StaticResource PrimaryBtn}" MinWidth="72" Margin="8,0,0,0" Click="Save_Click"/>
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock x:Name="NameText" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="NameText" FontSize="{DynamicResource DesktopType.Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0"/>
                     <TextBox x:Name="NameBox" Style="{StaticResource TitleField}" Tag="{local:Loc Key='给模板起个名字'}" Visibility="Collapsed"
                              Margin="-6,0,24,0" MaxWidth="460" HorizontalAlignment="Left" MinWidth="240" ToolTip="{local:Loc Key='点击修改名称'}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                         <Border x:Name="CategoryChip" Background="#ECEEFC" CornerRadius="9" Padding="8,1" Margin="0,0,8,0">
-                            <TextBlock x:Name="CategoryText" FontSize="11" Foreground="#4F5BD5" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="CategoryText" FontSize="{DynamicResource DesktopType.Caption}" Foreground="#4F5BD5" FontWeight="SemiBold"/>
                         </Border>
-                        <TextBlock x:Name="SavedText" FontSize="12" Foreground="#22B07D" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SavedText" FontSize="{DynamicResource DesktopType.Detail}" Foreground="#22B07D" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
             </DockPanel>

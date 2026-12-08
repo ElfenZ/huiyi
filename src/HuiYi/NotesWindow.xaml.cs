@@ -182,6 +182,12 @@ public partial class NotesWindow : Window
             HeaderLeft.Measure(unconstrained);
         }
         if (HeaderLeft.DesiredSize.Width > room) ClockText.Visibility = Visibility.Collapsed;
+        HeaderLeft.Measure(unconstrained);
+        var twoRows = HeaderLeft.DesiredSize.Width > room;
+        Grid.SetColumnSpan(HeaderLeft, twoRows ? 2 : 1);
+        Grid.SetRow(HeaderRight, twoRows ? 1 : 0);
+        Grid.SetColumn(HeaderRight, twoRows ? 0 : 1);
+        Grid.SetColumnSpan(HeaderRight, twoRows ? 2 : 1);
     }
 
     /// Top right of the work area, fully on screen (shorter than the screen when it must be).
@@ -438,7 +444,7 @@ public partial class NotesWindow : Window
         NotesHost.Content = n.Notes.IsEmpty
             ? new System.Windows.Controls.TextBlock
             {
-                FontSize = 13, Foreground = DesktopTheme.Brush("NightMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
+                FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("NightMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
                 Text = !model.Ai.HasKey ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
                     : model.Settings.LiveNotes ? L.T("聊上几句后，AI 会在这里整理纪要，之后大约每 45 秒刷新一次。")
                     : L.T("开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 服务」里打开）。"),

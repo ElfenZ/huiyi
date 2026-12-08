@@ -37,10 +37,10 @@ public sealed class GroupScopeWindow : Window
         Title = L.F("「{0}」在哪些会议里用", group);
 
         var body = new StackPanel { Width = 380 };
-        body.Children.Add(new TextBlock { Text = L.F("「{0}」在哪些会议里用", group), FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
+        body.Children.Add(new TextBlock { Text = L.F("「{0}」在哪些会议里用", group), FontSize = DesktopType.Heading, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink });
         body.Children.Add(new TextBlock
         {
-            Text = L.T("只在选中模板的会议里按这组词纠正、翻译和写纪要；其他会议不受影响。"), FontSize = 13, TextWrapping = TextWrapping.Wrap,
+            Text = L.T("只在选中模板的会议里按这组词纠正、翻译和写纪要；其他会议不受影响。"), FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 12), Foreground = Theme.Grey,
         });
         all = new RadioButton { Content = L.T("所有会议都用"), GroupName = "scope", IsChecked = current.Count == 0, Margin = new Thickness(0, 0, 0, 6) };

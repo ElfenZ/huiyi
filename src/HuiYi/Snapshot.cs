@@ -16,11 +16,6 @@ public static partial class Snapshot
     public static async Task Run(AppModel model, string folder, bool demo)
     {
         Directory.CreateDirectory(folder);
-        if (demo)
-        {
-            VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
-            VerifyAsrBinding(folder);
-        }
         // Show what the app looks like set up: translation on, past the first-run wizard.
         model.Settings.TranslationOn = true;
         model.Settings.OnboardingDone = true;
@@ -28,6 +23,11 @@ public static partial class Snapshot
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_INTERFACE_SCALE"), out var zoom)) model.SetInterfaceScale(zoom);
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), out var reading)) model.SetLivePanelReadingScale(reading);
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
+        if (demo)
+        {
+            VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
+            VerifyAsrBinding(folder);
+        }
         var latest = model.Store.All.FirstOrDefault(s => s.Lines.Count > 0);
         if (latest != null && latest.Notes == null) model.Store.SetNotes(latest.Id, Sample());
         // The glossary at work: a line it corrected (underlined), and a term the AI found misheard.
@@ -100,7 +100,9 @@ public static partial class Snapshot
         if (latest != null) Save(new SpeakersWindow(model, latest.Id), folder, "speakers");
         if (latest != null) Save(new AskMeetingWindow(model, latest.Id), folder, "ask-meeting");
         if (latest != null) Save(new ScratchpadWindow(latest, _ => { }), folder, "scratchpad");
-        Save(new TodoCenterWindow(model, _ => { }), folder, "todos");
+        var todos = new TodoCenterWindow(model, _ => { });
+        if (ReadingScale.Interface.Factor >= 1.5) todos.Width = todos.MinWidth;
+        Save(todos, folder, "todos");
         Save(new GroupNameWindow(model.Store), folder, "group-new");
         var importWindow = new MediaImportWindow(model);
         Save(importWindow, folder, "media-import");
@@ -166,6 +168,7 @@ public static partial class Snapshot
 
         // The template center: a built-in template, then one of the user's being edited.
         var templates = new TemplateWindow(model, "weekly");
+        if (ReadingScale.Interface.Factor >= 1.5) templates.Width = templates.MinWidth;
         Save(templates, folder, "templates", keepOpen: true);
         templates.CopyForSnapshot();
         Save(templates, folder, "templates-mine");
@@ -175,6 +178,7 @@ public static partial class Snapshot
                               + "回归测试\t\tregression test\t\n压测\t鸭测\tload test\t压力测试\nKubernetes\t酷伯奈提斯\t\t\t支付项目\n");
         model.Glossary.SetTemplates("支付项目", ["weekly", "requirements"]);
         var glossary = new GlossaryWindow(model);
+        if (ReadingScale.Interface.Factor >= 1.5) glossary.Width = glossary.MinWidth;
         glossary.TryBox.Text = "我周五前改好网管配置，跟普丽雅确认后跑一轮鸭测。";
         Save(glossary, folder, "glossary");
         Save(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, model.Glossary.TemplatesOf("支付项目")), folder, "glossary-scope");
@@ -210,7 +214,7 @@ public static partial class Snapshot
         var night = new System.Windows.Controls.Border
         {
             Width = 380, Padding = new Thickness(14), Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x2B)),
-            Child = NotesRenderer.Build(weekly, notesStart, 14),
+            Child = NotesRenderer.Build(weekly, notesStart),
         };
         night.Measure(new Size(380, double.PositiveInfinity));
         night.Arrange(new Rect(night.DesiredSize));

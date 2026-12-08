@@ -58,7 +58,7 @@ public sealed class LineEditWindow : Window
 
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.T("编辑逐字稿"), FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = ink,
+            Text = L.T("编辑逐字稿"), FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = ink,
         }, ("Text", () => L.T("编辑逐字稿"))));
 
         var meta = string.IsNullOrWhiteSpace(speakerLabel) ? timeText
@@ -68,13 +68,13 @@ public sealed class LineEditWindow : Window
         {
             body.Children.Add(new TextBlock
             {
-                Text = meta, FontSize = 12, Foreground = muted, Margin = new Thickness(0, 4, 0, 14),
+                Text = meta, FontSize = DesktopType.Detail, Foreground = muted, Margin = new Thickness(0, 4, 0, 14),
             });
         }
 
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = L.T("原文"), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = muted,
+            Text = L.T("原文"), FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, Foreground = muted,
             Margin = new Thickness(0, 0, 0, 6),
         }, ("Text", () => L.T("原文"))));
 
@@ -88,7 +88,7 @@ public sealed class LineEditWindow : Window
             MinHeight = 76,
             MaxHeight = 180,
             VerticalContentAlignment = VerticalAlignment.Top,
-            FontSize = 13.5,
+            FontSize = DesktopType.Body,
         }, ("Tag", () => L.T("输入原文内容")));
         body.Children.Add(srcBox);
 
@@ -96,7 +96,7 @@ public sealed class LineEditWindow : Window
         {
             body.Children.Add(UiText.Bind(new TextBlock
             {
-                Text = L.T("译文"), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = muted,
+                Text = L.T("译文"), FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, Foreground = muted,
                 Margin = new Thickness(0, 12, 0, 6),
             }, ("Text", () => L.T("译文"))));
 
@@ -110,7 +110,7 @@ public sealed class LineEditWindow : Window
                 MinHeight = 64,
                 MaxHeight = 160,
                 VerticalContentAlignment = VerticalAlignment.Top,
-                FontSize = 13,
+                FontSize = DesktopType.Body,
             }, ("Tag", () => L.T("留空可清除译文")));
             body.Children.Add(dstBox);
         }
