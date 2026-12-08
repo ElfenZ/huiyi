@@ -5059,4 +5059,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="无法读取识别参数，请检查 Delive 备份 JSON。" xml:space="preserve">
     <value>音声認識設定を読み込めません。Delive のバックアップ JSON を確認してください。</value>
   </data>
+  <data name="尚无可用模型" xml:space="preserve"><value>使用できるモデルがありません</value></data>
+  <data name="{0}（未就绪）" xml:space="preserve"><value>{0}（準備未完了）</value></data>
+  <data name="可在下方模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>下のモデルライブラリでローカルモデルをダウンロードするか、リモートサービスを設定してください。</value></data>
+  <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>設定のモデルライブラリでモデルをダウンロードするか、リモートサービスを設定してください。</value></data>
+  <data name="到设置的模型库添加模型。" xml:space="preserve"><value>設定 → モデルライブラリ</value></data>
 </root>

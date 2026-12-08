@@ -5059,4 +5059,9 @@
   <data name="无法读取识别参数，请检查 Delive 备份 JSON。" xml:space="preserve">
     <value>無法讀取辨識參數，請檢查 Delive 備份 JSON。</value>
   </data>
+  <data name="尚无可用模型" xml:space="preserve"><value>尚無可用模型</value></data>
+  <data name="{0}（未就绪）" xml:space="preserve"><value>{0}（尚未就緒）</value></data>
+  <data name="可在下方模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>可在下方模型庫下載本機模型或設定遠端服務。</value></data>
+  <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>請在設定的模型庫下載本機模型或設定遠端服務。</value></data>
+  <data name="到设置的模型库添加模型。" xml:space="preserve"><value>到設定的模型庫新增模型。</value></data>
 </root>

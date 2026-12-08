@@ -525,6 +525,9 @@
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
                             <ContentPresenter x:Name="shown" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}"/>
+                            <TextBlock x:Name="emptySelection" Text="{Binding Path=(local:AsrChoicePicker.EmptySelectionText), RelativeSource={RelativeSource TemplatedParent}}"
+                                       Foreground="{DynamicResource Muted}" FontSize="{TemplateBinding FontSize}" TextWrapping="Wrap"
+                                       Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False"/>
                             <!-- Editable: type a value or pick one (a model name, say). -->
                             <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="4,2,28,2" Padding="6,4" MinHeight="0"
                                      BorderThickness="0" Background="Transparent" VerticalAlignment="Center" FontSize="{TemplateBinding FontSize}"
@@ -544,6 +547,13 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="SelectedIndex" Value="-1"/>
+                                    <Condition Property="IsEditable" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="emptySelection" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
                             <Trigger Property="IsEditable" Value="True">
                                 <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="shown" Property="Visibility" Value="Collapsed"/>

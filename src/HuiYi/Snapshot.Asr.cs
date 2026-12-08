@@ -9,6 +9,54 @@ namespace HuiYi.App;
 
 public static partial class Snapshot
 {
+    private static void VerifyUnavailableAsrChoices(AppModel model, SettingsWindow fresh, string folder)
+    {
+        static void Check(AsrChoicePicker picker, string expected)
+        {
+            picker.ApplyTemplate();
+            var text = (TextBlock)picker.Template.FindName("emptySelection", picker);
+            SyncCheck(picker.Choice == null && text.Visibility == Visibility.Visible && text.Text == expected,
+                "The unavailable choice must show a placeholder without being selected");
+        }
+
+        var settings = model.Settings;
+        var saved = (settings.AsrRealtimeChoice, settings.AsrTranscribeChoice);
+        if (saved == (null, null) && !fresh.RealtimeAsrPicker.HasItems)
+        {
+            Check(fresh.RealtimeAsrPicker, L.T("尚无可用模型"));
+            Check(fresh.TranscribeAsrPicker, L.T("尚无可用模型"));
+            SyncCheck((settings.AsrRealtimeChoice, settings.AsrTranscribeChoice) == saved, "Fresh defaults were written by the picker");
+        }
+
+        // --demo uses isolated data; only SenseVoice can be present via --asr-model-source.
+        var realtime = AppSettings.LocalAsrChoice(AsrModel.WhisperBase);
+        var transcribe = AppSettings.LocalAsrChoice(AsrModel.WhisperSmall);
+        try
+        {
+            (settings.AsrRealtimeChoice, settings.AsrTranscribeChoice) = (realtime, transcribe);
+            SyncCheck(settings.TrySave(), "Could not establish the isolated settings fixture");
+            var path = Path.Combine(Paths.Roaming, "settings.json");
+            var before = File.ReadAllBytes(path);
+            var window = new SettingsWindow(model) { Width = fresh.Width };
+            Prepare(window);
+            window.AsrScenesHost.BringIntoView();
+            Save(window, folder, "settings-asr-unavailable", keepOpen: true);
+            Check(window.RealtimeAsrPicker, L.F("{0}（未就绪）", AsrChoicePicker.NameOf(model, realtime)));
+            Check(window.TranscribeAsrPicker, L.F("{0}（未就绪）", AsrChoicePicker.NameOf(model, transcribe)));
+            window.Close();
+            SyncCheck((settings.AsrRealtimeChoice, settings.AsrTranscribeChoice) == (realtime, transcribe)
+                && before.SequenceEqual(File.ReadAllBytes(path)), "Showing unavailable choices changed saved settings");
+            var scale = ((ScaleTransform)fresh.Pages.LayoutTransform).ScaleX;
+            File.WriteAllText(Path.Combine(folder, "asr-unavailable-verification.txt"), FormattableString.Invariant(
+                $"Empty list: {!fresh.RealtimeAsrPicker.HasItems}. Named unavailable choices preserve the saved settings. Settings width={fresh.ActualWidth:F0} DIP; LayoutTransform={scale:F3}."));
+        }
+        finally
+        {
+            (settings.AsrRealtimeChoice, settings.AsrTranscribeChoice) = saved;
+            settings.TrySave();
+        }
+    }
+
     // Only the named model files enter the isolated workspace, never settings, recordings or keys.
     internal static void CopyAsrSnapshotModels(string source)
     {

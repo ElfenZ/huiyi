@@ -10,6 +10,7 @@ public partial class SettingsWindow
     private AsrModelLibrary asrLibrary = null!;
     private readonly AsrChoicePicker realtimeAsr = new(), transcribeAsr = new();
     private readonly TextBlock realtimeAsrHint = AsrHint(), transcribeAsrHint = AsrHint(), asrError = AsrHint();
+    private readonly TextBlock asrMissing = AsrHint();
     internal AsrChoicePicker RealtimeAsrPicker => realtimeAsr;
     internal AsrChoicePicker TranscribeAsrPicker => transcribeAsr;
 
@@ -21,6 +22,7 @@ public partial class SettingsWindow
         asrLibrary.Changed += RenderModels;
         AddScene("实时识别", realtimeAsr, realtimeAsrHint, choice => model.TrySetRealtimeChoice(choice));
         AddScene("转录（导入音视频、会后重转）", transcribeAsr, transcribeAsrHint, model.TrySetTranscribeChoice);
+        AsrScenesHost.Children.Add(asrMissing);
         AsrScenesHost.Children.Add(asrError);
 
         void AddScene(string title, AsrChoicePicker picker, TextBlock hint, Func<string, bool> save)
@@ -62,8 +64,10 @@ public partial class SettingsWindow
 
     private void RenderModels()
     {
-        realtimeAsr.Refresh(model, model.RealtimeChoice);
-        transcribeAsr.Refresh(model, model.TranscribeChoice);
+        realtimeAsr.Refresh(model, model.RealtimeChoice, explicitChoice: model.Settings.AsrRealtimeChoice != null);
+        transcribeAsr.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
+        ShowHint(asrMissing, realtimeAsr.Choice == null || transcribeAsr.Choice == null
+            ? () => L.T("可在下方模型库下载本机模型或配置远程服务。") : null);
         RenderScene(realtimeAsrHint, model.RealtimeChoice, model.IsListening);
         RenderScene(transcribeAsrHint, model.TranscribeChoice, false);
         AsrLangBox.IsEnabled = AsrThreadsBox.IsEnabled = !model.AsrBusy && !asrLibrary.Busy;

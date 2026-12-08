@@ -9,6 +9,11 @@ namespace HuiYi.App;
 
 internal sealed class AsrChoicePicker : ComboBox
 {
+    public static readonly DependencyProperty EmptySelectionTextProperty = DependencyProperty.RegisterAttached(
+        "EmptySelectionText", typeof(string), typeof(AsrChoicePicker), new PropertyMetadata(null));
+    public static string? GetEmptySelectionText(DependencyObject target) => (string?)target.GetValue(EmptySelectionTextProperty);
+    internal const string ModelLibraryHint = "请在设置的模型库下载本机模型或配置远程服务。";
+
     private sealed record Option(string Choice, string Name, string Group);
     private Option[] options = [];
     private bool updating;
@@ -36,7 +41,7 @@ internal sealed class AsrChoicePicker : ComboBox
             ("Content", () => L.T(key)));
     }
 
-    internal void Refresh(AppModel model, string desired)
+    internal void Refresh(AppModel model, string desired, bool explicitChoice = true)
     {
         var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
             .Concat(AsrBackends.Remote.Where(id => id != AsrBackends.OpenAi).Select(id => AppSettings.RemoteAsrChoice(id)))
@@ -54,7 +59,15 @@ internal sealed class AsrChoicePicker : ComboBox
                 view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Option.Group)));
                 ItemsSource = view;
             }
-            SelectedValue = desired;
+            if (options.Any(item => item.Choice == desired)) SelectedValue = desired;
+            else SelectedIndex = -1;
+
+            // This is presentation only: never insert an unavailable choice into the list.
+            var knownChoice = AppSettings.AsrChoiceLocalModel(desired) != null || AppSettings.AsrChoiceRemoteBackend(desired) != null;
+            var text = new UiText(() => knownChoice && (explicitChoice || options.Length != 0)
+                ? L.F("{0}（未就绪）", NameOf(model, desired)) : L.T("尚无可用模型"));
+            SetBinding(EmptySelectionTextProperty, new Binding(nameof(UiText.Value)) { Source = text });
+
         }
         finally { updating = false; }
     }

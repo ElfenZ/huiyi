@@ -41,7 +41,7 @@ internal sealed class RecordingTranscriptWindow : Window
         header.Children.Add(new TextBlock { Text = original.Meeting.DisplayTitle, FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         header.Children.Add(ModelPicker.MakeLabel("识别模型"));
         header.Children.Add(ModelPicker);
-        ModelPicker.Refresh(model, model.TranscribeChoice);
+        ModelPicker.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
         ModelPicker.Picked += _ => PreviewRoute();
         header.Children.Add(routeText);
         PreviewRoute();
@@ -126,7 +126,7 @@ internal sealed class RecordingTranscriptWindow : Window
         }
         else if (AppSettings.AsrChoiceLocalModel(choice) is { } local)
             UiText.Set(routeText, "Text", () => L.F("本机 · {0}。音频不会上传。", L.T(AsrModels.InfoOf(local).NameKey)));
-        else UiText.Set(routeText, "Text", () => L.T("请选择一个已就绪的识别模型。"));
+        else UiText.Set(routeText, "Text", () => L.T(AsrChoicePicker.ModelLibraryHint));
     }
 
     private void DescribeRoute(AppModel.MediaRecognitionRoute use) => UiText.Set(routeText, "Text", () =>
@@ -166,7 +166,7 @@ internal sealed class RecordingTranscriptWindow : Window
         var choice = ModelPicker.Choice;
         if (!local && (choice == null || !model.IsAsrChoiceReady(choice)))
         {
-            ModelPicker.Refresh(model, model.TranscribeChoice);
+            ModelPicker.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
             PreviewRoute();
             Status("请选择一个已就绪的识别模型。");
             return;

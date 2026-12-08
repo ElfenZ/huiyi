@@ -55,6 +55,8 @@ public static partial class Snapshot
         var main = new MainWindow(model);
         if (demo && ReadingScale.Interface.Factor >= 1.5) main.Width = main.MinWidth;
         Save(main, folder, "main-notes", keepOpen: true);
+        if (demo) SaveElement(main.ListenModelPanel, folder, "main-asr-picker", main.Background,
+            ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
         SaveElement((FrameworkElement)main.NotesHost.Content, folder, "main-notes-terms", Brushes.White);
         main.ShowTab(notes: false);
         Save(main, folder, "main-lines", keepOpen: true);
@@ -115,12 +117,13 @@ public static partial class Snapshot
         }
         var settings = new SettingsWindow(model);
         var settingsWidth = settings.Width;
-        if (demo && ReadingScale.Interface.Factor >= 1.5) settings.Width = settings.MinWidth;
+        if (demo) settings.Width = settings.MinWidth;
         Save(settings, folder, "settings", keepOpen: true);
         var settingsZoom = ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX;
         settings.AsrScenesHost.BringIntoView();
         settings.UpdateLayout();
         Save(settings, folder, "settings-asr-scenes", keepOpen: true);
+        if (demo) VerifyUnavailableAsrChoices(model, settings, folder);
         settings.PreviewAsrProvider(AsrBackends.Soniox);
         Save(settings, folder, "settings-soniox", keepOpen: true);
         settings.Width = settingsWidth;
