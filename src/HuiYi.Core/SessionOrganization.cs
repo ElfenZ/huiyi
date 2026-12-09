@@ -11,6 +11,7 @@ public sealed partial class SessionStore
     {
         public required List<SessionGroup> Groups { get; init; }
         public required Dictionary<string, OrganizationEntry> Sessions { get; init; }
+        public Dictionary<string, string>? ExportFolders { get; set; }
     }
 
     private Organization organization = new() { Groups = [], Sessions = [] };
@@ -76,6 +77,7 @@ public sealed partial class SessionStore
         if (next.Sessions.Values.Any(entry => entry.GroupId == groupId))
             throw new InvalidOperationException("A group containing meetings cannot be deleted.");
         next.Groups.Remove(group);
+        next.ExportFolders?.Remove(groupId);
     });
     public void MoveToGroup(string sessionId, string? groupId) => ChangeOrganization(next =>
     {
@@ -162,6 +164,7 @@ public sealed partial class SessionStore
     {
         Groups = organization.Groups.ToList(),
         Sessions = new(organization.Sessions),
+        ExportFolders = organization.ExportFolders == null ? null : new(organization.ExportFolders),
     };
 
     // Caller holds gate through copying, serialization, replacement and publication.
@@ -172,6 +175,7 @@ public sealed partial class SessionStore
         var folders = Directory.EnumerateDirectories(root).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, entry) in next.Sessions.ToArray())
             if (!folders.Contains(id) || (entry.GroupId == null && !entry.Archived)) next.Sessions.Remove(id);
+        if (next.ExportFolders is { Count: 0 }) next.ExportFolders = null;
         var temporary = OrganizationPath + ".tmp";
         try
         {
@@ -231,7 +235,11 @@ public sealed partial class SessionStore
                 if (gid == null && !val.Archived) continue;
                 nextSessions[sid] = new OrganizationEntry(gid, val.Archived);
             }
-            var next = new Organization { Groups = validGroups, Sessions = nextSessions };
+            var next = new Organization
+            {
+                Groups = validGroups, Sessions = nextSessions,
+                ExportFolders = organization.ExportFolders?.Where(kv => ids.Contains(kv.Key)).ToDictionary(),
+            };
             SaveOrganization(next);
             changed = true;
         }

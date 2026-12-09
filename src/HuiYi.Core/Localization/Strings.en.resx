@@ -4736,4 +4736,16 @@ Bob: I will handle integration testing</value>
   <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
     <value>Dismissed {0} terms; they won't be suggested again</value>
   </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>Link export folder…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>Unlink export folder</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>Export folder linked</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
+  </data>
 </root>

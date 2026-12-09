@@ -55,4 +55,6 @@ public sealed class SessionGroupNode(string id, string title, IReadOnlyList<Sess
     public string Title { get; } = title;
     public IReadOnlyList<SessionRow> Children { get; } = children;
     public int Count => Children.Count;
+    public string? ExportFolder { get; init; }
+    public Visibility ExportBadge => ExportFolder == null ? Visibility.Collapsed : Visibility.Visible;
 }
