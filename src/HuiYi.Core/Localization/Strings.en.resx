@@ -4700,4 +4700,16 @@ Bob: I will handle integration testing</value>
   <data name="重试生成" xml:space="preserve">
     <value>Retry</value>
   </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>Open recording</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>Could not open the local recording. Check the file and your default media player.</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>Recordings stay on this device and are never synced. Compressed recordings use about 20 MB per hour and are kept for 30 days by default. Change this below.</value>
+  </data>
 </root>

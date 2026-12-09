@@ -4700,4 +4700,16 @@
   <data name="重试生成" xml:space="preserve">
     <value>重試產生</value>
   </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>開啟錄音檔</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>在資料夾中顯示</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>無法開啟本機錄音，請檢查檔案和系統的預設播放器。</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>錄音只儲存在本機，從不同步。壓縮錄音每小時約 20 MB，預設保留 30 天，可在下方調整。</value>
+  </data>
 </root>

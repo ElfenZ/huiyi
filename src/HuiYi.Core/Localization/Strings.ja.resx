@@ -4700,4 +4700,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="重试生成" xml:space="preserve">
     <value>再試行</value>
   </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>録音ファイルを開く</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>フォルダー内に表示</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>ローカル録音を開けません。ファイルと既定のプレーヤーを確認してください。</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>録音はこの端末にのみ保存され、同期されません。圧縮録音は 1 時間あたり約 20 MB で、既定の保存期間は 30 日です。以下で変更できます。</value>
+  </data>
 </root>
