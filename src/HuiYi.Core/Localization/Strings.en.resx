@@ -4646,4 +4646,58 @@ Bob: I will handle integration testing</value>
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>Auto-detect 'Speaker: text' and leading timestamps (e.g. [05:20] Alice: ...)</value>
   </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>Could not parse AI reply into valid notes. Please retry or switch models.</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI API Key is invalid or out of balance. Check Settings › AI Service.</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI service returned error ({0}). Please check model config or quota.</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI notes generation timed out. Check your network or switch models and retry.</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI is reading the full transcript and generating meeting notes…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI is regenerating the full meeting notes…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>Generate unified AI notes right after merging</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>Generate unified AI notes after merging (configure AI service in Settings first)</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>Notes generation did not complete</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>Check AI Settings</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>Longer meetings may take 10–40 seconds; notes will appear here automatically when ready.</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>Configure AI Service</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>An unexpected error occurred while generating notes. Please retry.</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>Note: Original fragments will be permanently deleted and cannot be undone. Partial notes will be cleared so unified notes can be generated.</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>Could not connect to AI service. Please check your network or proxy settings.</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>Merged {0} meetings. Generating unified AI notes…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>No notes yet. Click Generate Notes below or in the top-right toolbar to start.</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>Retry</value>
+  </data>
 </root>

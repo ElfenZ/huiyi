@@ -4646,4 +4646,58 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>각 줄의 '발언자: 내용'과 앞부분 시간 자동 인식(예: [05:20] 민수: ...)</value>
   </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>AI 응답을 유효한 회의록으로 해석하지 못했습니다. 다시 시도하거나 모델을 변경해 주세요.</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI 서비스 API Key가 유효하지 않거나 잔액이 부족합니다. 「설정 › AI 서비스」에서 확인해 주세요.</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI 서비스가 오류({0})를 반환했습니다. 모델 설정 또는 사용 한도를 확인해 주세요.</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI 회의록 생성 시간이 초과되었습니다. 네트워크를 확인하거나 모델을 바꿔 다시 시도해 주세요.</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI가 전체 회의 내용을 읽고 통합 회의록을 정리하고 있습니다…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI가 전체 회의록을 다시 정리하고 있습니다…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>병합 직후 통합 AI 회의록 바로 생성</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>병합 직후 통합 AI 회의록 생성(먼저 설정에서 AI 서비스를 구성하세요)</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>회의록 생성을 완료하지 못했습니다</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>AI 서비스 설정 확인</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>긴 회의는 10~40초 정도 걸릴 수 있으며 완료되면 여기에 자동으로 표시됩니다.</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>AI 서비스 설정</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>회의록 생성 중 오류가 발생했습니다. 다시 시도해 주세요.</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>안내: 병합 후 기존 분할 기록은 영구 삭제되며 되돌릴 수 없습니다. 기존 부분 회의록은 초기화되며 병합 후 통합 회의록을 생성할 수 있습니다.</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>AI 서비스에 연결할 수 없습니다. 네트워크 또는 프록시 설정을 확인해 주세요.</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>회의 {0}개를 병합했습니다. 통합 AI 회의록을 생성하고 있습니다…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>아직 회의록이 없습니다. 아래 또는 오른쪽 위의 「회의록 생성」을 눌러 정리를 시작하세요.</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>다시 시도</value>
+  </data>
 </root>

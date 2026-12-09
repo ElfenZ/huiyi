@@ -4646,4 +4646,58 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>各行の「話者: 内容」と行頭時刻を自動認識（例：[05:20] 田中: ...）</value>
   </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>AI の応答を議事録として解析できませんでした。再試行するかモデルを変更してください。</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI サービスの API Key が無効か残高不足です。「設定 › AI サービス」で確認してください。</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI サービスがエラー（{0}）を返しました。モデル設定や利用枠を確認してください。</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI 議事録生成がタイムアウトしました。ネットワークを確認するかモデルを変更して再試行してください。</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI が会議全体を読み込み、議事録を作成しています…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI が会議全体の議事録を再作成しています…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>結合後にすぐ完全な AI 議事録を生成する</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>結合後に AI 議事録を生成（先に設定で AI サービスを構成してください）</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>議事録の生成が完了しませんでした</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>AI サービス設定を確認</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>長い会議では 10〜40 秒ほどかかる場合があります。完了すると自動で表示されます。</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>AI サービスを設定</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>議事録の生成中にエラーが発生しました。再試行してください。</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>注意：結合後、元の断片記録は削除され元に戻せません。部分議事録はクリアされ、結合後に全体の議事録を作成できます。</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>AI サービスに接続できません。ネットワークやプロキシ設定を確認してください。</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>{0} 件の会議を結合しました。完全な AI 議事録を生成しています…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>この会議にはまだ議事録がありません。下または右上の「議事録を生成」をクリックしてください。</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>再試行</value>
+  </data>
 </root>

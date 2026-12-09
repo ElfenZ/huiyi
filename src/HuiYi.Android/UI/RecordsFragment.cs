@@ -1103,9 +1103,22 @@ public sealed class RecordsFragment : Fragment
         spTv.SetPadding(0, Dp(8), 0, Dp(8));
         body.AddView(spTv);
 
+        var hasAi = Model.Ai.HasKey;
+        var autoNotesCheck = new CheckBox(ctx)
+        {
+            Text = hasAi
+                ? L.T("合并后立即生成完整 AI 纪要")
+                : L.T("合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）"),
+            Checked = hasAi,
+            Enabled = hasAi,
+            TextSize = 12.5f,
+        };
+        autoNotesCheck.SetTextColor(new Color(hasAi ? ColorInk : ColorMuted));
+        body.AddView(autoNotesCheck);
+
         var warnTv = new TextView(ctx)
         {
-            Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。"),
+            Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。"),
             TextSize = 12f,
         };
         warnTv.SetTextColor(new Color(ColorWarn));
@@ -1121,10 +1134,19 @@ public sealed class RecordsFragment : Fragment
                 try
                 {
                     var chosen = string.IsNullOrWhiteSpace(titleInput.Text) ? preview.SuggestedTitle : titleInput.Text.Trim();
-                    Model.Store.MergeSessions(ids, chosen);
+                    var merged = Model.Store.MergeSessions(ids, chosen);
                     SetMergeMode(false);
                     RefreshAll();
-                    ShowToast(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+                    if (autoNotesCheck.Checked && Model.Ai.HasKey && merged.Lines.Count > 0)
+                    {
+                        Model.Notes.Generate(merged.Id);
+                        ShowToast(L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count));
+                        StartActivity(SessionDetailActivity.CreateIntent(RequireContext(), merged.Id, ""));
+                    }
+                    else
+                    {
+                        ShowToast(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+                    }
                 }
                 catch
                 {

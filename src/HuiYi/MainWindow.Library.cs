@@ -72,14 +72,23 @@ public partial class MainWindow
         try
         {
             var preview = model.Store.ComputeMergePreview(ids);
-            var title = MergeSessionsWindow.Ask(this, preview);
-            if (title == null) return;
-            var merged = model.Store.MergeSessions(ids, title);
+            var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
+            if (choice == null) return;
+            var merged = model.Store.MergeSessions(ids, choice.Title);
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
-            ShowDetail(merged.Id, keepTab: false);
-            model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+            if (choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0)
+            {
+                StartGenerateNotes(merged.Id);
+                model.Say(L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count));
+            }
+            else
+            {
+                ShowDetail(merged.Id, keepTab: false);
+                TabNotes.IsChecked = true;
+                model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {

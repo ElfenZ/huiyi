@@ -3,6 +3,7 @@ using HuiYi.Speech;
 
 namespace HuiYi.Tests;
 
+[Collection("AI key store")]
 public sealed class SessionMergeTests : IDisposable
 {
     private readonly string dir = Path.Combine(Path.GetTempPath(), "huiyi-merge-" + Guid.NewGuid().ToString("N")[..8]);
@@ -303,5 +304,87 @@ public sealed class SessionMergeTests : IDisposable
         Assert.Equal("使用阿里云百炼部署模型。", line.Src);
 
         ctrl.Stop();
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            handler(request, cancellationToken);
+    }
+
+    private sealed class MemoryKeyStore : IKeyStore
+    {
+        public Dictionary<string, string> Store { get; } = new(StringComparer.Ordinal);
+        public string? Read(string providerId) => Store.GetValueOrDefault(providerId);
+        public bool Save(string providerId, string key) { Store[providerId] = key; return true; }
+        public void Remove(string providerId) => Store.Remove(providerId);
+    }
+
+    [Fact]
+    public async Task MergedSession_GenerateNotes_RecoversFromCachedInvalidKeyAndReportsFailures()
+    {
+        var origBackend = AIKey.Backend;
+        var keys = new MemoryKeyStore();
+        AIKey.Backend = keys;
+        try
+        {
+            var store = new SessionStore(dir);
+            var t0 = new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc);
+            var s1 = CreateEndedSession(store, t0, t0.AddMinutes(3), "片段一",
+                [new TranscriptLine { Id = "m1", T = 10, Speaker = "them", Voice = 0, Src = "先讨论第一部分方案。" }]);
+            var s2 = CreateEndedSession(store, t0.AddMinutes(5), t0.AddMinutes(8), "片段二",
+                [new TranscriptLine { Id = "m2", T = 5, Speaker = "them", Voice = 0, Src = "断电恢复后确定周五发布。" }]);
+            var merged = store.MergeSessions([s1.Id, s2.Id], "完整评审");
+
+            var provider = new AiProvider { Id = "p-merge-test", Preset = "custom", Name = "TestAI", BaseUrl = "https://example.invalid/v1", Model = "test-model" };
+            keys.Save(provider.Id, "sk-test");
+            var callCount = 0;
+            using var http = new HttpClient(new StubHttpHandler((_, _) =>
+            {
+                var n = Interlocked.Increment(ref callCount);
+                if (n == 1)
+                    return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+                var replyJson = """
+                {
+                  "choices": [{
+                    "finish_reason": "stop",
+                    "message": {
+                      "content": "{\"title\":\"完整评审\",\"summary\":\"两段会议合并后确定周五发布。\",\"topics\":[{\"start\":10,\"title\":\"发布确认\",\"summary\":\"确定周五发布\",\"points\":[{\"text\":\"周五发布\",\"evidence\":[\"L2\"]}],\"evidence\":[\"L1\",\"L2\"]}],\"conclusions\":[],\"todos\":[],\"terms\":[]}"
+                    }
+                  }]
+                }
+                """;
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent(replyJson, System.Text.Encoding.UTF8, "application/json"),
+                });
+            }));
+
+            var ai = new AiClient(http) { Provider = () => provider };
+            ai.Refresh();
+            var notes = new NotesEngine(ai, store);
+
+            // First call gets 401 -> caches KeyState.Invalid and records LastFailedId / LastError.
+            notes.Generate(merged.Id);
+            await notes.WaitIdleAsync();
+            Assert.Equal(AiClient.KeyState.Invalid, ai.State);
+            Assert.Equal(NotesEngine.State.InvalidKey, notes.Status);
+            Assert.Equal(merged.Id, notes.LastFailedId);
+            Assert.False(string.IsNullOrWhiteSpace(notes.LastError));
+
+            // Second manual click after recharging balance must reset KeyState.Invalid, retry, and succeed.
+            notes.Generate(merged.Id);
+            await notes.WaitIdleAsync();
+            Assert.Equal(NotesEngine.State.Idle, notes.Status);
+            Assert.Null(notes.LastFailedId);
+            Assert.Null(notes.LastError);
+            var after = store.Snapshot(merged.Id)!;
+            Assert.NotNull(after.Notes);
+            Assert.Contains("周五发布", after.Notes!.Summary);
+        }
+        finally
+        {
+            AIKey.Backend = origBackend;
+        }
     }
 }

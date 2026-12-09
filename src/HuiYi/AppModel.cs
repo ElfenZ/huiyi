@@ -122,6 +122,9 @@ public sealed class AppModel
             SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
             Live = () => Settings.LiveNotes,
+            Language = () => Languages.EnglishName(
+                Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
+                : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
         };
         Translator.Terms = Glossary;
         Translator.Machine = () => Settings.MachineTranslator;

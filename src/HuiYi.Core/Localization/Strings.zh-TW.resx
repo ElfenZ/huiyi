@@ -4646,4 +4646,58 @@
   <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
     <value>自動識別每行「發言人: 內容」及行首時間（如 [05:20] 張三: ...）</value>
   </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>AI 回傳內容未能解析為有效紀要，請重試或切換模型</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI 服務的 API Key 無效或餘額不足，請在「設定 › AI 服務」檢查</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI 服務回傳錯誤（{0}），請檢查模型設定或額度</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI 產生紀要逾時，請檢查網路或切換模型後重試</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI 正在通讀整場會議，整理完整紀要…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI 正在重新整理整場會議紀要…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>合併後立即產生完整 AI 紀要</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>合併後立即產生完整 AI 紀要（需先在設定中設定 AI 服務）</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>紀要產生未完成</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>檢查 AI 服務設定</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>較長的會議可能需要 10 ~ 40 秒，完成後會自動顯示在這裡。</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>去設定 AI 服務</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>產生紀要時發生異常，請重試</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>提示：合併後原有多條片段將被刪除且不可撤銷；原局部紀要會清空，合併完成後可重新產生完整紀要。</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>無法連線 AI 服務，請檢查網路或代理設定</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>已合併 {0} 場會議，正在產生完整 AI 紀要…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>這場會議還沒有紀要，點擊下方或右上角「產生紀要」即可開始整理。</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>重試產生</value>
+  </data>
 </root>

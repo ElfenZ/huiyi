@@ -7,22 +7,26 @@ using System.Windows.Media.Effects;
 
 namespace HuiYi.App;
 
+/// User confirmation payload from MergeSessionsWindow.
+public sealed record MergeSessionsResult(string Title, bool GenerateNotes);
+
 /// Modal confirmation dialog shown before irreversibly merging multiple interrupted meeting records.
 public sealed class MergeSessionsWindow : Window
 {
     private readonly TextBox titleBox;
-    private string? confirmedTitle;
+    private readonly CheckBox generateNotesCheck;
+    private MergeSessionsResult? result;
 
-    /// Shows the merge preview over `owner`. Returns the chosen merged title on confirm, or null when cancelled.
-    public static string? Ask(Window owner, SessionMergePreview preview)
+    /// Shows the merge preview over `owner`. Returns the chosen merged title and auto-notes option, or null when cancelled.
+    public static MergeSessionsResult? Ask(Window owner, SessionMergePreview preview, bool hasAiKey = true)
     {
-        var w = new MergeSessionsWindow(preview) { Owner = owner?.IsVisible == true ? owner : null };
+        var w = new MergeSessionsWindow(preview, hasAiKey) { Owner = owner?.IsVisible == true ? owner : null };
         if (w.Owner == null) w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         w.ShowDialog();
-        return w.confirmedTitle;
+        return w.result;
     }
 
-    private MergeSessionsWindow(SessionMergePreview preview)
+    private MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -134,6 +138,20 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 10),
         });
 
+        // Auto-generate notes option
+        generateNotesCheck = new CheckBox
+        {
+            Content = hasAiKey
+                ? L.T("合并后立即生成完整 AI 纪要")
+                : L.T("合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）"),
+            IsChecked = hasAiKey,
+            IsEnabled = hasAiKey,
+            FontSize = 12.5,
+            Foreground = hasAiKey ? ink : muted,
+            Margin = new Thickness(0, 0, 0, 12),
+        };
+        body.Children.Add(generateNotesCheck);
+
         // Irreversible warning banner
         var warnBox = new Border
         {
@@ -145,7 +163,7 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 16),
             Child = new TextBlock
             {
-                Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。"),
+                Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。"),
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xB5, 0x47, 0x08)),
                 TextWrapping = TextWrapping.Wrap,
@@ -170,7 +188,8 @@ public sealed class MergeSessionsWindow : Window
         };
         confirmBtn.Click += (_, _) =>
         {
-            confirmedTitle = string.IsNullOrWhiteSpace(titleBox.Text) ? preview.SuggestedTitle : titleBox.Text.Trim();
+            var title = string.IsNullOrWhiteSpace(titleBox.Text) ? preview.SuggestedTitle : titleBox.Text.Trim();
+            result = new MergeSessionsResult(title, generateNotesCheck.IsChecked == true);
             Close();
         };
         actions.Children.Add(cancelBtn);
