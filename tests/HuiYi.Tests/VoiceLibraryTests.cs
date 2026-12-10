@@ -161,6 +161,77 @@ public sealed class VoiceLibraryTests
         }
     }
 
+    [Theory]
+    [InlineData(3, 4, true, true)]
+    [InlineData(90, 60, true, true)]
+    [InlineData(3, 4, true, false)]
+    [InlineData(3, 4, false, true)]
+    public void Merge_WeightsBothCentroidsAndKeepsTargetIdentity(int a, int b, bool sourceCentered, bool targetCentered)
+    {
+        var path = TempPath();
+        try
+        {
+            var lib = new VoiceLibrary(path);
+            var from = new VoiceProfile { Id = "from", Name = "Alice", Samples = a, Embedding = [1f, 0f],
+                Centered = sourceCentered ? [0f, 1f] : null, CenteredSamples = sourceCentered ? a - 1 : null };
+            var into = new VoiceProfile { Id = "into", Name = "Bob", Samples = b, Embedding = [0f, 1f],
+                Centered = targetCentered ? [1f, 0f] : null, CenteredSamples = targetCentered ? b - 1 : null };
+            lib.ApplySynced([from, into]);
+            var changes = 0;
+            lib.Changed += () => changes++;
+
+            Assert.True(lib.Merge(from.Id, into.Id));
+            Assert.False(lib.Merge(from.Id, into.Id));
+            Assert.Equal(1, changes);
+            Assert.Equal(1, lib.Count);
+            var saved = Assert.Single(new VoiceLibrary(path).Profiles);
+            Assert.Equal(into.Id, saved.Id);
+            Assert.Equal(into.Name, saved.Name);
+            Assert.Equal(Math.Min(a + b, 100), saved.Samples);
+            Assert.Equal(VoiceLibrary.Normalize([Math.Min(a, 10), Math.Min(b, 10)]), saved.Embedding);
+            if (sourceCentered && targetCentered)
+            {
+                Assert.Equal(Math.Min(a + b - 2, 100), saved.CenteredSamples);
+                Assert.Equal(VoiceLibrary.Normalize([Math.Min(b - 1, 10), Math.Min(a - 1, 10)]), saved.Centered);
+            }
+            else
+            {
+                var profile = sourceCentered ? from : into;
+                Assert.Equal(profile.CenteredSamples, saved.CenteredSamples);
+                Assert.Equal(profile.Centered, saved.Centered);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Merge_WhenSavingFails_KeepsBothProfilesAndDoesNotNotify()
+    {
+        var path = TempPath();
+        try
+        {
+            var lib = new VoiceLibrary(path);
+            var from = lib.Enroll("Alice", [1f, 0f], [0f, 1f])!;
+            var into = lib.Enroll("Bob", [0f, 1f])!;
+            var before = File.ReadAllText(path);
+            var changes = 0;
+            lib.Changed += () => changes++;
+            Directory.CreateDirectory(path + ".tmp");
+
+            Assert.False(lib.Merge(from.Id, into.Id));
+            Assert.Equal(0, changes);
+            Assert.Equal(2, lib.Count);
+            Assert.Equal(from.Id, lib.Match([1f, 0f])?.Id);
+            Assert.Equal(into.Id, lib.Match([0f, 1f])?.Id);
+            Assert.Equal(before, File.ReadAllText(path));
+        }
+        finally
+        {
+            if (Directory.Exists(path + ".tmp")) Directory.Delete(path + ".tmp");
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void SessionStore_PersistsVoiceVectors()
     {

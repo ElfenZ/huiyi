@@ -27,6 +27,8 @@ public static partial class Snapshot
         {
             await VerifyMeetingMergeUi(model, folder);
             VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
+            VerifyVoiceHistory(Path.Combine(folder, "voice-history-acceptance"));
+            VerifyMeetingVoice(Path.Combine(folder, "meeting-voice-acceptance"));
             VerifyAsrBinding(folder);
             await VerifyFfmpegConsent(folder);
         }

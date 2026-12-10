@@ -2106,9 +2106,6 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="正确写法" xml:space="preserve">
     <value>올바른 표기</value>
   </data>
-  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
-    <value>예: 伊丽静, Kubernetes, 网关</value>
-  </data>
   <data name="所属范围" xml:space="preserve">
     <value>용어 범위</value>
   </data>
@@ -2132,6 +2129,9 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>대상 용어집에 저장했지만 원본 용어를 삭제하지 못했습니다. 다시 시도하세요。</value>
+  </data>
+  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
+    <value>예: 伊丽静, Kubernetes, 网关</value>
   </data>
   <data name="常被听成" xml:space="preserve">
     <value>자주 잘못 인식되는 표기</value>
@@ -2319,9 +2319,6 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="翻译源" xml:space="preserve">
     <value>번역 엔진</value>
   </data>
-  <data name="自动（推荐）" xml:space="preserve">
-    <value>자동(권장)</value>
-  </data>
   <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
     <value>자동은 무료 번역 서비스를 전환합니다. AI를 고르면 실시간 자막, 완성된 문장, 음성 통역에 해당 모델을 우선 사용합니다.</value>
   </data>
@@ -2330,6 +2327,9 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
     <value>삭제하면 번역 소스가 자동으로 전환됩니다.</value>
+  </data>
+  <data name="自动（推荐）" xml:space="preserve">
+    <value>자동(권장)</value>
   </data>
   <data name="腾讯交互翻译" xml:space="preserve">
     <value>Tencent TranSmart</value>
@@ -3476,6 +3476,108 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="声纹库管理" xml:space="preserve">
     <value>음성 라이브러리 관리</value>
+  </data>
+  <data name="从历史会议学习声纹" xml:space="preserve">
+    <value>지난 회의에서 음성 지문 학습</value>
+  </data>
+  <data name="开始学习" xml:space="preserve">
+    <value>학습 시작</value>
+  </data>
+  <data name="学习进度" xml:space="preserve">
+    <value>학습 진행률</value>
+  </data>
+  <data name="正在停止学习…" xml:space="preserve">
+    <value>학습 중지 중…</value>
+  </data>
+  <data name="停止学习" xml:space="preserve">
+    <value>학습 중지</value>
+  </data>
+  <data name="正在扫描历史会议…" xml:space="preserve">
+    <value>지난 회의 확인 중…</value>
+  </data>
+  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
+    <value>학습 기록을 읽을 수 없습니다. 데이터 폴더를 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
+    <value>{0}명 추가, {1}명 업데이트 · 회의 {2}건</value>
+  </data>
+  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
+    <value>녹음 또는 이름이 지정된 화자가 없는 회의 {0}건을 건너뛰었습니다.</value>
+  </data>
+  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
+    <value>{0} · 회의 {1}건 · {2}초</value>
+  </data>
+  <data name="没有待学习的声纹。" xml:space="preserve">
+    <value>학습할 음성 지문이 없습니다.</value>
+  </data>
+  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
+    <value>회의 {0}/{1}건 처리 · 음성 지문 {2}개 학습 · {3}개 건너뜀</value>
+  </data>
+  <data name="本场声纹" xml:space="preserve">
+    <value>이 회의의 음성 지문</value>
+  </data>
+  <data name="采用所选姓名" xml:space="preserve">
+    <value>선택한 이름 사용</value>
+  </data>
+  <data name="开始学习和比对" xml:space="preserve">
+    <value>학습 및 비교 시작</value>
+  </data>
+  <data name="正在检查本场声纹…" xml:space="preserve">
+    <value>회의 음성 지문 확인 중…</value>
+  </data>
+  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
+    <value>{0}명 학습 · 이름 없는 화자 {1}명 비교 · {2}명 건너뜀</value>
+  </data>
+  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
+    <value>{0}명은 음성 벡터와 로컬 녹음이 모두 없습니다.</value>
+  </data>
+  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
+    <value>{0}명은 충분히 긴 음성 구간이 없습니다.</value>
+  </data>
+  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
+    <value>음성 지문 모델이 없습니다. 설정에서 설치하세요. 지금은 저장된 벡터만 사용할 수 있습니다.</value>
+  </data>
+  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
+    <value>취소했습니다. 음성 지문이나 이름은 저장되지 않았습니다.</value>
+  </data>
+  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
+    <value>음성 지문을 처리할 수 없습니다. 회의, 녹음 또는 데이터 폴더를 확인하세요.</value>
+  </data>
+  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
+    <value>화자 {0}/{1}명 처리</value>
+  </data>
+  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
+    <value>{0}명 학습 · {1}명 건너뜀</value>
+  </data>
+  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
+    <value>일치 기준을 충족한 이름 제안이 없습니다.</value>
+  </data>
+  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
+    <value>확인한 이름만 선택하세요. 나머지는 선택하지 않으면 됩니다.</value>
+  </data>
+  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
+    <value>화자 {0}: {1}일 수 있음 (일치 기준 충족)</value>
+  </data>
+  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
+    <value>선택한 이름 중 {0}/{1}개를 사용했습니다.</value>
+  </data>
+  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
+    <value>음성 지문 모델이 없습니다. 녹음에서 학습하려면 설정에서 모델을 설치하세요. 저장된 벡터만 선택해 학습할 수 있습니다.</value>
+  </data>
+  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
+    <value>중지되었습니다. 다음에는 완료한 음성 지문을 건너뜁니다.</value>
+  </data>
+  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
+    <value>음성 지문 학습에 실패했습니다. 완료한 작업은 저장되었습니다. 데이터 폴더 또는 모델을 확인하고 다시 시도하세요。</value>
+  </data>
+  <data name="已有声纹向量" xml:space="preserve">
+    <value>저장된 벡터</value>
+  </data>
+  <data name="需要从录音提取" xml:space="preserve">
+    <value>녹음에서 추출 필요</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>같은 이름의 음성 지문이 있습니다. 한 사람으로 합칠까요?</value>
   </data>
   <data name="{0} 人" xml:space="preserve">
     <value>{0}명</value>

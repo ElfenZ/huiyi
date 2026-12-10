@@ -2106,9 +2106,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="正确写法" xml:space="preserve">
     <value>Correct spelling</value>
   </data>
-  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
-    <value>e.g. Yi Lijing, Kubernetes, gateway</value>
-  </data>
   <data name="所属范围" xml:space="preserve">
     <value>Term scope</value>
   </data>
@@ -2132,6 +2129,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>Saved to the target glossary, but the source term could not be removed. Try again.</value>
+  </data>
+  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
+    <value>e.g. Yi Lijing, Kubernetes, gateway</value>
   </data>
   <data name="常被听成" xml:space="preserve">
     <value>Often misheard as</value>
@@ -2319,9 +2319,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="翻译源" xml:space="preserve">
     <value>Translator</value>
   </data>
-  <data name="自动（推荐）" xml:space="preserve">
-    <value>Auto (recommended)</value>
-  </data>
   <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
     <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
   </data>
@@ -2330,6 +2327,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
     <value>The translation source will switch to Auto.</value>
+  </data>
+  <data name="自动（推荐）" xml:space="preserve">
+    <value>Auto (recommended)</value>
   </data>
   <data name="腾讯交互翻译" xml:space="preserve">
     <value>Tencent TranSmart</value>
@@ -3476,6 +3476,108 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="声纹库管理" xml:space="preserve">
     <value>Voice Library</value>
+  </data>
+  <data name="从历史会议学习声纹" xml:space="preserve">
+    <value>Learn voiceprints from past meetings</value>
+  </data>
+  <data name="开始学习" xml:space="preserve">
+    <value>Start learning</value>
+  </data>
+  <data name="学习进度" xml:space="preserve">
+    <value>Learning progress</value>
+  </data>
+  <data name="正在停止学习…" xml:space="preserve">
+    <value>Stopping…</value>
+  </data>
+  <data name="停止学习" xml:space="preserve">
+    <value>Stop learning</value>
+  </data>
+  <data name="正在扫描历史会议…" xml:space="preserve">
+    <value>Scanning past meetings…</value>
+  </data>
+  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
+    <value>Could not read learning history. Check the data folder and try again.</value>
+  </data>
+  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
+    <value>Add {0} people, update {1} · {2} meetings</value>
+  </data>
+  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
+    <value>{0} meetings skipped: no recording or named speakers.</value>
+  </data>
+  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
+    <value>{0} · {1} meetings · {2} s</value>
+  </data>
+  <data name="没有待学习的声纹。" xml:space="preserve">
+    <value>No voiceprints to learn.</value>
+  </data>
+  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
+    <value>{0}/{1} meetings processed · {2} voiceprints learned · {3} skipped</value>
+  </data>
+  <data name="本场声纹" xml:space="preserve">
+    <value>Meeting voiceprints</value>
+  </data>
+  <data name="采用所选姓名" xml:space="preserve">
+    <value>Use selected names</value>
+  </data>
+  <data name="开始学习和比对" xml:space="preserve">
+    <value>Start learning and matching</value>
+  </data>
+  <data name="正在检查本场声纹…" xml:space="preserve">
+    <value>Checking meeting voiceprints…</value>
+  </data>
+  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
+    <value>Learn {0} speakers · Match {1} unnamed speakers · Skip {2}</value>
+  </data>
+  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
+    <value>{0} speakers have neither a voice vector nor a local recording.</value>
+  </data>
+  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
+    <value>{0} speakers have no sufficiently long clips.</value>
+  </data>
+  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
+    <value>Voiceprint model missing. Install it in Settings; only saved vectors can be used now.</value>
+  </data>
+  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
+    <value>Canceled. No voiceprints or names were written.</value>
+  </data>
+  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
+    <value>Could not process voiceprints. Check the meeting, recording or data folder.</value>
+  </data>
+  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
+    <value>Processed {0}/{1} speakers</value>
+  </data>
+  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
+    <value>Learned {0} speakers · Skipped {1}</value>
+  </data>
+  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
+    <value>No name suggestions met the matching threshold.</value>
+  </data>
+  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
+    <value>Select only names you recognize. Leave the others unchecked.</value>
+  </data>
+  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
+    <value>Speaker {0}: possibly {1} (meets matching threshold)</value>
+  </data>
+  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
+    <value>Used {0}/{1} selected names.</value>
+  </data>
+  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
+    <value>Voiceprint model unavailable. Install it in Settings to learn from recordings. You can still learn from saved vectors only.</value>
+  </data>
+  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
+    <value>Stopped. Completed voiceprints will be skipped next time.</value>
+  </data>
+  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
+    <value>Voiceprint learning failed. Completed work was saved. Check the data folder or model and retry.</value>
+  </data>
+  <data name="已有声纹向量" xml:space="preserve">
+    <value>Saved vectors</value>
+  </data>
+  <data name="需要从录音提取" xml:space="preserve">
+    <value>Needs recording extraction</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>A voiceprint with this name already exists. Merge them into one?</value>
   </data>
   <data name="{0} 人" xml:space="preserve">
     <value>{0} saved</value>

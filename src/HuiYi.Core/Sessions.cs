@@ -425,11 +425,19 @@ public sealed partial class SessionStore
     });
 
     /// The user named a voice ("" = plain 发言人 N, turning down the AI's guess).
-    public void SetVoiceName(string id, int voice, string name) => Mutate(id, s =>
+    public void SetVoiceName(string id, int voice, string name) => TrySetVoiceName(id, voice, name, _ => true);
+
+    internal bool TrySetVoiceName(string id, int voice, string name, Func<Session, bool> canApply)
     {
-        s.VoiceNames ??= new();
-        s.VoiceNames[voice.ToString()] = name.Trim();
-    });
+        var applied = false;
+        MutateIfChanged(id, s =>
+        {
+            if (!canApply(s)) return false;
+            (s.VoiceNames ??= new())[voice.ToString()] = name.Trim();
+            return applied = true;
+        });
+        return applied;
+    }
 
     /// Reassigns a single transcript line to another speaker ("me", an existing voice id, or a newly
     /// created named speaker when `voice` is null and `newSpeakerName` is provided). Returns true if changed.
@@ -697,6 +705,39 @@ public sealed partial class SessionStore
         foreach (var id in ids) SaveNow(id);
     }
 
+    internal Session? SaveExtractedVoiceVectors(string id, IReadOnlyDictionary<string, (string Name, float[] Vector)> extracted)
+    {
+        var changed = false;
+        Session? snapshot;
+        lock (gate)
+        {
+            var s = sessions.FirstOrDefault(value => value.Id == id);
+            if (s == null || LiveId == id) return null;
+            var previous = s.VoiceVectors;
+            var next = previous == null ? new Dictionary<string, float[]>() : new(previous);
+            foreach (var (key, sample) in extracted)
+            {
+                if (VoiceHistoryLearning.StoredLabel(s, key) != sample.Name
+                    || next.GetValueOrDefault(key) is { } existing && VoiceLibrary.Normalize(existing) != null) continue;
+                next[key] = sample.Vector;
+                changed = true;
+            }
+            if (changed)
+            {
+                s.VoiceVectors = next;
+                try { WriteSessionLocked(id, s); }
+                catch
+                {
+                    s.VoiceVectors = previous;
+                    throw;
+                }
+            }
+            snapshot = Snapshot(id);
+        }
+        if (changed) Changed?.Invoke();
+        return snapshot;
+    }
+
     public void SaveNow(string id)
     {
         lock (gate)
@@ -705,17 +746,21 @@ public sealed partial class SessionStore
             if (s == null) return;
             try
             {
-                Directory.CreateDirectory(Folder(id));
-                var file = Path.Combine(Folder(id), "session.json");
-                File.WriteAllText(file + ".tmp", LocalSessionJson(s));
-                File.Move(file + ".tmp", file, true);
-                dirty.Remove(id);
+                WriteSessionLocked(id, s);
             }
             catch (Exception e)
             {
                 Log.Debug($"store: save failed {e.GetType().Name}");
             }
         }
+    }
+    private void WriteSessionLocked(string id, Session s)
+    {
+        Directory.CreateDirectory(Folder(id));
+        var file = Path.Combine(Folder(id), "session.json");
+        File.WriteAllText(file + ".tmp", LocalSessionJson(s));
+        File.Move(file + ".tmp", file, true);
+        dirty.Remove(id);
     }
 }
 

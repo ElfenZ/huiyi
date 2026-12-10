@@ -14,9 +14,10 @@ public sealed class VoiceLibraryWindow : Window
     private readonly TextBlock statsText;
     private readonly StackPanel listPanel = new() { Margin = new Thickness(20, 14, 20, 18) };
 
-    public VoiceLibraryWindow(AppModel model) : this(model.Voices) { }
+    public VoiceLibraryWindow(AppModel model) : this(model.Voices,
+        owner => new VoiceHistoryWindow(new(model.Store, model.Voices), model.Models, owner).ShowDialog()) { }
 
-    internal VoiceLibraryWindow(VoiceLibrary voices)
+    internal VoiceLibraryWindow(VoiceLibrary voices, Action<Window>? learn = null)
     {
         this.voices = voices;
         DesktopTheme.Attach(this);
@@ -93,6 +94,14 @@ public sealed class VoiceLibraryWindow : Window
             Padding = new Thickness(20, 11, 20, 11),
         };
         var footerDock = new DockPanel();
+        if (learn != null)
+        {
+            var history = UiText.Bind(new Button { Style = (Style)FindResource("Btn"), Margin = new(0, 0, 8, 0) },
+                (nameof(ContentControl.Content), () => L.T("从历史会议学习声纹")));
+            history.Click += (_, _) => learn(this);
+            DockPanel.SetDock(history, Dock.Left);
+            footerDock.Children.Add(history);
+        }
         var closeBtn = UiText.Bind(new Button
         {
             Style = (Style)FindResource("Btn"),

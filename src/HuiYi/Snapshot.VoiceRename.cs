@@ -57,9 +57,9 @@ public static partial class Snapshot
                     Click(save);
                     Check(dialog.IsVisible && TextIsVisible(dialog, "请输入声纹名称。"), "Blank name shows an inline error and keeps the modal open.");
                     field.Text = "  miNA cHen  ";
-                    Click(save);
-                    Check(dialog.IsVisible && TextIsVisible(dialog, "已有其他声纹使用此名称。") && File.ReadAllText(file) == before,
-                        "A case-insensitive collision shows an inline error and leaves the file untouched.");
+                    ConfirmMerge(dialog, save, confirm: false, "03-merge-cancel-zh-cn");
+                    Check(dialog.IsVisible && File.ReadAllText(file) == before,
+                        "Cancelling the case-insensitive merge leaves both library entries untouched.");
                     field.Text = "  林晓（产品）  ";
                     Click(save);
                 });
@@ -77,11 +77,11 @@ public static partial class Snapshot
                 Edit(library, other.Name, (dialog, field) =>
                 {
                     field.Text = "林晓（产品）";
-                    Click(Buttons(dialog, "保存").Single());
-                    Check(TextIsVisible(dialog, "已有其他声纹使用此名称。"), "The narrow English modal displays the collision message.");
-                    Save(dialog, folder, "05-collision-en-narrow", keepOpen: true);
-                    Click(Buttons(dialog, "取消").Single());
+                    ConfirmMerge(dialog, Buttons(dialog, "保存").Single(), confirm: true, "05-collision-en-narrow");
                 });
+                var merged = new VoiceLibrary(file).Profiles.Single();
+                Check(voices.Count == 1 && merged.Id == original.Id && merged.Samples == 2,
+                    "Confirming the merge saves one profile under the existing name and ID.");
             }
             finally { library.Close(); }
         }
@@ -91,6 +91,34 @@ public static partial class Snapshot
             ReadingScale.Interface.Factor = scale;
         }
         File.WriteAllLines(Path.Combine(folder, "checks.txt"), steps);
+
+        void ConfirmMerge(Window rename, Button save, bool confirm, string image)
+        {
+            Exception? failure = null;
+            var interaction = rename.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var confirmation = Application.Current.Windows.OfType<Dialog>().SingleOrDefault(d => d.Owner == rename && d.IsVisible);
+                try
+                {
+                    Check(confirmation != null && TextIsVisible(confirmation, "已有同名声纹，合并为一人？"),
+                        "The actual collision opens an owned confirmation with the localized prompt.");
+                    Save(confirmation!, folder, image, keepOpen: true);
+                    var action = Buttons(confirmation!, confirm ? "合并" : "取消").Single();
+                    // Use real Button.OnClick semantics so the IsCancel command runs as it does for the user.
+                    var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(action);
+                    var invoke = (System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!;
+                    invoke.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    confirmation?.Close();
+                }
+            }), DispatcherPriority.ApplicationIdle);
+            Click(save);
+            if (interaction.Abort()) throw new InvalidOperationException("Saving a duplicate did not open its confirmation.");
+            if (failure != null) throw new InvalidOperationException("Voice merge confirmation failed.", failure);
+        }
 
         void Edit(Window library, string originalName, Action<Window, TextBox> exercise)
         {

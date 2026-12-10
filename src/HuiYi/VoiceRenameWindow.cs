@@ -61,7 +61,16 @@ internal sealed class VoiceRenameWindow : Window
             ("Content", () => L.T("保存")));
         save.Click += (_, _) =>
         {
-            var result = voices.RenameWithResult(profile.Id, name.Text);
+            var result = voices.RenameWithResult(profile.Id, name.Text, out var duplicateId);
+            if (result == VoiceRenameResult.DuplicateName && duplicateId != null)
+            {
+                if (!Dialog.Confirm(this, L.T("声纹改名"), L.T("已有同名声纹，合并为一人？"), L.T("合并")))
+                {
+                    name.Focus();
+                    return;
+                }
+                result = voices.Merge(profile.Id, duplicateId) ? VoiceRenameResult.Saved : VoiceRenameResult.SaveFailed;
+            }
             if (result == VoiceRenameResult.Saved)
             {
                 DialogResult = true;
@@ -70,7 +79,6 @@ internal sealed class VoiceRenameWindow : Window
             var message = result switch
             {
                 VoiceRenameResult.EmptyName => "请输入声纹名称。",
-                VoiceRenameResult.DuplicateName => "已有其他声纹使用此名称。",
                 VoiceRenameResult.NotFound => "此声纹已不存在，请返回声纹库。",
                 _ => "保存失败，请检查数据目录的写入权限后重试。",
             };

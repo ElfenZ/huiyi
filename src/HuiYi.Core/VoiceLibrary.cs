@@ -64,7 +64,17 @@ public sealed class VoiceLibrary
     }
 
     /// Enrolls a normalized voiceprint embedding under `name`. If `name` already exists, merges by running average.
-    public VoiceProfile? Enroll(string name, float[] embedding, float[]? centered = null)
+    public VoiceProfile? Enroll(string name, float[] embedding, float[]? centered = null) => EnrollCore(name, embedding, centered, null);
+
+    internal HashSet<VoiceHistoryKey> LearnedHistory()
+    {
+        lock (gate) return VoiceHistoryLedger.Read(path).Learned.ToHashSet();
+    }
+
+    internal bool EnrollHistory(VoiceHistoryKey key, string name, float[] embedding, float[]? centered) =>
+        EnrollCore(name, embedding, centered, key) != null;
+
+    private VoiceProfile? EnrollCore(string name, float[] embedding, float[]? centered, VoiceHistoryKey? history)
     {
         var clean = (name ?? "").Trim();
         if (clean.Length == 0 || embedding == null || embedding.Length == 0) return null;
@@ -75,6 +85,8 @@ public sealed class VoiceLibrary
         VoiceProfile result;
         lock (gate)
         {
+            var ledger = history != null ? VoiceHistoryLedger.Read(path) : null;
+            if (history != null && ledger!.Learned.Contains(history)) return null;
             var original = profiles;
             profiles = new(profiles);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Name, clean, StringComparison.CurrentCultureIgnoreCase));
@@ -82,19 +94,13 @@ public sealed class VoiceLibrary
             {
                 var index = profiles.IndexOf(existing);
                 profiles[index] = existing = Clone(existing);
-                var weight = Math.Clamp(existing.Samples, 1, 10);
-                var merged = new float[norm.Length];
-                for (var i = 0; i < norm.Length; i++)
-                    merged[i] = existing.Embedding[i] * weight + norm[i];
-                existing.Embedding = Normalize(merged) ?? norm;
+                existing.Embedding = WeightedCentroid(existing.Embedding, existing.Samples, norm, 1);
                 existing.Samples = Math.Min(existing.Samples + 1, 100);
                 if (centeredNorm != null)
                 {
                     if (existing.Centered is { } previous && previous.Length == centeredNorm.Length)
                     {
-                        var weightCentered = Math.Clamp(existing.CenteredSamples ?? 1, 1, 10);
-                        var sum = centeredNorm.Select((x, i) => x + previous[i] * weightCentered).ToArray();
-                        existing.Centered = Normalize(sum) ?? centeredNorm;
+                        existing.Centered = WeightedCentroid(previous, existing.CenteredSamples ?? 1, centeredNorm, 1);
                         existing.CenteredSamples = Math.Min((existing.CenteredSamples ?? 1) + 1, 100);
                     }
                     else
@@ -123,10 +129,19 @@ public sealed class VoiceLibrary
                 profiles.Add(created);
                 result = Clone(created);
             }
-            if (!SaveLocked())
+            try
+            {
+                if (history != null) ledger!.SaveEnrollment(path, history, profiles);
+                else if (!SaveLocked())
+                {
+                    profiles = original;
+                    return null;
+                }
+            }
+            catch
             {
                 profiles = original;
-                return null;
+                throw;
             }
         }
         Changed?.Invoke();
@@ -135,8 +150,11 @@ public sealed class VoiceLibrary
 
     public bool Rename(string id, string newName) => RenameWithResult(id, newName) == VoiceRenameResult.Saved;
 
-    public VoiceRenameResult RenameWithResult(string id, string newName)
+    public VoiceRenameResult RenameWithResult(string id, string newName) => RenameWithResult(id, newName, out _);
+
+    public VoiceRenameResult RenameWithResult(string id, string newName, out string? duplicateId)
     {
+        duplicateId = null;
         var clean = (newName ?? "").Trim();
         if (clean.Length == 0) return VoiceRenameResult.EmptyName;
         lock (gate)
@@ -144,8 +162,12 @@ public sealed class VoiceLibrary
             var hit = profiles.FirstOrDefault(p => p.Id == id);
             if (hit == null) return VoiceRenameResult.NotFound;
             if (hit.Name == clean) return VoiceRenameResult.Saved;
-            if (profiles.Any(p => p.Id != id && string.Equals(p.Name.Trim(), clean, StringComparison.CurrentCultureIgnoreCase)))
+            var duplicate = profiles.FirstOrDefault(p => p.Id != id && string.Equals(p.Name.Trim(), clean, StringComparison.CurrentCultureIgnoreCase));
+            if (duplicate != null)
+            {
+                duplicateId = duplicate.Id;
                 return VoiceRenameResult.DuplicateName;
+            }
 
             var previousName = hit.Name;
             var previousUpdate = hit.UpdatedAt;
@@ -160,6 +182,56 @@ public sealed class VoiceLibrary
         }
         Changed?.Invoke();
         return VoiceRenameResult.Saved;
+    }
+
+    /// Combines two library entries, retaining the target's ID and name.
+    public bool Merge(string fromId, string intoId)
+    {
+        if (fromId == intoId) return false;
+        lock (gate)
+        {
+            var source = profiles.Find(p => p.Id == fromId);
+            var target = profiles.Find(p => p.Id == intoId);
+            if (source == null || target == null || source.Embedding.Length != target.Embedding.Length) return false;
+
+            var merged = Clone(target);
+            merged.Embedding = WeightedCentroid(target.Embedding, target.Samples, source.Embedding, source.Samples);
+            merged.Samples = AddSamples(source.Samples, target.Samples);
+            if (source.Centered is { } centered && centered.Length == merged.Embedding.Length)
+            {
+                if (target.Centered is { } previous && previous.Length == centered.Length)
+                {
+                    merged.Centered = WeightedCentroid(previous, target.CenteredSamples ?? 1, centered, source.CenteredSamples ?? 1);
+                    merged.CenteredSamples = AddSamples(source.CenteredSamples ?? 1, target.CenteredSamples ?? 1);
+                }
+                else
+                {
+                    merged.Centered = centered.ToArray();
+                    merged.CenteredSamples = source.CenteredSamples;
+                }
+            }
+            merged.UpdatedAt = DateTime.UtcNow;
+            var original = profiles;
+            profiles = original.Where(p => p != source).Select(p => p == target ? merged : p).ToList();
+            if (!SaveLocked())
+            {
+                profiles = original;
+                return false;
+            }
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    private static int AddSamples(int a, int b) => (int)Math.Min((long)a + b, 100);
+
+    private static float[] WeightedCentroid(float[] previous, int previousSamples, float[] incoming, int incomingSamples)
+    {
+        var a = Math.Clamp(previousSamples, 1, 10);
+        var b = Math.Clamp(incomingSamples, 1, 10);
+        var sum = new float[previous.Length];
+        for (var i = 0; i < sum.Length; i++) sum[i] = previous[i] * a + incoming[i] * b;
+        return Normalize(sum) ?? incoming;
     }
 
     public bool Remove(string id)

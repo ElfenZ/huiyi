@@ -69,7 +69,17 @@ public sealed class SpeakersWindow : Window
             Padding = new Thickness(14, 6, 14, 6),
         };
         libraryBtn.Click += (_, _) => ShowVoiceLibraryDialog();
-        footer.Children.Add(libraryBtn);
+        var tools = new WrapPanel { Children = { libraryBtn } };
+        var meetingVoices = UiText.Bind(new Button { Style = (Style)FindResource("Btn"), Margin = new(8, 0, 8, 0),
+            IsEnabled = model.Store.LiveId != sessionId }, (nameof(ContentControl.Content), () => L.T("本场声纹")));
+        meetingVoices.Click += (_, _) =>
+        {
+            new MeetingVoiceWindow(new(model.Store, model.Voices), model.Models, SessionId, this).ShowDialog();
+            RefreshSpeakers();
+        };
+        tools.Children.Add(meetingVoices);
+        Grid.SetColumnSpan(tools, 2);
+        footer.Children.Add(tools);
         var close = UiText.Bind(new Button
         {
             Style = (Style)FindResource("Btn"), HorizontalAlignment = HorizontalAlignment.Right,

@@ -2106,9 +2106,6 @@
   <data name="正确写法" xml:space="preserve">
     <value>正确写法</value>
   </data>
-  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
-    <value>比如：伊丽静、Kubernetes、网关</value>
-  </data>
   <data name="所属范围" xml:space="preserve">
     <value>所属范围</value>
   </data>
@@ -2132,6 +2129,9 @@
   </data>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>已写入目标词库，原词条未能移除。请重试。</value>
+  </data>
+  <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
+    <value>比如：伊丽静、Kubernetes、网关</value>
   </data>
   <data name="常被听成" xml:space="preserve">
     <value>常被听成</value>
@@ -2319,9 +2319,6 @@
   <data name="翻译源" xml:space="preserve">
     <value>翻译源</value>
   </data>
-  <data name="自动（推荐）" xml:space="preserve">
-    <value>自动（推荐）</value>
-  </data>
   <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
     <value>自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。</value>
   </data>
@@ -2330,6 +2327,9 @@
   </data>
   <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
     <value>删除后，翻译源将切换为自动。</value>
+  </data>
+  <data name="自动（推荐）" xml:space="preserve">
+    <value>自动（推荐）</value>
   </data>
   <data name="腾讯交互翻译" xml:space="preserve">
     <value>腾讯交互翻译</value>
@@ -3476,6 +3476,108 @@
   </data>
   <data name="声纹库管理" xml:space="preserve">
     <value>声纹库管理</value>
+  </data>
+  <data name="从历史会议学习声纹" xml:space="preserve">
+    <value>从历史会议学习声纹</value>
+  </data>
+  <data name="开始学习" xml:space="preserve">
+    <value>开始学习</value>
+  </data>
+  <data name="学习进度" xml:space="preserve">
+    <value>学习进度</value>
+  </data>
+  <data name="正在停止学习…" xml:space="preserve">
+    <value>正在停止学习…</value>
+  </data>
+  <data name="停止学习" xml:space="preserve">
+    <value>停止学习</value>
+  </data>
+  <data name="正在扫描历史会议…" xml:space="preserve">
+    <value>正在扫描历史会议…</value>
+  </data>
+  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
+    <value>无法读取声纹学习记录，请检查数据目录后重试。</value>
+  </data>
+  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
+    <value>将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议</value>
+  </data>
+  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
+    <value>{0} 场无音频或无命名，已跳过。</value>
+  </data>
+  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
+    <value>{0} · {1} 场 · {2} 秒</value>
+  </data>
+  <data name="没有待学习的声纹。" xml:space="preserve">
+    <value>没有待学习的声纹。</value>
+  </data>
+  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
+    <value>已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条</value>
+  </data>
+  <data name="本场声纹" xml:space="preserve">
+    <value>本场声纹</value>
+  </data>
+  <data name="采用所选姓名" xml:space="preserve">
+    <value>采用所选姓名</value>
+  </data>
+  <data name="开始学习和比对" xml:space="preserve">
+    <value>开始学习和比对</value>
+  </data>
+  <data name="正在检查本场声纹…" xml:space="preserve">
+    <value>正在检查本场声纹…</value>
+  </data>
+  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
+    <value>将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人</value>
+  </data>
+  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
+    <value>{0} 人没有声纹向量，也没有本机录音。</value>
+  </data>
+  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
+    <value>{0} 人没有足够长的语音片段。</value>
+  </data>
+  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
+    <value>缺少声纹模型。请在设置中安装；现在只能使用已有向量。</value>
+  </data>
+  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
+    <value>已取消，未写入声纹或姓名。</value>
+  </data>
+  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
+    <value>无法处理本场声纹，请检查会议、录音或数据目录。</value>
+  </data>
+  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
+    <value>已处理 {0}/{1} 位发言人</value>
+  </data>
+  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
+    <value>已学习 {0} 人 · 跳过 {1} 人</value>
+  </data>
+  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
+    <value>没有达到匹配阈值的姓名建议。</value>
+  </data>
+  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
+    <value>只采用你确认的姓名；不勾选即可忽略。</value>
+  </data>
+  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
+    <value>发言人 {0}：可能是 {1}（达到匹配阈值）</value>
+  </data>
+  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
+    <value>已采用 {0}/{1} 个姓名。</value>
+  </data>
+  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
+    <value>缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。</value>
+  </data>
+  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
+    <value>已停止。下次学习将跳过已完成的声纹。</value>
+  </data>
+  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
+    <value>声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。</value>
+  </data>
+  <data name="已有声纹向量" xml:space="preserve">
+    <value>已有声纹向量</value>
+  </data>
+  <data name="需要从录音提取" xml:space="preserve">
+    <value>需要从录音提取</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>已有同名声纹，合并为一人？</value>
   </data>
   <data name="{0} 人" xml:space="preserve">
     <value>{0} 人</value>

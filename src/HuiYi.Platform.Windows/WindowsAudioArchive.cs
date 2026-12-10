@@ -135,6 +135,39 @@ public static class WindowsAudioArchive
         }
     }
 
+    public sealed class VoiceClipReader : VoiceHistoryLearning.IAudio
+    {
+        private readonly WaveStream source;
+
+        public VoiceClipReader(string path)
+        {
+            EnsureMediaFoundation();
+            source = OpenRecording(path);
+        }
+
+        public float[] Read(double start, double seconds, CancellationToken token)
+        {
+            const int rate = 16000;
+            if (start >= source.TotalTime.TotalSeconds) return [];
+            var length = (int)Math.Ceiling(Math.Min(seconds, source.TotalTime.TotalSeconds - start) * rate);
+            source.CurrentTime = TimeSpan.FromSeconds(start);
+            using var pcm = new MediaFoundationResampler(source, new WaveFormat(rate, 16, 1));
+            var samples = new float[length];
+            var buffer = new byte[4096];
+            var offset = 0;
+            while (offset < length)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = pcm.Read(buffer, 0, Math.Min(buffer.Length, (length - offset) * 2));
+                if (count < 2) break;
+                for (int i = 0; i + 1 < count; i += 2) samples[offset++] = BitConverter.ToInt16(buffer, i) / 32768f;
+            }
+            return offset == length ? samples : samples[..offset];
+        }
+
+        public void Dispose() => source.Dispose();
+    }
+
     private const int AacBitRate = 48_000;
 
     private static void EncodeAac(IWaveProvider pcm, string path) =>
