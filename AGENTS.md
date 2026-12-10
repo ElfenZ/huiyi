@@ -14,7 +14,7 @@
 
 ## macOS (in progress)
 
-`src/HuiYi.Platform.Mac` is the Mac's `HuiYi.Platform.Windows`: what the Mac plays through a Core Audio process tap (macOS 14.2+), the microphone through a HAL IOProc, keys in the Keychain, files under `~/Library/Application Support/HuiYi` (`Local/` inside it for models and the log). The native half is Swift in `Native/`, built into `libhuiyi_macaudio.dylib` (arm64 + x86_64) by the project on a Mac and reached by P/Invoke. No Mac UI yet. Things that bite: a .NET host must hand HAL notifications to the HAL's own thread (`kAudioHardwarePropertyRunLoop`), or the tap stalls ~90 s and stays silent; capture needs an app bundle with `NSAudioCaptureUsageDescription` / `NSMicrophoneUsageDescription`, and the first start blocks until the user answers, so never on the UI thread; the microphone is asked for (AVCaptureDevice) before its device starts; an ad-hoc signed build is asked again after every rebuild. coreaudiod can keep an input device "running" for a client that is gone; then every app's start of it waits ~10 s and fails with 'stop' until coreaudiod restarts: `hy_mic_start` returns 'ghst' for it (`MacCaptureFailure.DeviceStuck`, `MacAudioDevices.IsStuck`), so the user can be told to reboot instead of seeing a code.
+`src/HuiYi.Platform.Mac` is the Mac's `HuiYi.Platform.Windows`: what the Mac plays through a Core Audio process tap (macOS 14.2+), the microphone through a HAL IOProc, keys in the Keychain, files under `~/Library/Application Support/HuiYi` (`Local/` inside it for models and the log). The native half is Swift in `Native/`, built into `libhuiyi_macaudio.dylib` (arm64 + x86_64) by the project on a Mac and reached by P/Invoke. `src/HuiYi.Mac` is the Mac app (Avalonia 12, a menu-bar app with no Dock icon unless a normal window is open), designed in `docs/superpowers/specs/2026-12-10-mac-app-design.md`: `MacAppModel` is `AppModel` with the Mac's audio, kept member for member so changes carry over; each window ports its Windows namesake (same names, same parts); colours are in `App.axaml` and `Palette.cs` (not `Theme`, which Avalonia windows already have). The live panel and the subtitles must never take focus from the meeting app: `FloatingWindow` swaps the window's class for an `AvnPanel` subclass that never becomes key or main and calls `_setPreventsActivation:` (changing the style mask alone still activates the app on a click). Things that bite: a .NET host must hand HAL notifications to the HAL's own thread (`kAudioHardwarePropertyRunLoop`), or the tap stalls ~90 s and stays silent; capture needs an app bundle with `NSAudioCaptureUsageDescription` / `NSMicrophoneUsageDescription`, and the first start blocks until the user answers, so never on the UI thread; the microphone is asked for (AVCaptureDevice) before its device starts; an ad-hoc signed build is asked again after every rebuild. coreaudiod can keep an input device "running" for a client that is gone; then every app's start of it waits ~10 s and fails with 'stop' until coreaudiod restarts: `hy_mic_start` returns 'ghst' for it (`MacCaptureFailure.DeviceStuck`, `MacAudioDevices.IsStuck`), so the user can be told to reboot instead of seeing a code.
 
 ## Design
 
@@ -30,10 +30,11 @@ dotnet run --project tools/HuiYi.Cli -- loopback <audio file>
 powershell -File scripts/package.ps1
 ```
 
-On a Mac (`.NET 8 SDK` and the Xcode command line tools):
+On a Mac (the .NET 10 SDK, whose C# compiler Avalonia 12's XAML generator needs, with the .NET 8 runtime, and the Xcode command line tools):
 
 ```bash
 dotnet build HuiYi.Mac.sln
+scripts/mac-app.sh                                   # HuiYi.app in artifacts/mac-app, started; any app switches after it
 dotnet test tests/HuiYi.Tests                        # Core + Mac platform; `#if WINDOWS` marks Windows-only tests
 scripts/mac-cli.sh loopback <audio file>             # huiyi-cli in an app bundle, so macOS can ask for permission
 dotnet build tests/HuiYi.Tests -p:HuiYiPlatform=windows -p:EnableWindowsTargeting=true   # does Windows still build?
@@ -43,7 +44,7 @@ dotnet build tests/HuiYi.Tests -p:HuiYiPlatform=windows -p:EnableWindowsTargetin
 
 Run the app and check the behaviour, not just the build. Use `huiyi-cli loopback` with a clip to drive the real capture path, read `%LOCALAPPDATA%\HuiYi\debug.log`. To check the UI without taking over the desktop, run the app with `--snapshot <folder>`: every window renders to PNG off screen (the capture-proof ones too); `--feed <audio>` listens to a file instead of the PC. VB-CABLE, a real meeting and a real voice need a person.
 
-On a Mac, `huiyi-cli` (`tools/HuiYi.Cli/Program.Mac.cs`) has `models`, `transcribe`, `listen`, `loopback`, `mic`, `both`, `mics` and `permissions`; run the ones that capture through `scripts/mac-cli.sh` (a plain Terminal works too, asking in Terminal's name). The debug log is `~/Library/Application Support/HuiYi/Local/debug.log`.
+On a Mac, `scripts/mac-app.sh` builds and starts the app as a bundle (needed for permissions); `--show setup|ready`, `--listen` and `--feed <audio>` work as on Windows, and `dotnet src/HuiYi.Mac/bin/Debug/net8.0/HuiYi.dll --snapshot <folder> [--demo]` renders the windows off screen. `huiyi-cli` (`tools/HuiYi.Cli/Program.Mac.cs`) has `models`, `transcribe`, `listen`, `loopback`, `mic`, `both`, `mics` and `permissions`; run the ones that capture through `scripts/mac-cli.sh` (a plain Terminal works too, asking in Terminal's name). The debug log is `~/Library/Application Support/HuiYi/Local/debug.log`.
 
 ## Conventions
 
