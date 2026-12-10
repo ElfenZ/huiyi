@@ -4817,6 +4817,9 @@
   <data name="{0} · 编辑词条…" xml:space="preserve">
     <value>{0} · 編輯詞條…</value>
   </data>
+  <data name="候选来自过往会议的 AI 纪要，包括新词和新的误听写法。可先编辑，再勾选加入。识别、翻译和纪要会在所选范围内参考词条，原纪要不变。" xml:space="preserve">
+    <value>候選項目來自過往會議的 AI 紀要，包括新詞和新的誤聽寫法。可先編輯，再勾選加入。辨識、翻譯和紀要會在所選範圍內參考詞條，原紀要不變。</value>
+  </data>
   <data name="编辑要保存的条目，勾选后一起加入。纪要原文不会改动。" xml:space="preserve">
     <value>編輯要儲存的項目，勾選後一起加入。紀要原文不會變動。</value>
   </data>
@@ -5215,5 +5218,77 @@
   </data>
   <data name="无法继续此会议" xml:space="preserve">
     <value>無法繼續此會議</value>
+  </data>
+  <data name="翻译用的 AI 服务" xml:space="preserve">
+    <value>翻譯用的 AI 服務</value>
+  </data>
+  <data name="跟随默认 AI 服务" xml:space="preserve">
+    <value>跟隨預設 AI 服務</value>
+  </data>
+  <data name="定稿翻译和同传回说使用此服务；不单独指定时跟随默认服务。" xml:space="preserve">
+    <value>定稿翻譯和同步口譯回說使用此服務；未另外指定時使用預設服務。</value>
+  </data>
+  <data name="添加远程服务" xml:space="preserve">
+    <value>新增遠端服務</value>
+  </data>
+  <data name="尚未配置远程服务。" xml:space="preserve">
+    <value>尚未設定遠端服務。</value>
+  </data>
+  <data name="放弃未保存的远程服务修改？" xml:space="preserve">
+    <value>捨棄未儲存的遠端服務變更？</value>
+  </data>
+  <data name="删除 {0} 的远程服务配置和 API Key？" xml:space="preserve">
+    <value>刪除 {0} 的遠端服務設定和 API Key？</value>
+  </data>
+  <data name="使用此服务的识别选项将改用本机 SenseVoice。" xml:space="preserve">
+    <value>使用此服務的辨識選項將改用本機 SenseVoice。</value>
+  </data>
+  <data name="未就绪" xml:space="preserve">
+    <value>未就緒</value>
+  </data>
+  <data name="重置为 100%" xml:space="preserve">
+    <value>重設為 100%</value>
+  </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>無本機錄音</value>
+  </data>
+  <data name="有会议缺少录音。继续将新建一条不带录音的会议记录，原会议和录音仍保留。" xml:space="preserve">
+    <value>有會議缺少錄音。繼續將新增一筆不含錄音的會議記錄，原會議與錄音仍會保留。</value>
+  </data>
+  <data name="合并会新建一条记录，原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
+    <value>合併會新增一筆記錄，原會議與錄音仍會保留。合併後可產生新的紀要。</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>仍然合併（不含錄音）</value>
+  </data>
+  <data name="会议已合并，但录音未能拼接。原会议和录音仍保留。" xml:space="preserve">
+    <value>會議已合併，但無法拼接錄音。原會議與錄音仍會保留。</value>
+  </data>
+  <data name="下载 ffmpeg？" xml:space="preserve">
+    <value>下載 ffmpeg？</value>
+  </data>
+  <data name="下载并继续" xml:space="preserve">
+    <value>下載並繼續</value>
+  </data>
+  <data name="Windows 无法解码此文件。需下载约 {0} MB 的 ffmpeg 组件来提取音轨。" xml:space="preserve">
+    <value>Windows 無法解碼此檔案。需要下載約 {0} MB 的 ffmpeg 元件來擷取音軌。</value>
+  </data>
+  <data name="正在下载 ffmpeg…" xml:space="preserve">
+    <value>正在下載 ffmpeg…</value>
+  </data>
+  <data name="正在提取音轨…" xml:space="preserve">
+    <value>正在擷取音軌…</value>
+  </data>
+  <data name="未下载 ffmpeg。可重新导入并同意下载，或先将文件转换为 MP4、WAV 等常见格式。" xml:space="preserve">
+    <value>未下載 ffmpeg。可重新匯入並同意下載，或先將檔案轉為 MP4、WAV 等常見格式。</value>
+  </data>
+  <data name="无法启动 ffmpeg，请重试导入。" xml:space="preserve">
+    <value>無法啟動 ffmpeg，請重試匯入。</value>
+  </data>
+  <data name="提取音轨超时，请尝试较短的文件。" xml:space="preserve">
+    <value>擷取音軌逾時，請嘗試較短的檔案。</value>
+  </data>
+  <data name="ffmpeg 无法提取音轨。请确认文件可播放并含有音轨。" xml:space="preserve">
+    <value>ffmpeg 無法擷取音軌。請確認檔案可播放且含有音軌。</value>
   </data>
 </root>

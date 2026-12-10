@@ -41,11 +41,8 @@ public partial class SettingsWindow : Window
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
         RefreshSubtitleSize();
         model.SubtitleSizeChanged += RefreshSubtitleSize;
-        ReadScaleSlider.Value = ReadingScale.LivePanel.Factor * 100;
-        PropertyChangedEventManager.AddHandler(ReadingScale.LivePanel, LivePanelScaleChanged, nameof(ReadingScale.Factor));
-        InterfaceScaleBox.ItemsSource = Enumerable.Range(8, 13).Select(n => $"{n * 10}%");
-        InterfaceScaleBox.SelectedIndex = (int)Math.Round(ReadingScale.Interface.Factor * 10) - 8;
-        UiText.Set(ReadScaleText, "Text", () => L.F("实时面板文字大小  {0:0}%", ReadScaleSlider.Value));
+        LiveScaleEditor.Use(ReadingScale.LivePanel, model.SetLivePanelReadingScale);
+        InterfaceScaleEditor.Use(ReadingScale.Interface, model.SetInterfaceScale);
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;
         UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
@@ -153,6 +150,25 @@ public partial class SettingsWindow : Window
     private void FillMachines() => Fill(MachineBox,
         [(MachineTranslators.Auto, L.T("自动（推荐）")), (MachineTranslators.Ai, L.T("AI 大模型")), .. MachineTranslators.All.Select(e => (e.Id, L.T(e.Name)))], model.Settings.MachineTranslator);
 
+    private void FillTranslationProviders()
+    {
+        var was = loading;
+        loading = true;
+        var s = model.Settings;
+        Fill(TranslationProviderBox, [("", L.T("跟随默认 AI 服务")), .. s.Providers.Select(p => (p.Id, $"{p.Name} · {p.Model}"))],
+            s.TranslationProviderId ?? "", (DataTemplate)FindResource("DesktopPhraseComboText"));
+        if (TranslationProviderBox.Items[0] is ComboBoxItem follow)
+            UiText.Set(follow, "Content", () => L.T("跟随默认 AI 服务"));
+        loading = was;
+    }
+
+    private void TranslationProvider_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        model.Settings.TranslationProviderId = TagOf(TranslationProviderBox) is { Length: > 0 } id ? id : null;
+        model.SaveSettings();
+    }
+
     private void FillSpeakerDisplay() => Fill(SpeakerDisplayBox,
         [(nameof(SpeakerDisplayMode.Name), L.T("仅姓名")),
          (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
@@ -207,6 +223,7 @@ public partial class SettingsWindow : Window
         FillThemes();
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.Target);
         FillMachines();
+        FillTranslationProviders();
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
@@ -288,24 +305,6 @@ public partial class SettingsWindow : Window
     private void Font_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!loading && !syncingSubtitleSize) model.SetSubtitleSize(e.NewValue);
-    }
-
-    private void ReadScale_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (ReadScaleText == null) return;
-        UiText.Set(ReadScaleText, "Text", () => L.F("实时面板文字大小  {0:0}%", ReadScaleSlider.Value));
-        var factor = ReadScaleSlider.Value / 100.0;
-        if (loading || factor == ReadingScale.LivePanel.Factor) return;
-        model.SetLivePanelReadingScale(factor);
-    }
-
-    private void LivePanelScaleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
-        ReadScaleSlider.Value = ReadingScale.LivePanel.Factor * 100;
-
-    private void InterfaceScale_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (loading || InterfaceScaleBox.SelectedIndex < 0) return;
-        model.SetInterfaceScale((InterfaceScaleBox.SelectedIndex + 8) / 10.0);
     }
 
     private void ImportDelive_Click(object sender, RoutedEventArgs e)
@@ -553,6 +552,7 @@ public partial class SettingsWindow : Window
             (DataTemplate)FindResource("DesktopPhraseComboText"));
         if (s.Providers.Count == 0) ActiveBox.Items.Add(UiText.Bind(new ComboBoxItem { Content = L.T("还没有添加 AI 服务"), Tag = "", IsEnabled = false }, ("Content", () => L.T("还没有添加 AI 服务"))));
         if (s.Providers.Count == 0) ActiveBox.SelectedIndex = 0;
+        FillTranslationProviders();
         loading = was;
         LoadEditor(s.ActiveProvider());
     }
@@ -666,7 +666,8 @@ public partial class SettingsWindow : Window
         editing.Model = ModelBox.Text.Trim();
         if (KeyBox.Password.Trim() is { Length: > 0 } key) AIKey.Save(editing.Id, key);
         KeyBox.Clear();
-        model.SaveSettings();
+        model.SaveSettings(editing.Id);
+        FillTranslationProviders();
         return true;
     }
 
@@ -724,6 +725,7 @@ public partial class SettingsWindow : Window
         if (!Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), L.T("这个 AI 服务和它的 API key 会一起删除。"), L.T("删除"), danger: true)) return;
         AIKey.Remove(editing.Id);
         model.Settings.Providers.Remove(editing);
+        if (model.Settings.TranslationProviderId == editing.Id) model.Settings.TranslationProviderId = null;
         if (model.Settings.ActiveProviderId == editing.Id) model.Settings.ActiveProviderId = model.Settings.Providers.FirstOrDefault()?.Id;
         model.SaveSettings();
         model.Ai.Refresh();

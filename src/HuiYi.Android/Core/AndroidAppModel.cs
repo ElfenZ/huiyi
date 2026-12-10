@@ -24,6 +24,8 @@ public sealed class AndroidAppModel
     public AiClient Ai { get; }
     public ModelStore Models { get; }
     public TranslationService Translator { get; }
+    private readonly AiClient translationAi;
+    private string? translationAiProviderId;
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
     public VoiceLibrary Voices { get; }
@@ -85,7 +87,9 @@ public sealed class AndroidAppModel
         Ai = new AiClient { Provider = Settings.ActiveProvider };
         Ai.Refresh();
 
-        Translator = new TranslationService(Ai);
+        translationAi = Ai.CreateSibling(Settings.TranslationProvider);
+        translationAiProviderId = Settings.TranslationProvider()?.Id;
+        Translator = new TranslationService(translationAi);
         MyTemplates = NoteTemplates.LoadMine();
         Glossary = new Glossary();
         Voices = new VoiceLibrary();
@@ -130,14 +134,15 @@ public sealed class AndroidAppModel
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
-            Toast?.Invoke(Ai.Usable
-                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, Ai.Current?.Name)
+            Toast?.Invoke(translationAi.Usable
+                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, translationAi.Current?.Name)
                 : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
         });
 
         CleanupOrphanedRecordings();
         _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
+        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
         Sync.RequestAutoSync(2500);
     }
 
@@ -937,10 +942,20 @@ public sealed class AndroidAppModel
         });
     }
 
-    public void SaveSettings()
+    public void RefreshTranslationAi(string? editedProviderId = null)
+    {
+        var id = Settings.TranslationProvider()?.Id;
+        if (id == translationAiProviderId && (id == null || id != editedProviderId)) return;
+        translationAiProviderId = id;
+        translationAi.Refresh();
+        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
+    }
+
+    public void SaveSettings(string? editedProviderId = null)
     {
         Models.PreferChinaMirror = Settings.ChinaMirror;
         Settings.Save();
+        RefreshTranslationAi(editedProviderId);
         Ui(() => StateChanged?.Invoke());
     }
 

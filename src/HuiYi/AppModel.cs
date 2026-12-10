@@ -26,6 +26,8 @@ public sealed partial class AppModel
     public AiClient Ai { get; } = new();
     public ModelStore Models { get; } = new();
     public TranslationService Translator { get; }
+    private readonly AiClient translationAi;
+    private string? translationAiProviderId;
     public NotesEngine Notes { get; }
     public MeetingController? Meeting { get; private set; }
     public SpeakEngine? Speak { get; private set; }
@@ -118,7 +120,9 @@ public sealed partial class AppModel
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
         Ai.Refresh();
-        Translator = new TranslationService(Ai);
+        translationAi = Ai.CreateSibling(Settings.TranslationProvider);
+        translationAiProviderId = Settings.TranslationProvider()?.Id;
+        Translator = new TranslationService(translationAi);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
@@ -156,14 +160,15 @@ public sealed partial class AppModel
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
-            Toast?.Invoke(Ai.Usable
-                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, Ai.Current?.Name)
+            Toast?.Invoke(translationAi.Usable
+                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, translationAi.Current?.Name)
                 : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
         });
         if (!preview)
         {
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
+            if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
             if (ModelsReady) _ = EnsureRealtimeEngines();
             ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
@@ -622,9 +627,19 @@ public sealed partial class AppModel
         return removed;
     }
 
-    public void SaveSettings()
+    public void RefreshTranslationAi(string? editedProviderId = null)
+    {
+        var id = Settings.TranslationProvider()?.Id;
+        if (id == translationAiProviderId && (id == null || id != editedProviderId)) return;
+        translationAiProviderId = id;
+        translationAi.Refresh();
+        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
+    }
+
+    public void SaveSettings(string? editedProviderId = null)
     {
         Settings.Save();
+        RefreshTranslationAi(editedProviderId);
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;
         // Checking the system mic asks Windows about every audio device (half a second or more): only
         // when 同声传译 or its routing changed, not for every switch flipped in settings (issue #1).

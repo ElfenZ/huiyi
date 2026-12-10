@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HuiYi.Localization;
 
 namespace HuiYi.Tests;
@@ -150,6 +152,78 @@ public sealed class AiClientHttpTests : IDisposable
         Assert.True(extracted.Length <= 141);
     }
 
+    [Fact]
+    public void TranslationProvider_FollowsDefault_WhenMissingBlankOrDeleted()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("{}", HuiYi.Json.Options)!;
+        var first = ProviderPreset.Find("deepseek").Create();
+        var other = ProviderPreset.Find("deepseek").Create();
+        settings.Providers.AddRange([first, other]);
+        settings.ActiveProviderId = other.Id;
+        Assert.Null(settings.TranslationProviderId);
+        Assert.Same(other, settings.TranslationProvider());
+        settings.TranslationProviderId = " ";
+        Assert.Same(other, settings.TranslationProvider());
+        settings.TranslationProviderId = first.Id;
+        Assert.Same(first, settings.TranslationProvider());
+        settings.Providers.Remove(first);
+        Assert.Same(other, settings.TranslationProvider());
+    }
+
+    [Fact]
+    public async Task TranslationAndDefault_UseSeparateModelKeyAndCheckState_ForSamePreset()
+    {
+        var preset = ProviderPreset.Find("deepseek");
+        var normal = preset.Create();
+        var translation = preset.Create();
+        translation.Model = "deepseek-v4-pro";
+        Assert.NotEqual(normal.Id, translation.Id);
+        Assert.True(AIKey.Save(normal.Id, "default-test"));
+        Assert.True(AIKey.Save(translation.Id, "translation-test"));
+        AIKey.Backend = keyStore; // Verify persisted key lookup, not just AIKey's cache.
+        var original = new AppSettings { Providers = [normal, translation], ActiveProviderId = normal.Id, TranslationProviderId = translation.Id };
+        var serialized = JsonSerializer.Serialize(original, HuiYi.Json.Options);
+        Assert.DoesNotContain("default-test", serialized);
+        Assert.DoesNotContain("translation-test", serialized);
+        var settings = JsonSerializer.Deserialize<AppSettings>(serialized, HuiYi.Json.Options)!;
+        Assert.Equal(2, settings.Providers.Count);
+        var seen = new List<(string? Key, JsonObject Body)>();
+        using var http = AiClient.CreateDefaultHttpClient(new AsyncStubHandler(async req =>
+        {
+            var body = JsonNode.Parse(await req.Content!.ReadAsStringAsync())!.AsObject();
+            seen.Add((req.Headers.Authorization?.Parameter, body));
+            return req.Headers.Authorization?.Parameter == "default-test"
+                ? JsonResponse(HttpStatusCode.Unauthorized, "{}")
+                : JsonResponse(HttpStatusCode.OK, """{"choices":[{"message":{"content":"Bonjour"},"finish_reason":"stop"}]}""");
+        }));
+        var ai = new AiClient(http) { Provider = settings.ActiveProvider };
+        var translationAi = ai.CreateSibling(settings.TranslationProvider);
+        var translator = new TranslationService(translationAi) { Catalog = [] };
+        await ai.Check();
+        Assert.Equal(AiClient.KeyState.Invalid, ai.State);
+        Assert.Equal(AiClient.KeyState.Unchecked, translationAi.State);
+        await translationAi.Check();
+        Assert.Equal(AiClient.KeyState.Ok, translationAi.State);
+        foreach (var kind in new[] { TranslationService.Kind.Sentence, TranslationService.Kind.Speak })
+            Assert.Equal("Bonjour", await translator.Translate("Hello", "en", "fr", kind));
+        Assert.Equal(new[] { "default-test", "translation-test", "translation-test", "translation-test" }, seen.Select(r => r.Key));
+        Assert.Equal(normal.Model, seen[0].Body["model"]!.GetValue<string>());
+        Assert.All(seen.Skip(1), request => Assert.Equal(translation.Model, request.Body["model"]!.GetValue<string>()));
+        Assert.All(seen, request =>
+        {
+            Assert.False(request.Body.ContainsKey("max_tokens"));
+            Assert.False(request.Body.ContainsKey("max_completion_tokens"));
+            Assert.Equal("disabled", request.Body["thinking"]!["type"]!.GetValue<string>());
+        });
+        Assert.All(seen.Skip(2), request =>
+        {
+            var messages = request.Body["messages"]!.AsArray();
+            Assert.Equal("system", messages[0]!["role"]!.GetValue<string>());
+            Assert.Contains("Subtitle: Hello", messages[0]!["content"]!.GetValue<string>());
+            Assert.Equal("Translate.", messages[1]!["content"]!.GetValue<string>());
+        });
+    }
+
     private static HttpResponseMessage JsonResponse(HttpStatusCode code, string json) =>
         new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
@@ -157,6 +231,11 @@ public sealed class AiClientHttpTests : IDisposable
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class AsyncStubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request);
     }
 
     private sealed class InMemoryKeyStore : IKeyStore

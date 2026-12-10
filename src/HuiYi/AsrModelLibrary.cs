@@ -5,12 +5,14 @@ using HuiYi.Speech;
 
 namespace HuiYi.App;
 
-internal sealed class AsrModelLibrary : StackPanel
+internal sealed partial class AsrModelLibrary : StackPanel
 {
     private readonly AppModel model;
     private readonly bool setup;
     private readonly StackPanel local = new();
-    private readonly Dictionary<string, (Expander Row, TextBlock State, AsrRouteForm Form, Button? Select)> providers = new();
+    private readonly StackPanel remote = new();
+    internal TabControl? LibraryTabs { get; }
+    private readonly Dictionary<string, (Expander Row, TextBlock State, AsrRouteForm Form)> providers = new();
     private CancellationTokenSource? download;
     private AsrModel? downloading;
     private int percent;
@@ -18,8 +20,9 @@ internal sealed class AsrModelLibrary : StackPanel
     private string? downloadError;
     private TextBlock? fallbackHint;
     internal event Action? Changed;
-    internal bool Busy => download != null || providers.Values.Any(p => p.Form.IsBusy);
-    internal AsrRouteForm? ExpandedForm => providers.Values.FirstOrDefault(p => p.Row.IsExpanded).Form;
+    internal bool Busy => download != null || providers.Values.Any(p => p.Form.IsBusy) || remoteForms.Values.Any(p => p.Form.IsBusy);
+    internal AsrRouteForm? ExpandedForm => setup ? providers.Values.FirstOrDefault(p => p.Row.IsExpanded).Form
+        : editingProvider is { } id ? remoteForms[id].Form : null;
     internal bool HasOtherDraft(string choice) => providers.Any(p => p.Value.Row.IsExpanded &&
         (p.Value.Form.IsEdited || p.Key != ProviderId(choice)));
 
@@ -28,14 +31,34 @@ internal sealed class AsrModelLibrary : StackPanel
         this.model = model;
         this.setup = setup;
         Children.Add(Text("模型库", DesktopType.Label, strong: true));
-        Children.Add(Section("本机"));
-        Children.Add(local);
-        if (localPreferences != null) Children.Add(localPreferences);
-        Children.Add(Section("远程"));
-        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
-        foreach (var id in providerIds) AddProvider(id);
-        if (!setup)
+        var localPage = new StackPanel();
+        localPage.Children.Add(local);
+        if (localPreferences != null) localPage.Children.Add(localPreferences);
+        if (setup)
         {
+            Children.Add(Section("本机"));
+            Children.Add(localPage);
+            Children.Add(Section("远程"));
+            Children.Add(remote);
+        }
+        else
+        {
+            LibraryTabs = new TabControl
+            {
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new(0), Padding = new(0),
+            };
+            LibraryTabs.Items.Add(Page("本机", localPage));
+            LibraryTabs.Items.Add(Page("远程", remote));
+            LibraryTabs.SelectedIndex = 0;
+            Children.Add(LibraryTabs);
+        }
+        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
+        if (setup)
+            foreach (var id in providerIds) AddSetupProvider(id);
+        else
+        {
+            BuildRemoteSettings(providerIds);
             var fallback = new CheckBox { IsChecked = model.Settings.WindowsAsrFallback, FontSize = DesktopType.Label, Margin = new(0, 6, 0, 0) };
             // Content is a wrapping label; its binding localizes the text itself.
             fallback.Content = Text("远程失败时自动回退本机", DesktopType.Label);
@@ -47,10 +70,10 @@ internal sealed class AsrModelLibrary : StackPanel
                 if (!saved) fallback.IsChecked = model.Settings.WindowsAsrFallback;
                 error.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
             };
-            Children.Add(fallback);
-            Children.Add(error);
+            remote.Children.Add(fallback);
+            remote.Children.Add(error);
             fallbackHint = Text("尚无可用的本机回退模型。", DesktopType.Detail);
-            Children.Add(fallbackHint);
+            remote.Children.Add(fallbackHint);
         }
         Refresh();
     }
@@ -62,6 +85,16 @@ internal sealed class AsrModelLibrary : StackPanel
     {
         FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
     }, ("Text", () => L.T(key)));
+
+    private static TabItem Page(string key, FrameworkElement content)
+    {
+        content.Margin = new(0, 5, 0, 0);
+        return UiText.Bind(new TabItem
+        {
+            Style = (Style)Application.Current.FindResource("PageTab"),
+            FontSize = DesktopType.Label, Content = content,
+        }, ("Header", () => L.T(key)));
+    }
 
     private static TextBlock Section(string key)
     {
@@ -85,7 +118,7 @@ internal sealed class AsrModelLibrary : StackPanel
         Padding = new(10, 4, 10, 4), Margin = new(0, 0, 5, 0), MinHeight = 30,
     }, ("Content", () => L.T(key)));
 
-    private void AddProvider(string id)
+    private void AddSetupProvider(string id)
     {
         var backend = AsrBackends.Remote.Contains(id) ? id : AsrBackends.OpenAi;
         var form = new AsrRouteForm(model, id, setup);
@@ -96,24 +129,8 @@ internal sealed class AsrModelLibrary : StackPanel
         state.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         labels.Children.Add(state);
         body.Children.Add(form);
-        Button? select = null;
-        if (!setup && backend == AsrBackends.OpenAi)
-        {
-            select = Action("设为兼容接口预设", "GhostBtn");
-            select.Margin = new(0, 7, 0, 0);
-            var result = Text("设置未保存，请重试", DesktopType.Detail);
-            result.Visibility = Visibility.Collapsed;
-            select.Click += (_, _) =>
-            {
-                var saved = model.TrySelectOpenAiPreset(id);
-                result.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
-                Update();
-            };
-            body.Children.Add(select);
-            body.Children.Add(result);
-        }
         var row = new Expander { Header = labels, Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        providers.Add(id, (row, state, form, select));
+        providers.Add(id, (row, state, form));
         row.Expanded += (_, _) =>
         {
             foreach (var p in providers.Values.Where(p => p.Row != row)) p.Row.IsExpanded = false;
@@ -121,27 +138,34 @@ internal sealed class AsrModelLibrary : StackPanel
         };
         row.Collapsed += (_, _) => Changed?.Invoke();
         form.Changed += Update;
-        Children.Add(Card(row));
+        remote.Children.Add(Card(row));
     }
 
     private static TextBlock TextBlockForName() => new() { FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
 
-    internal FrameworkElement ProviderHeader(string id) => (FrameworkElement)providers[id].Row.Header;
+    internal FrameworkElement ProviderHeader(string id) => setup ? (FrameworkElement)providers[id].Row.Header
+        : configuredRows.TryGetValue(id, out var row) ? row : addRemote;
 
     internal void PreviewProvider(string? id)
     {
-        foreach (var (key, p) in providers) p.Row.IsExpanded = key == id;
+        if (id != null && LibraryTabs != null) LibraryTabs.SelectedIndex = 1;
+        if (setup)
+            foreach (var (key, p) in providers) p.Row.IsExpanded = key == id;
+        else
+            OpenRemoteEditor(id);
     }
 
     internal void ReloadImportedParameters()
     {
         foreach (var provider in providers.Values) provider.Form.ReloadImportedParameters();
+        foreach (var provider in remoteForms.Values) provider.Form.ReloadImportedParameters();
         Refresh();
     }
 
     internal void Localize()
     {
         foreach (var p in providers.Values) p.Form.Localize();
+        foreach (var p in remoteForms.Values) p.Form.Localize();
         Refresh();
     }
 
@@ -153,8 +177,8 @@ internal sealed class AsrModelLibrary : StackPanel
             var backend = AsrBackends.Remote.Contains(id) ? id : AsrBackends.OpenAi;
             var configured = model.IsAsrProviderReady(backend, backend == AsrBackends.OpenAi ? id : null);
             UiText.Set(p.State, "Text", () => L.T(configured ? "已配置" : "未配置"));
-            if (p.Select != null) p.Select.Visibility = configured && id != model.Settings.SelectedOpenAiPreset() ? Visibility.Visible : Visibility.Collapsed;
         }
+        if (!setup) RefreshRemoteSettings();
         if (fallbackHint != null)
             fallbackHint.Visibility = model.Settings.WindowsAsrFallback && !AsrModels.All.Any(m => model.Models.IsAsrReady(m.Model))
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -168,46 +192,67 @@ internal sealed class AsrModelLibrary : StackPanel
         {
             var target = info.Model;
             var deployed = model.Models.IsReady(target);
-            var content = new StackPanel();
-            content.Children.Add(Text(info.NameKey, DesktopType.Label, strong: true));
-            content.Children.Add(Text(info.DescKey, DesktopType.Detail));
-            var actions = new WrapPanel { Margin = new(0, 5, 0, 0) };
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            labels.Children.Add(Text(info.NameKey, DesktopType.Label, strong: true));
+            var description = Text(info.DescKey, DesktopType.Detail);
+            description.LineHeight = Math.Ceiling(DesktopType.Detail * 1.35);
+            description.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            description.MaxHeight = description.LineHeight * 2;
+            description.TextTrimming = TextTrimming.CharacterEllipsis;
+            UiText.Set(description, "ToolTip", () => L.T(info.DescKey));
+            description.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            labels.Children.Add(description);
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) };
+            var status = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
+            actions.Children.Add(status);
+            Button? action = null;
             if (downloading == target)
             {
-                var cancel = Action("取消", "GhostBtn");
-                cancel.Click += (_, _) => download?.Cancel();
-                actions.Children.Add(cancel);
+                action = Action("取消", "GhostBtn");
+                action.Click += (_, _) => download?.Cancel();
                 var measured = percent;
-                content.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Detail }, ("Text", () => L.F("下载中 {0}%", measured))));
-                content.Children.Add(new ProgressBar { Height = 5, Value = measured, Maximum = 100, Margin = new(0, 5, 0, 0) });
+                status.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.Detail }, ("Text", () => L.F("下载中 {0}%", measured))));
+                status.Children.Add(new ProgressBar { Height = 4, Value = measured, Maximum = 100, Margin = new(0, 3, 0, 0) });
             }
             else if (!deployed)
             {
-                content.Children.Add(Text("未部署", DesktopType.Detail));
-                var get = Action("下载", setup ? "PrimaryBtn" : "Btn");
-                get.IsEnabled = !Busy;
-                get.Click += async (_, _) => await Download(target);
-                actions.Children.Add(get);
+                status.Children.Add(Text("未部署", DesktopType.Detail));
+                action = Action("下载", setup ? "PrimaryBtn" : "Btn");
+                action.IsEnabled = !Busy;
+                action.Click += async (_, _) => await Download(target);
             }
             else
             {
-                content.Children.Add(Text("已部署", DesktopType.Detail));
+                status.Children.Add(Text("已部署", DesktopType.Detail));
                 if (!setup)
                 {
                     var canDelete = model.CanDeleteAsrModel(target);
-                    var delete = Action("删除", "GhostBtn");
-                    delete.IsEnabled = canDelete && download == null;
-                    delete.Click += (_, _) =>
+                    action = Action("删除", "GhostBtn");
+                    action.IsEnabled = canDelete && download == null;
+                    action.Click += (_, _) =>
                     {
                         if (!model.DeleteAsrModel(target)) model.Say(L.T("模型正在使用，先改选或等待当前操作结束。"));
                         Update();
                     };
-                    actions.Children.Add(delete);
-                    if (!canDelete) content.Children.Add(Text("模型正在使用，先改选或等待当前操作结束。", DesktopType.Detail));
+                    if (!canDelete)
+                    {
+                        ToolTipService.SetShowOnDisabled(action, true);
+                        UiText.Set(action, "ToolTip", () => L.T("模型正在使用，先改选或等待当前操作结束。"));
+                    }
                 }
             }
-            if (actions.Children.Count != 0) content.Children.Add(actions);
-            local.Children.Add(Card(content));
+            if (action != null)
+            {
+                action.Margin = new(0);
+                action.VerticalAlignment = VerticalAlignment.Center;
+                actions.Children.Add(action);
+            }
+            var row = new DockPanel();
+            DockPanel.SetDock(actions, Dock.Right);
+            row.Children.Add(actions);
+            row.Children.Add(labels);
+            local.Children.Add(Card(row));
         }
         if (downloadError != null) local.Children.Add(Text(downloadError, DesktopType.Detail));
     }
@@ -264,5 +309,6 @@ internal sealed class AsrModelLibrary : StackPanel
         closed = true;
         download?.Cancel();
         foreach (var p in providers.Values) p.Form.Cancel();
+        foreach (var p in remoteForms.Values) p.Form.Cancel();
     }
 }

@@ -852,7 +852,7 @@ public sealed class SetupActivity : AppCompatActivity
 
         if (!preserveInputs)
         {
-            var existing = Model.Settings.Providers.FirstOrDefault(p => p.Preset == preset.Id);
+            var existing = Model.Settings.ActiveProvider() is { } current && current.Preset == preset.Id ? current : null;
             if (aiUrlInput != null)
             {
                 aiUrlInput.Text = existing?.BaseUrl is { Length: > 0 } u ? u : preset.BaseUrl;
@@ -890,7 +890,7 @@ public sealed class SetupActivity : AppCompatActivity
             aiPresetHint.Visibility = hint.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
         }
 
-        var existing = Model.Settings.Providers.FirstOrDefault(p => p.Preset == preset.Id);
+        var existing = Model.Settings.ActiveProvider() is { } current && current.Preset == preset.Id ? current : null;
         var savedKey = existing != null ? AIKey.Read(existing.Id) : null;
 
         if (aiKeyHint != null)
@@ -1010,7 +1010,7 @@ public sealed class SetupActivity : AppCompatActivity
             return false;
         }
 
-        var target = Model.Settings.Providers.FirstOrDefault(p => p.Preset == preset.Id);
+        var target = Model.Settings.ActiveProvider() is { } current && current.Preset == preset.Id ? current : null;
         var isNew = target == null;
         target ??= preset.Create();
 
@@ -1043,7 +1043,7 @@ public sealed class SetupActivity : AppCompatActivity
         }
 
         Model.Settings.ActiveProviderId = target.Id;
-        Model.SaveSettings();
+        Model.SaveSettings(target.Id);
         return true;
     }
 
@@ -1082,7 +1082,7 @@ public sealed class SetupActivity : AppCompatActivity
         var expectedPresetId = selectedPresetId;
         if (!TryReadBaseUrl(preset, out var normalizedUrl)) return;
 
-        var existing = Model.Settings.Providers.FirstOrDefault(p => p.Preset == preset.Id);
+        var existing = Model.Settings.ActiveProvider() is { } current && current.Preset == preset.Id ? current : null;
         var enteredKey = aiKeyInput?.Text?.Trim() ?? "";
         const string tempProbeId = "__huiyi_setup_probe__";
         var usedTempKey = false;

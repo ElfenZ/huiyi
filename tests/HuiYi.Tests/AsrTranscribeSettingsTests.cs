@@ -12,6 +12,32 @@ public class AsrTranscribeSettingsTests : IDisposable
 
     public AsrTranscribeSettingsTests() => Paths.Local = Paths.Roaming = fixture;
 
+    [Fact]
+    public void ExistingProviderParametersSurviveMigrationWithoutPopulatingUnrelatedServices()
+    {
+        File.WriteAllText(FilePath, """
+            {"sonioxAsrLanguage":"en","windowsAsrTimeoutSeconds":15,
+             "openAiAsrBaseUrl":"http://localhost:18081/v1","openAiAsrModel":"Qwen3-ASR-1.7B"}
+            """);
+        var settings = AppSettings.Load();
+        Assert.True(settings.HasWindowsAsrParameters(AsrBackends.Soniox));
+        Assert.True(settings.HasWindowsAsrParameters(AsrBackends.OpenAi, RemoteAsrPresets.Custom));
+        Assert.False(settings.HasWindowsAsrParameters(AsrBackends.ElevenLabs));
+        Assert.False(settings.HasWindowsAsrParameters(AsrBackends.OpenAi, RemoteAsrPresets.Groq));
+        Assert.Equal("Qwen3-ASR-1.7B", AppSettings.Load().WindowsOpenAiSlots![RemoteAsrPresets.Custom].Model);
+    }
+
+    [Fact]
+    public void IncompleteLegacyOpenAiParametersRemainEditableAfterMigration()
+    {
+        File.WriteAllText(FilePath, """{"openAiAsrModel":"previous-model"}""");
+        var settings = AppSettings.Load();
+        Assert.True(settings.HasWindowsAsrParameters(AsrBackends.OpenAi, RemoteAsrPresets.Custom));
+        var slot = settings.WindowsOpenAiSlots![RemoteAsrPresets.Custom];
+        Assert.Equal("previous-model", slot.Model);
+        Assert.Null(slot.Credential);
+    }
+
     [Theory]
     [InlineData("local", "follow", "local:whisper-small", "local:whisper-small")]
     [InlineData("local", "sensevoice", "local:whisper-small", "local:sensevoice")]

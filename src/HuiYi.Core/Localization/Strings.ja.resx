@@ -4817,6 +4817,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="{0} · 编辑词条…" xml:space="preserve">
     <value>{0} · 用語を編集…</value>
   </data>
+  <data name="候选来自过往会议的 AI 纪要，包括新词和新的误听写法。可先编辑，再勾选加入。识别、翻译和纪要会在所选范围内参考词条，原纪要不变。" xml:space="preserve">
+    <value>過去の会議の AI 議事録から、新しい用語や誤認識された表記を候補として表示します。必要に応じて編集し、追加する項目を選んでください。選択した範囲で音声認識・翻訳・議事録に反映されます。既存の議事録は変わりません。</value>
+  </data>
   <data name="编辑要保存的条目，勾选后一起加入。纪要原文不会改动。" xml:space="preserve">
     <value>保存したい用語を編集して選択し、まとめて追加できます。議事録は変更されません。</value>
   </data>
@@ -5215,5 +5218,77 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="无法继续此会议" xml:space="preserve">
     <value>この会議を再開できません</value>
+  </data>
+  <data name="翻译用的 AI 服务" xml:space="preserve">
+    <value>翻訳に使う AI サービス</value>
+  </data>
+  <data name="跟随默认 AI 服务" xml:space="preserve">
+    <value>既定の AI サービスを使う</value>
+  </data>
+  <data name="定稿翻译和同传回说使用此服务；不单独指定时跟随默认服务。" xml:space="preserve">
+    <value>確定した文の翻訳と同時通訳の読み上げに使います。指定しない場合は既定のサービスを使います。</value>
+  </data>
+  <data name="添加远程服务" xml:space="preserve">
+    <value>リモートサービスを追加</value>
+  </data>
+  <data name="尚未配置远程服务。" xml:space="preserve">
+    <value>設定済みのリモートサービスはありません。</value>
+  </data>
+  <data name="放弃未保存的远程服务修改？" xml:space="preserve">
+    <value>リモートサービスの未保存の変更を破棄しますか？</value>
+  </data>
+  <data name="删除 {0} 的远程服务配置和 API Key？" xml:space="preserve">
+    <value>{0} の設定と API キーを削除しますか？</value>
+  </data>
+  <data name="使用此服务的识别选项将改用本机 SenseVoice。" xml:space="preserve">
+    <value>このサービスを使用する認識設定はローカルの SenseVoice に切り替わります。</value>
+  </data>
+  <data name="未就绪" xml:space="preserve">
+    <value>準備未完了</value>
+  </data>
+  <data name="重置为 100%" xml:space="preserve">
+    <value>100% に戻す</value>
+  </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>ローカル録音なし</value>
+  </data>
+  <data name="有会议缺少录音。继续将新建一条不带录音的会议记录，原会议和录音仍保留。" xml:space="preserve">
+    <value>録音のない会議があります。続行すると録音を含まない記録が作成され、元の会議と録音はそのまま残ります。</value>
+  </data>
+  <data name="合并会新建一条记录，原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
+    <value>統合すると新しい記録が作成され、元の会議と録音はそのまま残ります。統合後に新しい議事録を生成できます。</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>録音なしで統合</value>
+  </data>
+  <data name="会议已合并，但录音未能拼接。原会议和录音仍保留。" xml:space="preserve">
+    <value>会議は統合されましたが、録音を連結できませんでした。元の会議と録音はそのまま残っています。</value>
+  </data>
+  <data name="下载 ffmpeg？" xml:space="preserve">
+    <value>ffmpeg をダウンロードしますか？</value>
+  </data>
+  <data name="下载并继续" xml:space="preserve">
+    <value>ダウンロードして続行</value>
+  </data>
+  <data name="Windows 无法解码此文件。需下载约 {0} MB 的 ffmpeg 组件来提取音轨。" xml:space="preserve">
+    <value>Windows ではこのファイルをデコードできません。音声の抽出には約 {0} MB の ffmpeg コンポーネントが必要です。</value>
+  </data>
+  <data name="正在下载 ffmpeg…" xml:space="preserve">
+    <value>ffmpeg をダウンロード中…</value>
+  </data>
+  <data name="正在提取音轨…" xml:space="preserve">
+    <value>音声を抽出中…</value>
+  </data>
+  <data name="未下载 ffmpeg。可重新导入并同意下载，或先将文件转换为 MP4、WAV 等常见格式。" xml:space="preserve">
+    <value>ffmpeg はダウンロードされませんでした。再度インポートしてダウンロードを許可するか、MP4 や WAV などに変換してください。</value>
+  </data>
+  <data name="无法启动 ffmpeg，请重试导入。" xml:space="preserve">
+    <value>ffmpeg を起動できませんでした。もう一度インポートしてください。</value>
+  </data>
+  <data name="提取音轨超时，请尝试较短的文件。" xml:space="preserve">
+    <value>音声の抽出がタイムアウトしました。短いファイルでお試しください。</value>
+  </data>
+  <data name="ffmpeg 无法提取音轨。请确认文件可播放并含有音轨。" xml:space="preserve">
+    <value>ffmpeg で音声を抽出できませんでした。ファイルを再生でき、音声トラックがあることを確認してください。</value>
   </data>
 </root>

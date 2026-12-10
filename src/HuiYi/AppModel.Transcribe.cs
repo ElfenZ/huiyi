@@ -94,7 +94,7 @@ public sealed partial class AppModel
     }
 
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
-        CancellationToken token, string? saveAudioWavPath, bool archived = false)
+        CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null)
     {
         var fallbackTarget = archived ? null : route.ImportFallbackModel;
         Recognizer? reusable;
@@ -126,7 +126,7 @@ public sealed partial class AppModel
                     })
                     : separate ? LoadLocal(route.LocalModel, route.LocalLanguage) : null;
                 return await WindowsMediaImport.Recognize(path, reusable ?? owned!, Models,
-                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary);
+                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary, extractor);
             }, token);
         }
         finally { EndTranscribing(); }

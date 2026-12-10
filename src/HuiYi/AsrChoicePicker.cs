@@ -12,6 +12,15 @@ internal sealed class AsrChoicePicker : ComboBox
     public static readonly DependencyProperty EmptySelectionTextProperty = DependencyProperty.RegisterAttached(
         "EmptySelectionText", typeof(string), typeof(AsrChoicePicker), new PropertyMetadata(null));
     public static string? GetEmptySelectionText(DependencyObject target) => (string?)target.GetValue(EmptySelectionTextProperty);
+    public static readonly DependencyProperty CompactSelectionProperty = DependencyProperty.RegisterAttached(
+        nameof(CompactSelection), typeof(bool), typeof(AsrChoicePicker), new PropertyMetadata(false));
+    public static bool GetCompactSelection(DependencyObject target) => (bool)target.GetValue(CompactSelectionProperty);
+    internal bool CompactSelection
+    {
+        get => (bool)GetValue(CompactSelectionProperty);
+        set => SetValue(CompactSelectionProperty, value);
+    }
+
     internal const string ModelLibraryHint = "请在设置的模型库下载本机模型或配置远程服务。";
 
     private sealed record Option(string Choice, string Name, string Group);
@@ -34,9 +43,12 @@ internal sealed class AsrChoicePicker : ComboBox
         SelectionChanged += (_, _) => { if (!updating && Choice is { } choice) Picked?.Invoke(choice); };
     }
 
+    internal void SetAccessibleName(string key) =>
+        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UiText.Value)) { Source = new UiText(() => L.T(key)) });
+
     internal Label MakeLabel(string key)
     {
-        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UiText.Value)) { Source = new UiText(() => L.T(key)) });
+        SetAccessibleName(key);
         return UiText.Bind(new Label { Target = this, Padding = new(0, 0, 0, 4), FontSize = DesktopType.Label },
             ("Content", () => L.T(key)));
     }

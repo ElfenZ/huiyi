@@ -197,17 +197,86 @@ public sealed partial class AppModel
                 || !OpenAiSpeechRecognizer.TryBaseUrl(settings.OpenAiAsrBaseUrl, out var legacyBase)
                 || legacyBase + "/audio/transcriptions" != destination)) return null;
         if (DescribeCloudAsrRoute(settings, route.Backend, route.PresetId).CredentialDestination != destination) return null;
-        var legacyId = route.Backend switch
-        {
-            AsrBackends.DeepSeek => DeepSeekSpeechRecognizer.KeyId,
-            AsrBackends.Soniox => SonioxRecognizer.KeyId,
-            AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
-            AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
-
-            AsrBackends.OpenAi => OpenAiSpeechRecognizer.KeyId,
-            _ => null,
-        };
+        var legacyId = LegacyWindowsAsrKeyId(route.Backend);
         return legacyId == null ? null : AIKey.Read(legacyId);
+    }
+
+    private static string? LegacyWindowsAsrKeyId(string backend) => backend switch
+    {
+        AsrBackends.DeepSeek => DeepSeekSpeechRecognizer.KeyId,
+        AsrBackends.Soniox => SonioxRecognizer.KeyId,
+        AsrBackends.ElevenLabs => ElevenLabsRecognizer.KeyId,
+        AsrBackends.Volc => VolcSpeechRecognizer.KeyId,
+        AsrBackends.DashScope => DashScopeSpeechRecognizer.KeyId,
+        AsrBackends.OpenAi => OpenAiSpeechRecognizer.KeyId,
+        _ => null,
+    };
+
+    internal bool HasAsrProviderConfiguration(string backend, string? preset)
+    {
+        if (Settings.HasWindowsAsrParameters(backend, preset)) return true;
+        if (backend == AsrBackends.OpenAi && preset != AppSettings.OpenAiPresetForAddress(Settings.OpenAiAsrBaseUrl).Id) return false;
+        var binding = Settings.WindowsAsrCredentials?.GetValueOrDefault(backend);
+        return (binding?.KeyId ?? LegacyWindowsAsrKeyId(backend)) is { } id && AIKey.Read(id) != null;
+    }
+
+    internal bool IsAsrProviderSelected(string backend, string? preset) =>
+        AsrProviderMatches(RealtimeChoice, backend, preset) || AsrProviderMatches(TranscribeChoice, backend, preset);
+
+    private static bool AsrProviderMatches(string? choice, string backend, string? preset) =>
+        AppSettings.AsrChoiceRemoteBackend(choice) == backend &&
+        (backend != AsrBackends.OpenAi || AppSettings.AsrChoiceOpenAiPreset(choice) == preset);
+
+    internal bool TryDeleteAsrProvider(string backend, string? preset)
+    {
+        if (AsrBusy || loading is { IsCompleted: false }) return false;
+        var next = Settings.CopyForAsrEdit();
+        var keys = new HashSet<string>();
+        if (LegacyWindowsAsrKeyId(backend) is { } legacy &&
+            (backend != AsrBackends.OpenAi || preset == AppSettings.OpenAiPresetForAddress(Settings.OpenAiAsrBaseUrl).Id)) keys.Add(legacy);
+        var resetLive = AsrProviderMatches(RealtimeChoice, backend, preset);
+        var resetFile = AsrProviderMatches(TranscribeChoice, backend, preset);
+        var resetLoaded = AsrProviderMatches(loadedRealtimeChoice, backend, preset);
+        var fallback = AppSettings.LocalAsrChoice(AsrModel.SenseVoice);
+
+        void ClearProvider(AppSettings target)
+        {
+            if (resetLive) target.AsrRealtimeChoice = fallback;
+            if (resetFile) target.AsrTranscribeChoice = fallback;
+            if (resetLive) target.SyncLegacyWindowsAsr();
+            target.WindowsAsrCredentials = target.WindowsAsrCredentials == null ? new() : new(target.WindowsAsrCredentials);
+            if (backend == AsrBackends.OpenAi && preset != null)
+            {
+                target.WindowsOpenAiSlots = target.WindowsOpenAiSlots == null ? new() : new(target.WindowsOpenAiSlots);
+                if (target.WindowsOpenAiSlots.Remove(preset, out var slot) && slot.Credential != null) keys.Add(slot.Credential.KeyId);
+                if (target.SelectedOpenAiPreset() == preset) target.WindowsOpenAiPreset = RemoteAsrPresets.Custom;
+                if (AppSettings.OpenAiPresetForAddress(target.OpenAiAsrBaseUrl).Id == preset)
+                {
+                    target.OpenAiAsrBaseUrl = target.OpenAiAsrModel = "";
+                    target.OpenAiAsrLanguage = "auto";
+                    if (target.WindowsAsrCredentials.Remove(backend, out var binding)) keys.Add(binding.KeyId);
+                }
+                if (target.WindowsOpenAiSlots.Count != 0) return; // OpenAI-compatible presets share the existing timeout.
+            }
+            else
+            {
+                if (target.WindowsAsrCredentials.Remove(backend, out var binding)) keys.Add(binding.KeyId);
+                ConfigureAsr(target, DescribeCloudAsrRoute(new AppSettings(), backend), null, selectRealtime: false, selectOpenAiPreset: false);
+            }
+            target.WindowsAsrTimeouts = target.WindowsAsrTimeouts == null ? new() : new(target.WindowsAsrTimeouts);
+            target.WindowsAsrTimeouts.Remove(backend);
+        }
+
+        ClearProvider(next);
+        if (!next.TrySave()) return false;
+        ClearProvider(Settings);
+        foreach (var key in keys)
+            if (!Settings.WindowsAsrCredentials!.Values.Any(b => b.KeyId == key) &&
+                Settings.WindowsOpenAiSlots?.Values.Any(s => s.Credential?.KeyId == key) != true) AIKey.Remove(key);
+        if (resetLoaded) UnloadEngines();
+        if (resetLive || resetLoaded) RefreshRealtimeWhenIdle();
+        NotifyAsrConfigurationState();
+        return true;
     }
 
     // Saving a provider does not select it or replace an engine in use.

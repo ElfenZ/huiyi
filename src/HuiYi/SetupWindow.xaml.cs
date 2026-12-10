@@ -188,7 +188,7 @@ public partial class SetupWindow : Window
         var k = KeyBox.Password.Trim();
         if (k.Length == 0 && !Chosen.KeyOptional) return;
         var s = model.Settings;
-        var p = s.Providers.FirstOrDefault(x => x.Preset == Chosen.Id);
+        var p = s.ActiveProvider() is { } current && current.Preset == Chosen.Id ? current : null;
         if (p == null)
         {
             p = Chosen.Create();
@@ -196,7 +196,7 @@ public partial class SetupWindow : Window
         }
         if (k.Length > 0) AIKey.Save(p.Id, k);
         s.ActiveProviderId = p.Id;
-        model.SaveSettings();
+        model.SaveSettings(p.Id);
         KeyBox.Clear();
         KeyBtn.IsEnabled = false;
         model.Ai.Refresh();

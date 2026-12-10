@@ -70,6 +70,78 @@ public static partial class Snapshot
         }
     }
 
+    private static void VerifyRemoteLibraryConfiguration(AppModel model, string folder, string custom, string local)
+    {
+        var settings = new SettingsWindow(model);
+        Save(settings, folder, "settings-remote-initial", keepOpen: true);
+        var library = (AsrModelLibrary)settings.AsrLibraryHost.Child;
+        library.LibraryTabs!.SelectedIndex = 1;
+        settings.UpdateLayout();
+        library.BringIntoView(new Rect(0, 0, library.ActualWidth, Math.Min(library.ActualHeight, 240)));
+        Save(settings, folder, "settings-remote-empty", keepOpen: true);
+        SaveDropDown(library.AddRemotePicker, folder, "settings-remote-add-dropdown", ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX);
+        library.AddRemotePicker.SelectedValue = RemoteAsrPresets.Custom;
+        var form = library.ExpandedForm!;
+        SyncCheck(form != null && !model.IsAsrChoiceReady(custom), "selecting an unconfigured provider made it selectable for recognition");
+        form!.AddressEditor.Text = "http://192.168.233.77:18081/v1";
+        form.ModelEditor.Text = "Qwen3-ASR-1.7B";
+        form.BringIntoView(new Rect(0, 0, form.ActualWidth, 230));
+        Save(settings, folder, "settings-remote-custom-editor", keepOpen: true);
+        form.KeyEditor.Password = "unused"; // User-supplied placeholder, never sent to the endpoint.
+        form.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var route = AppModel.DescribeCloudAsrRoute(model.Settings, AsrBackends.OpenAi, RemoteAsrPresets.Custom);
+        var keyId = model.Settings.WindowsOpenAiSlots![RemoteAsrPresets.Custom].Credential!.KeyId;
+        SyncCheck(route.Model == "Qwen3-ASR-1.7B" && route.Address == "http://192.168.233.77:18081/v1" &&
+            AIKey.Read(keyId) != null && model.IsAsrChoiceReady(custom) &&
+            library.AddRemotePicker.Items.OfType<ComboBoxItem>().All(i => !Equals(i.Tag, RemoteAsrPresets.Custom)),
+            "custom route did not move from add candidates to configured routes");
+        settings.PreviewAsrProvider(null);
+        library.AddRemotePicker.BringIntoView();
+        Save(settings, folder, "settings-remote-configured", keepOpen: true);
+        model.Settings.AsrRealtimeChoice = model.Settings.AsrTranscribeChoice = custom;
+        SyncCheck(model.TryDeleteAsrProvider(AsrBackends.OpenAi, RemoteAsrPresets.Custom) &&
+            AIKey.Read(keyId) == null && !model.IsAsrChoiceReady(custom) && model.RealtimeChoice == local && model.TranscribeChoice == local &&
+            library.AddRemotePicker.Items.OfType<ComboBoxItem>().Any(i => Equals(i.Tag, RemoteAsrPresets.Custom)),
+            "deleting custom ASR left a credential or dangling recognition choice");
+        settings.Close();
+    }
+
+    private static async Task VerifyReadingScaleSliders(AppModel model, string folder)
+    {
+        var originalInterface = ReadingScale.Interface.Factor;
+        var originalLive = ReadingScale.LivePanel.Factor;
+        var settings = new SettingsWindow(model);
+        settings.Pages.SelectedItem = settings.GeneralPage;
+        Save(settings, folder, "settings-scale-initial", keepOpen: true);
+        var main = new MainWindow(model);
+        var metrics = new List<string>();
+        foreach (var percent in new[] { 80, 100, 150 })
+        {
+            var factor = percent / 100.0;
+            settings.InterfaceScaleEditor.Slider.Value = percent;
+            await Task.Delay(240); // Non-thumb changes (keyboard/track) commit after the input settles.
+            SyncCheck(AppSettings.Load().ReadingScale == factor && ReadingScale.LivePanel.Factor == originalLive,
+                "the interface slider failed to save its value or changed the live panel");
+            settings.Width = settings.MinWidth;
+            main.Width = main.MinWidth;
+            Save(settings, folder, $"settings-scale-{percent}", keepOpen: true);
+            Save(main, folder, $"main-scale-{percent}", keepOpen: true);
+            metrics.Add(FormattableString.Invariant($"{percent}%: Settings {((ScaleTransform)settings.Pages.LayoutTransform).ScaleX:F3}; Main {((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX:F3}"));
+        }
+        settings.InterfaceScaleEditor.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SyncCheck(AppSettings.Load().ReadingScale == 1 && settings.InterfaceScaleEditor.Slider.Value == 100,
+            "the interface reset did not restore 100%");
+        settings.LiveScaleEditor.Slider.Value = 115;
+        await Task.Delay(240);
+        SyncCheck(AppSettings.Load().LivePanelReadingScale == 1.15 && AppSettings.Load().ReadingScale == 1,
+            "the live panel slider did not save independently");
+        File.WriteAllLines(Path.Combine(folder, "reading-scale-verification.txt"), metrics);
+        settings.Close();
+        main.Close();
+        model.SetInterfaceScale(originalInterface);
+        model.SetLivePanelReadingScale(originalLive);
+    }
+
     internal static async Task VerifyAsrUi(AppModel model, string folder, string source)
     {
         Directory.CreateDirectory(folder);
@@ -81,6 +153,8 @@ public static partial class Snapshot
         var soniox = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
         var custom = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
         SyncCheck(model.IsAsrChoiceReady(local), "SenseVoice model files are not ready");
+        VerifyRemoteLibraryConfiguration(model, folder, custom, local);
+        await VerifyReadingScaleSliders(model, folder);
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", SonioxRecognizer.DefaultModel), "isolated-snapshot-soniox"), "cannot seed Soniox");
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.OpenAi, "en", "Systran/faster-whisper-large-v3", "http://127.0.0.1:19571/v1")
             { PresetId = RemoteAsrPresets.Custom }, null, selectOpenAiPreset: true), "cannot seed custom ASR");
@@ -102,9 +176,23 @@ public static partial class Snapshot
         Metric("settings minimum window", settings, settings.Pages);
         settings.TranscribeAsrPicker.SelectedValue = soniox;
         SyncCheck(model.RealtimeChoice == local && model.TranscribeChoice == soniox, "changing transcription changed realtime");
+        var library = (AsrModelLibrary)settings.AsrLibraryHost.Child;
+        library.BringIntoView(new Rect(0, 0, library.ActualWidth, Math.Min(library.ActualHeight, 420)));
+        Save(settings, folder, "settings-model-library-local", keepOpen: true);
+        SaveDropDown(settings.TranscribeAsrPicker, folder, "settings-model-dropdown", ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX);
         settings.PreviewAsrProvider(AsrBackends.Soniox);
-        var form = ((AsrModelLibrary)settings.AsrLibraryHost.Child).ExpandedForm!;
+        var form = library.ExpandedForm!;
+        var savedModelText = form.ModelEditor.Text;
+        form.ModelEditor.Text = savedModelText + "-draft";
+        library.LibraryTabs!.SelectedIndex = 0;
         settings.UpdateLayout();
+        library.LibraryTabs.SelectedIndex = 1;
+        settings.UpdateLayout();
+        SyncCheck(ReferenceEquals(form, library.ExpandedForm) && form.IsEdited && form.ModelEditor.Text == savedModelText + "-draft",
+            "Switching library tabs lost the expanded provider or its unsaved model name");
+        form.ModelEditor.Text = savedModelText;
+        library.BringIntoView(new Rect(0, 0, library.ActualWidth, 310));
+        Save(settings, folder, "settings-model-library-remote", keepOpen: true);
         form.BringIntoView(new Rect(0, 0, form.ActualWidth, Math.Min(form.ActualHeight, 220)));
         Save(settings, folder, "settings-soniox-expanded", keepOpen: true);
         form.SaveButton.BringIntoView();
@@ -138,7 +226,6 @@ public static partial class Snapshot
         settings.PreviewAsrProvider(null);
         settings.Width = settings.MinWidth = 1104;
         settings.Height = Math.Min(SystemParameters.WorkArea.Height * .95, 910);
-        var library = (AsrModelLibrary)settings.AsrLibraryHost.Child;
         foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
         {
             SyncCheck(!model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(id)), "unsaved provider is selectable");
@@ -194,6 +281,7 @@ public static partial class Snapshot
         var import = new MediaImportWindow(model);
         Save(import, folder, "import-model", keepOpen: true);
         SyncCheck(import.ModelPicker.Choice == soniox, "import picker did not use the transcription default");
+        SaveDropDown(import.ModelPicker, folder, "import-model-dropdown");
         import.ModelPicker.SelectedValue = custom;
         var confirmations = 0;
         var recognitions = 0;

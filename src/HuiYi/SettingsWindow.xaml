@@ -72,6 +72,18 @@
                             </DockPanel>
                             <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap"
                                        Text="{local:Loc Key='正在说的话用它即时翻译。免费翻译不用注册，选「自动」时哪个能连上用哪个；选「AI 大模型」更准但更耗额度，没接入时改用免费翻译。说完的整句，接入了大模型就由大模型翻译。'}"/>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{local:Loc Key='翻译用的 AI 服务'}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="TranslationProviderBox" Grid.Column="1" MinWidth="0" HorizontalContentAlignment="Stretch"
+                                          Style="{StaticResource DesktopPhraseComboBox}" SelectionChanged="TranslationProvider_Changed"
+                                          AutomationProperties.Name="{local:Loc Key='翻译用的 AI 服务'}"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap"
+                                       Text="{local:Loc Key='定稿翻译和同传回说使用此服务；不单独指定时跟随默认服务。'}"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">
@@ -91,11 +103,7 @@
                                         IsSnapToTickEnabled="True" ValueChanged="Font_Changed"/>
                                 <TextBlock x:Name="FontText" Text="{local:Loc Key='悬浮字幕字号'}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
-                                <Slider x:Name="ReadScaleSlider" DockPanel.Dock="Right" Width="190" Minimum="80" Maximum="200" TickFrequency="10"
-                                        IsSnapToTickEnabled="True" ValueChanged="ReadScale_Changed"/>
-                                <TextBlock x:Name="ReadScaleText" Text="{local:Loc Key='实时面板文字大小'}" VerticalAlignment="Center"/>
-                            </DockPanel>
+                            <local:ReadingScaleEditor x:Name="LiveScaleEditor" Margin="0,8,0,0" Label="{local:Loc Key='实时面板文字大小'}"/>
                             <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
                                 <Slider x:Name="OpacitySlider" DockPanel.Dock="Right" Width="190" Minimum="35" Maximum="100" TickFrequency="5"
                                         IsSnapToTickEnabled="True" ValueChanged="Opacity_Changed"/>
@@ -501,16 +509,12 @@
         </TabItem>
 
         <!-- 通用 -->
-        <TabItem Header="{local:Loc Key='通用'}">
+        <TabItem x:Name="GeneralPage" Header="{local:Loc Key='通用'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
                 <StackPanel>
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
-                            <DockPanel Style="{StaticResource Row}" Margin="0,2,0,4">
-                                <ComboBox x:Name="InterfaceScaleBox" DockPanel.Dock="Right" MinWidth="100" SelectionChanged="InterfaceScale_Changed"
-                                          AutomationProperties.Name="{local:Loc Key='界面缩放'}"/>
-                                <TextBlock Text="{local:Loc Key='界面缩放'}" VerticalAlignment="Center"/>
-                            </DockPanel>
+                            <local:ReadingScaleEditor x:Name="InterfaceScaleEditor" Margin="0,2,0,4" Label="{local:Loc Key='界面缩放'}"/>
                             <TextBlock Style="{StaticResource DesktopHelper}" Text="{local:Loc Key='调整会议记录和设置的显示大小。实时面板和悬浮字幕的字号单独设置。'}"/>
                             <DockPanel Style="{StaticResource Row}" Margin="0,10,0,0">
                                 <ComboBox x:Name="ThemeBox" DockPanel.Dock="Right" MinWidth="210" SelectionChanged="Theme_Changed"

@@ -41,6 +41,8 @@ internal sealed class AsrRouteForm : StackPanel
         (modelBox.Text, address.Text, SelectedTag(region), workspace.Text, language.Text, SelectedTag(timeout));
     internal bool IsEdited => CurrentFields != loadedFields || password.Password.Length > 0 || appId.Text.Length > 0;
     internal ComboBox ModelEditor => modelBox;
+    internal TextBox AddressEditor => address;
+    internal PasswordBox KeyEditor => password;
     internal Button SaveButton => apply;
     internal event Action? Changed;
 
@@ -130,6 +132,8 @@ internal sealed class AsrRouteForm : StackPanel
         Fill(timeout, [("0", L.T("默认")), .. new[] { 5, 10, 15, 20, 30, 45, 60 }.Select(i => (i.ToString(), L.F("{0} 秒", i)))], seconds);
         loading = false;
     }
+
+    internal void ResetDraft() => LoadProvider();
 
     internal void ReloadImportedParameters()
     {

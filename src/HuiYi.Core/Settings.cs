@@ -14,9 +14,15 @@ public sealed class AppSettings
     /// The AI services set up (notes, sentence translation, speaker names), and the one in use.
     public List<AiProvider> Providers { get; set; } = [];
     public string? ActiveProviderId { get; set; }
+    /// Null follows the default AI service.
+    public string? TranslationProviderId { get; set; }
 
     public AiProvider? ActiveProvider() =>
         Providers.FirstOrDefault(p => p.Id == ActiveProviderId) ?? Providers.FirstOrDefault();
+
+    public AiProvider? TranslationProvider() =>
+        (!string.IsNullOrWhiteSpace(TranslationProviderId) ? Providers.FirstOrDefault(p => p.Id == TranslationProviderId) : null)
+        ?? ActiveProvider();
 
     /// "auto" follows the system languages; otherwise a target code ("zh-CN", "en"…).
     public string Target { get; set; } = "auto";
@@ -66,8 +72,9 @@ public sealed class AppSettings
     public double RecordsSidebarWidth { get; set; } = 290;
     /// The live panel keeps the old shared size until either Windows zoom control is adjusted.
     public double? LivePanelReadingScale { get; set; }
+    public const double MinimumReadingScale = 0.8, MaximumReadingScale = 2.0;
     public static double ClampReadingScale(double value) =>
-        Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.8, 2.0);
+        Math.Clamp(double.IsFinite(value) ? value : 1.0, MinimumReadingScale, MaximumReadingScale);
     /// The notes template new meetings use (built-in id or one of the user's).
     public string DefaultTemplateId { get; set; } = NoteTemplates.DefaultId;
     /// "auto": the notes follow the subtitles' target language.
@@ -166,10 +173,14 @@ public sealed class AppSettings
             var preset = SelectedOpenAiPreset();
             WindowsOpenAiPreset = preset;
             WindowsOpenAiSlots = new();
-            if (Speech.OpenAiSpeechRecognizer.TryBaseUrl(OpenAiAsrBaseUrl, out var baseUrl))
-                WindowsOpenAiSlots[preset] = new(OpenAiAsrBaseUrl, OpenAiAsrModel, OpenAiAsrLanguage,
-                    WindowsAsrCredentials?.GetValueOrDefault(Speech.AsrBackends.OpenAi)
-                    ?? new(Speech.OpenAiSpeechRecognizer.KeyId, baseUrl + "/audio/transcriptions"));
+            if (!string.IsNullOrWhiteSpace(OpenAiAsrBaseUrl) || !string.IsNullOrWhiteSpace(OpenAiAsrModel)
+                || (!string.IsNullOrWhiteSpace(OpenAiAsrLanguage) && !OpenAiAsrLanguage.Equals("auto", StringComparison.OrdinalIgnoreCase)))
+            {
+                var credential = WindowsAsrCredentials?.GetValueOrDefault(Speech.AsrBackends.OpenAi);
+                if (credential == null && Speech.OpenAiSpeechRecognizer.TryBaseUrl(OpenAiAsrBaseUrl, out var baseUrl))
+                    credential = new(Speech.OpenAiSpeechRecognizer.KeyId, baseUrl + "/audio/transcriptions");
+                WindowsOpenAiSlots[preset] = new(OpenAiAsrBaseUrl, OpenAiAsrModel, OpenAiAsrLanguage, credential);
+            }
             changed = true;
         }
         return changed;
@@ -219,6 +230,30 @@ public sealed class AppSettings
     public string DashScopeAsrWorkspace { get; set; } = "";
     public string DashScopeAsrRegion { get; set; } = Speech.DashScopeSpeechRecognizer.Beijing;
     public string DashScopeAsrLanguage { get; set; } = "auto";
+
+    // Legacy versions stored each provider's parameters directly, even when no key had been saved yet.
+    public bool HasWindowsAsrParameters(string backend, string? presetId = null)
+    {
+        static bool SetLanguage(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        static bool ChangedModel(string? value, string defaultModel) => !string.IsNullOrWhiteSpace(value) && value != defaultModel;
+        if (backend != Speech.AsrBackends.OpenAi && AsrTimeout(backend) != WindowsAsrTimeoutSeconds) return true;
+        return backend switch
+        {
+            Speech.AsrBackends.DeepSeek => SetLanguage(DeepSeekAsrLanguage),
+            Speech.AsrBackends.Soniox => SetLanguage(SonioxAsrLanguage) || ChangedModel(SonioxAsrModel, Speech.SonioxRecognizer.DefaultModel),
+            Speech.AsrBackends.ElevenLabs => SetLanguage(ElevenLabsAsrLanguage) || ChangedModel(ElevenLabsAsrModel, Speech.ElevenLabsRecognizer.DefaultModel),
+            Speech.AsrBackends.Deepgram => SetLanguage(DeepgramAsrLanguage) || ChangedModel(DeepgramAsrModel, Speech.DeepgramSpeechRecognizer.DefaultModel),
+            Speech.AsrBackends.Mistral => SetLanguage(MistralAsrLanguage) || ChangedModel(MistralAsrModel, Speech.MistralSpeechRecognizer.DefaultModel),
+            Speech.AsrBackends.Volc => SetLanguage(VolcAsrLanguage),
+            Speech.AsrBackends.DashScope => SetLanguage(DashScopeAsrLanguage) || !string.IsNullOrWhiteSpace(DashScopeAsrWorkspace)
+                || (!string.IsNullOrWhiteSpace(DashScopeAsrRegion) && DashScopeAsrRegion != Speech.DashScopeSpeechRecognizer.Beijing),
+            Speech.AsrBackends.OpenAi => WindowsOpenAiSlots?.ContainsKey(presetId ?? SelectedOpenAiPreset()) == true
+                || WindowsOpenAiSlots == null && (presetId == null || presetId == SelectedOpenAiPreset())
+                    && (!string.IsNullOrWhiteSpace(OpenAiAsrBaseUrl) || !string.IsNullOrWhiteSpace(OpenAiAsrModel) || SetLanguage(OpenAiAsrLanguage)),
+            _ => false,
+        };
+    }
+
     /// When true, replaces on-device ASR inference with a configured remote ASR HTTP API (local Silero VAD still segments speech).
     public bool UseRemoteAsr { get; set; }
     /// When using local ASR, optionally send each finished utterance to the configured remote ASR in the background to refine accuracy.

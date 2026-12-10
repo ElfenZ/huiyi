@@ -982,7 +982,7 @@ public sealed class AiProvidersActivity : AppCompatActivity
                 isNew = false;
                 clearSavedKey = false;
 
-                Model.SaveSettings();
+                Model.SaveSettings(target.Id);
                 Model.Ai.Refresh();
                 SyncKeyUi(preset);
                 activeSwitch.Enabled = !(target.Id == Model.Settings.ActiveProvider()?.Id || Model.Settings.Providers.Count == 1);
