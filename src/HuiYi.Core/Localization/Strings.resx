@@ -4949,4 +4949,10 @@
   <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
     <value>当前不是安装版（开发版），不能开机自启。</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>识别线程数</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型</value>
+  </data>
 </root>

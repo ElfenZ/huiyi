@@ -108,6 +108,9 @@ public sealed class AppSettings
         get => remoteAsr;
         set => remoteAsr = value ?? new();
     }
+    /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
+    public int AsrThreads { get; set; } = 4;
+    public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

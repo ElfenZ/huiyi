@@ -182,6 +182,7 @@ public sealed class AppModel
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
+        var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
         var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
         ISpeechRecognizer rec;
         TimeSpan? partialEvery;
@@ -191,7 +192,7 @@ public sealed class AppModel
             rec = new RemoteAsrRecognizer(
                 Settings.RemoteAsr,
                 localFallbackFactory: () => Models.IsReady(asrModel)
-                    ? new Recognizer(Models, model: asrModel, language: asrLang)
+                    ? new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
                     : null,
                 onRemoteFailure: Say)
             {
@@ -204,7 +205,7 @@ public sealed class AppModel
         }
         else
         {
-            rec = new Recognizer(Models, model: asrModel, language: asrLang)
+            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
             {
                 Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
             };

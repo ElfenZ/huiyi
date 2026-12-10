@@ -4949,4 +4949,10 @@ Bob: I will handle integration testing</value>
   <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
     <value>This is not an installed copy (development build), so it can&#x27;t open at login.</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>Recognition threads</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>Fewer threads run quieter and save power; more recognize faster. Default 4. The model reloads automatically after a change.</value>
+  </data>
 </root>
