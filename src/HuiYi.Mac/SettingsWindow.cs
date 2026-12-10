@@ -429,6 +429,10 @@ public sealed partial class SettingsWindow : Window
     private const string CustomModelTag = "__custom__";
 
     private RadioButton? asrLocal, asrRemote;
+    /// Which engine's settings are on show. Kept here, not read from asrRemote: a radio button in a
+    /// group reports being checked before the other one is unchecked, so on 本地识别 asrRemote still
+    /// read checked and the remote settings stayed (the page could not switch back).
+    private bool showingRemoteAsr;
     private TextBlock? asrBusyHint;
     private StackPanel? localAsrPanel, remoteAsrPanel, asrModelList, asrLangPanel, remoteAsrModelRow;
     private ComboBox? asrThreadsBox;
@@ -443,8 +447,9 @@ public sealed partial class SettingsWindow : Window
     {
         var s = model.Settings;
         var cfg = s.RemoteAsr;
-        asrLocal = Seg(L.T("本地识别"), "asr", !s.UseRemoteAsr, () => _ = AsrEngineChanged());
-        asrRemote = Seg(L.T("远程 ASR"), "asr", s.UseRemoteAsr, () => _ = AsrEngineChanged());
+        showingRemoteAsr = s.UseRemoteAsr;
+        asrLocal = Seg(L.T("本地识别"), "asr", !s.UseRemoteAsr, () => _ = AsrEngineChanged(false));
+        asrRemote = Seg(L.T("远程 ASR"), "asr", s.UseRemoteAsr, () => _ = AsrEngineChanged(true));
         var engine = SegBar(asrLocal, asrRemote);
         DockPanel.SetDock(engine, Dock.Right);
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { engine, new TextBlock { Text = L.T("语音识别模型"), Classes = { "overline" }, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center } } };
@@ -544,7 +549,7 @@ public sealed partial class SettingsWindow : Window
         var busy = model.IsListening;
         asrBusyHint!.IsVisible = busy;
         asrLocal!.IsEnabled = asrRemote!.IsEnabled = !busy && downloadingModel == null;
-        var showingRemote = asrRemote.IsChecked == true;
+        var showingRemote = showingRemoteAsr;
         localAsrPanel!.IsVisible = !showingRemote;
         remoteAsrPanel!.IsVisible = showingRemote;
         remoteSaveBtn!.IsEnabled = !busy && !remoteAsrTesting;
@@ -622,10 +627,9 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private async Task AsrEngineChanged()
+    private async Task AsrEngineChanged(bool wantRemote)
     {
         if (loading || asrRemote == null) return;
-        var wantRemote = asrRemote.IsChecked == true;
         if (model.IsListening)
         {
             model.Say(L.T("结束当前会议后可切换或删除模型"));
@@ -634,8 +638,10 @@ public sealed partial class SettingsWindow : Window
             asrLocal!.IsChecked = !model.Settings.UseRemoteAsr;
             asrRemote.IsChecked = model.Settings.UseRemoteAsr;
             loading = was;
+            showingRemoteAsr = model.Settings.UseRemoteAsr;
             return;
         }
+        showingRemoteAsr = wantRemote;
         RenderModels();
         if (!wantRemote && model.Settings.UseRemoteAsr)
         {
