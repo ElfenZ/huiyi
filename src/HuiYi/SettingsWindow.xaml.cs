@@ -43,6 +43,8 @@ public partial class SettingsWindow : Window
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
         FontSlider.Value = s.SubtitleFontSize;
         UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", s.SubtitleFontSize));
+        ReadScaleSlider.Value = Math.Round(AppSettings.ClampReadingScale(s.ReadingScale) * 100);
+        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;
         UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
@@ -53,6 +55,7 @@ public partial class SettingsWindow : Window
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
+        FillAsrThreads();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
@@ -262,6 +265,14 @@ public partial class SettingsWindow : Window
         if (loading) return;
         model.Settings.SubtitleFontSize = FontSlider.Value;
         model.SaveSettings();
+    }
+
+    private void ReadScale_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (ReadScaleText == null) return;
+        UiText.Set(ReadScaleText, "Text", () => L.F("逐字稿和纪要文字大小  {0:0}%", ReadScaleSlider.Value));
+        if (loading) return;
+        model.SetReadingScale(ReadScaleSlider.Value / 100.0);
     }
 
     private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1480,6 +1491,31 @@ public partial class SettingsWindow : Window
         Fill(AsrLangBox, items, model.Settings.AsrLanguage);
     }
 
+    private void FillAsrThreads() => Fill(AsrThreadsBox,
+        Enumerable.Range(1, 8).Select(n => (n.ToString(), n.ToString())).ToArray(),
+        AppSettings.ClampAsrThreads(model.Settings.AsrThreads).ToString());
+
+    private async void AsrThreads_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        if (!int.TryParse(TagOf(AsrThreadsBox), out var threads)) return;
+        threads = AppSettings.ClampAsrThreads(threads);
+        if (threads == AppSettings.ClampAsrThreads(model.Settings.AsrThreads)) return;
+        if (model.IsListening || model.Settings.UseRemoteAsr)
+        {
+            if (model.IsListening) model.Say(L.T("结束当前会议后可切换或删除模型"));
+            var was = loading;
+            loading = true;
+            FillAsrThreads();
+            loading = was;
+            return;
+        }
+        model.Settings.AsrThreads = threads;
+        // Reloads the recognizer so the new thread count takes effect.
+        await model.SwitchAsrModel(model.ActiveAsrModel);
+        RenderModels();
+    }
+
     private async void AsrLang_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (loading) return;
@@ -1522,6 +1558,7 @@ public partial class SettingsWindow : Window
         AsrLangPanel.Visibility = !showingRemote && AsrModels.IsWhisper(active) ? Visibility.Visible : Visibility.Collapsed;
         AsrLangBox.IsEnabled = !busy && downloadingModel == null;
         UpdateLocalRemoteRefineHint();
+        AsrThreadsBox.IsEnabled = !busy && !useRemote && downloadingModel == null;
 
         AsrModelList.Children.Clear();
         foreach (var info in AsrModels.All)

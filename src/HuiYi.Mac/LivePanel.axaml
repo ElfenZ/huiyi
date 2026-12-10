@@ -26,7 +26,8 @@
                 <StackPanel x:Name="HeaderRight" Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" Spacing="2">
                     <!-- My microphone on or off, mid-meeting too; off, only the Mac's sound is heard. -->
                     <Button x:Name="MicBtn" Classes="nightIcon" Click="Mic_Click"/>
-                    <Button x:Name="OpacityBtn" Classes="nightIcon" ToolTip.Tip="{local:Loc 调整窗口透明度}">
+                    <!-- Opacity (with settings and the subtitles) and the reading text size (with the records window). -->
+                    <Button x:Name="OpacityBtn" Classes="nightIcon" ToolTip.Tip="{local:Loc 调整透明度和文字大小}">
                         <Button.Flyout>
                             <Flyout Placement="Bottom" FlyoutPresenterClasses="night">
                                 <StackPanel Width="176">
@@ -35,6 +36,11 @@
                                         <TextBlock Text="{local:Loc 不透明度}" FontSize="12" Foreground="#8E94A8"/>
                                     </DockPanel>
                                     <Slider x:Name="QuickOpacitySlider" Classes="night" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                    <DockPanel Margin="0,8,0,2">
+                                        <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" FontSize="12" FontWeight="SemiBold" Foreground="#E8EAF2"/>
+                                        <TextBlock Text="{local:Loc 文字大小}" FontSize="12" Foreground="#8E94A8"/>
+                                    </DockPanel>
+                                    <Slider x:Name="QuickTextSizeSlider" Classes="night" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"/>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
@@ -94,6 +100,7 @@
 
             <Grid Grid.Row="3" Margin="4,0,4,6">
                 <ScrollViewer x:Name="LinesScroll" VerticalScrollBarVisibility="Auto" Padding="12,4,12,4">
+                    <LayoutTransformControl LayoutTransform="{x:Static local:ReadingScale.Transform}">
                     <StackPanel>
                         <ItemsControl x:Name="LinesList">
                             <ItemsControl.ItemTemplate>
@@ -126,9 +133,12 @@
                         <TextBlock x:Name="EmptyHint" FontSize="13" Foreground="#6E7488" TextWrapping="Wrap" Margin="2,16,2,0"
                                    Text="{local:Loc 电脑里有人说话时，逐字稿会一句句出现在这里。}"/>
                     </StackPanel>
+                    </LayoutTransformControl>
                 </ScrollViewer>
                 <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto" Padding="14,4,14,4" IsVisible="False">
-                    <ContentControl x:Name="NotesHost"/>
+                    <LayoutTransformControl LayoutTransform="{x:Static local:ReadingScale.Transform}">
+                        <ContentControl x:Name="NotesHost"/>
+                    </LayoutTransformControl>
                 </ScrollViewer>
                 <!-- Opened from the menu bar before a meeting: nothing records until 开始会议. -->
                 <Border x:Name="ReadyPanel" Background="Transparent" IsVisible="False">

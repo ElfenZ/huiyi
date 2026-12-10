@@ -4949,4 +4949,25 @@
   <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
     <value>目前不是安裝版（開發版），不能開機自啟。</value>
   </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>辨識執行緒數</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>執行緒越少越安靜省電，越多辨識越快。預設 4，修改後會自動重新載入模型</value>
+  </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>文字大小</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>調整文字大小</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>調整透明度和文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>逐字稿和紀要文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>逐字稿和紀要文字大小  {0:0}%</value>
+  </data>
 </root>

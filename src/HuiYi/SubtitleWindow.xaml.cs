@@ -162,7 +162,10 @@ public partial class SubtitleWindow : Window
         TranslationText.LineHeight = Math.Round(size * 1.4);
         TranslationBox.Height = TranslationText.LineHeight * 2;
         TranslationBox.Visibility = model.Settings.TranslationOn ? Visibility.Visible : Visibility.Collapsed;
-        SourceText.LineHeight = 21;
+        // The original grows with the translation (15 at the default 26), so a big translation never sits over a tiny line.
+        var source = Math.Max(15, Math.Round(size * 15 / 26));
+        SourceText.FontSize = source;
+        SourceText.LineHeight = Math.Round(source * 1.4);
         // With no translation the original is all there is: give it a third line.
         SourceBox.Height = SourceText.LineHeight * (model.Settings.TranslationOn ? 2 : 3);
     }
@@ -213,6 +216,7 @@ public partial class SubtitleWindow : Window
         Fit();
         Show();
         RenderPause();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(KeepOnScreen));
     }
 
     public void Show(MeetingController.Subtitle s)

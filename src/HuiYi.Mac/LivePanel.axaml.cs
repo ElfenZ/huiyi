@@ -44,7 +44,15 @@ public partial class LivePanel : FloatingWindow
         Header.SizeChanged += (_, _) => FitHeader();
         HeaderRight.SizeChanged += (_, _) => FitHeader();
         QuickOpacitySlider.ValueChanged += (_, _) => QuickOpacityChanged();
-        OpacityBtn.Click += (_, _) => ApplyOpacity();
+        OpacityBtn.Click += (_, _) =>
+        {
+            ApplyOpacity();
+            ApplyTextSizeValue();
+        };
+        // At the current size from the start: a slider first shown at 0 is pulled up to its minimum,
+        // and that change would be taken for the user's.
+        ApplyTextSizeValue();
+        QuickTextSizeSlider.ValueChanged += (_, _) => QuickTextSizeChanged();
         L.Changed += LanguageChanged;
         model.LineChanged += OnLine;
         // Speaker names (the user's or the AI's) change labels on lines already shown.
@@ -204,6 +212,24 @@ public partial class LivePanel : FloatingWindow
         QuickOpacitySlider.Value = pct;
         QuickOpacityValue.Text = $"{pct:0}%";
         syncingOpacity = false;
+    }
+
+    private bool syncingTextSize;
+
+    private void ApplyTextSizeValue()
+    {
+        var pct = Math.Round(AppSettings.ClampReadingScale(Model.Settings.ReadingScale) * 100);
+        syncingTextSize = true;
+        QuickTextSizeSlider.Value = pct;
+        QuickTextSizeValue.Text = $"{pct:0}%";
+        syncingTextSize = false;
+    }
+
+    private void QuickTextSizeChanged()
+    {
+        QuickTextSizeValue.Text = $"{QuickTextSizeSlider.Value:0}%";
+        if (syncingTextSize || Model == null) return;
+        Model.SetReadingScale(QuickTextSizeSlider.Value / 100.0);
     }
 
     private void QuickOpacityChanged()

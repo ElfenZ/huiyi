@@ -61,6 +61,9 @@ public partial class RecordsWindow : Window
         UiText.Set(this, TitleProperty, () => L.F("{0} · 会议记录", Brand.Name));
         Icon = Icons.Window();
         Logo.Source = Icons.Mark(52, false);
+        // The Aa slider at the current size from the start: a slider first shown at 0 is pulled up to
+        // its minimum, and that change would be taken for the user's.
+        TextSize_Click(null, new RoutedEventArgs());
         LinesList.ItemsSource = lines;
         LinesList.Tag = "";
         HookAudioSlider();
