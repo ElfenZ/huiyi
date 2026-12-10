@@ -31,7 +31,18 @@ public partial class SubtitleWindow : FloatingWindow
         OpacityBtn.Content = Glyphs.Icon(Glyphs.Opacity, 12);
         DragBy(Bar);
         QuickOpacitySlider.ValueChanged += (_, _) => QuickOpacityChanged();
-        OpacityBtn.Click += (_, _) => ApplyOpacity();
+        OpacityBtn.Click += (_, _) =>
+        {
+            ApplyOpacity();
+            syncingFont = true;
+            QuickFontSlider.Value = model.Settings.SubtitleFontSize;
+            QuickFontValue.Text = $"{QuickFontSlider.Value:0}";
+            syncingFont = false;
+        };
+        // At the current size from the start (see LivePanel): never pulled up to its minimum on first show.
+        QuickFontSlider.Value = model.Settings.SubtitleFontSize;
+        QuickFontValue.Text = $"{QuickFontSlider.Value:0}";
+        QuickFontSlider.ValueChanged += (_, _) => QuickFontChanged();
         quiet.Tick += (_, _) =>
         {
             quiet.Stop();
@@ -141,7 +152,10 @@ public partial class SubtitleWindow : FloatingWindow
         TranslationText.LineHeight = Math.Round(size * 1.4);
         TranslationBox.Height = TranslationText.LineHeight * 2;
         TranslationBox.IsVisible = Model.Settings.TranslationOn;
-        SourceText.LineHeight = 21;
+        // The original grows with the translation (15 at the default 26), so a big translation never sits over a tiny line.
+        var source = Math.Max(15, Math.Round(size * 15 / 26));
+        SourceText.FontSize = source;
+        SourceText.LineHeight = Math.Round(source * 1.4);
         // With no translation the original is all there is: give it a third line.
         SourceBox.Height = SourceText.LineHeight * (Model.Settings.TranslationOn ? 2 : 3);
     }
@@ -160,6 +174,28 @@ public partial class SubtitleWindow : FloatingWindow
         QuickOpacitySlider.Value = pct;
         QuickOpacityValue.Text = $"{pct:0}%";
         syncingOpacity = false;
+    }
+
+    private bool syncingFont = true;
+
+    /// The subtitle size from the opacity flyout: the same setting as 设置 › 字幕, applied at once.
+    private void QuickFontChanged()
+    {
+        QuickFontValue.Text = $"{QuickFontSlider.Value:0}";
+        if (syncingFont) return;
+        Model.Settings.SubtitleFontSize = QuickFontSlider.Value;
+        Model.SaveSettings();
+        Fit();
+        Dispatcher.UIThread.Post(KeepOnScreen, DispatcherPriority.Loaded);
+    }
+
+    /// A larger size makes the bar taller: move it up when its bottom would leave the work area.
+    public void KeepOnScreen()
+    {
+        if (!IsVisible) return;
+        var area = WorkArea;
+        var bottom = Position.Y + (int)Math.Ceiling(Bounds.Height * Scale);
+        if (bottom > area.Bottom) Position = new PixelPoint(Position.X, Math.Max(area.Y, area.Bottom - (int)Math.Ceiling(Bounds.Height * Scale)));
     }
 
     private void QuickOpacityChanged()
@@ -185,6 +221,7 @@ public partial class SubtitleWindow : FloatingWindow
         Fit();
         ShowNoFocusWindow();
         RenderPause();
+        Dispatcher.UIThread.Post(KeepOnScreen, DispatcherPriority.Loaded);
     }
 
     public void Show(MeetingController.Subtitle s)

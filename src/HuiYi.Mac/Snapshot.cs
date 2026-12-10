@@ -34,6 +34,9 @@ public static class Snapshot
         var count = session.Dispatch(() =>
         {
             var model = new MacAppModel(preview: true);
+            // HUIYI_SNAPSHOT_READING_SCALE=1.5 / HUIYI_SNAPSHOT_SUBTITLE_SIZE=48: render at another text size (as on Windows).
+            if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), System.Globalization.CultureInfo.InvariantCulture, out var reading)) ReadingScale.Factor = reading;
+            if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), System.Globalization.CultureInfo.InvariantCulture, out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
             if (Array.IndexOf(args, "--ui-language") is var i and >= 0 && i + 1 < args.Length) Localization.L.SetLanguage(args[i + 1]);
             var shots = 0;
             void Shot(Window w, string name)
@@ -64,6 +67,12 @@ public static class Snapshot
 
             var subtitles = new SubtitleWindow(model);
             Shot(subtitles, "subtitles");
+            // A sentence on screen, at the chosen size (HUIYI_SNAPSHOT_SUBTITLE_SIZE).
+            var live = new SubtitleWindow(model);
+            live.Show();
+            live.Show(new MeetingController.Subtitle("我们先过一下登录模块，回归测试昨天全部通过了。",
+                "Let's start with the login module: the regression tests all passed yesterday.", false));
+            Shot(live, "subtitles-live");
 
             // The meeting records, on the meeting with the most to show.
             var full = model.Store.All.OrderByDescending(s => (s.Notes is { IsEmpty: false } ? 1000 : 0) + s.Lines.Count).FirstOrDefault();

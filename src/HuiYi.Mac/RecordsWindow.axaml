@@ -229,6 +229,23 @@
                                     Click="ResumeMeeting_Click" ToolTip.Tip="{local:Loc 在当前会议记录基础上继续录音与转写}" IsVisible="False"/>
                             <Button x:Name="AskBtn" Content="{local:Loc AI 追问}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA" Padding="10,5" Margin="0,0,8,0"
                                     Click="AskMeeting_Click" ToolTip.Tip="{local:Loc 针对本场或同分组会议向 AI 追问细节}"/>
+                            <!-- The transcript and notes text size, shared with the live panel. -->
+                            <Button x:Name="TextSizeBtn" Classes="ghost" Padding="9,5" Margin="0,0,4,0" Click="TextSize_Click"
+                                    ToolTip.Tip="{local:Loc 调整文字大小}" AutomationProperties.Name="{local:Loc 调整文字大小}">
+                                <TextBlock Text="Aa" FontSize="13" FontWeight="SemiBold"/>
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <StackPanel Width="176">
+                                            <DockPanel Margin="0,0,0,2">
+                                                <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" FontSize="12" FontWeight="SemiBold" Foreground="#1E2235"/>
+                                                <TextBlock Text="{local:Loc 文字大小}" FontSize="12" Foreground="#646B80"/>
+                                            </DockPanel>
+                                            <Slider x:Name="QuickTextSizeSlider" Classes="light" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
+                                                    ValueChanged="QuickTextSize_Changed"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Classes="ghost" Content="{local:Loc 导出 ▾}" Click="Export_Click"/>
                         </StackPanel>
                     </Grid>
@@ -276,6 +293,7 @@
                     </StackPanel>
                     <Grid>
                         <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto">
+                            <LayoutTransformControl LayoutTransform="{x:Static local:ReadingScale.Transform}">
                             <StackPanel Margin="0,0,10,0">
                                 <Border x:Name="UserNotesCard" Background="White" BorderBrush="#E6E9F2" BorderThickness="1.1" CornerRadius="12" Margin="0,0,0,12" Padding="16,12,14,12">
                                     <StackPanel>
@@ -321,6 +339,7 @@
                                 </Border>
                                 <ContentControl x:Name="NotesHost"/>
                             </StackPanel>
+                            </LayoutTransformControl>
                         </ScrollViewer>
                         <Border x:Name="LinesScroll" Classes="panel" Padding="0" CornerRadius="8" IsVisible="False">
                             <DockPanel>
@@ -359,6 +378,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="local:LineVM">
+                                            <LayoutTransformControl LayoutTransform="{x:Static local:ReadingScale.Transform}">
                                             <Grid Classes="lineRow" ColumnDefinitions="92,*,Auto" Background="Transparent" Margin="20,0,20,14">
                                                 <StackPanel>
                                                     <Border Classes="whoChip" CornerRadius="4" Padding="4,1" Margin="-4,-1,4,0" Background="Transparent" Cursor="Hand"
@@ -392,6 +412,7 @@
                                                     <TextBlock Text="✎" Foreground="#9AA1B2" FontSize="13"/>
                                                 </Border>
                                             </Grid>
+                                            </LayoutTransformControl>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

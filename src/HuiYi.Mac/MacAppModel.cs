@@ -92,6 +92,7 @@ public sealed class MacAppModel
     public MacAppModel(bool preview = false)
     {
         L.SetLanguage(Settings.UiLanguage);
+        ReadingScale.Factor = Settings.ReadingScale;
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
         {
@@ -168,6 +169,7 @@ public sealed class MacAppModel
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var asrModel = ActiveAsrModel;
         var asrLang = Settings.AsrLanguage;
+        var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
         var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
         ISpeechRecognizer rec;
         TimeSpan? partialEvery;
@@ -177,7 +179,7 @@ public sealed class MacAppModel
             rec = new RemoteAsrRecognizer(
                 Settings.RemoteAsr,
                 localFallbackFactory: () => Models.IsReady(asrModel)
-                    ? new Recognizer(Models, model: asrModel, language: asrLang)
+                    ? new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
                     : null,
                 onRemoteFailure: Say)
             {
@@ -190,7 +192,7 @@ public sealed class MacAppModel
         }
         else
         {
-            rec = new Recognizer(Models, model: asrModel, language: asrLang)
+            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
             {
                 Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
             };
@@ -680,6 +682,14 @@ public sealed class MacAppModel
             Sync.RequestAutoSync(3000);
         }
         return removed;
+    }
+
+    /// Reading text size (transcript lines and notes) for every open window; saved at once.
+    public void SetReadingScale(double value)
+    {
+        Settings.ReadingScale = AppSettings.ClampReadingScale(value);
+        ReadingScale.Factor = Settings.ReadingScale;
+        SaveSettings();
     }
 
     public void SaveSettings()

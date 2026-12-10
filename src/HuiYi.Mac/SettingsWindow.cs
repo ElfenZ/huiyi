@@ -274,7 +274,7 @@ public sealed partial class SettingsWindow : Window
         var display = SegBar(
             Seg(L.T("实时面板"), "display", s.Display == DisplayMode.Notes, () => { if (!loading) App.Instance.SetDisplay(DisplayMode.Notes); }),
             Seg(L.T("悬浮字幕"), "display", s.Display == DisplayMode.Subtitles, () => { if (!loading) App.Instance.SetDisplay(DisplayMode.Subtitles); }));
-        var font = new Slider { Classes = { "light" }, Width = 190, Minimum = 16, Maximum = 44, TickFrequency = 2, IsSnapToTickEnabled = true, Value = s.SubtitleFontSize };
+        var font = new Slider { Classes = { "light" }, Width = 190, Minimum = 16, Maximum = 72, TickFrequency = 2, IsSnapToTickEnabled = true, Value = s.SubtitleFontSize };
         fontText = Plain(L.F("悬浮字幕字号  {0:0}", s.SubtitleFontSize));
         font.ValueChanged += (_, _) =>
         {
@@ -282,6 +282,19 @@ public sealed partial class SettingsWindow : Window
             if (loading) return;
             s.SubtitleFontSize = font.Value;
             Save();
+        };
+        // The transcript and notes text, in the live panel and the records window.
+        var readScale = new Slider
+        {
+            Classes = { "light" }, Width = 190, Minimum = 80, Maximum = 200, TickFrequency = 10, IsSnapToTickEnabled = true,
+            Value = Math.Round(AppSettings.ClampReadingScale(s.ReadingScale) * 100),
+        };
+        var readScaleText = Plain(L.F("逐字稿和纪要文字大小  {0:0}%", readScale.Value));
+        readScale.ValueChanged += (_, _) =>
+        {
+            readScaleText.Text = L.F("逐字稿和纪要文字大小  {0:0}%", readScale.Value);
+            if (loading) return;
+            model.SetReadingScale(readScale.Value / 100.0);
         };
         var opacity = new Slider
         {
@@ -305,6 +318,7 @@ public sealed partial class SettingsWindow : Window
         var show = Panel(Overline(L.T("显示")),
             Row(L.T("收听时打开"), display, 0),
             SliderRow(fontText, font, 8),
+            SliderRow(readScaleText, readScale, 4),
             SliderRow(opacityText, opacity, 4),
             Helper(L.T("调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。")),
             Switch(L.T("共享屏幕时，对对方隐藏实时面板和字幕"), s.HideFromCaptures, on => { s.HideFromCaptures = on; Save(); App.Instance.ApplyCapturable(); }, 10),
@@ -417,6 +431,7 @@ public sealed partial class SettingsWindow : Window
     private RadioButton? asrLocal, asrRemote;
     private TextBlock? asrBusyHint;
     private StackPanel? localAsrPanel, remoteAsrPanel, asrModelList, asrLangPanel, remoteAsrModelRow;
+    private ComboBox? asrThreadsBox;
     private ComboBox? asrLangBox, remoteProviderBox, remoteProtocolBox, remoteModelBox, remoteLangBox, remoteTimeoutBox;
     private TextBox? remoteUrlBox, remoteKeyBox, remoteCustomModelBox;
     private DockPanel? remoteCustomModelRow, refineWarnRow;
@@ -459,10 +474,14 @@ public sealed partial class SettingsWindow : Window
                 Children = { refine, Helper(L.T("保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。")), refineWarnRow },
             },
         };
+        // CPU threads for on-device recognition: fewer leave room for other apps (the Windows setting).
+        asrThreadsBox = Combo(AsrThreadChoices(), AppSettings.ClampAsrThreads(s.AsrThreads).ToString(), tag => _ = AsrThreadsChanged(tag), 80);
         localAsrPanel = new StackPanel
         {
             Children =
             {
+                Row(L.T("识别线程数"), asrThreadsBox, 4),
+                Helper(L.T("线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型")),
                 asrModelList,
                 Helper(L.T("推荐：日常中/英/日/韩/粤会议请优先用 SenseVoice（标点全、速度最快）；遇到俄语、德语、法语等小语种时再切到 Whisper。")),
                 asrLangPanel, refineCard,
@@ -532,6 +551,7 @@ public sealed partial class SettingsWindow : Window
         remoteTestBtn!.IsEnabled = !remoteAsrTesting;
         asrLangPanel!.IsVisible = !showingRemote && AsrModels.IsWhisper(active);
         asrLangBox!.IsEnabled = !busy && downloadingModel == null;
+        asrThreadsBox!.IsEnabled = !busy && downloadingModel == null;
         UpdateRefineHint();
 
         asrModelList.Children.Clear();
@@ -623,6 +643,25 @@ public sealed partial class SettingsWindow : Window
             RenderModels();
             model.Say(L.T("已切换回本机语音识别"));
         }
+    }
+
+    private static IEnumerable<(string, string)> AsrThreadChoices() => Enumerable.Range(1, 8).Select(n => (n.ToString(), n.ToString()));
+
+    private async Task AsrThreadsChanged(string tag)
+    {
+        if (!int.TryParse(tag, out var threads)) return;
+        threads = AppSettings.ClampAsrThreads(threads);
+        if (threads == AppSettings.ClampAsrThreads(model.Settings.AsrThreads)) return;
+        if (model.IsListening)
+        {
+            model.Say(L.T("结束当前会议后可切换或删除模型"));
+            Fill(asrThreadsBox!, AsrThreadChoices(), AppSettings.ClampAsrThreads(model.Settings.AsrThreads).ToString());
+            return;
+        }
+        model.Settings.AsrThreads = threads;
+        // Reloads the recognizer with the new thread count (and saves the setting).
+        await model.SwitchAsrModel(model.ActiveAsrModel);
+        RenderModels();
     }
 
     private async Task AsrLangChanged(string lang)

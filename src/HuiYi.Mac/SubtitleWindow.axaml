@@ -18,7 +18,7 @@
                             <TextBlock x:Name="PauseLabel" Text="{local:Loc 暂停}" FontSize="11" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="OpacityBtn" Classes="nightIcon" VerticalAlignment="Center" ToolTip.Tip="{local:Loc 调整窗口透明度}">
+                    <Button x:Name="OpacityBtn" Classes="nightIcon" VerticalAlignment="Center" ToolTip.Tip="{local:Loc 调整透明度和文字大小}">
                         <Button.Flyout>
                             <Flyout Placement="Top" FlyoutPresenterClasses="night">
                                 <StackPanel Width="176">
@@ -27,6 +27,12 @@
                                         <TextBlock Text="{local:Loc 不透明度}" FontSize="12" Foreground="#8E94A8"/>
                                     </DockPanel>
                                     <Slider x:Name="QuickOpacitySlider" Classes="night" Minimum="35" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                    <!-- The subtitle size, here and in settings (the panel's text size is separate). -->
+                                    <DockPanel Margin="0,8,0,2">
+                                        <TextBlock x:Name="QuickFontValue" DockPanel.Dock="Right" Text="26" FontSize="12" FontWeight="SemiBold" Foreground="#E8EAF2"/>
+                                        <TextBlock Text="{local:Loc 文字大小}" FontSize="12" Foreground="#8E94A8"/>
+                                    </DockPanel>
+                                    <Slider x:Name="QuickFontSlider" Classes="night" Minimum="16" Maximum="72" TickFrequency="2" IsSnapToTickEnabled="True"/>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
