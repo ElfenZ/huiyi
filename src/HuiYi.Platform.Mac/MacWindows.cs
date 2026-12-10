@@ -47,11 +47,18 @@ public static class MacWindows
     }
 
     /// Opens a link, file or folder the way Finder would.
-    public static void Open(string target)
+    public static void Open(string target) => RunOpen(target);
+
+    /// The file selected in a Finder window (Windows' explorer /select).
+    public static void Reveal(string path) => RunOpen("-R", path);
+
+    private static void RunOpen(params string[] args)
     {
         try
         {
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { ArgumentList = { target }, UseShellExecute = false });
+            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+            foreach (var a in args) start.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(start);
         }
         catch (Exception e)
         {

@@ -85,6 +85,30 @@ internal static unsafe partial class MacNative
     [LibraryImport(Lib)]
     internal static partial IntPtr hy_preferred_languages();
 
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial IntPtr hy_player_open(string path);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_player_close(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_player_play(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_player_pause(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_player_is_playing(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial double hy_player_position(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial double hy_player_duration(IntPtr player);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_player_seek(IntPtr player, double seconds);
+
     /// A string the native side allocated, read and freed.
     internal static string? TakeString(IntPtr p)
     {

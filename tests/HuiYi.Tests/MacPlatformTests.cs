@@ -111,4 +111,37 @@ public sealed class MacPlatformTests : IDisposable
         Assert.Equal("'!dev' (560227702)", MacNative.Status(0x21646576));
         Assert.Equal("-50", MacNative.Status(-50));
     }
+
+    [Fact]
+    public void ThePlayerLoadsARecordingSeeksAndRefusesAMissingFile()
+    {
+        var wav = Path.Combine(Path.GetTempPath(), $"huiyi-player-{Guid.NewGuid():N}.wav");
+        try
+        {
+            // One second of silence, 16 kHz mono 16-bit, as the archive writes when it can't compress.
+            using (var w = new BinaryWriter(File.Create(wav)))
+            {
+                const int rate = 16000, bytes = rate * 2;
+                w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVE"u8);
+                w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                w.Write("data"u8); w.Write(bytes); w.Write(new byte[bytes]);
+            }
+            using var player = new MacAudioPlayer();
+            var changes = 0;
+            player.StateChanged += () => changes++;
+            Assert.False(player.Load(wav + ".missing"));
+            Assert.True(player.Load(wav));
+            Assert.Equal(wav, player.LoadedPath);
+            Assert.InRange(player.DurationSeconds, 0.95, 1.05);
+            player.Seek(0.5);
+            Assert.InRange(player.PositionSeconds, 0.45, 0.55);
+            player.Seek(9);
+            Assert.True(player.PositionSeconds < 1);
+            Assert.False(player.IsPlaying);
+            player.Unload();
+            Assert.False(player.IsLoaded);
+            Assert.True(changes >= 1);
+        }
+        finally { File.Delete(wav); }
+    }
 }
