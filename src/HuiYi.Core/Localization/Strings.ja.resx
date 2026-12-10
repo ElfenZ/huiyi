@@ -4748,4 +4748,208 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>会議は保存されましたが、自動エクスポートに失敗しました。グループのエクスポート先を確認してください。</value>
   </data>
+  <data name="macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。" xml:space="preserve">
+    <value>macOS はそれぞれ個別に確認します。HuiYi は会議を始めてからのみ音声を聞き取り、認識はこの Mac 上で行います。録音はアップロードしません。</value>
+  </data>
+  <data name="{0} · 已暂停" xml:space="preserve">
+    <value>{0} · 一時停止中</value>
+  </data>
+  <data name="{0} · 收听中" xml:space="preserve">
+    <value>{0} · 聞き取り中</value>
+  </data>
+  <data name="✓ 已允许" xml:space="preserve">
+    <value>✓ 許可済み</value>
+  </data>
+  <data name="会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。" xml:space="preserve">
+    <value>HuiYi にシステムオーディオの録音が許可されていません。「システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音」で HuiYi を許可してから、もう一度開始してください。</value>
+  </data>
+  <data name="允许" xml:space="preserve">
+    <value>許可</value>
+  </data>
+  <data name="允许会译听到会议" xml:space="preserve">
+    <value>HuiYi が会議を聞けるようにする</value>
+  </data>
+  <data name="去系统设置" xml:space="preserve">
+    <value>システム設定を開く</value>
+  </data>
+  <data name="听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。" xml:space="preserve">
+    <value>会議アプリや動画の相手の声を聞き取ります。macOS では「画面収録とシステムオーディオ録音」の「システムオーディオ録音のみ」です。</value>
+  </data>
+  <data name="听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。" xml:space="preserve">
+    <value>あなたと会議室の人の声を聞き取ります。会議中はいつでもミュートできます。</value>
+  </data>
+  <data name="已被拒绝：点「去系统设置」打开会译的开关" xml:space="preserve">
+    <value>拒否されています：「システム設定を開く」から HuiYi をオンにしてください</value>
+  </data>
+  <data name="录制系统声音" xml:space="preserve">
+    <value>システムオーディオの録音</value>
+  </data>
+  <data name="无法读取这个音频文件：" xml:space="preserve">
+    <value>この音声ファイルを読み込めません：</value>
+  </data>
+  <data name="第 2 步 · 授权" xml:space="preserve">
+    <value>ステップ 2 · 許可</value>
+  </data>
+  <data name="第 3 步 · 试听" xml:space="preserve">
+    <value>ステップ 3 · 試聴</value>
+  </data>
+  <data name="第 4 步 · AI 服务（可跳过）" xml:space="preserve">
+    <value>ステップ 4 · AI サービス（スキップ可）</value>
+  </data>
+  <data name="面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。" xml:space="preserve">
+    <value>パネルを閉じました。会議の記録は続いています。メニューバーの HuiYi アイコンから再び開けます。</value>
+  </data>
+  <data name="麦克风" xml:space="preserve">
+    <value>マイク</value>
+  </data>
+  <data name="麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译" xml:space="preserve">
+    <value>マイクが許可されていません：「システム設定 › プライバシーとセキュリティ › マイク」で HuiYi を許可してください</value>
+  </data>
+  <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
+    <value>マイクが macOS のオーディオサービスに占有され、どのアプリも開けません。Mac を再起動してからお試しください</value>
+  </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} 文</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>左上の「聴取を開始」か、メニューバーの HuiYi アイコンをクリックしてください。会議の内容がここにまとまります。</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · 用語集</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ 保存</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>HuiYi</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>クラウド同期を有効にする（Mac・Windows・Android 間で会議記録・辞書・テンプレートを無料共有）</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>接続できません。ネットワークまたはプロキシを確認してください</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>既定ではオフで、原文だけを表示します。会議中でもライブパネル右上やメニューバーのメニューからいつでもオンにできます。</value>
+  </data>
+  <data name="BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。" xml:space="preserve">
+    <value>BlackHole は無料のオープンソース仮想オーディオデバイスです。公式サイトからダウンロードするか、「ターミナル」で {0} を実行してください。</value>
+  </data>
+  <data name="{0}（增强）" xml:space="preserve">
+    <value>{0}（拡張）</value>
+  </data>
+  <data name="{0}（高级）" xml:space="preserve">
+    <value>{0}（プレミアム）</value>
+  </data>
+  <data name="✓ 已安装 BlackHole 2ch 虚拟麦克风" xml:space="preserve">
+    <value>✓ BlackHole 2ch 仮想マイクをインストール済み</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。" xml:space="preserve">
+    <value>HuiYiにマイクの使用が許可されていません。「システム設定 › プライバシーとセキュリティ › マイク」でHuiYiを許可してください。</value>
+  </data>
+  <data name="去官网下载 ↗" xml:space="preserve">
+    <value>公式サイトからダウンロード ↗</value>
+  </data>
+  <data name="右 Command" xml:space="preserve">
+    <value>右 Command</value>
+  </data>
+  <data name="右 Option" xml:space="preserve">
+    <value>右 Option</value>
+  </data>
+  <data name="同声传译打开后，播报会从 BlackHole 送进会议。" xml:space="preserve">
+    <value>同時通訳をオンにすると、読み上げは BlackHole から会議に送られます。</value>
+  </data>
+  <data name="同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。" xml:space="preserve">
+    <value>同時通訳は、翻訳した音声を会議に送るためにこれを使います。BlackHole は無料のオープンソース仮想オーディオデバイスです。公式サイトからダウンロードするか、「ターミナル」で {0} を実行してください。インストール後、ここに戻ると自動で認識されます。</value>
+  </data>
+  <data name="同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译" xml:space="preserve">
+    <value>同時通訳：キーには「入力監視」の許可が必要です（設定 › 同時通訳）。下に入力して翻訳することもできます</value>
+  </data>
+  <data name="在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。" xml:space="preserve">
+    <value>「システム設定 › アクセシビリティ › 読み上げコンテンツ › システムの声 › 声を管理」で{0}の音声を追加してください（無料、数十〜数百 MB）。追加後に設定を開き直すと選択・試聴できます。</value>
+  </data>
+  <data name="复制安装命令" xml:space="preserve">
+    <value>インストールコマンドをコピー</value>
+  </data>
+  <data name="已复制：{0}" xml:space="preserve">
+    <value>コピーしました：{0}</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。" xml:space="preserve">
+    <value>「自分の声」がオンです。オフライン用の予備として、「システム設定 › アクセシビリティ › 読み上げコンテンツ › システムの声」で{0}の音声を追加できます。</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。" xml:space="preserve">
+    <value>「自分の声」がオンです。クラウドの音声が使えないときは、このシステムの{0}音声に自動で切り替えます。</value>
+  </data>
+  <data name="当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。" xml:space="preserve">
+    <value>現在 Ant Ling を使用中：{0}は既定で Ming で合成します。システムの声を選ぶとそちらを使います。</value>
+  </data>
+  <data name="打开同声传译时，自动把系统麦克风切到 BlackHole" xml:space="preserve">
+    <value>同時通訳をオンにしたら、システムのマイクを BlackHole に切り替える</value>
+  </data>
+  <data name="打开系统设置 ↗" xml:space="preserve">
+    <value>システム設定を開く ↗</value>
+  </data>
+  <data name="按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。" xml:space="preserve">
+    <value>右 Option を押しながら話し、離すと相手の言語に翻訳され、仮想マイクから会議に読み上げられます。オンにするとHuiYiがシステムのマイクを仮想マイクに切り替えるので、会議アプリのマイクは「デフォルト」のままで大丈夫です。</value>
+  </data>
+  <data name="按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>押して話すには「入力監視」の許可が必要です。「システム設定 › プライバシーとセキュリティ › 入力監視」で HuiYi をオンにしてから、HuiYi を開き直してください。</value>
+  </data>
+  <data name="播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。" xml:space="preserve">
+    <value>{0}を読み上げるときのシステムの声です。「拡張」「プレミアム」の声はより自然で、システム設定でダウンロードできます。</value>
+  </data>
+  <data name="第 5 步 · 同声传译（可跳过）" xml:space="preserve">
+    <value>ステップ 5 · 同時通訳（スキップ可）</value>
+  </data>
+  <data name="系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加" xml:space="preserve">
+    <value>システムに{0}の音声がないため、読み上げませんでした。「システム設定 › アクセシビリティ › 読み上げコンテンツ › システムの声」で追加してください</value>
+  </data>
+  <data name="系统麦克风现在是 BlackHole，播报会送进会议。" xml:space="preserve">
+    <value>システムのマイクは現在 BlackHole です。読み上げは会議に送られます。</value>
+  </data>
+  <data name="试听失败：没能打开扬声器" xml:space="preserve">
+    <value>試聴に失敗しました：スピーカーを開けませんでした</value>
+  </data>
+  <data name="还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装" xml:space="preserve">
+    <value>仮想マイク（BlackHole 2ch）がまだありません。先に設定 › 同時通訳でインストールしてください</value>
+  </data>
+  <data name="还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>まだキーを検知できません。「システム設定 › プライバシーとセキュリティ › 入力監視」で HuiYi をオンにしてから、HuiYi を開き直してください。</value>
+  </data>
+  <data name="这台 Mac 还没有{0}语音" xml:space="preserve">
+    <value>この Mac にはまだ{0}の音声がありません</value>
+  </data>
+  <data name="BlackHole 已安装，还没生效" xml:space="preserve">
+    <value>BlackHole はインストール済みですが、まだ有効になっていません</value>
+  </data>
+  <data name="系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。" xml:space="preserve">
+    <value>システムのオーディオサービスがまだ読み込んでいません。「ターミナル」で {0} を実行する（または Mac を再起動する）と、ここで認識されます。</value>
+  </data>
+  <data name="复制命令" xml:space="preserve">
+    <value>コマンドをコピー</value>
+  </data>
+  <data name="同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑" xml:space="preserve">
+    <value>同時通訳：BlackHole がまだ有効ではありません。「ターミナル」で {0} を実行するか Mac を再起動してください</value>
+  </data>
+  <data name="全选" xml:space="preserve">
+    <value>すべて選択</value>
+  </data>
+  <data name="这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试" xml:space="preserve">
+    <value>この形式の読み込みには FFmpeg が必要です。「ターミナル」で brew install ffmpeg を実行してから、もう一度お試しください</value>
+  </data>
+  <data name="截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>画面の取り込みには「画面収録とシステムオーディオ録音」の許可が必要です。「システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音」で HuiYi をオンにしてから、HuiYi を開き直してください。</value>
+  </data>
+  <data name="登录 Mac 后自动启动" xml:space="preserve">
+    <value>Mac へのログイン時に自動で起動</value>
+  </data>
+  <data name="登录后在菜单栏待命，不打开窗口。" xml:space="preserve">
+    <value>ログイン後はウインドウを開かず、メニューバーで待機します。</value>
+  </data>
+  <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
+    <value>インストール版ではない（開発版）ため、ログイン時の自動起動はできません。</value>
+  </data>
+  <data name="Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。" xml:space="preserve">
+    <value>Mac 版はまだ自動更新に対応していません。リリースページから新しいバージョンをダウンロードし、「アプリケーション」にドラッグして古いものと置き換えてください。許可した権限はそのまま引き継がれます。</value>
+  </data>
 </root>

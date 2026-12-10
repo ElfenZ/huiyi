@@ -748,6 +748,7 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Equal(expectedPcm, received.ToArray());
     }
 
+#if WINDOWS
     [Fact]
     public void VoiceSampleRecorderTracksElapsedAutoStopsAtMaxSecondsAndBuilds24kWav()
     {
@@ -803,7 +804,9 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(34, 2)));
         Assert.Equal(expectedSamples * 2, VoiceCloneClient.StripWavHeader(wav).Length);
     }
+#endif
 
+#if WINDOWS
     [Fact]
     public void VoiceSampleRecorderIgnoresStaleCallbacksFromPreviousSession()
     {
@@ -842,6 +845,7 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Single(failures);
         Assert.Equal("active mic error", failures[0]);
     }
+#endif
 
     [Fact]
     public async Task SpeakEnginePrioritizesVoiceCloneFallsBackOnFailureAndPreviewsDirectly()

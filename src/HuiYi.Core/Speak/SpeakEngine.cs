@@ -1,79 +1,35 @@
-using HuiYi.Localization;
 using HuiYi.Audio;
+using HuiYi.Localization;
 using HuiYi.Speech;
-using NAudio.CoreAudioApi;
-using NAudio.Wave;
-using Windows.Media.SpeechSynthesis;
 
 namespace HuiYi.Speak;
 
-/// Windows' own voices (Settings › Time & language › Speech). Picks one for a language code.
-public static class Voices
+/// What 同声传译 needs from the computer: the microphone I speak into, the virtual microphone the
+/// meeting app listens to, playback and the system's own voices. Windows: NAudio, VB-CABLE and WinRT
+/// voices; Mac: Core Audio, BlackHole and AVSpeechSynthesizer.
+public interface ISpeakPlatform
 {
-    public static IReadOnlyList<VoiceInformation> All => SpeechSynthesizer.AllVoices;
-
-    public static bool Fits(VoiceInformation v, string code)
-    {
-        var lang = v.Language; // "zh-CN", "en-US"…
-        return code switch
-        {
-            "zh-CN" => lang.Equals("zh-CN", StringComparison.OrdinalIgnoreCase),
-            "zh-TW" => lang is "zh-TW" or "zh-HK",
-            "yue" => lang is "zh-HK",
-            _ => lang.StartsWith(code + "-", StringComparison.OrdinalIgnoreCase) || lang.Equals(code, StringComparison.OrdinalIgnoreCase),
-        };
-    }
-
-    public static VoiceInformation? For(string code, string? preferredId)
-    {
-        var all = All;
-        return all.FirstOrDefault(v => v.Id == preferredId && Fits(v, code)) ?? all.FirstOrDefault(v => Fits(v, code));
-    }
-
-    /// The Windows locale whose voice pack speaks a target language.
-    public static string Locale(string code) => code switch
-    {
-        "en" => "en-US", "ja" => "ja-JP", "ko" => "ko-KR", "de" => "de-DE", "fr" => "fr-FR", "es" => "es-ES",
-        "pt" => "pt-BR", "ru" => "ru-RU", "it" => "it-IT", "vi" => "vi-VN", "th" => "th-TH", "id" => "id-ID",
-        "ar" => "ar-SA", "tr" => "tr-TR", "nl" => "nl-NL", "pl" => "pl-PL", "yue" => "zh-HK",
-        _ => code,
-    };
-
-    public enum InstallResult { Installed, NeedsRestart, Cancelled, Failed }
-
-    /// Adds Windows' own voice pack for a language: the "Text-to-speech" Feature on Demand, the same
-    /// thing Settings › Time & language › Speech › Add voices installs. Needs administrator (UAC).
-    public static async Task<InstallResult> Install(string code)
-    {
-        var capability = $"Language.TextToSpeech~~~{Locale(code)}~0.0.1.0";
-        var script = $"try {{ Add-WindowsCapability -Online -Name '{capability}' -ErrorAction Stop | Out-Null; exit 0 }} catch {{ exit 1 }}";
-        try
-        {
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"{script}\"")
-            {
-                UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-            });
-            if (p == null) return InstallResult.Failed;
-            await p.WaitForExitAsync();
-            Log.Debug($"voices: {capability} exit {p.ExitCode}");
-            if (p.ExitCode != 0) return InstallResult.Failed;
-        }
-        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223)
-        {
-            return InstallResult.Cancelled;
-        }
-        catch (Exception e)
-        {
-            Log.Debug($"voices: install failed {e.Message}");
-            return InstallResult.Failed;
-        }
-        return All.Any(v => Fits(v, code)) ? InstallResult.Installed : InstallResult.NeedsRestart;
-    }
+    /// The virtual microphone is there to speak into.
+    bool VirtualMicInstalled { get; }
+    /// What to tell the user when it isn't (each platform names its own).
+    string MissingVirtualMic { get; }
+    /// My microphone (never the virtual one), 16 kHz mono.
+    IAudioSource OpenMic(string? id);
+    /// Streamed 24 kHz mono 16-bit PCM, played as it arrives: into the virtual mic when `intoRoom`,
+    /// and to my own speakers when `monitor`.
+    Task PlayStream(IAsyncEnumerable<byte[]> pcm, bool intoRoom, bool monitor, CancellationToken ct);
+    /// A whole WAV, to the same places.
+    Task PlayWav(byte[] wav, bool intoRoom, bool monitor);
+    /// The system has a voice for the language (the preferred one, or any).
+    bool HasVoice(string language, string? preferredVoice);
+    /// The text in the system's voice for the language, as a WAV; null when it has none.
+    Task<byte[]?> Synthesize(string text, string language, string? preferredVoice);
+    /// What to tell the user when the system has no voice for the language.
+    string MissingVoice(string language);
 }
 
-/// 同声传译: hold the key and speak: my real mic → SenseVoice → translation → Ming or a Windows voice → the virtual mic.
-/// Never speaks untranslated text into the room.
+/// 同声传译: hold the key and speak: my real mic → SenseVoice → translation → my voice, Ming or a
+/// system voice → the virtual mic. Never speaks untranslated text into the room.
 public sealed class SpeakEngine
 {
     public enum State { Idle, Recording, Working, Speaking }
@@ -90,7 +46,8 @@ public sealed class SpeakEngine
     private readonly TranslationService translator;
     private readonly Func<string?> theirLanguage;
     private readonly Func<IReadOnlyList<string>> systemLanguages;
-    private MicSource? mic;
+    private readonly ISpeakPlatform? platform;
+    private IAudioSource? mic;
     private readonly List<float> recorded = [];
     private readonly object gate = new();
     private DateTime pressedAt;
@@ -99,14 +56,15 @@ public sealed class SpeakEngine
     private volatile bool monitorPlaying;
     private long monitorTailUntilTick;
     /// True while translated speak-back or voice preview is playing to the local speakers/headphones
-    /// (plus a short drain tail so WASAPI loopback does not re-capture our own voice as a new speaker).
+    /// (plus a short drain tail so loopback capture does not re-capture our own voice as a new speaker).
     public bool IsMonitoringPlayback =>
         monitorPlaying || Environment.TickCount64 < Interlocked.Read(ref monitorTailUntilTick);
-    /// The microphone I speak into (never the cable, which may be the system default while interpreting).
+    /// The microphone I speak into (never the virtual one, which may be the system default while interpreting).
     public Func<string?> MyMic { get; set; } = () => null;
 
+    /// `platform`: null in tests, which play through `PlayStreamOverride` and have no system voices.
     public SpeakEngine(AppSettings settings, ISpeechRecognizer recognizer, TranslationService translator,
-        Func<string?> theirLanguage, Func<IReadOnlyList<string>> systemLanguages, AiClient? ai = null)
+        Func<string?> theirLanguage, Func<IReadOnlyList<string>> systemLanguages, AiClient? ai = null, ISpeakPlatform? platform = null)
     {
         this.ai = ai;
         this.settings = settings;
@@ -114,6 +72,7 @@ public sealed class SpeakEngine
         this.translator = translator;
         this.theirLanguage = theirLanguage;
         this.systemLanguages = systemLanguages;
+        this.platform = platform;
     }
 
     private void Set(State s)
@@ -138,17 +97,19 @@ public sealed class SpeakEngine
         return mine.StartsWith("zh") ? "en" : "zh-CN";
     }
 
+    private bool ReadyToSpeak()
+    {
+        if (platform is { VirtualMicInstalled: true }) return true;
+        Problem?.Invoke(platform?.MissingVirtualMic ?? L.T("还没装虚拟麦克风（VB-CABLE），先在设置里安装"));
+        return false;
+    }
+
     public void Press()
     {
-        if (Status != State.Idle) return;
-        if (!VirtualCable.Installed)
-        {
-            Problem?.Invoke(L.T("还没装虚拟麦克风（VB-CABLE），先在设置里安装"));
-            return;
-        }
+        if (Status != State.Idle || !ReadyToSpeak()) return;
         lock (gate) recorded.Clear();
         pressedAt = DateTime.Now;
-        mic = new MicSource(MyMic());
+        mic = platform!.OpenMic(MyMic());
         mic.Samples += s => { lock (gate) recorded.AddRange(s); };
         mic.Failed += m => Problem?.Invoke(m);
         mic.Start();
@@ -185,11 +146,7 @@ public sealed class SpeakEngine
             Problem?.Invoke(L.T("输入要转译播报的内容"));
             return false;
         }
-        if (!VirtualCable.Installed)
-        {
-            Problem?.Invoke(L.T("还没装虚拟麦克风（VB-CABLE），先在设置里安装"));
-            return false;
-        }
+        if (!ReadyToSpeak()) return false;
         var srcLang = Languages.FromRecognizer(null, text);
         Set(State.Working);
         _ = Task.Run(() => TranslateAndSpeak(text, srcLang));
@@ -268,17 +225,7 @@ public sealed class SpeakEngine
         };
     }
 
-    /// Where the voice goes: the virtual mic, plus my speakers when monitoring (or only them for a try).
-    private List<MMDevice> Outputs(bool intoRoom)
-    {
-        var devices = new List<MMDevice>();
-        if (intoRoom && VirtualCable.Input() is { } cable) devices.Add(cable);
-        if (!intoRoom || settings.SpeakMonitor)
-            devices.Add(new MMDeviceEnumerator().GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia));
-        return devices;
-    }
-
-    /// Optional test hook replacing WASAPI playback in unit tests without touching real audio hardware.
+    /// Optional test hook replacing playback in unit tests without touching real audio hardware.
     internal Func<IAsyncEnumerable<byte[]>, bool, CancellationToken, Task>? PlayStreamOverride { get; set; }
 
     private async Task RunWithMonitorGuard(bool intoRoom, Func<Task> play)
@@ -296,19 +243,22 @@ public sealed class SpeakEngine
         }
         finally
         {
-            // Keep loopback/mic muted briefly after WASAPI returns so hardware render buffers drain cleanly.
+            // Keep loopback/mic muted briefly after playback returns so hardware render buffers drain cleanly.
             Interlocked.Exchange(ref monitorTailUntilTick, Environment.TickCount64 + 450);
             monitorPlaying = false;
         }
     }
 
+    /// Where the voice goes: the virtual mic, plus my speakers when monitoring (or only them for a try).
+    private bool Monitor(bool intoRoom) => !intoRoom || settings.SpeakMonitor;
+
     private Task PlayChunks(IAsyncEnumerable<byte[]> chunks, bool intoRoom, CancellationToken ct = default) =>
         RunWithMonitorGuard(intoRoom, () => PlayStreamOverride != null
             ? PlayStreamOverride(chunks, intoRoom, ct)
-            : PlayStream(chunks, Outputs(intoRoom), ct));
+            : platform?.PlayStream(chunks, intoRoom, Monitor(intoRoom), ct) ?? Task.CompletedTask);
 
     /// Speaks `text` into the virtual mic: cloud cloned voice ("我的声音") when enabled, else Ming
-    /// with an Ant Ling service (natural voices, every language it has), else a Windows voice.
+    /// with an Ant Ling service (natural voices, every language it has), else a system voice.
     public async Task SayIntoRoom(string text, string language, bool intoRoom = true)
     {
         if (settings.VoiceClone.Enabled && ai?.CanUseVoiceClone == true)
@@ -324,8 +274,9 @@ public sealed class SpeakEngine
                 Log.Debug($"speak: voice-clone failed {e.GetType().Name}, falling back");
             }
         }
-        var useWindowsVoice = settings.Voices.ContainsKey(language) && Voices.For(language, settings.Voices[language]) != null;
-        if (!useWindowsVoice && ai?.HasMingVoices == true && MingVoice(language) is { } ming)
+        var chosen = settings.Voices.GetValueOrDefault(language);
+        var useSystemVoice = chosen != null && platform?.HasVoice(language, chosen) == true;
+        if (!useSystemVoice && ai?.HasMingVoices == true && MingVoice(language) is { } ming)
         {
             try
             {
@@ -335,24 +286,18 @@ public sealed class SpeakEngine
             }
             catch (Exception e)
             {
-                Log.Debug($"speak: ming failed {e.Message}, using a Windows voice");
+                Log.Debug($"speak: ming failed {e.Message}, using a system voice");
             }
         }
-        var voice = Voices.For(language, settings.Voices.GetValueOrDefault(language));
-        if (voice == null)
+        var wav = platform == null ? null : await platform.Synthesize(text, language, chosen);
+        if (wav == null)
         {
-            Problem?.Invoke(L.F("系统里没有{0}语音，这句没有播报：在「设置 › 同声传译 › 播报声音」里一键安装", Languages.ChineseName(language)));
+            Problem?.Invoke(platform?.MissingVoice(language)
+                ?? L.F("系统里没有{0}语音，这句没有播报：在「设置 › 同声传译 › 播报声音」里一键安装", Languages.ChineseName(language)));
             return;
         }
-        using var synth = new SpeechSynthesizer { Voice = voice };
-        using var stream = await synth.SynthesizeTextToStreamAsync(text);
-        var bytes = new byte[stream.Size];
-        using (var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0)))
-        {
-            await reader.LoadAsync((uint)stream.Size);
-            reader.ReadBytes(bytes);
-        }
-        await RunWithMonitorGuard(intoRoom, () => Task.WhenAll(Outputs(intoRoom).Select(d => Play(bytes, d))));
+        await RunWithMonitorGuard(intoRoom, () => platform!.PlayWav(wav, intoRoom, Monitor(intoRoom)));
+        Log.Debug("speak: voiced by a system voice");
     }
 
     /// Streams the enrolled cloned voice directly to local speakers for Settings preview without silent fallback.
@@ -360,58 +305,5 @@ public sealed class SpeakEngine
     {
         if (ai == null) throw new InvalidOperationException("AI client is not configured.");
         await PlayChunks(ai.CloneSpeech(text, language, requireEnabled: false, ct), intoRoom: false, ct);
-    }
-
-    /// Plays streamed 24 kHz mono PCM as it arrives (the first words start before the rest exist).
-    private static async Task PlayStream(IAsyncEnumerable<byte[]> chunks, List<MMDevice> devices, CancellationToken ct = default)
-    {
-        var format = new WaveFormat(24000, 16, 1);
-        var outs = devices.Select(d =>
-        {
-            var buffer = new BufferedWaveProvider(format) { BufferDuration = TimeSpan.FromSeconds(120), DiscardOnBufferOverflow = true };
-            var player = new WasapiOut(d, AudioClientShareMode.Shared, true, 100);
-            player.Init(buffer);
-            return (buffer, player);
-        }).ToList();
-        var started = false;
-        var any = false;
-        try
-        {
-            await foreach (var chunk in chunks.WithCancellation(ct))
-            {
-                if (chunk.Length == 0) continue;
-                any = true;
-                foreach (var (buffer, _) in outs) buffer.AddSamples(chunk, 0, chunk.Length);
-                if (!started)
-                {
-                    started = true;
-                    foreach (var (_, player) in outs) player.Play();
-                }
-            }
-            if (!any) throw new InvalidDataException("speech: no audio");
-            // Let what is buffered play out.
-            while (outs.Any(o => o.buffer.BufferedDuration > TimeSpan.Zero)) await Task.Delay(50, ct);
-            await Task.Delay(150, ct);
-        }
-        finally
-        {
-            foreach (var (_, player) in outs) player.Dispose();
-        }
-    }
-
-    private static Task Play(byte[] wav, MMDevice device)
-    {
-        var done = new TaskCompletionSource();
-        var reader = new WaveFileReader(new MemoryStream(wav));
-        var output = new WasapiOut(device, AudioClientShareMode.Shared, true, 100);
-        output.Init(reader);
-        output.PlaybackStopped += (_, _) =>
-        {
-            output.Dispose();
-            reader.Dispose();
-            done.TrySetResult();
-        };
-        output.Play();
-        return done.Task;
     }
 }

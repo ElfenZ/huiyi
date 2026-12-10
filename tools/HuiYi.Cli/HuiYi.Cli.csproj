@@ -2,19 +2,35 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <PlatformTarget>x64</PlatformTarget>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <AssemblyName>huiyi-cli</AssemblyName>
   </PropertyGroup>
 
+  <!-- Program.cs drives the Windows platform, Program.Mac.cs the Mac one: the same commands where both have them. -->
+  <PropertyGroup Condition="'$(HuiYiPlatform)' != 'mac'">
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HuiYiPlatform)' == 'mac'">
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\HuiYi.Core\HuiYi.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' != 'mac'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
+    <Compile Remove="Program.Mac.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' == 'mac'">
+    <ProjectReference Include="..\..\src\HuiYi.Platform.Mac\HuiYi.Platform.Mac.csproj" />
+    <Compile Remove="Program.cs;SpeakerEval.cs" />
   </ItemGroup>
 
 </Project>

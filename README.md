@@ -11,9 +11,9 @@
 <h1 align="center">会译 HuiYi</h1>
 
 <p align="center">
-  <b>Windows &amp; Android 本地 AI 会议助手：听得懂、记得住、说得出。</b><br>
+  <b>Windows、Mac &amp; Android 本地 AI 会议助手：听得懂、记得住、说得出。</b><br>
   开会时它在旁边听：实时字幕和翻译、分清谁在说话、自动写纪要和待办，<br>
-  Windows 端还支持把你说的中文实时译成对方的语言，说进会议里。
+  电脑端还支持把你说的中文实时译成对方的语言，说进会议里。
 </p>
 
 <p align="center">
@@ -21,11 +21,14 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Setup.exe"><b>⬇ 下载 Windows 安装包</b></a>
   &nbsp;·&nbsp;
+  <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-mac-arm64.dmg"><b>⬇ 下载 Mac 版</b></a>
+  （<a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-mac-x64.dmg">Intel 芯片</a>）
+  &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Android-arm64.apk"><b>⬇ 下载 Android 安装包</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/LingyiChen-AI/huiyi/releases">所有版本</a>
   &nbsp;·&nbsp;
-  Windows 10/11 &amp; Android 8.0+ · 免费开源
+  Windows 10/11 · macOS 14.2+ · Android 8.0+ · 免费开源
 </p>
 
 <p align="center">
@@ -46,7 +49,7 @@
 | ☁️ **多端云同步与配对** | 支持 WebDAV（坚果云 / NAS）与 S3 对象存储（阿里云 OSS、腾讯云 COS、Cloudflare R2、MinIO），可选 AES-256-GCM 端到端加密；电脑端可生成**本地加密配对二维码**，手机端扫码或粘贴即可一键导入云同步与 AI 配置 |
 | 🧩 **纪要模板** | 周会、站会、需求评审、客户拜访、面试、复盘……15 个内置模板，也能自己做 |
 | 📖 **词库** | 人名、产品名、行业术语录一次，以后识别错了自动改对，翻译和纪要也按你的写法和译法来 |
-| 🗣️ **同声传译** | 按住右 Ctrl 说中文，松开后译成对方的语言，用语音说进会议；Windows 端支持「我的声音」云端跨语种音色克隆 |
+| 🗣️ **同声传译** | 按住右 Ctrl（Mac 上是右 Option）说中文，松开后译成对方的语言，用语音说进会议；电脑端支持「我的声音」云端跨语种音色克隆 |
 | 🔒 **隐私** | 语音识别、分辨说话人都在你的电脑上完成，录音不上传 |
 
 ## 看看它的样子
@@ -179,6 +182,54 @@ Windows 端支持在「设置 › 同声传译 › 播报声音」中开启**我
 
 > 也有免安装版 `HuiYi.App-win-Portable.zip`，解压到任意文件夹就能用，同样会自动更新。
 
+## Mac 端
+
+Mac 版和 Windows 版功能一致（支持 macOS 14.2 及以上，Apple 芯片和 Intel 都有）：会议软件、网页和视频里的声音直接从系统里听，不用装任何驱动；麦克风同时在听；实时字幕和翻译、分清谁在说话、AI 纪要和追问、待办中心、模板、词库、导入音视频、会中截图、云同步全都有。会译平时待在屏幕顶部的菜单栏里，程序坞里也有图标，点开就是会议记录。
+
+<p align="center">
+  <img src="docs/images/mac-main.png" alt="Mac 版会议记录：AI 写好的纪要，议题时间线、结论和待办">
+</p>
+
+<p align="center">
+  <img src="docs/images/mac-panel.png" width="320" alt="Mac 版实时面板：逐字稿、同声传译状态和打字转译">
+  &nbsp;&nbsp;
+  <img src="docs/images/mac-settings-speak.png" width="400" alt="Mac 版同声传译设置：按住右 Option 说话、BlackHole 虚拟麦克风、播报声音">
+</p>
+
+<p align="center">
+  <img src="docs/images/mac-import.png" width="440" alt="Mac 版导入音视频：选择文件、拖进窗口或粘贴视频链接">
+  &nbsp;&nbsp;
+  <img src="docs/images/mac-meeting-prompt.png" width="330" alt="开会检测：腾讯会议开始通话时，提醒开始记录">
+</p>
+
+### 安装
+
+1. 下载 [**HuiYi-mac-arm64.dmg**](https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-mac-arm64.dmg)（Apple 芯片：M1 及之后）或 [**HuiYi-mac-x64.dmg**](https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-mac-x64.dmg)（Intel 芯片），打开后把 HuiYi 拖进「应用程序」。自带运行环境，不用另装 .NET。
+2. **第一次打开**：会译没有上架 App Store，也没有付费的 Apple 开发者签名，所以系统第一次会拦下，提示「无法验证开发者」。点「完成」，然后打开「系统设置 › 隐私与安全性」，在页面底部点「仍要打开」，输入开机密码确认即可，以后正常打开。也可以在「终端」里运行一次：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/HuiYi.app
+   ```
+
+3. 按首次引导下载约 260 MB 的本机识别模型，并按提示授权：
+   - **麦克风**、**系统录音**：收听你和会议里对方的声音，开始收听时系统会问一次；
+   - **输入监控**：同声传译按住右 Option 说话时需要；
+   - **屏幕录制**：「截取画面」时需要。
+
+   这几项在「系统设置 › 隐私与安全性」里打开后，需要重新打开一次会译才生效（这是 macOS 的规定）。
+
+<p align="center">
+  <img src="docs/images/mac-setup.png" width="560" alt="Mac 版首次引导：同声传译这一步">
+</p>
+
+### 和 Windows 版不同的地方
+
+- **同声传译**按住**右 Option** 说话（也可以在设置里改成右 Command）。虚拟麦克风用免费开源的 [BlackHole 2ch](https://existential.audio/blackhole/)：在设置里点下载安装，装好后如果提示还没生效，在「终端」运行 `sudo killall coreaudiod` 或重启电脑。打开同传后，会译把系统默认麦克风切到 BlackHole，会议软件的麦克风选「默认」即可；关掉同传或退出会译时自动切回。
+- **导入音视频**：MP3、M4A、WAV、FLAC、MP4、MOV 等用系统自带解码器读取；MKV、WebM 等格式和部分视频链接需要 FFmpeg（`brew install ffmpeg`）。视频链接首次使用会自动下载 yt-dlp 并校验 SHA-256。
+- **会中截图**用的是系统自带的框选截图：拖动框选区域，按空格改为截取整个窗口，按 Esc 取消。
+- **开机自启**在「设置 › 通用」里打开，登录后会译在菜单栏待命，不打开窗口。
+- **更新**：Mac 版暂不支持自动更新。新版本到[发布页](https://github.com/LingyiChen-AI/huiyi/releases)下载，拖进「应用程序」替换旧版即可。每个版本都用同一个签名，已经授予的权限不用重新打开。
+
 ## Android 端
 
 Android 端面向**线下会议、面对面访谈与现场课程记录**（支持 Android 8.0 及以上）：通过手机麦克风和前台服务持续收听，语音识别与说话人区分都在本机完成，录音不上传。
@@ -205,7 +256,7 @@ Android 端面向**线下会议、面对面访谈与现场课程记录**（支�
 - **不支持线上会议软件内录**：Android 不允许普通应用直接录制腾讯会议、Zoom、微信语音等 VoIP 通话的对端下行音频（线下会议或设备外放可通过麦克风收音）。
 - **不支持同声传译**：Android 无法注册系统级虚拟麦克风向通话应用注入合成语音。
 
-## 免费跨端云同步（Windows ↔ Android）
+## 免费跨端云同步（Windows / Mac ↔ Android）
 
 会译支持通过你自己的 **WebDAV 网盘** 或 **S3 兼容对象存储**（免费**坚果云**、**阿里云 OSS**、**腾讯云 COS**、免费 10 GB **Cloudflare R2**、群晖/飞牛 NAS、Alist/OpenList、MinIO 等）在 Windows 电脑与 Android 手机间自动双向同步：**无订阅费、无官方服务器，完全由你自己掌控**。
 
@@ -245,7 +296,7 @@ Android 端面向**线下会议、面对面访谈与现场课程记录**（支�
 | 会议声音、录音 | **不离开电脑**。识别和分辨说话人都在本机完成 |
 | 识别出的文字 | 打开翻译时发给你选的翻译源（免费翻译或你的大模型）；接了大模型时发给你自己选的大模型，用来写纪要 |
 | 同声传译时你说的话 | 先在本机识别成文字，再把文字送去翻译；用蚂蚁百灵时，译文会发给它合成语音；开启「我的声音」时，复刻参考音频与待播报译文会发给你选择的云端音色平台合成语音 |
-| API key 与同步凭据 | 只存在本机，用 Windows DPAPI / AndroidKeyStore 加密保护，不会写入设置、日志或导出文件 |
+| API key 与同步凭据 | 只存在本机，用 Windows DPAPI / macOS 钥匙串 / AndroidKeyStore 加密保护，不会写入设置、日志或导出文件 |
 | 云同步数据（仅在用户主动开启后） | 同步到用户自己配置的 WebDAV 网盘或 OSS/COS/S3 存储桶（支持本地端到端加密，不经过任何官方服务器） |
 
 ## 数据放在哪
@@ -257,9 +308,11 @@ Android 端面向**线下会议、面对面访谈与现场课程记录**（支�
 | 各 AI 服务的 API key（每个服务一个文件，DPAPI 加密，只有当前 Windows 用户能解开） | `%APPDATA%\HuiYi\keys\` |
 | 识别模型、调试日志（日志里没有对话内容和 key） | `%LOCALAPPDATA%\HuiYi` |
 
+Mac 上，设置和会议记录在 `~/Library/Application Support/HuiYi`，识别模型、本机录音和调试日志在其中的 `Local` 文件夹，API key 存在 macOS 钥匙串里。
+
 ## 开发
 
-Windows 桌面端需要 .NET 8 SDK；Android 端需要 .NET 10 SDK 及 `android` 工作负载（`dotnet workload install android`）。README 里的截图用演示数据生成：`HuiYi.exe --snapshot <目录> --demo`。
+Windows 桌面端需要 .NET 8 SDK；Mac 端需要 .NET 8 和 .NET 10 SDK（Avalonia 的 XAML 生成器要用 SDK 10 的编译器）及 Xcode 命令行工具；Android 端需要 .NET 10 SDK 及 `android` 工作负载（`dotnet workload install android`）。README 里的截图用演示数据生成：`HuiYi.exe --snapshot <目录> --demo`（Mac 端同样支持这个参数）。
 
 ```powershell
 # Windows 桌面端
@@ -269,6 +322,11 @@ dotnet run --project src/HuiYi -- --show main      # 运行；--listen 启动即
                                                         # --feed <音频> 用文件代替系统声音；--snapshot <目录> 把各窗口渲染成 PNG
 powershell -File scripts/package.ps1                    # 本地打包：artifacts\HuiYi-Setup.exe 安装向导 + 免安装 zip
 powershell -File scripts/release.ps1 0.2.0              # 发版：改版本号、测试、打 tag 推送；GitHub Actions 打包并发布 Release
+
+# Mac 端
+scripts/mac-dev-cert.sh                                 # 每台 Mac 一次：建本地签名证书，重新编译后系统权限不用重新授予
+scripts/mac-app.sh                                      # 编译成 HuiYi.app 并启动；--show main|settings|setup、--listen、--feed <音频>
+scripts/package-mac.sh 0.2.0                            # 本地打包：artifacts/HuiYi-mac-arm64.dmg + HuiYi-mac-x64.dmg（自带 .NET）
 
 # Android 端
 dotnet build src/HuiYi.Android/HuiYi.Android.csproj -f net10.0-android
@@ -294,12 +352,15 @@ huiyi-cli voices | say <文本> <语言> | micusers
 ```
 src/HuiYi.Core              跨平台引擎，不含界面：识别、发言人区分、翻译、AI 服务（OpenAI 兼容）、纪要、会议记录
 src/HuiYi.Platform.Windows  Windows 平台实现：WASAPI 采集、音视频解码、DPAPI 密钥库、虚拟麦克风同声传译
+src/HuiYi.Platform.Mac      Mac 平台实现（C# + Swift）：Core Audio 进程抓取、AVFoundation 解码、钥匙串、BlackHole 同声传译
+src/HuiYi.Mac               Mac Avalonia 界面：菜单栏、实时面板、悬浮字幕、会议记录、设置、首次引导
 src/HuiYi                     Windows WPF 界面：托盘、实时面板、悬浮字幕、会议记录、设置、首次引导向导
 src/HuiYi.Android           Android 端应用：麦克风前台服务、MediaCodec 离线导入、AndroidKeyStore 与原生界面
 tests/                      单测
 tools/                      命令行检查工具
 scripts/package.ps1         Windows 本地打包
 scripts/package-android.ps1 Android 本地打包
+scripts/package-mac.sh      Mac 本地打包
 ```
 
 ## 致谢与许可

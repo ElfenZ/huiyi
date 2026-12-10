@@ -1,14 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <!-- On Windows the tests cover Core with the Windows platform; on a Mac, Core with the Mac one
+       (`#if WINDOWS` marks the tests of Windows-only code). -->
+  <PropertyGroup Condition="'$(HuiYiPlatform)' == 'windows'">
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HuiYiPlatform)' != 'windows'">
+    <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,7 +31,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HuiYi.Core\HuiYi.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' == 'windows'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' != 'windows'">
+    <!-- Whole files of Windows-only code: NAudio and the Windows platform's own registrations. -->
+    <Compile Remove="RecordingReaderTests.cs;WindowsPlatformTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' == 'mac'">
+    <ProjectReference Include="..\..\src\HuiYi.Platform.Mac\HuiYi.Platform.Mac.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HuiYiPlatform)' != 'mac'">
+    <Compile Remove="MacPlatformTests.cs" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,688 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HuiYi.Mac.App"
+             Name="会译"
+             RequestedThemeVariant="Light">
+    <!-- The Windows app's App.xaml, in Avalonia terms: same colours and button kinds, as classes. -->
+    <Application.Resources>
+        <SolidColorBrush x:Key="Ground" Color="#F5F6FA"/>
+        <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="Ink" Color="#1E2235"/>
+        <SolidColorBrush x:Key="Muted" Color="#646B80"/>
+        <SolidColorBrush x:Key="Faint" Color="#9AA1B2"/>
+        <SolidColorBrush x:Key="Line" Color="#E3E6EE"/>
+        <SolidColorBrush x:Key="Primary" Color="#4F5BD5"/>
+        <SolidColorBrush x:Key="PrimarySoft" Color="#ECEEFC"/>
+        <SolidColorBrush x:Key="OnAir" Color="#22B07D"/>
+        <SolidColorBrush x:Key="Warn" Color="#D9822B"/>
+        <SolidColorBrush x:Key="Night" Color="#1B1E2B"/>
+        <SolidColorBrush x:Key="NightRaised" Color="#252939"/>
+        <SolidColorBrush x:Key="NightText" Color="#E8EAF2"/>
+        <SolidColorBrush x:Key="NightMuted" Color="#8E94A8"/>
+        <!-- A dropdown's items: wholly ours (a theme, so no Fluent rule reaches inside). -->
+        <ControlTheme x:Key="HyComboItem" TargetType="ComboBoxItem">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,1">
+                        <DockPanel>
+                            <Path Name="tick" DockPanel.Dock="Right" Data="M0,4 L3.2,7 L9,1" Stroke="{StaticResource Primary}" StrokeThickness="1.7"
+                                  StrokeLineCap="Round" StrokeJoin="Round" Margin="16,0,2,0" VerticalAlignment="Center" IsVisible="False"/>
+                            <TextBlock Name="label" Text="{Binding $parent[ComboBoxItem].Content}" Foreground="{TemplateBinding Foreground}"
+                                       FontWeight="{TemplateBinding FontWeight}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="#F2F3F8"/>
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </Style>
+            <Style Selector="^:selected:pointerover">
+                <Setter Property="Background" Value="#F2F3F8"/>
+            </Style>
+            <Style Selector="^:selected /template/ Path#tick">
+                <Setter Property="IsVisible" Value="True"/>
+            </Style>
+        </ControlTheme>
+        <!-- Fluent's accent: ours. -->
+        <Color x:Key="SystemAccentColor">#4F5BD5</Color>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme/>
+
+        <Style Selector="TextBlock.helper">
+            <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+        <Style Selector="TextBlock.overline">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{StaticResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="18,16"/>
+        </Style>
+
+        <!-- Buttons: plain (white with a line), primary, on air, ghost; night ones on the dark panel. -->
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14,5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="{StaticResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F3F4F8"/>
+            <Setter Property="BorderBrush" Value="#D5D9E4"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{StaticResource Primary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#5D69E0"/>
+            <Setter Property="BorderBrush" Value="#5D69E0"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.onair">
+            <Setter Property="Background" Value="{StaticResource OnAir}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource OnAir}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.onair:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2BC08B"/>
+            <Setter Property="BorderBrush" Value="#2BC08B"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.ghost">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource PrimarySoft}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Opacity" Value="0.45"/>
+            <Setter Property="Background" Value="{StaticResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Primary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.night:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.nightIcon:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.quiet:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.deleteText:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}"/>
+        </Style>
+        <Style Selector="Button.night">
+            <Setter Property="Background" Value="{StaticResource NightRaised}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource NightRaised}"/>
+            <Setter Property="Foreground" Value="{StaticResource NightText}"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="Button.night:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2F3448"/>
+            <Setter Property="BorderBrush" Value="#2F3448"/>
+            <Setter Property="Foreground" Value="{StaticResource NightText}"/>
+        </Style>
+        <Style Selector="Button.quiet">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource NightMuted}"/>
+        </Style>
+        <Style Selector="Button.nightIcon">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource NightMuted}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style Selector="Button.nightIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2C3148"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+
+        <!-- The segmented switch on the dark panel (逐字稿 / 纪要). -->
+        <Style Selector="RadioButton.seg">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="b" CornerRadius="4" Padding="12,3" Background="Transparent">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontSize="12" HorizontalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="Foreground" Value="{StaticResource NightMuted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style Selector="RadioButton.seg:checked /template/ Border#b">
+            <Setter Property="Background" Value="#3A4060"/>
+        </Style>
+        <Style Selector="RadioButton.seg:checked">
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- A small switch on the dark panel (the Windows app's SwitchNight): the words, then a pill. -->
+        <Style Selector="CheckBox.nightSwitch">
+            <Setter Property="Foreground" Value="{StaticResource NightMuted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center"/>
+                        <Border Name="track" Width="30" Height="17" CornerRadius="8.5" Background="#3A3F55" VerticalAlignment="Center">
+                            <Ellipse Name="knob" Width="13" Height="13" Fill="#C9CDDA" HorizontalAlignment="Left" Margin="2,0">
+                                <Ellipse.Transitions>
+                                    <Transitions>
+                                        <ThicknessTransition Property="Margin" Duration="0:0:0.12"/>
+                                    </Transitions>
+                                </Ellipse.Transitions>
+                            </Ellipse>
+                        </Border>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <!-- The light switch of settings and templates: the label at left, the track at the right edge. -->
+        <Style Selector="CheckBox.switch">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <DockPanel Background="Transparent">
+                        <Border Name="track" DockPanel.Dock="Right" Width="34" Height="20" CornerRadius="10" Background="#D5D9E3"
+                                VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Ellipse Name="knob" Width="16" Height="16" Fill="White" HorizontalAlignment="Left" Margin="2,0">
+                                <Ellipse.Transitions>
+                                    <Transitions>
+                                        <ThicknessTransition Property="Margin" Duration="0:0:0.12"/>
+                                    </Transitions>
+                                </Ellipse.Transitions>
+                            </Ellipse>
+                        </Border>
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center">
+                            <ContentPresenter.DataTemplates>
+                                <DataTemplate DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ContentPresenter.DataTemplates>
+                        </ContentPresenter>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="CheckBox.switch:checked /template/ Border#track">
+            <Setter Property="Background" Value="#4F5BD5"/>
+        </Style>
+        <Style Selector="CheckBox.switch:checked /template/ Ellipse#knob">
+            <Setter Property="Margin" Value="16,0,2,0"/>
+        </Style>
+        <Style Selector="CheckBox.switch:disabled">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="CheckBox.nightSwitch:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource NightText}"/>
+        </Style>
+        <Style Selector="CheckBox.nightSwitch:checked">
+            <Setter Property="Foreground" Value="{StaticResource NightText}"/>
+        </Style>
+        <Style Selector="CheckBox.nightSwitch:checked /template/ Border#track">
+            <Setter Property="Background" Value="#4F5BD5"/>
+        </Style>
+        <Style Selector="CheckBox.nightSwitch:checked /template/ Ellipse#knob">
+            <Setter Property="Fill" Value="White"/>
+            <Setter Property="Margin" Value="15,0,2,0"/>
+        </Style>
+
+        <!-- Pop-ups on the dark panel and subtitles (the opacity slider): dark, as on Windows. -->
+        <Style Selector="FlyoutPresenter.night">
+            <Setter Property="Background" Value="#1F2333"/>
+            <Setter Property="BorderBrush" Value="#3A3F55"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,9,12,6"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+        </Style>
+        <Style Selector="Slider.night">
+            <Setter Property="Foreground" Value="#6C7BFF"/>
+            <Setter Property="Background" Value="#3A3F55"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Height" Value="22"/>
+        </Style>
+        <Style Selector="Slider.night /template/ Thumb">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Ellipse Fill="#E8EAF2" Width="14" Height="14"/>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Slider.night /template/ RepeatButton#PART_DecreaseButton">
+            <Setter Property="Background" Value="#6C7BFF"/>
+        </Style>
+        <Style Selector="Slider.night /template/ RepeatButton#PART_IncreaseButton">
+            <Setter Property="Background" Value="#3A3F55"/>
+        </Style>
+        <Style Selector="Slider.night:pointerover /template/ RepeatButton#PART_DecreaseButton">
+            <Setter Property="Background" Value="#7E8BFF"/>
+        </Style>
+
+        <!-- The light pages (meeting records and its dialogs). -->
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="#E5484D"/>
+            <Setter Property="BorderBrush" Value="#E5484D"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#EC5A5F"/>
+            <Setter Property="BorderBrush" Value="#EC5A5F"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.deleteText">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E5484D"/>
+        </Style>
+        <Style Selector="Button.deleteText:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FDEDEE"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E5484D"/>
+        </Style>
+        <Style Selector="Button.muted">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        </Style>
+        <Style Selector="Button.muted:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="BorderBrush" Value="#D9DDE6"/>
+            <Setter Property="CaretBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="SelectionBrush" Value="#C9CEF6"/>
+            <Setter Property="SelectionForegroundBrush" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="AutoCompleteBox">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="BorderBrush" Value="#D5D9E4"/>
+        </Style>
+        <Style Selector="TextBox /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BoxShadow" Value="0 1 2 0 #0D1E2235"/>
+        </Style>
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#B8BFD0"/>
+        </Style>
+        <!-- The suggestions under an AutoCompleteBox (the AI model): the dropdown's menu card and rows. -->
+        <Style Selector="AutoCompleteBox /template/ Popup > Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E6E8EF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="0,4,0,12"/>
+            <Setter Property="BoxShadow" Value="0 8 24 -4 #2A1E2235, 0 1 3 0 #141E2235"/>
+        </Style>
+        <Style Selector="AutoCompleteBox /template/ ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style Selector="AutoCompleteBox /template/ ListBoxItem">
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="AutoCompleteBox /template/ ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style Selector="AutoCompleteBox /template/ ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F2F3F8"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        </Style>
+        <Style Selector="AutoCompleteBox /template/ ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource PrimarySoft}"/>
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="0 0 0 3 #224F5BD5"/>
+        </Style>
+        <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#F3F4F8"/>
+        </Style>
+        <!-- A borderless text box: the meeting title, 我的笔记, the 追问 composer. -->
+        <Style Selector="TextBox.bare">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.bare /template/ Border#PART_BorderElement, TextBox.bare:pointerover /template/ Border#PART_BorderElement, TextBox.bare:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <Style Selector="TextBox.title /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <Style Selector="TextBox.title">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="6,2"/>
+        </Style>
+        <Style Selector="TextBox.title:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#EEF0F5"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="TextBox.title:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <!-- A text box on the dark live panel: 同声传译's typed text. -->
+        <Style Selector="TextBox.night">
+            <Setter Property="Foreground" Value="#E8EAF2"/>
+            <Setter Property="BorderBrush" Value="#3A3F55"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="CaretBrush" Value="#C9CEFF"/>
+            <Setter Property="SelectionBrush" Value="#4F5BD5"/>
+            <Setter Property="SelectionForegroundBrush" Value="White"/>
+        </Style>
+        <Style Selector="TextBox.night /template/ TextBlock#PART_Placeholder, TextBox.night /template/ TextBlock#PART_FloatingPlaceholder">
+            <Setter Property="Foreground" Value="#6E7488"/>
+        </Style>
+        <Style Selector="TextBox.night /template/ Border#PART_BorderElement, TextBox.night:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#3A3F55"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <Style Selector="TextBox.night:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#6C7BFF"/>
+            <Setter Property="BoxShadow" Value="0 0 0 3 #336C7BFF"/>
+        </Style>
+        <Style Selector="TextBox.night:focus, TextBox.night:pointerover">
+            <Setter Property="Foreground" Value="#E8EAF2"/>
+        </Style>
+        <!-- Disabled while 同声传译 speaks: still readable on the dark panel (Fluent's grey is not). -->
+        <Style Selector="TextBox.night:disabled /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#2E3346"/>
+        </Style>
+        <Style Selector="TextBox.night:disabled">
+            <Setter Property="Foreground" Value="#9AA0B4"/>
+        </Style>
+        <Style Selector="TextBox.night:disabled /template/ TextBlock#PART_Placeholder, TextBox.night:disabled /template/ TextBlock#PART_FloatingPlaceholder">
+            <Setter Property="Foreground" Value="#5C6276"/>
+        </Style>
+        <!-- Dropdowns: our own frame, chevron and menu card instead of Fluent's. -->
+        <Style Selector="ComboBox">
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="11,4,10,4"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D9DDE6"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ItemContainerTheme" Value="{StaticResource HyComboItem}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <Border Name="frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" MinHeight="{TemplateBinding MinHeight}"
+                                Padding="{TemplateBinding Padding}" BoxShadow="0 1 2 0 #0D1E2235">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
+                                </Transitions>
+                            </Border.Transitions>
+                            <DockPanel>
+                                <Path Name="chevron" DockPanel.Dock="Right" Data="M0,0 L4,4 L8,0" Stroke="#8A91A5" StrokeThickness="1.5"
+                                      StrokeLineCap="Round" StrokeJoin="Round" Width="9" Height="5" Stretch="Uniform"
+                                      Margin="10,1,0,0" VerticalAlignment="Center"/>
+                                <Panel VerticalAlignment="Center">
+                                    <TextBlock Name="placeholder" Text="{TemplateBinding PlaceholderText}" Foreground="{StaticResource Faint}"
+                                               IsVisible="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}"
+                                                      Foreground="{TemplateBinding Foreground}">
+                                        <ContentPresenter.DataTemplates>
+                                            <DataTemplate DataType="x:Object">
+                                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ContentPresenter.DataTemplates>
+                                    </ContentPresenter>
+                                </Panel>
+                            </DockPanel>
+                        </Border>
+                        <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}" PlacementTarget="frame"
+                               Placement="BottomEdgeAlignedLeft" VerticalOffset="2" IsLightDismissEnabled="True"
+                               MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                               MaxHeight="{TemplateBinding MaxDropDownHeight}" InheritsTransform="True">
+                            <Border Margin="0,2,0,12" Background="White" BorderBrush="#E6E8EF" BorderThickness="1" CornerRadius="10"
+                                    Padding="5" BoxShadow="0 8 24 -4 #2A1E2235, 0 1 3 0 #141E2235">
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ComboBox:pointerover /template/ Border#frame">
+            <Setter Property="BorderBrush" Value="#B8BFD0"/>
+        </Style>
+        <Style Selector="ComboBox:dropdownopen /template/ Border#frame, ComboBox:focus-visible /template/ Border#frame">
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="BoxShadow" Value="0 0 0 3 #224F5BD5"/>
+        </Style>
+        <Style Selector="ComboBox:dropdownopen /template/ Path#chevron">
+            <Setter Property="Stroke" Value="{StaticResource Primary}"/>
+            <Setter Property="RenderTransform" Value="rotate(180deg)"/>
+        </Style>
+        <Style Selector="ComboBox:disabled">
+            <Setter Property="Opacity" Value="0.5"/>
+        </Style>
+        <Style Selector="ComboBox:disabled /template/ Border#frame">
+            <Setter Property="Background" Value="#F3F4F8"/>
+        </Style>
+        <!-- Plain radio buttons: a ring that closes around our blue dot (tabs and segments have their own classes). -->
+        <Style Selector="RadioButton:not(.tab):not(.seg)">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="0,3"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <DockPanel Background="Transparent" Margin="{TemplateBinding Padding}">
+                        <Border Name="ring" DockPanel.Dock="Left" Width="17" Height="17" CornerRadius="8.5" BorderThickness="1.5"
+                                BorderBrush="#C2C8D6" Background="White" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <Ellipse Name="dot" Width="7" Height="7" Fill="White" Opacity="0"/>
+                        </Border>
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontSize="{TemplateBinding FontSize}" Margin="8,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <ContentPresenter.DataTemplates>
+                                <DataTemplate DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ContentPresenter.DataTemplates>
+                        </ContentPresenter>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton:not(.tab):not(.seg):pointerover /template/ Border#ring">
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="RadioButton:not(.tab):not(.seg):checked /template/ Border#ring">
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+            <Setter Property="Background" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="RadioButton:not(.tab):not(.seg):checked /template/ Ellipse#dot">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="RadioButton:not(.tab):not(.seg):disabled">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+
+        <!-- Plain check boxes: a rounded square that fills with our blue (switches have their own classes). -->
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch)">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="0,3"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <DockPanel Background="Transparent" Margin="{TemplateBinding Padding}">
+                        <Border Name="box" DockPanel.Dock="Left" Width="17" Height="17" CornerRadius="5" BorderThickness="1.5"
+                                BorderBrush="#C2C8D6" Background="White" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="Background" Duration="0:0:0.1"/>
+                                    <BrushTransition Property="BorderBrush" Duration="0:0:0.1"/>
+                                </Transitions>
+                            </Border.Transitions>
+                            <Path Name="tick" Data="M3,7.2 L5.8,9.8 L11,4.2" Stroke="White" StrokeThickness="1.8"
+                                  StrokeLineCap="Round" StrokeJoin="Round" Opacity="0"/>
+                        </Border>
+                        <ContentPresenter Name="text" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontSize="{TemplateBinding FontSize}" Margin="8,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <ContentPresenter.DataTemplates>
+                                <DataTemplate DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ContentPresenter.DataTemplates>
+                        </ContentPresenter>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch):pointerover /template/ Border#box">
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch):checked /template/ Border#box">
+            <Setter Property="Background" Value="{StaticResource Primary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch):checked /template/ Path#tick">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch):disabled">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="CheckBox:not(.switch):not(.nightSwitch):empty /template/ ContentPresenter#text">
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+        <!-- The segmented switch on light pages (纪要 / 逐字稿, 未归档 / 全部 / 已归档). -->
+        <Style Selector="RadioButton.tab">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="b" CornerRadius="5" Padding="{TemplateBinding Padding}" Margin="1" Background="Transparent">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontWeight="{TemplateBinding FontWeight}" HorizontalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="Padding" Value="14,4"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style Selector="RadioButton.tab:checked /template/ Border#b">
+            <Setter Property="Background" Value="White"/>
+        </Style>
+        <Style Selector="RadioButton.tab:checked">
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="ProgressBar">
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="Background" Value="{StaticResource PrimarySoft}"/>
+            <Setter Property="MinHeight" Value="3"/>
+        </Style>
+        <Style Selector="Slider.light">
+            <Setter Property="Foreground" Value="{StaticResource Primary}"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Height" Value="22"/>
+        </Style>
+        <Style Selector="Slider.light /template/ Thumb">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Ellipse Fill="White" Stroke="{StaticResource Primary}" StrokeThickness="2" Width="14" Height="14"/>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Slider.light /template/ RepeatButton#PART_DecreaseButton">
+            <Setter Property="Background" Value="{StaticResource Primary}"/>
+        </Style>
+        <Style Selector="Slider.light /template/ RepeatButton#PART_IncreaseButton">
+            <Setter Property="Background" Value="#DDE0EA"/>
+        </Style>
+        <Style Selector="SelectableTextBlock">
+            <Setter Property="SelectionBrush" Value="#C9CEF6"/>
+        </Style>
+
+        <Style Selector="ToolTip">
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Application.Styles>
+</Application>

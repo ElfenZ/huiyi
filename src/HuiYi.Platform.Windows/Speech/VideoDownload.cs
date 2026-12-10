@@ -33,20 +33,9 @@ public static class VideoDownload
         return new(output, title);
     }
 
-    internal static bool ShouldRetryDirect(Uri uri, string error) =>
-        (uri.Host.Equals("bilibili.com", StringComparison.OrdinalIgnoreCase)
-         || uri.Host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase)
-         || uri.Host.Equals("b23.tv", StringComparison.OrdinalIgnoreCase))
-        && System.Text.RegularExpressions.Regex.IsMatch(error, @"\b(?:HTTP Error|HTTP|server)\D{0,8}412\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    internal static bool ShouldRetryDirect(Uri uri, string error) => VideoLinkErrors.ShouldRetryDirect(uri, error);
 
-    internal static string FailureMessage(string error)
-    {
-        var status = System.Text.RegularExpressions.Regex.Match(error, @"\bHTTP(?: Error)?\s+(\d{3})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (status.Success) return L.F("网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入", status.Groups[1].Value);
-        if (error.Contains("ffmpeg", StringComparison.OrdinalIgnoreCase) || error.Contains("ffprobe", StringComparison.OrdinalIgnoreCase))
-            return L.T("音轨转换失败，请检查 FFmpeg 是否安装完整");
-        return L.T("视频下载失败，请检查链接或网络");
-    }
+    internal static string FailureMessage(string error) => VideoLinkErrors.FailureMessage(error);
 
     private static async Task<(int Code, string Output, string Error)> Run(string executable, string url, string directory, bool direct, CancellationToken token)
     {
