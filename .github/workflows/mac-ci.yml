@@ -15,7 +15,7 @@ concurrency:
 jobs:
   mac:
     name: macOS Build & Tests
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
