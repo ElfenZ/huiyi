@@ -4748,4 +4748,64 @@ Bob: I will handle integration testing</value>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
   </data>
+  <data name="macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。" xml:space="preserve">
+    <value>macOS asks for each of these separately. HuiYi listens only after you start a meeting; speech is recognized on this Mac and recordings are never uploaded.</value>
+  </data>
+  <data name="{0} · 已暂停" xml:space="preserve">
+    <value>{0} · Paused</value>
+  </data>
+  <data name="{0} · 收听中" xml:space="preserve">
+    <value>{0} · Listening</value>
+  </data>
+  <data name="✓ 已允许" xml:space="preserve">
+    <value>✓ Allowed</value>
+  </data>
+  <data name="会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。" xml:space="preserve">
+    <value>HuiYi isn't allowed to record system audio. Allow HuiYi in System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording, then start again.</value>
+  </data>
+  <data name="允许" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="允许会译听到会议" xml:space="preserve">
+    <value>Let HuiYi hear your meetings</value>
+  </data>
+  <data name="去系统设置" xml:space="preserve">
+    <value>Open System Settings</value>
+  </data>
+  <data name="听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。" xml:space="preserve">
+    <value>Hears the other side in meeting apps and videos. In macOS this is "System Audio Recording Only" under Screen &amp; System Audio Recording.</value>
+  </data>
+  <data name="听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。" xml:space="preserve">
+    <value>Hears you and the people in the room. You can mute it at any time during a meeting.</value>
+  </data>
+  <data name="已被拒绝：点「去系统设置」打开会译的开关" xml:space="preserve">
+    <value>Denied: click "Open System Settings" and turn HuiYi on</value>
+  </data>
+  <data name="录制系统声音" xml:space="preserve">
+    <value>Record system audio</value>
+  </data>
+  <data name="无法读取这个音频文件：" xml:space="preserve">
+    <value>Can't read this audio file: </value>
+  </data>
+  <data name="第 2 步 · 授权" xml:space="preserve">
+    <value>Step 2 · Permissions</value>
+  </data>
+  <data name="第 3 步 · 试听" xml:space="preserve">
+    <value>Step 3 · Preview</value>
+  </data>
+  <data name="第 4 步 · AI 服务（可跳过）" xml:space="preserve">
+    <value>Step 4 · AI service (optional)</value>
+  </data>
+  <data name="面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。" xml:space="preserve">
+    <value>Panel hidden; the meeting is still being recorded. Click the HuiYi icon in the menu bar to bring it back.</value>
+  </data>
+  <data name="麦克风" xml:space="preserve">
+    <value>Microphone</value>
+  </data>
+  <data name="麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译" xml:space="preserve">
+    <value>Microphone not allowed: allow HuiYi in System Settings › Privacy &amp; Security › Microphone</value>
+  </data>
+  <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
+    <value>The microphone is held by the macOS audio service and no app can open it. Restart the Mac and try again</value>
+  </data>
 </root>

@@ -67,9 +67,17 @@ public abstract unsafe class MacNativeSource : IAudioSource
             handle = IntPtr.Zero;
             self.Free();
             Log.Debug($"{Name}: start failed {MacNative.Status(status)}");
-            Failed?.Invoke(FailurePrefix + MacNative.Status(status));
+            Failed?.Invoke(Message(Failure, FailurePrefix + MacNative.Status(status)));
         }
     }
+
+    /// What to tell the user: what to do about a refusal or a stuck device, else the raw status.
+    private protected virtual string Message(MacCaptureFailure failure, string raw) => failure switch
+    {
+        MacCaptureFailure.PermissionDenied => L.T("麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译"),
+        MacCaptureFailure.DeviceStuck => L.T("麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试"),
+        _ => raw,
+    };
 
     public void Stop()
     {
@@ -137,7 +145,7 @@ public abstract unsafe class MacNativeSource : IAudioSource
             if (code is 2 or 3)
             {
                 source.Failure = code == 3 ? MacCaptureFailure.DeviceStuck : MacCaptureFailure.Other;
-                source.Failed?.Invoke(source.FailurePrefix + text);
+                source.Failed?.Invoke(source.Message(source.Failure, source.FailurePrefix + text));
             }
         }
         catch (Exception e)
@@ -211,4 +219,33 @@ public static class MacPermissions
     /// Asks the user the first time (blocking until they answer: off the UI thread); true once allowed.
     /// Denied before, it stays denied: only System Settings › Privacy & Security › Microphone changes it.
     public static bool RequestMicrophone() => MacNative.hy_mic_request() == 1;
+
+    /// System Audio Recording (what the meeting app plays). Read through TCC's private calls: when
+    /// those are missing (a future macOS) it reads NotAsked, and the first tap asks instead.
+    public static MacPermission SystemAudio => MacNative.hy_audio_capture_permission() switch
+    {
+        0 => MacPermission.Allowed,
+        1 => MacPermission.Denied,
+        _ => MacPermission.NotAsked,
+    };
+
+    /// Asks for System Audio Recording (the prompt shows once; blocking: off the UI thread). True
+    /// once allowed; null when it cannot be asked this way (the first tap asks then).
+    public static bool? RequestSystemAudio() => MacNative.hy_audio_capture_request() switch
+    {
+        1 => true,
+        0 => false,
+        _ => null,
+    };
+
+    /// System Settings at the page where a refused permission is switched back on.
+    public static string SettingsUrl(MacPermissionKind kind) => kind switch
+    {
+        MacPermissionKind.Microphone => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+        MacPermissionKind.SystemAudio => "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture",
+        MacPermissionKind.ScreenRecording => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        _ => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+    };
 }
+
+public enum MacPermissionKind { Microphone, SystemAudio, ScreenRecording, Accessibility }

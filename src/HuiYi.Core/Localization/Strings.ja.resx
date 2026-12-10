@@ -4748,4 +4748,64 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
     <value>会議は保存されましたが、自動エクスポートに失敗しました。グループのエクスポート先を確認してください。</value>
   </data>
+  <data name="macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。" xml:space="preserve">
+    <value>macOS はそれぞれ個別に確認します。HuiYi は会議を始めてからのみ音声を聞き取り、認識はこの Mac 上で行います。録音はアップロードしません。</value>
+  </data>
+  <data name="{0} · 已暂停" xml:space="preserve">
+    <value>{0} · 一時停止中</value>
+  </data>
+  <data name="{0} · 收听中" xml:space="preserve">
+    <value>{0} · 聞き取り中</value>
+  </data>
+  <data name="✓ 已允许" xml:space="preserve">
+    <value>✓ 許可済み</value>
+  </data>
+  <data name="会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。" xml:space="preserve">
+    <value>HuiYi にシステムオーディオの録音が許可されていません。「システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音」で HuiYi を許可してから、もう一度開始してください。</value>
+  </data>
+  <data name="允许" xml:space="preserve">
+    <value>許可</value>
+  </data>
+  <data name="允许会译听到会议" xml:space="preserve">
+    <value>HuiYi が会議を聞けるようにする</value>
+  </data>
+  <data name="去系统设置" xml:space="preserve">
+    <value>システム設定を開く</value>
+  </data>
+  <data name="听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。" xml:space="preserve">
+    <value>会議アプリや動画の相手の声を聞き取ります。macOS では「画面収録とシステムオーディオ録音」の「システムオーディオ録音のみ」です。</value>
+  </data>
+  <data name="听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。" xml:space="preserve">
+    <value>あなたと会議室の人の声を聞き取ります。会議中はいつでもミュートできます。</value>
+  </data>
+  <data name="已被拒绝：点「去系统设置」打开会译的开关" xml:space="preserve">
+    <value>拒否されています：「システム設定を開く」から HuiYi をオンにしてください</value>
+  </data>
+  <data name="录制系统声音" xml:space="preserve">
+    <value>システムオーディオの録音</value>
+  </data>
+  <data name="无法读取这个音频文件：" xml:space="preserve">
+    <value>この音声ファイルを読み込めません：</value>
+  </data>
+  <data name="第 2 步 · 授权" xml:space="preserve">
+    <value>ステップ 2 · 許可</value>
+  </data>
+  <data name="第 3 步 · 试听" xml:space="preserve">
+    <value>ステップ 3 · 試聴</value>
+  </data>
+  <data name="第 4 步 · AI 服务（可跳过）" xml:space="preserve">
+    <value>ステップ 4 · AI サービス（スキップ可）</value>
+  </data>
+  <data name="面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。" xml:space="preserve">
+    <value>パネルを閉じました。会議の記録は続いています。メニューバーの HuiYi アイコンから再び開けます。</value>
+  </data>
+  <data name="麦克风" xml:space="preserve">
+    <value>マイク</value>
+  </data>
+  <data name="麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译" xml:space="preserve">
+    <value>マイクが許可されていません：「システム設定 › プライバシーとセキュリティ › マイク」で HuiYi を許可してください</value>
+  </data>
+  <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
+    <value>マイクが macOS のオーディオサービスに占有され、どのアプリも開けません。Mac を再起動してからお試しください</value>
+  </data>
 </root>

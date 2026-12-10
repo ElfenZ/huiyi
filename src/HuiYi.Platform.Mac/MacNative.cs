@@ -57,6 +57,34 @@ internal static unsafe partial class MacNative
     [LibraryImport(Lib)]
     internal static partial void hy_free(IntPtr p);
 
+    [LibraryImport(Lib)]
+    internal static partial int hy_audio_capture_permission();
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_audio_capture_request();
+
+    // Windows (HuiYiMacWindow.swift): `window` is the NSWindow handle Avalonia gives.
+    [LibraryImport(Lib)]
+    internal static partial int hy_window_make_panel(IntPtr window);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_window_allow_key(IntPtr window, int on);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_window_set_capturable(IntPtr window, int on);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_window_show_inactive(IntPtr window);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_app_activate();
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_app_set_dock(int on);
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_preferred_languages();
+
     /// A string the native side allocated, read and freed.
     internal static string? TakeString(IntPtr p)
     {
