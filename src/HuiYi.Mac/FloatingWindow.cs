@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace HuiYi.Mac;
 
@@ -68,6 +71,51 @@ public abstract class FloatingWindow : Window
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not Button) BeginMoveDrag(e);
     };
+
+    /// Drag the window from any blank spot in `root`: everything but the controls (buttons, switches,
+    /// text boxes, sliders) and the scrolling content, where a press selects, clicks or scrolls.
+    protected void DragByBlank(Control root) => root.PointerPressed += (_, e) =>
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && !InsideInteractive(e.Source as Visual)) BeginMoveDrag(e);
+    };
+
+    /// Resize by dragging the bottom-right corner of `root`. Done here, following the pointer: AppKit
+    /// doesn't resize a borderless panel through BeginResizeDrag. The top-left stays where it is.
+    protected void ResizeFromCorner(Control root, double zone = 18)
+    {
+        Point? start = null;
+        Size from = default;
+        root.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var p = e.GetPosition(this);
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || p.X < Bounds.Width - zone || p.Y < Bounds.Height - zone) return;
+            start = p;
+            from = Bounds.Size;
+            e.Pointer.Capture(root);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        root.PointerMoved += (_, e) =>
+        {
+            if (start is not { } s) return;
+            var d = e.GetPosition(this) - s;
+            Width = Math.Max(MinWidth, from.Width + d.X);
+            Height = Math.Max(MinHeight, from.Height + d.Y);
+        };
+        root.PointerReleased += (_, e) =>
+        {
+            if (start == null) return;
+            start = null;
+            e.Pointer.Capture(null);
+        };
+        root.PointerCaptureLost += (_, _) => start = null;
+    }
+
+    private static bool InsideInteractive(Visual? v)
+    {
+        for (; v != null; v = v.GetVisualParent())
+            if (v is Button or ToggleButton or TextBox or Slider or ScrollBar or ScrollViewer or ComboBox or SelectableTextBlock) return true;
+        return false;
+    }
 
     /// The work area of the screen the window is on (else the main one).
     protected PixelRect WorkArea => (Screens.ScreenFromWindow(this) ?? Screens.Primary)?.WorkingArea ?? new PixelRect(0, 0, 1440, 900);

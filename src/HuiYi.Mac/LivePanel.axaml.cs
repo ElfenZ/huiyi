@@ -37,11 +37,10 @@ public partial class LivePanel : FloatingWindow
         ReadyMic.Content = Glyphs.Icon(Glyphs.Mic, 24, 1.6);
         ScratchpadIcon.Content = Glyphs.Icon(Glyphs.Pencil, 13);
         SnipIcon.Content = Glyphs.Icon(Glyphs.Snip, 13);
-        DragBy(Header);
-        Grip.PointerPressed += (_, e) =>
-        {
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginResizeDrag(WindowEdge.SouthEast, e);
-        };
+        // Not only the header: the margins, the tabs row and the strip at the bottom move the panel too.
+        DragByBlank(Root);
+        // The three dots in the corner (Grip) resize it.
+        ResizeFromCorner(Root);
         Header.SizeChanged += (_, _) => FitHeader();
         HeaderRight.SizeChanged += (_, _) => FitHeader();
         QuickOpacitySlider.ValueChanged += (_, _) => QuickOpacityChanged();

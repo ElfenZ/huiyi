@@ -6,9 +6,9 @@
         Title="{local:Loc 实时面板}" Width="400" Height="640" MinWidth="320" MinHeight="320"
         Foreground="#E8EAF2">
     <!-- The Windows app's NotesWindow.xaml: header, end banner, tabs, transcript / notes, ready view. -->
-    <Border Background="#1B1E2B" CornerRadius="10" BorderBrush="#2E3346" BorderThickness="1">
+    <Border x:Name="Root" Background="#1B1E2B" CornerRadius="10" BorderBrush="#2E3346" BorderThickness="1">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-            <!-- Header: drag to move. Two columns so the state never runs under the buttons. -->
+            <!-- Header (and any blank spot of the panel): drag to move. Two columns so the state never runs under the buttons. -->
             <Grid x:Name="Header" Grid.Row="0" Background="Transparent" Margin="16,12,10,10" ColumnDefinitions="*,Auto">
                 <StackPanel x:Name="HeaderLeft" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
                     <Border x:Name="OnAirPill" Background="#2C3148" CornerRadius="9" Padding="8,2">
