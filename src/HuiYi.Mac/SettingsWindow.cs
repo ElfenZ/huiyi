@@ -75,6 +75,7 @@ public sealed partial class SettingsWindow : Window
         model.SpeakChanged += OnSpeak;
         model.Voices.Changed += OnVoices;
         model.Glossary.Changed += OnGlossary;
+        App.Updates.Changed += OnUpdates;
         Activated += (_, _) =>
         {
             _ = RefreshMics();
@@ -93,6 +94,7 @@ public sealed partial class SettingsWindow : Window
             model.SpeakChanged -= OnSpeak;
             model.Voices.Changed -= OnVoices;
             model.Glossary.Changed -= OnGlossary;
+            App.Updates.Changed -= OnUpdates;
             modelDownloadCts?.Cancel();
             FlushCloneVoiceId();
             StopAndDisposeRecorder();
@@ -1440,23 +1442,43 @@ public sealed partial class SettingsWindow : Window
                 Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0),
                 Children = { Btn(L.T("打开数据文件夹"), null, () => MacWindows.Open(Paths.Roaming)), Btn(L.T("查看运行日志"), "ghost", () => MacWindows.Open(Paths.DebugLog)) },
             });
-        var version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "";
         var github = Btn(L.T("GitHub 开源仓库 ↗"), "ghost", () => MacWindows.Open(ReleaseCheck.RepoUrl));
         github.HorizontalAlignment = HorizontalAlignment.Left;
         github.Margin = new Thickness(-6, 4, 0, 0);
-        // No auto-update on the Mac yet: the release page has the new disk image, signed with the same
-        // certificate, so installing over the old copy keeps the permissions.
-        var releases = Btn(L.T("前往发布页下载"), "ghost", () => MacWindows.Open(ReleaseCheck.ReleasesPageUrl));
-        releases.HorizontalAlignment = HorizontalAlignment.Left;
-        releases.Margin = new Thickness(-6, 4, 0, 0);
-        var about = Panel(Overline(L.T("版本与更新")),
-            new TextBlock { Text = $"{Brand.Name} {version}", FontSize = 13 },
-            Helper(inBundle ? L.T("Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。")
-                : L.T("当前不是安装版（开发版），不能自动更新。")),
-            inBundle ? releases : github);
+        versionText = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        updateText = Helper();
+        updateBtn = new Button();
+        updateBtn.Click += async (_, _) =>
+        {
+            // A newer version opens the 发现新版本 box, where the user decides.
+            updateBtn.IsEnabled = false;
+            var found = App.Updates.AvailableVersion != null || await App.Updates.Check();
+            updateBtn.IsEnabled = true;
+            if (found) UpdateWindow.ShowFor(model, App.Updates);
+        };
+        DockPanel.SetDock(updateBtn, Dock.Right);
+        RenderUpdates();
+        var about = Panel(Overline(L.T("版本与更新")), new DockPanel { Children = { updateBtn, versionText } }, updateText, github);
         return Pages(language, startup, data, about,
             new TextBlock { Classes = { "helper" }, Margin = new Thickness(2, 0, 0, 0), Text = L.T("语音识别与发言人区分都在本机完成。开源组件与许可见安装目录里的 NOTICE。") });
     }
+
+    private TextBlock? versionText, updateText;
+    private Button? updateBtn;
+
+    private void RenderUpdates()
+    {
+        if (versionText == null || updateText == null || updateBtn == null) return;
+        var u = App.Updates;
+        versionText.Text = $"{Brand.Name} {u.Version}";
+        var found = u.AvailableVersion;
+        updateBtn.Content = found != null ? L.F("查看新版本 {0}", found) : L.T("检查更新");
+        updateBtn.Classes.Set("primary", found != null);
+        updateText.Text = u.Status.Length > 0 ? u.Status
+            : u.Installed ? L.T("每 6 小时自动检查一次新版本，发现后会问你要不要更新。") : L.T("当前不是安装版（开发版），不能自动更新。");
+    }
+
+    private void OnUpdates() => Dispatcher.UIThread.Post(RenderUpdates);
 
     private void RenderModelState()
     {

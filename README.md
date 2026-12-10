@@ -228,7 +228,7 @@ Mac 版和 Windows 版功能一致（支持 macOS 14.2 及以上，Apple 芯片�
 - **导入音视频**：MP3、M4A、WAV、FLAC、MP4、MOV 等用系统自带解码器读取；MKV、WebM 等格式和部分视频链接需要 FFmpeg（`brew install ffmpeg`）。视频链接首次使用会自动下载 yt-dlp 并校验 SHA-256。
 - **会中截图**用的是系统自带的框选截图：拖动框选区域，按空格改为截取整个窗口，按 Esc 取消。
 - **开机自启**在「设置 › 通用」里打开，登录后会译在菜单栏待命，不打开窗口。
-- **更新**：Mac 版暂不支持自动更新。新版本到[发布页](https://github.com/LingyiChen-AI/huiyi/releases)下载，拖进「应用程序」替换旧版即可。每个版本都用同一个签名，已经授予的权限不用重新打开。
+- **自动更新**：和 Windows 版一样，每 6 小时检查一次新版本，弹窗告诉你更新了什么，点「立即更新」才下载并重启；也可以在「设置 › 通用」或菜单栏菜单里检查。每个版本都用同一个签名，更新后已经授予的权限不用重新打开，也不会再被系统拦一次。0.6.18 还没有这个功能，从它升级需要手动下载一次新版本，拖进「应用程序」替换。
 
 ## Android 端
 
@@ -326,7 +326,8 @@ powershell -File scripts/release.ps1 0.2.0              # 发版：改版本号�
 # Mac 端
 scripts/mac-dev-cert.sh                                 # 每台 Mac 一次：建本地签名证书，重新编译后系统权限不用重新授予
 scripts/mac-app.sh                                      # 编译成 HuiYi.app 并启动；--show main|settings|setup、--listen、--feed <音频>
-scripts/package-mac.sh 0.2.0                            # 本地打包：artifacts/HuiYi-mac-arm64.dmg + HuiYi-mac-x64.dmg（自带 .NET）
+scripts/package-mac.sh 0.2.0                            # 本地打包（需要 vpk）：artifacts/HuiYi-mac-arm64.dmg + HuiYi-mac-x64.dmg（自带 .NET），
+                                                        # 以及 artifacts/mac-releases/ 里的自动更新包；HUIYI_UPDATE_FEED=<目录> 让应用从本地目录取更新
 
 # Android 端
 dotnet build src/HuiYi.Android/HuiYi.Android.csproj -f net10.0-android

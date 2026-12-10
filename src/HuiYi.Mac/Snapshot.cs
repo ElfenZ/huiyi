@@ -127,6 +127,8 @@ public static class Snapshot
             (model.Settings.SpeakEnabled, model.Settings.VoiceClone.Enabled) = speakWas;
             Shot(MeetingPromptWindow.ForSnapshot(model), "meeting-prompt");
             Shot(new MediaImportWindow(model), "media-import");
+            Shot(UpdateWindow.ForSnapshot(model, App.Updates, "0.6.19",
+                ["Mac 版支持自动更新：发现新版本时先问你，点「立即更新」才下载", "开会检测、导入音视频和会中截图"]), "update");
             Shot(KeywordsWindow.ForSnapshot(SpeakerNameGuess.DefaultKeywords.ToList()), "keywords");
             Shot(new PairingWindow(model), "pairing");
             Shot(new VoiceLibraryWindow(model), "voice-library");

@@ -38,8 +38,10 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/HuiYi.Tests -c Release --no-build
 
-      # The release's packaging (self-contained app, disk image), signed ad hoc here: the release
+      # The release's packaging (Velopack, self-contained app, disk image), unsigned here: the release
       # signs with the fixed certificate.
       - name: Package (Apple silicon)
-        run: scripts/package-mac.sh 0.0.0 arm64
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          HUIYI_UNSIGNED=1 scripts/package-mac.sh 0.0.1 arm64
 

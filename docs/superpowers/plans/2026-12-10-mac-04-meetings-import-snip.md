@@ -1,4 +1,4 @@
-# 苹果电脑版 04：开会检测、导入音视频、会中截图、开机自启
+# 苹果电脑版 04：开会检测、导入音视频、会中截图、开机自启、自动更新
 
 设计见 `docs/superpowers/specs/2026-12-10-mac-app-design.md`。05（同传）先做完，这一阶段补齐剩下与 Windows 对不上的功能。
 
@@ -36,9 +36,13 @@
 - `MacLoginItem`：在 `~/Library/LaunchAgents/io.github.lingyichen.huiyi.login.plist` 写一个登录项，用 `/usr/bin/open -g -a <App> --args --background` 启动。走 LaunchServices，Info.plist 里的 `DOTNET_ROOT` 才生效；`--background` 让它只在菜单栏待命。`AssociatedBundleIdentifiers` 让系统设置「登录项」里显示会译自己的名字。
 - 开关读登录项文件本身（用户也可能在系统设置里删掉）；每次启动时如果 App 挪了位置就更新路径。不是从 .app 运行（开发版）时开关置灰。
 
-## 暂不做
+## Step 5：自动更新（2026-12-10 补做）
 
-- 自动更新：需要 GitHub Release 里有签名并公证过的 Mac 安装包（Developer ID），发布流程搭好后再做。「版本与更新」仍显示开发版不能自动更新。
+- 与 Windows 同一套：Velopack 1.2.161，`src/HuiYi/Updates.cs` 链接进 Mac 工程共用（只依赖 Velopack）；`Program.Main` 先跑 `VelopackApp.Build().Run()`。Mac 的「发现新版本」窗口、菜单栏菜单里的「发现新版本 / 重启并更新到」、设置「通用」页的「检查更新」都照 Windows 移植，启动 30 秒后检查、之后每 6 小时一次，退出时装好已下载的版本。
+- 打包改用 `vpk pack`：每个架构一个通道（`osx-arm64` / `osx-x64`），`--plist` 用我们自己的 Info.plist（权限说明、bundle ID），`--packTitle HuiYi` 让包名仍是 `HuiYi.app`，签名仍用 HuiYi Release（vpk 默认开 hardened runtime，带 .NET 需要的默认 entitlements）。dmg 里放的是 vpk 生成的 app；更新清单和完整包随 Release 发布。
+- **单文件发布**：`Contents/MacOS` 里的非 Mach-O 文件（.NET 的 dll、deps.json）签名存在扩展属性里，更新包（zip）带不过去，更新后整个包的签名就校验不过。改成 `PublishSingleFile`（原生库仍在旁边），`Contents/MacOS` 只剩 Mach-O；打包脚本发现非 Mach-O 文件直接失败。
+- 不需要开发者账号和公证：系统只拦浏览器下载的文件（隔离标记），应用自己下载的更新没有这个标记。
+- 验证：本机打 0.6.90、0.6.91 两版，`HUIYI_UPDATE_FEED=<目录>` 指向本地更新源，0.6.90 加 `--update-now` 启动：检查、下载、替换、重启成 0.6.91，`codesign --verify --deep --strict` 通过，证书指纹不变。
 
 ## 验证
 
