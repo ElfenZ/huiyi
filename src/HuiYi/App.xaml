@@ -287,6 +287,23 @@
             <Setter Property="Padding" Value="10,3"/>
         </Style>
 
+        <Style x:Key="NightPauseBtn" TargetType="Button" BasedOn="{StaticResource NightBtn}">
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="Paused">
+                    <Setter Property="Foreground" Value="{DynamicResource PaperWarning}"/>
+                    <Setter Property="Background" Value="{DynamicResource WarningBack}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource WarningLine}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource OverlayHover}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource HoverLine}"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Pressed}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- A small icon (and optional word) on the dark panels: the mic and view switches. -->
         <Style x:Key="NightIconBtn" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource NightMuted}"/>
@@ -312,6 +329,17 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="NightPauseIconBtn" TargetType="Button" BasedOn="{StaticResource NightIconBtn}">
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="Paused">
+                    <Setter Property="Foreground" Value="{DynamicResource PaperWarning}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Segmented control: radio buttons drawn as joined pills -->

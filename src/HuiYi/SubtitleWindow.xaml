@@ -22,7 +22,7 @@
                         <Button x:Name="MicBtn" Style="{StaticResource NightIconBtn}" Click="Mic_Click" Margin="0,0,2,0" VerticalAlignment="Center">
                             <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"/>
                         </Button>
-                        <Button x:Name="PauseBtn" Style="{StaticResource NightIconBtn}" Click="Pause_Click" Margin="0,0,4,0" VerticalAlignment="Center">
+                        <Button x:Name="PauseBtn" Style="{StaticResource NightPauseIconBtn}" Click="Pause_Click" Margin="0,0,4,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="PauseIcon" Text="&#xE769;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="PauseLabel" Text="{local:Loc Key='暂停'}" FontSize="{DynamicResource DesktopType.Label}" Margin="4,0,0,1" VerticalAlignment="Center"/>

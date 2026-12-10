@@ -101,18 +101,23 @@ public partial class NotesWindow : Window
     private void RenderPauseState()
     {
         if (!model.IsListening) return;
-        var paused = model.IsPaused;
-        LiveDot.Visibility = Visibility.Visible;
-        LiveDot.Fill = paused ? PauseDotBrush : LiveDotBrush;
-        UiText.Set(StateText, "Text", () => paused ? L.T("已暂停") : L.T("收听中"));
-        StateText.Foreground = paused ? PauseTextBrush : OnAirText;
-        OnAirPill.Background = paused ? PauseFillBrush : OnAirFill;
-        PauseBtn.Visibility = Visibility.Visible;
-        UiText.Set(PauseBtn, "Content", () => paused ? L.T("继续") : L.T("暂停"));
-        UiText.Set(PauseBtn, "ToolTip", () => paused ? L.T("继续收听本场会议") : L.T("暂停收听（不结束本场会议）"));
-        PauseBtn.Foreground = paused ? PauseTextBrush : OnAirText;
-        if (paused) LivePanel.Visibility = Visibility.Collapsed;
+        ShowPauseState(model.IsPaused);
         Tick();
+    }
+
+    internal void ShowPauseState(bool paused)
+    {
+        LiveDot.Visibility = Visibility.Visible;
+        var label = paused ? "继续" : "暂停";
+        LiveDot.Fill = DesktopTheme.Brush(paused ? "PaperWarning" : "DangerText");
+        UiText.Set(StateText, "Text", () => L.T(paused ? "已暂停" : "收听中"));
+        StateText.Foreground = DesktopTheme.Brush(paused ? "PaperWarning" : "NightText");
+        OnAirPill.Background = DesktopTheme.Brush(paused ? "WarningBack" : "OverlayPill");
+        PauseBtn.Visibility = Visibility.Visible;
+        PauseBtn.Tag = paused ? "Paused" : null;
+        UiText.Set(PauseBtn, "Content", () => L.T(label));
+        UiText.Set(PauseBtn, "ToolTip", () => L.T(paused ? "继续收听本场会议" : "暂停收听（不结束本场会议）"));
+        if (paused) LivePanel.Visibility = Visibility.Collapsed;
         FitHeader();
     }
 
@@ -296,21 +301,6 @@ public partial class NotesWindow : Window
         Shared.Visibility = Visibility.Visible;
         UpdateLayout();
         FitHeader();
-    }
-
-    // Listening: a red recording dot on the panel's own indigo; paused: warm amber.
-    private static readonly System.Windows.Media.Brush OnAirFill = Frozen(0x2C, 0x31, 0x48);
-    private static readonly System.Windows.Media.Brush OnAirText = Frozen(0xE8, 0xEA, 0xF2);
-    private static readonly System.Windows.Media.Brush LiveDotBrush = Frozen(0xFF, 0x5C, 0x6C);
-    private static readonly System.Windows.Media.Brush PauseFillBrush = Frozen(0x3A, 0x2F, 0x22);
-    private static readonly System.Windows.Media.Brush PauseTextBrush = Frozen(0xF3, 0xC9, 0x95);
-    private static readonly System.Windows.Media.Brush PauseDotBrush = Frozen(0xE6, 0xA2, 0x3C);
-
-    private static System.Windows.Media.Brush Frozen(byte r, byte g, byte b)
-    {
-        var x = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
-        x.Freeze();
-        return x;
     }
 
     public void OnStopped()

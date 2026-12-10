@@ -77,9 +77,6 @@ public partial class SubtitleWindow : Window
     private static readonly System.Windows.Media.Brush BadgeDefaultBg = MakeFrozen(0x25, 0x29, 0x39);
     private static readonly System.Windows.Media.Brush BadgeDefaultBorder = MakeFrozen(0x3A, 0x3F, 0x55);
     private static readonly System.Windows.Media.Brush BadgeDefaultText = MakeFrozen(0xE8, 0xEA, 0xF2);
-    private static readonly System.Windows.Media.Brush PauseAmberBrush = MakeFrozen(0xE6, 0xA2, 0x3C);
-    private static readonly System.Windows.Media.Brush PauseBgBrush = MakeFrozen(0x3A, 0x2F, 0x22);
-    private static readonly System.Windows.Media.Brush PauseTextBrush = MakeFrozen(0xF3, 0xC9, 0x95);
 
     private static System.Windows.Media.Brush MakeFrozen(byte r, byte g, byte b)
     {
@@ -92,12 +89,13 @@ public partial class SubtitleWindow : Window
 
     private void Pause_Click(object sender, RoutedEventArgs e) => model.TogglePaused();
 
-    private void RenderPause()
+    private void RenderPause() => ShowPauseState(model.IsPaused);
+
+    internal void ShowPauseState(bool paused)
     {
-        var paused = model.IsPaused;
         PauseIcon.Text = paused ? "\uE768" : "\uE769";
         UiText.Set(PauseLabel, "Text", () => paused ? L.T("继续") : L.T("暂停"));
-        PauseBtn.Foreground = paused ? PauseTextBrush : Theme.NightMuted;
+        PauseBtn.Tag = paused ? "Paused" : null;
         UiText.Set(PauseBtn, "ToolTip", () => paused ? L.T("继续收听本场会议") : L.T("暂停收听（不结束本场会议）"));
         if (!IsVisible) return;
         if (paused)
@@ -119,13 +117,13 @@ public partial class SubtitleWindow : Window
 
     private void ShowPausedView()
     {
-        WhoBadge.Background = PauseBgBrush;
-        WhoBadge.BorderBrush = PauseAmberBrush;
-        WhoDot.Fill = PauseAmberBrush;
-        WhoText.Foreground = PauseTextBrush;
+        WhoBadge.Background = DesktopTheme.Brush("WarningBack");
+        WhoBadge.BorderBrush = DesktopTheme.Brush("WarningLine");
+        WhoDot.Fill = DesktopTheme.Brush("PaperWarning");
+        WhoText.Foreground = DesktopTheme.Brush("PaperWarning");
         UiText.Set(WhoText, "Text", () => L.T("已暂停"));
         UiText.Set(StatusText, "Text", () => L.T("会议已暂停，点「继续」恢复收听"));
-        Bar.BorderBrush = PauseAmberBrush;
+        Bar.BorderBrush = DesktopTheme.Brush("PaperWarning");
         TranslationText.Text = "";
         SourceText.Text = "";
         RefreshSize();

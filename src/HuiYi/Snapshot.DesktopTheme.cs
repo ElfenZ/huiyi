@@ -41,8 +41,9 @@ public static partial class Snapshot
         Prepare(panel);
         Prepare(subs);
         panel.Preview(session.Id, notesTab: true);
-        subs.Show(new MeetingController.Subtitle("超时的问题定位到了，是网关的配置不对。",
-            "We found the timeout: the gateway was misconfigured.", true));
+        var subtitle = new MeetingController.Subtitle("超时的问题定位到了，是网关的配置不对。",
+            "We found the timeout: the gateway was misconfigured.", true);
+        subs.Show(subtitle);
         settings.Pages.SelectedIndex = 5;
         var noteTree = main.NotesHost.Content;
         Check(noteTree != null, "Main notes contain a rendered document");
@@ -70,6 +71,7 @@ public static partial class Snapshot
             panel.TabLines.IsChecked = true;
             Save(panel, folder, stage + "-panel-transcript", keepOpen: true);
             Save(subs, folder, stage + "-subtitle-bilingual", keepOpen: true);
+            CapturePause(stage);
             CapturePopup(panel.OpacityPopup, stage + "-panel-quick");
             CapturePopup(subs.OpacityPopup, stage + "-subtitle-quick");
             Save(settings, folder, stage + "-settings-general", keepOpen: true);
@@ -77,6 +79,29 @@ public static partial class Snapshot
 
         Color Background(Window w) => ((SolidColorBrush)w.Background).Color;
         Color ColorOf(Brush b) => ((SolidColorBrush)b).Color;
+        void CapturePause(string stage)
+        {
+            foreach (var paused in new[] { false, true })
+            {
+                panel.ShowPauseState(paused);
+                subs.ShowPauseState(paused);
+                var action = paused ? "resume" : "pause";
+                Save(panel, folder, $"{stage}-panel-{action}", keepOpen: true);
+                Save(subs, folder, $"{stage}-subtitle-{action}", keepOpen: true);
+                var panelText = ColorOf(panel.PauseBtn.Foreground);
+                var subtitleText = ColorOf(subs.PauseBtn.Foreground);
+                Check(Contrast(panelText, ColorOf(panel.PauseBtn.Background)) >= 4.5
+                    && Contrast(subtitleText, ColorOf(subs.Bar.Background)) >= 4.5
+                    && Contrast(ColorOf(panel.StateText.Foreground), ColorOf(panel.OnAirPill.Background)) >= 4.5
+                    && (!paused || Contrast(ColorOf(subs.WhoText.Foreground), ColorOf(subs.WhoBadge.Background)) >= 4.5),
+                    $"{stage}: {action} controls and status have readable text contrast");
+            }
+            panel.ShowPauseState(false);
+            panel.PauseBtn.Visibility = Visibility.Collapsed;
+            subs.ShowPauseState(false);
+            subs.Show(subtitle);
+        }
+
         void CheckContrast(string stage)
         {
             var pairs = new[] { ("Ink", "Ground"), ("Ink", "Surface"), ("Muted", "Surface"), ("Muted", "Hover"),
