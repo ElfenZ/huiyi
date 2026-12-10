@@ -7,7 +7,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using HuiYi;
+#if WINDOWS
 using HuiYi.Speak;
+#endif
 
 namespace HuiYi.Tests;
 
@@ -748,6 +750,7 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Equal(expectedPcm, received.ToArray());
     }
 
+#if WINDOWS
     [Fact]
     public void VoiceSampleRecorderTracksElapsedAutoStopsAtMaxSecondsAndBuilds24kWav()
     {
@@ -803,7 +806,9 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(34, 2)));
         Assert.Equal(expectedSamples * 2, VoiceCloneClient.StripWavHeader(wav).Length);
     }
+#endif
 
+#if WINDOWS
     [Fact]
     public void VoiceSampleRecorderIgnoresStaleCallbacksFromPreviousSession()
     {
@@ -842,7 +847,9 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Single(failures);
         Assert.Equal("active mic error", failures[0]);
     }
+#endif
 
+#if WINDOWS
     [Fact]
     public async Task SpeakEnginePrioritizesVoiceCloneFallsBackOnFailureAndPreviewsDirectly()
     {
@@ -920,6 +927,7 @@ public sealed class VoiceCloneTests : IDisposable
         var noAiEngine = new SpeakEngine(settings, null!, new TranslationService(ai), () => null, () => ["zh-CN"], ai: null);
         await Assert.ThrowsAsync<InvalidOperationException>(() => noAiEngine.PreviewClonedVoiceAsync("试听无AI", "zh-CN"));
     }
+#endif
 
     [Fact]
     public async Task MidStreamAndBodyTimeoutsClassifyAsTimeoutWhileCallerCancelPropagates()
@@ -1083,6 +1091,7 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.Equal(0, getRequests);
     }
 
+#if WINDOWS
     [Fact]
     public async Task SpeakEngineMonitorGuardTracksPlaybackAndDrainTailOnlyWhenMonitoring()
     {
@@ -1126,6 +1135,7 @@ public sealed class VoiceCloneTests : IDisposable
         Assert.False(duringCableOnly);
         Assert.False(speak.IsMonitoringPlayback);
     }
+#endif
 
     [Fact]
     public void BailianIncludesMiniMax28ModelsAndIsolatesVoiceSlots()

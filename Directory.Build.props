@@ -5,4 +5,10 @@
     <LangVersion>latest</LangVersion>
     <Authors>HuiYi contributors</Authors>
   </PropertyGroup>
+  <!-- Which platform the tests and the CLI build for: the machine's own unless given, so a Mac can
+       check the Windows build with -p:HuiYiPlatform=windows -p:EnableWindowsTargeting=true. -->
+  <PropertyGroup Condition="'$(HuiYiPlatform)' == ''">
+    <HuiYiPlatform Condition="$([MSBuild]::IsOSPlatform('OSX'))">mac</HuiYiPlatform>
+    <HuiYiPlatform Condition="!$([MSBuild]::IsOSPlatform('OSX'))">windows</HuiYiPlatform>
+  </PropertyGroup>
 </Project>

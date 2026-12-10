@@ -1,10 +1,13 @@
 using HuiYi;
+#if WINDOWS
 using HuiYi.Speak;
+#endif
 
 namespace HuiYi.Tests;
 
 public class InterpretingTests
 {
+#if WINDOWS
     [Theory]
     [InlineData("CABLE Output (VB-Audio Virtual Cable)", true)]
     [InlineData("CABLE Input (VB-Audio Virtual Cable)", true)]
@@ -12,6 +15,7 @@ public class InterpretingTests
     [InlineData("Cable Modem Headset", false)]
     public void TellsTheVirtualCableFromRealMics(string name, bool cable) =>
         Assert.Equal(cable, VirtualCable.IsCable(name));
+#endif
 
     [Fact]
     public void ALiveMeetingIsMeasuredInUtc()
@@ -98,6 +102,7 @@ public class InterpretingTests
 
     // Issue #19: multilingual Whisper emits "auto" for pure Latin text; speak-back must never resolve
     // its TTS target to "auto" (which has no Windows voice pack).
+#if WINDOWS
     [Theory]
     [InlineData("auto", "auto", "zh-Hans-CN", "en")]
     [InlineData("auto", "auto", "en-US", "zh-CN")]
@@ -109,4 +114,5 @@ public class InterpretingTests
     [InlineData("fr", "auto", "zh-Hans-CN", "fr")]
     public void SpeakTargetNeverResolvesToAuto(string configured, string? theirs, string sysLang, string expected) =>
         Assert.Equal(expected, SpeakEngine.ResolveTarget(configured, theirs, [sysLang]));
+#endif
 }

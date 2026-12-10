@@ -51,7 +51,9 @@ public class LocalizationTests
                 L.SetLanguage(language);
                 Assert.Equal(L.For(language, "原因分析 · ") + content, read());
                 Assert.Equal(L.For(language, "给「发言人 {0}」起个名字", content), formatted());
+#if WINDOWS
                 Assert.Equal("灵小雅", HuiYi.Speak.SpeakEngine.MingVoice("zh-CN")!.Value.Voice);
+#endif
             }
         }
         finally { L.SetLanguage(before); }
