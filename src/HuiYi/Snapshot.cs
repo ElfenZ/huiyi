@@ -165,12 +165,12 @@ public static partial class Snapshot
             settings.UpdateLayout();
             var translationBox = settings.MachineBox;
             ((FrameworkElement)((FrameworkElement)translationBox.Parent).Parent).BringIntoView();
-            Save(settings, folder, "settings-translation-ai", keepOpen: true);
-            SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
             var picked = translationBox.Items.OfType<ComboBoxItem>().Last();
             var source = (string)picked.Tag;
             var translationProviderId = MachineTranslators.AiSourceServiceId(source)!;
             translationBox.SelectedItem = picked;
+            Save(settings, folder, "settings-translation-ai", keepOpen: true);
+            SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
             SyncCheck(model.Settings.DesktopTranslationProvider()?.Id == translationProviderId && AppSettings.Load().MachineTranslator == source,
                 "Selecting an AI translation source did not apply and persist the service");
             settings.Pages.SelectedIndex = 1;
