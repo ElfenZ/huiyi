@@ -38,8 +38,8 @@
                     <local:MeetingActionButton x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,12,0,0" Click="Listen_Click"/>
                     <Grid x:Name="ListenOptions" Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*"/>
-                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -59,7 +59,7 @@
                         <Decorator x:Name="ListenModelHost" Grid.Column="1" Margin="4,0,0,0"/>
                         <Decorator x:Name="ListenModelHintHost" Grid.Row="1" Grid.ColumnSpan="2"/>
                     </Grid>
-                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                    <UniformGrid x:Name="SidebarActions" Columns="2" Margin="0,8,0,0">
                         <UniformGrid.Resources>
                             <Style x:Key="SidebarAction" TargetType="Button" BasedOn="{StaticResource Btn}">
                                 <Setter Property="Padding" Value="6,7"/>
@@ -363,22 +363,19 @@
                                 <RadioButton x:Name="TabLines" FontSize="{x:Static local:DesktopType.Label}" Content="{local:Loc Key='逐字稿'}" GroupName="d" Style="{StaticResource Seg}" Checked="Tab_Checked"/>
                             </StackPanel>
                         </Border>
-                        <WrapPanel x:Name="NotesTools" Grid.Column="1" HorizontalAlignment="Right">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
-                                <TextBlock Text="{local:Loc Key='发言人显示'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox x:Name="SpeakerDisplayBox" Width="228" Style="{StaticResource DesktopPhraseComboBox}"
-                                          ToolTip="{local:Loc Key='这场会议的发言人显示方式（仅编号可用于匿名纪要）'}" SelectionChanged="SpeakerDisplay_Changed"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,10,4">
-                                <TextBlock Text="{local:Loc Key='模板'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <ComboBox x:Name="TemplateBox" Width="208" Style="{StaticResource DesktopPhraseComboBox}" MaxDropDownHeight="420"
-                                          ToolTip="{local:Loc Key='这场会议的纪要模板：换了就按新模板重新整理'}" SelectionChanged="Template_Changed"/>
-                            </StackPanel>
-                            <Button x:Name="NotesBtn" Content="{local:Loc Key='生成纪要'}" Style="{StaticResource PrimaryBtn}" Click="Generate_Click" Margin="0,0,0,4"/>
-                        </WrapPanel>
+                        <UniformGrid x:Name="NotesTools" Grid.Column="1" Columns="4" Margin="8,0,-4,0">
+                            <ComboBox x:Name="SpeakerDisplayBox" MinWidth="0" Margin="4,0,4,4" Style="{StaticResource DesktopPhraseComboBox}"
+                                      AutomationProperties.Name="{local:Loc Key='发言人显示'}" ToolTip="{local:Loc Key='这场会议的发言人显示方式（仅编号可用于匿名纪要）'}"
+                                      SelectionChanged="SpeakerDisplay_Changed"/>
+                            <ComboBox x:Name="TemplateBox" MinWidth="0" Margin="4,0,4,4" Style="{StaticResource DesktopPhraseComboBox}" MaxDropDownHeight="420"
+                                      AutomationProperties.Name="{local:Loc Key='模板'}" ToolTip="{local:Loc Key='这场会议的纪要模板：换了就按新模板重新整理'}"
+                                      SelectionChanged="Template_Changed"/>
+                            <Button x:Name="RecordingTranscriptButton" IsEnabled="False" Margin="4,0,4,4" Padding="6,4"
+                                    Content="{local:Loc Key='重新转录'}" ToolTip="{local:Loc Key='重新转录录音'}" Style="{StaticResource GhostBtn}" Click="RecordingTranscript_Click"/>
+                            <Button x:Name="NotesBtn" Content="{local:Loc Key='生成纪要'}" Style="{StaticResource PrimaryBtn}" Padding="6,4"
+                                    Click="Generate_Click" Margin="4,0,4,4"/>
+                        </UniformGrid>
                     </Grid>
-                    <Button x:Name="RecordingTranscriptButton" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,0,0,8"
-                            Content="{local:Loc Key='重新转录录音'}" Style="{StaticResource GhostBtn}" Click="RecordingTranscript_Click"/>
                     <TextBlock x:Name="StaleNotesHint" Text="{local:Loc Key='这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。'}"
                                Foreground="{DynamicResource PaperWarning}" TextWrapping="Wrap" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,0,0,8" Visibility="Collapsed"/>
                     <TextBlock x:Name="LibraryError" Foreground="{DynamicResource PaperWarning}" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8"/>

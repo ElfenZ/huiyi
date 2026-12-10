@@ -8,8 +8,7 @@ public partial class MainWindow
     {
         if (RecordingTranscriptButton == null || StaleNotesHint == null) return;
         var notes = TabNotes.IsChecked == true;
-        RecordingTranscriptButton.Visibility = !notes && session.EndedAt != null && model.Store.LiveId != session.Id
-            ? Visibility.Visible : Visibility.Collapsed;
+        RecordingTranscriptButton.IsEnabled = session.EndedAt != null && model.Store.LiveId != session.Id;
         StaleNotesHint.Visibility = notes && model.Store.NotesUseOldTranscript(session.Id) ? Visibility.Visible : Visibility.Collapsed;
     }
 

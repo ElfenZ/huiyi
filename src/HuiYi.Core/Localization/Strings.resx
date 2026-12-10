@@ -1671,6 +1671,9 @@
   <data name="重新整理纪要" xml:space="preserve">
     <value>重新整理纪要</value>
   </data>
+  <data name="重新转录" xml:space="preserve">
+    <value>重新转录</value>
+  </data>
   <data name="重试" xml:space="preserve">
     <value>重试</value>
   </data>

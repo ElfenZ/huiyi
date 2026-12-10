@@ -59,6 +59,32 @@ public static partial class Snapshot
                     splitter.RaiseEvent(new DragCompletedEventArgs(delta, 0, canceled) { RoutedEvent = Thumb.DragCompletedEvent });
                     main.UpdateLayout();
                 }
+                void CheckTools(int columns)
+                {
+                    var options = new FrameworkElement[] { main.ListenProjectBox, main.ListenModelHost };
+                    for (var i = 0; i < main.SidebarActions.Children.Count; i++)
+                    {
+                        var option = options[i % options.Length];
+                        var button = (FrameworkElement)main.SidebarActions.Children[i];
+                        var x = option.TranslatePoint(new Point(), main.ZoomContent).X;
+                        Check(Math.Abs(x - button.TranslatePoint(new Point(), main.ZoomContent).X) < 1
+                            && Math.Abs(option.ActualWidth - button.ActualWidth) < 1,
+                            $"Sidebar tool {i} did not align with its picker column.");
+                    }
+                    foreach (var notes in new[] { false, true })
+                    {
+                        main.ShowTab(notes);
+                        main.UpdateLayout();
+                        var tools = main.NotesTools.Children.OfType<FrameworkElement>().ToArray();
+                        var positions = tools.Select(tool => tool.TranslatePoint(new Point(), main.NotesTools)).ToArray();
+                        Check(main.NotesTools.Columns == columns && tools.Length == 4
+                            && tools.All(tool => Math.Abs(tool.ActualWidth - tools[0].ActualWidth) < 1)
+                            && positions.Select(p => Math.Round(p.Y)).Distinct().Count() == 4 / columns
+                            && tools.Zip(positions).All(p => p.Second.X >= 0 && p.Second.X + p.First.ActualWidth <= main.NotesTools.ActualWidth + 1)
+                            && main.RecordingTranscriptButton.IsVisible && main.RecordingTranscriptButton.IsEnabled,
+                            $"The {(notes ? "notes" : "transcript")} toolbar did not fit in {columns} equal columns.");
+                    }
+                }
                 Check(Width() == 290, $"Default sidebar width: {Width()}.");
                 Arrow(Key.Right);
                 Check(Width() == 302 && AppSettings.Load().RecordsSidebarWidth == 302, $"Keyboard sidebar width: {Width()}.");
@@ -81,9 +107,16 @@ public static partial class Snapshot
                 Check(main.TodoBadgeText.Text == "99+" && main.TodoButton.IsVisible, "The synthetic pending count did not reach the sidebar.");
                 var count = TodoCenter.Collect(model.Store).Count(t => !t.Done);
                 Check(AutomationProperties.GetName(main.TodoButton).Contains(L.F("{0} 项待完成", count)), "The accessible pending count was lost.");
+                CheckTools(columns: 2);
                 Save(main, folder, "records-layout-narrow", keepOpen: true);
-                main.Width = Math.Max(main.MinWidth + 440, 1320);
+                main.ShowTab(notes: false);
+                Save(main, folder, "records-layout-narrow-transcript", keepOpen: true);
+                main.Width = Math.Max(main.MinWidth + 440, 1320 * Math.Max(1, zoom));
+                main.UpdateLayout();
+                CheckTools(columns: 4);
                 Save(main, folder, "records-layout-wide", keepOpen: true);
+                main.ShowTab(notes: false);
+                Save(main, folder, "records-layout-wide-transcript", keepOpen: true);
                 Check(Width() == 430, $"Widening did not recover the preferred width: {Width()}.");
                 Check(main.TodoBadge.IsVisible && main.TodoBadgeText.ActualWidth >= main.TodoBadgeText.DesiredSize.Width, "Wide layout lost or clipped the badge.");
                 var projectZoom = ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX;
@@ -154,7 +187,7 @@ public static partial class Snapshot
             }
             finally { dialog.Close(); }
             File.WriteAllText(Path.Combine(folder, "records-layout-verification.txt"),
-                $"PASS ({L.Language}, {zoom:P0}): routed keyboard and native splitter drag; canceled drag; disk width; shrink clamp; restoration on widening and reopen; 120+ pending task badge and accessible full count; full project tooltip; long title and explanation with three deletion actions.");
+                $"PASS ({L.Language}, {zoom:P0}): routed keyboard and native splitter drag; canceled drag; disk width; shrink clamp; restoration on widening and reopen; aligned sidebar rows; equal-width 2/4-column tools on both detail tabs; 120+ pending task badge and accessible full count; full project tooltip; long title and explanation with three deletion actions.");
         }
         finally
         {

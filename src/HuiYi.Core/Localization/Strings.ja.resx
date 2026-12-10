@@ -1542,6 +1542,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="重新整理纪要" xml:space="preserve">
     <value>議事録を再作成</value>
   </data>
+  <data name="重新转录" xml:space="preserve">
+    <value>再文字起こし</value>
+  </data>
   <data name="重试" xml:space="preserve">
     <value>再試行</value>
   </data>

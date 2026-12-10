@@ -881,12 +881,12 @@ public partial class MainWindow : Window
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
-        var compact = e.NewSize.Width < 780;
+        var compact = e.NewSize.Width < 720;
         Grid.SetRow(NotesTools, compact ? 1 : 0);
         Grid.SetColumn(NotesTools, compact ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
-        NotesTools.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        NotesTools.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        NotesTools.Columns = compact ? 2 : 4;
+        NotesTools.Margin = compact ? new Thickness(-4, 8, -4, 0) : new Thickness(8, 0, -4, 0);
     }
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();

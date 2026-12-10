@@ -650,7 +650,7 @@ public static partial class Snapshot
         try
         {
             L.SetLanguage("zh-CN");
-            Check(main.RecordingTranscriptButton.Visibility == Visibility.Visible, "entry missing from transcript tab");
+            Check(main.RecordingTranscriptButton.IsVisible && main.RecordingTranscriptButton.IsEnabled, "entry unavailable on the transcript tab");
             var archived = AudioArchive.Identify(model.Store.SessionFolder(id))!;
             var missing = model.Store.Import(new Session { Id = "snapshot-no-audio", Title = "演示：没有录音", StartedAt = DateTime.UtcNow.AddHours(-2), EndedAt = DateTime.UtcNow.AddHours(-1), Lines = [new() { Id = "fixture", Src = "演示用逐字稿" }] });
             Save(main.OpenRecordingTranscript(missing, show: false)!, folder, "retranscribe-missing-zh");
@@ -682,8 +682,28 @@ public static partial class Snapshot
             Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "preview changed original");
             Check(local.Change(false, () => false) == null, "apply refusal was not respected");
             Save(local, folder, "retranscribe-preview-zh", keepOpen: true);
-            Check(local.Change(false, () => true) == SessionStore.TranscriptChange.Success, "cannot apply preview");
-            Check(model.Store.Get(id)!.Lines[0].Id == "demo-retranscribed" && model.Store.GroupOf(id) == group, "apply changed project or missed original ID");
+            Check(local.StartButton.IsVisible && local.StartButton.IsEnabled
+                && Equals(local.StartButton.Content, L.T("重新转录")) && local.ModelPicker.IsEnabled,
+                "a preview disabled the next recognition run or its model picker");
+            var localChoice = local.ModelPicker.Choice!;
+            var remoteChoice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
+            model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19571/v1";
+            model.Settings.OpenAiAsrModel = "isolated-asr";
+            local.ModelPicker.Refresh(model, localChoice);
+            local.ModelPicker.SelectedValue = remoteChoice;
+            Check(local.ModelPicker.Choice == remoteChoice && local.ModelPicker.Choice != localChoice, "the model did not change with a draft open");
+            var second = new Session { Lines = [new() { Id = "demo-retranscribed-again", T = 0.4, Src = "换模型后的第二份预览。" }] };
+            await local.Run(false, confirmation: _ => true, recognize: (route, _, _, _, _) =>
+            {
+                Check(route.Cloud?.Model == "isolated-asr" && !local.StartButton.IsEnabled && !local.ModelPicker.IsEnabled,
+                    "the repeated run ignored the new model or left its controls enabled during recognition");
+                return Task.FromResult(second);
+            });
+            Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "the repeated preview changed the original");
+            Save(local, folder, "retranscribe-second-preview-zh", keepOpen: true);
+            Check(local.Change(false, () => true) == SessionStore.TranscriptChange.Success, "cannot apply the second preview");
+            Check(model.Store.Get(id)!.Lines[0].Id == "demo-retranscribed-again" && model.Store.GroupOf(id) == group,
+                "apply changed the project or kept the first draft instead of the replacement");
             var restore = main.OpenRecordingTranscript(id, show: false)!;
             Check(restore.Change(true, () => true) == SessionStore.TranscriptChange.Success, "cannot restore previous transcript");
             Check(model.Store.Get(id)!.Lines[0].Id == previous.Lines[0].Id, "restore missed original transcript");
@@ -744,7 +764,7 @@ public static partial class Snapshot
             host.Close();
             await closing.WaitAsync(TimeSpan.FromSeconds(5));
             Check(cancelled && owned.Change(false, () => true) == null, "owner close did not cancel the active request");
-            File.WriteAllText(Path.Combine(folder, "retranscribe-verification.txt"), "Synthetic archive: entry, no recording, cancellation, local preview, apply refusal, adopt, restore, fixed cloud destination, cloud refusal/failure, local retry and sync blocking passed.");
+            File.WriteAllText(Path.Combine(folder, "retranscribe-verification.txt"), "Synthetic archive: entry, no recording, cancellation, preview with model switching and replacement, apply refusal, adopt, restore, fixed cloud destination, cloud refusal/failure, local retry and sync blocking passed.");
         }
         finally
         {

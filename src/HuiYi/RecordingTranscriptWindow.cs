@@ -15,7 +15,8 @@ internal sealed class RecordingTranscriptWindow : Window
     private readonly Store.TranscriptPreview original;
     private readonly AudioArchive.Identity? archive;
     private readonly TextBlock routeText = Text(), status = Text(), sync = Text();
-    private readonly Button start, retry, apply, restore, close;
+    internal Button StartButton { get; }
+    private readonly Button retry, apply, restore, close;
     private readonly ProgressBar progress = new() { Height = 5, Maximum = 1, Visibility = Visibility.Collapsed };
     private readonly TextBox candidateText;
     private CancellationTokenSource? running;
@@ -58,9 +59,9 @@ internal sealed class RecordingTranscriptWindow : Window
         restore = Action("恢复旧稿", (_, _) => Change(restoreOld: true));
         retry = Action("改用本机重试", async (_, _) => await Run(local: true));
         retry.Visibility = Visibility.Collapsed;
-        start = Action("开始转录", async (_, _) => await Run(local: false), primary: true);
+        StartButton = Action("开始转录", async (_, _) => await Run(local: false), primary: true);
         apply = Action("采用新稿", (_, _) => Change(restoreOld: false), primary: true);
-        foreach (var button in new[] { close, restore, retry, start, apply }) actions.Children.Add(button);
+        foreach (var button in new[] { close, restore, retry, StartButton, apply }) actions.Children.Add(button);
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new());
         columns.ColumnDefinitions.Add(new() { Width = new(12) });
@@ -146,9 +147,11 @@ internal sealed class RecordingTranscriptWindow : Window
             ? "云同步开启或正在同步：可以预览，不能采用或恢复。"
             : "采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。"));
         bool idle = running == null;
-        start.Visibility = candidate == null && !audioInvalid ? Visibility.Visible : Visibility.Collapsed;
-        start.IsEnabled = idle && !stale && archive != null;
-        apply.Visibility = candidate != null ? Visibility.Visible : Visibility.Collapsed;
+        bool hasPreview = candidate != null;
+        StartButton.IsEnabled = idle && !stale && !audioInvalid && archive != null;
+        StartButton.Style = (Style)FindResource(hasPreview ? "GhostBtn" : "PrimaryBtn");
+        UiText.Set(StartButton, "Content", () => L.T(hasPreview ? "重新转录" : "开始转录"));
+        apply.Visibility = hasPreview ? Visibility.Visible : Visibility.Collapsed;
         apply.IsEnabled = idle && !stale && !blocked;
         restore.Visibility = model.Store.CanRestoreTranscript(SessionId) ? Visibility.Visible : Visibility.Collapsed;
         restore.IsEnabled = idle && !stale && !blocked;
