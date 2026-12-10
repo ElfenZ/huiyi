@@ -1,0 +1,250 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using HuiYi.Localization;
+
+namespace HuiYi.Mac;
+
+/// Lives in the menu bar (the Windows app's tray). Its menu starts and ends meetings and opens the
+/// rest; the live panel and the subtitles float over the meeting app. No Dock icon, except while a
+/// normal window (setup, records, settings) is open.
+public partial class App : Application
+{
+    public static App Instance => (App)Current!;
+    public MacAppModel Model { get; private set; } = null!;
+
+    private TrayIcon? tray;
+    private LivePanel? livePanel;
+    private SubtitleWindow? subtitles;
+    private SetupWindow? setupWindow;
+    private ToastWindow? toast;
+    private readonly List<Window> normalWindows = [];
+    private IClassicDesktopStyleApplicationLifetime? desktop;
+
+    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        base.OnFrameworkInitializationCompleted();
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime lifetime) return;
+        desktop = lifetime;
+        var args = lifetime.Args ?? [];
+        string? Arg(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        // --data <folder>: settings, meetings and the glossary in that folder (tests, demos); the models stay shared.
+        if (Arg("--data") is { } data)
+        {
+            Directory.CreateDirectory(data);
+            Paths.Roaming = Path.GetFullPath(data);
+        }
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            Log.Debug($"app: unhandled {e.Exception}");
+            e.Handled = true;
+        };
+        Model = new MacAppModel();
+        if (Arg("--ui-language") is { } language) L.SetLanguage(language);
+        Model.StateChanged += UpdateTray;
+        Model.Toast += Say;
+        Model.EndPending += OnEndPending;
+        Model.Subtitle += s => subtitles?.Show(s);
+        // Developer switches, for checking the app without clicking: --listen, --show setup|ready,
+        // --feed <audio> (listen to a file instead of the Mac, silently), --feed-mic <audio>.
+        Model.FeedFile = Arg("--feed");
+        Model.FeedMicFile = Arg("--feed-mic");
+        CreateTray();
+        L.Changed += UpdateTray;
+        Log.Debug("app: started");
+
+        var show = Arg("--show");
+        if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
+        else if (show == "ready" || !args.Contains("--background")) ShowReady();
+        if (args.Contains("--listen")) _ = ToggleListening();
+    }
+
+    // MARK: The menu bar
+
+    private void CreateTray()
+    {
+        tray = new TrayIcon { Icon = new WindowIcon(Icons.MenuBar(false)), Menu = new NativeMenu() };
+        // The items depend on whether a meeting is on: refill them each time the menu opens.
+        tray.Menu.NeedsUpdate += (_, _) => FillMenu(tray.Menu);
+        FillMenu(tray.Menu);
+        TrayIcon.SetIcons(this, [tray]);
+        UpdateTray();
+    }
+
+    private void FillMenu(NativeMenu menu)
+    {
+        menu.Items.Clear();
+        NativeMenuItem Item(string header, Action click, bool enabled = true)
+        {
+            var item = new NativeMenuItem(header) { IsEnabled = enabled };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+            return item;
+        }
+        // The Windows tray's menu, item for item. A click on the Mac's menu-bar icon opens this menu
+        // (Windows starts listening or opens the panel on a left click), so 打开实时面板 also works
+        // before a meeting: it opens the panel waiting for 开始会议.
+        var listening = Model.IsListening;
+        Item(listening ? L.T("结束本场会议") : L.T("开始收听"), () => _ = ToggleListening());
+        if (listening) Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), Model.TogglePaused);
+        Item(Model.Settings.Display == DisplayMode.Notes || !listening ? L.T("打开实时面板") : L.T("打开悬浮字幕"), listening ? ShowLive : ShowReady);
+        var translate = Item(L.T("翻译字幕"), () => Model.SetTranslation(!Model.Settings.TranslationOn));
+        translate.ToggleType = MenuItemToggleType.CheckBox;
+        translate.IsChecked = Model.Settings.TranslationOn;
+        menu.Items.Add(new NativeMenuItemSeparator());
+        // Their windows come with the records and settings phases (docs/superpowers/specs/2026-12-10-mac-app-design.md).
+        Item(L.T("会议记录"), () => { }, enabled: false);
+        Item(L.T("纪要模板"), () => { }, enabled: false);
+        Item(L.T("词库"), () => { }, enabled: false);
+        Item(L.T("设置"), () => { }, enabled: false);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        Item(L.F("退出{0}", Brand.Name), Quit);
+    }
+
+    private void UpdateTray()
+    {
+        if (tray == null) return;
+        var live = Model.IsListening;
+        tray.Icon = new WindowIcon(Icons.MenuBar(live));
+        tray.ToolTipText = live
+            ? (Model.IsPaused ? L.F("{0} · 已暂停", Brand.Name) : L.F("{0} · 收听中", Brand.Name))
+            : $"{Brand.Name} · {Brand.Tagline}";
+        if (tray.Menu is { } menu) FillMenu(menu);
+        if (!live)
+        {
+            subtitles?.Hide();
+            livePanel?.OnStopped();
+        }
+    }
+
+    // MARK: Meetings
+
+    /// The live panel, waiting for 开始会议.
+    public void ShowReady()
+    {
+        if (Model.IsListening)
+        {
+            ShowLive();
+            return;
+        }
+        subtitles?.Hide();
+        livePanel ??= new LivePanel(Model);
+        livePanel.ShowReady();
+    }
+
+    /// `showLive`: false from the setup's try, which shows the words itself.
+    public async Task ToggleListening(bool showLive = true)
+    {
+        if (Model.IsListening)
+        {
+            // The panel stays: it shows the full notes being written for the meeting.
+            Model.StopListening();
+            subtitles?.Hide();
+            return;
+        }
+        if (!Model.ModelsReady)
+        {
+            OpenSetup();
+            return;
+        }
+        if (await Model.StartListening() && showLive) ShowLive();
+    }
+
+    public void ShowLive()
+    {
+        if (Model.Settings.Display == DisplayMode.Notes)
+        {
+            subtitles?.Hide();
+            livePanel ??= new LivePanel(Model);
+            livePanel.ShowLive();
+        }
+        else
+        {
+            livePanel?.Hide();
+            subtitles ??= new SubtitleWindow(Model);
+            subtitles.ShowLive();
+        }
+    }
+
+    /// The switch on the panel and the subtitles: the other view, now and for the next meetings.
+    public void SetDisplay(DisplayMode mode)
+    {
+        if (Model.Settings.Display == mode) return;
+        Model.Settings.Display = mode;
+        Model.Settings.Save();
+        Log.Debug($"display: {mode}");
+        if (Model.IsListening) ShowLive();
+    }
+
+    /// Applies the saved opacity to the live panel and the subtitles at once.
+    public void ApplyOverlayOpacity()
+    {
+        livePanel?.ApplyOpacity();
+        subtitles?.ApplyOpacity();
+    }
+
+    private bool hintedHidden;
+
+    /// The panel was put away mid-meeting: say once where it went and that recording goes on.
+    public void PanelHidden()
+    {
+        if (hintedHidden) return;
+        hintedHidden = true;
+        Say(L.T("面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。"));
+    }
+
+    private void OnEndPending(MeetingEndWatch.Pending? p)
+    {
+        livePanel?.ShowEndPending(p);
+        if (p != null && Model.Settings.Display == DisplayMode.Subtitles)
+        {
+            var why = p.Reason is MeetingEndWatch.Reason.AppLeft a ? L.F("{0} 的会议似乎已结束", a.Name) : L.T("已经有一阵没人说话");
+            Say(L.F("{0}，稍后将自动结束本场记录。如需继续，请打开实时面板点「不结束，继续」。", why));
+        }
+    }
+
+    public void Say(string message)
+    {
+        toast ??= new ToastWindow(Model);
+        toast.Say(message);
+    }
+
+    // MARK: Normal windows
+
+    public void OpenSetup()
+    {
+        setupWindow ??= new SetupWindow(Model);
+        setupWindow.Closed += (_, _) => setupWindow = null;
+        Bring(setupWindow);
+    }
+
+    /// A normal window: in front, with a Dock icon while any is open (a menu-bar app has none).
+    private void Bring(Window w)
+    {
+        if (!normalWindows.Contains(w))
+        {
+            normalWindows.Add(w);
+            w.Closed += (_, _) =>
+            {
+                normalWindows.Remove(w);
+                if (normalWindows.Count == 0) MacWindows.SetDockIcon(false);
+            };
+        }
+        MacWindows.SetDockIcon(true);
+        w.Show();
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        MacWindows.ActivateApp();
+        w.Activate();
+    }
+
+    public void Quit()
+    {
+        Model.Shutdown();
+        if (tray != null) tray.IsVisible = false;
+        desktop?.Shutdown();
+    }
+}

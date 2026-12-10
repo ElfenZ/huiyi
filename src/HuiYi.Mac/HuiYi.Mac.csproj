@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 会译 for macOS: a menu-bar app built with Avalonia on the same Core as Windows and Android.
+       scripts/mac-app.sh wraps the output in HuiYi.app (permissions need an app bundle). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>HuiYi</AssemblyName>
+    <RootNamespace>HuiYi.Mac</RootNamespace>
+    <Version>0.6.17</Version>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AvaloniaVersion>12.2.1</AvaloniaVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HuiYi.Core\HuiYi.Core.csproj" />
+    <ProjectReference Include="..\HuiYi.Platform.Mac\HuiYi.Platform.Mac.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <!-- Off-screen rendering for the snapshot switch (every window to PNG, no desktop needed). -->
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Made-up meetings for snapshots (the demo switch), shared with the Windows app. -->
+    <Compile Include="..\HuiYi\Demo.cs" Link="Demo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HuiYi.Tests" />
+  </ItemGroup>
+
+</Project>
