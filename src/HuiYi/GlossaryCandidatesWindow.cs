@@ -9,6 +9,7 @@ public sealed class GlossaryCandidatesWindow : Window
 {
     private readonly AppModel model;
     private readonly StackPanel list = new();
+    private readonly TextBlock empty;
     private readonly Button add;
     private readonly Button close;
     private readonly Button? ignore;
@@ -29,7 +30,8 @@ public sealed class GlossaryCandidatesWindow : Window
     internal GlossaryCandidatesWindow(AppModel model, IReadOnlyList<TermReviewCandidate> candidates, bool fromLibrary = false)
     {
         this.model = model;
-        Title = L.T(fromLibrary ? "从会议里找词" : "整理术语");
+        var titleKey = fromLibrary ? "从会议里找词" : "整理术语";
+        UiText.Set(this, "Title", () => L.T(titleKey));
         Width = 680; Height = 680; MinWidth = 505; MinHeight = 420;
         Background = (System.Windows.Media.Brush)Application.Current.FindResource("Ground");
         Foreground = Theme.Ink;
@@ -42,8 +44,11 @@ public sealed class GlossaryCandidatesWindow : Window
         ReadingScale.ApplyTo(this, viewport, root, minWidth: 480, minHeight: 365);
 
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        head.Children.Add(new TextBlock { Text = Title, FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold });
-        head.Children.Add(Helper(L.T("编辑要保存的条目，勾选后一起加入。纪要原文不会改动。")));
+        head.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold },
+            ("Text", () => L.T(titleKey))));
+        head.Children.Add(UiText.Bind(Helper(""), ("Text", () => L.T(fromLibrary
+            ? "候选来自过往会议的 AI 纪要，包括新词和新的误听写法。可先编辑，再勾选加入。识别、翻译和纪要会在所选范围内参考词条，原纪要不变。"
+            : "编辑要保存的条目，勾选后一起加入。纪要原文不会改动。"))));
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
 
@@ -58,7 +63,7 @@ public sealed class GlossaryCandidatesWindow : Window
         buttons.Children.Add(close);
         if (fromLibrary)
         {
-            ignore = Button(L.T("忽略所选"));
+            ignore = UiText.Bind(Button(""), ("Content", () => L.T("忽略所选")));
             ignore.Click += (_, _) => Ignore();
             buttons.Children.Add(ignore);
         }
@@ -69,7 +74,8 @@ public sealed class GlossaryCandidatesWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
         root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
-        if (candidates.Count == 0) list.Children.Add(Helper(L.T("没有新的候选词")));
+        empty = UiText.Bind(Helper(""), ("Text", () => L.T("没有新的候选词")));
+        list.Children.Add(empty);
         foreach (var candidate in candidates) AddRow(candidate, candidates.Count == 1);
         UpdateButtons();
     }
@@ -137,7 +143,8 @@ public sealed class GlossaryCandidatesWindow : Window
     private void UpdateButtons()
     {
         var n = Picked().Count;
-        add.Content = L.F("加入所选（{0}）", n);
+        UiText.Set(add, "Content", () => L.F("加入所选（{0}）", n));
+        empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         add.IsEnabled = n > 0;
         if (ignore != null) ignore.IsEnabled = n > 0;
     }

@@ -65,6 +65,35 @@ public class GlossaryCandidatesTests
     }
 
     [Fact]
+    public void ReviewDeduplicatesSourcesAndAliasesWithinEachProjectAndRanksCorrectionsFirst()
+    {
+        var review = new GlossaryReview(Path.Combine(Path.GetTempPath(), "huiyi-review-" + Guid.NewGuid().ToString("N") + ".json"));
+        var sessions = new[]
+        {
+            Meeting("a1", new NoteTerm { Name = " Gateway ", Heard = ["gateway", " Gate way "] },
+                new NoteTerm { Name = "GATEWAY", Note = "入口服务", Heard = ["GATE WAY"] }, new NoteTerm { Name = "API" }),
+            Meeting("a2", new NoteTerm { Name = "gateway", Heard = ["getaway"] }, new NoteTerm { Name = "API" }),
+            Meeting("b1", new NoteTerm { Name = "gateway" }),
+        };
+        var candidates = review.Collect(sessions, s => new("weekly", s.Id[..1]), MakeGlossary(), new HashSet<string>());
+        Assert.Collection(candidates,
+            candidate =>
+            {
+                Assert.Equal("Gateway", candidate.Name);
+                Assert.Equal("a", candidate.Project);
+                Assert.Equal("入口服务", candidate.Note);
+                Assert.Equal(["Gate way", "getaway"], candidate.Heard);
+                Assert.Equal(["a1", "a2"], candidate.Sources.Select(source => source.Session));
+            },
+            candidate => Assert.Equal("API", candidate.Name),
+            candidate =>
+            {
+                Assert.Equal("b", candidate.Project);
+                Assert.Equal("b1", Assert.Single(candidate.Sources).Session);
+            });
+    }
+
+    [Fact]
     public void DismissedNamesPersist()
     {
         var file = Path.Combine(Path.GetTempPath(), "huiyi-dismissed-" + Guid.NewGuid().ToString("N") + ".json");
