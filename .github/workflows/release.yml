@@ -1,6 +1,6 @@
 # Pushing a tag like v0.2.0 builds and publishes that version: tests, a self-contained publish, the
 # installer (HuiYi-Setup.exe), the portable zip, and the update package and feed that installed
-# copies check, all on the GitHub release, with the notes in release-notes/<tag>.md (else the feat: /
+# copies check, the Mac disk images and the Android APKs, all on the GitHub release, with the notes in release-notes/<tag>.md (else the feat: /
 # fix: commits since the last tag).
 name: release
 
@@ -72,6 +72,8 @@ jobs:
             "",
             "- **HuiYi-Setup.exe**：Windows 安装包，可以选安装位置，之后会自动更新",
             "- **HuiYi.App-win-Portable.zip**：Windows 免安装版，解压即用，也会自动更新",
+            "- **HuiYi-mac-arm64.dmg**：Mac 版（Apple 芯片，macOS 14.2+）",
+            "- **HuiYi-mac-x64.dmg**：Mac 版（Intel 芯片，macOS 14.2+）",
             "- **HuiYi-Android-arm64.apk**：安卓手机安装包（Android 8.0+，主流 arm64 机型）",
             "- **HuiYi-Android-x64.apk**：安卓 x86_64 模拟器 / 设备安装包"
           )
@@ -114,6 +116,86 @@ jobs:
           # RELEASES is the old Squirrel feed (installed copies read releases.win.json).
           foreach ($extra in "HuiYi.App-win-Setup.exe", "RELEASES") { gh release delete-asset $tag $extra -y }
           gh release edit $tag --notes-file notes.md
+
+  # The Mac app, self-contained, for Apple silicon and Intel. Signed with the fixed self-signed
+  # "HuiYi Release" certificate (MAC_SIGN_P12 / MAC_SIGN_PASSWORD; a backup of it is kept by the
+  # maintainer): the same signature every version, so macOS keeps the permissions people granted
+  # when they update. No Apple Developer ID, so not notarized: README explains the first open.
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Version from the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like v1.2.3"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Signing keychain
+        env:
+          MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+          MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
+        run: |
+          # Never fall back to ad hoc: a different signature makes everyone grant the permissions again.
+          [[ -n "$MAC_SIGN_P12" && -n "$MAC_SIGN_PASSWORD" ]] || { echo "::error::MAC_SIGN_P12 / MAC_SIGN_PASSWORD are not set"; exit 1; }
+          kc="$RUNNER_TEMP/sign.keychain-db"
+          kp="$(openssl rand -hex 16)"
+          security create-keychain -p "$kp" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kp" "$kc"
+          echo "$MAC_SIGN_P12" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          security import "$RUNNER_TEMP/sign.p12" -k "$kc" -P "$MAC_SIGN_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | xargs)
+          echo "HUIYI_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          echo "HUIYI_SIGN_IDENTITY=HuiYi Release" >> "$GITHUB_ENV"
+
+      - name: Package
+        run: scripts/package-mac.sh "$VERSION" arm64 x64
+
+      - name: Check the signature
+        run: |
+          for arch in arm64 x64; do
+            codesign --verify --deep --strict "artifacts/mac-dmg/$arch/HuiYi.app"
+            req="$(codesign -d -r- "artifacts/mac-dmg/$arch/HuiYi.app" 2>&1)"
+            echo "$req"
+            [[ "$req" == *'certificate root = H"5b28a439b0994de71e20cca55283de91ecbfbd19"'* ]]
+          done
+
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sign.keychain-db" || true
+
+      - name: Upload the disk images for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-mac-dmgs
+          path: artifacts/HuiYi-mac-*.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-mac:
+    needs: [release, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the disk images
+        uses: actions/download-artifact@v4
+        with:
+          name: release-mac-dmgs
+          path: mac-dmgs
+
+      - name: Upload the disk images to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" -R "${{ github.repository }}" mac-dmgs/HuiYi-mac-arm64.dmg mac-dmgs/HuiYi-mac-x64.dmg --clobber
 
   android:
     runs-on: ubuntu-latest

@@ -4,8 +4,9 @@
 # terminal app is asked instead; hosts that cannot show the prompt (IDE terminals, agents) hang
 # ~90 s and capture nothing. Same arguments as huiyi-cli:
 #   scripts/mac-cli.sh loopback clip.m4a
-# HUIYI_SIGN_IDENTITY=<codesign identity> keeps permission across rebuilds; ad-hoc signing (the
-# default) is asked again whenever the build changes.
+# Signed with "HuiYi Dev" (scripts/mac-dev-cert.sh makes it, once) so macOS keeps the permissions
+# across rebuilds; HUIYI_SIGN_IDENTITY=<codesign identity> picks another; without either, ad-hoc
+# signing is asked again whenever the build changes.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dotnet build "$root/tools/HuiYi.Cli" -v q --nologo >/dev/null
@@ -27,7 +28,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>NSMicrophoneUsageDescription</key><string>huiyi-cli listens to the microphone, to check the live subtitles.</string>
 </dict></plist>
 PLIST
-codesign --force --deep --sign "${HUIYI_SIGN_IDENTITY:--}" "$app" 2>/dev/null
+# Signed by "HuiYi Dev" when the keychain has it (a stable signature: macOS keeps the permissions
+# across rebuilds), else ad hoc (asked again after every build).
+identity="${HUIYI_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]] && security find-certificate -c "HuiYi Dev" >/dev/null 2>&1; then identity="HuiYi Dev"; fi
+codesign --force --deep --sign "${identity:--}" "$app" 2>/dev/null
 
 log="$(mktemp -t huiyi-cli)"
 envs=()

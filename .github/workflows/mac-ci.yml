@@ -37,3 +37,9 @@ jobs:
 
       - name: Run unit tests
         run: dotnet test tests/HuiYi.Tests -c Release --no-build
+
+      # The release's packaging (self-contained app, disk image), signed ad hoc here: the release
+      # signs with the fixed certificate.
+      - name: Package (Apple silicon)
+        run: scripts/package-mac.sh 0.0.0 arm64
+
