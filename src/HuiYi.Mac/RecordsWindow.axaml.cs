@@ -427,7 +427,8 @@ public partial class RecordsWindow : Window
     private void Tab_Checked(object? sender, RoutedEventArgs e)
     {
         if (NotesScroll == null || sender is not RadioButton { IsChecked: true }) return;
-        var notes = TabNotes.IsChecked == true;
+        // The tab just picked, not TabNotes' state: the other tab is unchecked only after this event.
+        var notes = sender == TabNotes;
         NotesScroll.IsVisible = notes;
         LinesScroll.IsVisible = !notes;
     }
