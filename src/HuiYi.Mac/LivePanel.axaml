@@ -71,12 +71,21 @@
                 <CheckBox x:Name="TranslateSwitch" DockPanel.Dock="Right" Classes="nightSwitch" Content="{local:Loc 翻译}"
                               VerticalAlignment="Center" Margin="10,0,0,0" ToolTip.Tip="{local:Loc 把对方说的话译成你的语言}" Click="Translate_Click"/>
                 <TextBlock x:Name="NotesState" DockPanel.Dock="Right" Foreground="#8E94A8" FontSize="12" VerticalAlignment="Center"/>
-                <Border Background="#252939" CornerRadius="5" Padding="2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="TabLines" Classes="seg" Content="{local:Loc 逐字稿}" GroupName="tab" IsChecked="True" IsCheckedChanged="Tab_Checked"/>
-                        <RadioButton x:Name="TabNotes" Classes="seg" Content="{local:Loc 纪要}" GroupName="tab" IsCheckedChanged="Tab_Checked"/>
-                    </StackPanel>
-                </Border>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border Background="#252939" CornerRadius="5" Padding="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TabLines" Classes="seg" Content="{local:Loc 逐字稿}" GroupName="tab" IsChecked="True" IsCheckedChanged="Tab_Checked"/>
+                            <RadioButton x:Name="TabNotes" Classes="seg" Content="{local:Loc 纪要}" GroupName="tab" IsCheckedChanged="Tab_Checked"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="ScratchpadBtn" Classes="nightIcon" Margin="6,0,0,0" Width="28" Height="26" Padding="0" IsVisible="False"
+                            ToolTip.Tip="{local:Loc 随手记：记下重点或待确认事项，AI 生成纪要时优先纳入}" Click="Scratchpad_Click">
+                        <Grid Width="22" Height="20">
+                            <ContentControl x:Name="ScratchpadIcon" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="ScratchpadDot" Width="5" Height="5" Fill="#6C7BFF" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="False"/>
+                        </Grid>
+                    </Button>
+                </StackPanel>
             </DockPanel>
 
             <Grid Grid.Row="3" Margin="4,0,4,6">

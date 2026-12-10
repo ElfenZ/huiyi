@@ -587,6 +587,6 @@ public partial class SetupWindow : Window
         model.SaveSettings();
         Close();
         if (model.IsListening) App.Instance.ShowLive();
-        else App.Instance.ShowReady();
+        else App.Instance.OpenRecords();
     }
 }

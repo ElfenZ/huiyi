@@ -4808,4 +4808,28 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
     <value>マイクが macOS のオーディオサービスに占有され、どのアプリも開けません。Mac を再起動してからお試しください</value>
   </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} 文</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>左上の「聴取を開始」か、メニューバーの HuiYi アイコンをクリックしてください。会議の内容がここにまとまります。</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · 用語集</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ 保存</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>HuiYi</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>クラウド同期を有効にする（Mac・Windows・Android 間で会議記録・辞書・テンプレートを無料共有）</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>接続できません。ネットワークまたはプロキシを確認してください</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>既定ではオフで、原文だけを表示します。会議中でもライブパネル右上やメニューバーのメニューからいつでもオンにできます。</value>
+  </data>
 </root>

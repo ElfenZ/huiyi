@@ -19,6 +19,10 @@ public partial class App : Application
     private LivePanel? livePanel;
     private SubtitleWindow? subtitles;
     private SetupWindow? setupWindow;
+    private RecordsWindow? records;
+    private TemplateWindow? templates;
+    private GlossaryWindow? glossary;
+    private SettingsWindow? settings;
     private ToastWindow? toast;
     private readonly List<Window> normalWindows = [];
     private IClassicDesktopStyleApplicationLifetime? desktop;
@@ -55,10 +59,20 @@ public partial class App : Application
         Model.FeedMicFile = Arg("--feed-mic");
         CreateTray();
         L.Changed += UpdateTray;
+        // A click on the Dock icon: the meeting records (the setup, until it is done).
+        if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+            activatable.Activated += (_, e) =>
+            {
+                if (e.Kind != ActivationKind.Reopen) return;
+                if (!Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
+                else OpenRecords();
+            };
         Log.Debug("app: started");
 
         var show = Arg("--show");
         if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
+        else if (show == "main") OpenRecords();
+        else if (show == "settings") OpenSettings();
         else if (show == "ready" || !args.Contains("--background")) ShowReady();
         if (args.Contains("--listen")) _ = ToggleListening();
     }
@@ -96,11 +110,10 @@ public partial class App : Application
         translate.ToggleType = MenuItemToggleType.CheckBox;
         translate.IsChecked = Model.Settings.TranslationOn;
         menu.Items.Add(new NativeMenuItemSeparator());
-        // Their windows come with the records and settings phases (docs/superpowers/specs/2026-12-10-mac-app-design.md).
-        Item(L.T("会议记录"), () => { }, enabled: false);
-        Item(L.T("纪要模板"), () => { }, enabled: false);
-        Item(L.T("词库"), () => { }, enabled: false);
-        Item(L.T("设置"), () => { }, enabled: false);
+        Item(L.T("会议记录"), () => OpenRecords());
+        Item(L.T("纪要模板"), () => OpenTemplates());
+        Item(L.T("词库"), OpenGlossary);
+        Item(L.T("设置"), () => OpenSettings());
         menu.Items.Add(new NativeMenuItemSeparator());
         Item(L.F("退出{0}", Brand.Name), Quit);
     }
@@ -154,6 +167,18 @@ public partial class App : Application
         if (await Model.StartListening() && showLive) ShowLive();
     }
 
+    /// Continues an ended meeting: its record grows on.
+    public async Task ResumeMeeting(string sessionId)
+    {
+        if (Model.IsListening) return;
+        if (!Model.ModelsReady)
+        {
+            OpenSetup();
+            return;
+        }
+        if (await Model.ResumeMeeting(sessionId)) ShowLive();
+    }
+
     public void ShowLive()
     {
         if (Model.Settings.Display == DisplayMode.Notes)
@@ -178,6 +203,13 @@ public partial class App : Application
         Model.Settings.Save();
         Log.Debug($"display: {mode}");
         if (Model.IsListening) ShowLive();
+    }
+
+    /// Shown or hidden in screenshots and screen sharing, as the setting now says.
+    public void ApplyCapturable()
+    {
+        livePanel?.ApplyCapturable();
+        subtitles?.ApplyCapturable();
     }
 
     /// Applies the saved opacity to the live panel and the subtitles at once.
@@ -222,6 +254,38 @@ public partial class App : Application
         Bring(setupWindow);
     }
 
+    /// The meeting records, on `sessionId` when given (its notes, or its transcript).
+    public void OpenRecords(string? sessionId = null, bool notes = true)
+    {
+        if (records == null)
+        {
+            records = new RecordsWindow(Model);
+            records.Closed += (_, _) => records = null;
+        }
+        Bring(records);
+        if (sessionId != null) records.ShowSession(sessionId, notes);
+    }
+
+    public void OpenTemplates(string? select = null)
+    {
+        if (templates == null)
+        {
+            templates = new TemplateWindow(Model, select);
+            templates.Closed += (_, _) => templates = null;
+        }
+        Bring(templates);
+    }
+
+    public void OpenGlossary()
+    {
+        if (glossary == null)
+        {
+            glossary = new GlossaryWindow(Model);
+            glossary.Closed += (_, _) => glossary = null;
+        }
+        Bring(glossary);
+    }
+
     /// A normal window: in front, with a Dock icon while any is open (a menu-bar app has none).
     private void Bring(Window w)
     {
@@ -239,6 +303,18 @@ public partial class App : Application
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         MacWindows.ActivateApp();
         w.Activate();
+    }
+
+    /// Settings, on one page (the Windows app's tab numbers: 1 is AI 服务).
+    public void OpenSettings(int tab = 0)
+    {
+        if (settings == null)
+        {
+            settings = new SettingsWindow(Model);
+            settings.Closed += (_, _) => settings = null;
+        }
+        settings.ShowPage(tab);
+        Bring(settings);
     }
 
     public void Quit()

@@ -4,6 +4,7 @@
 # remembers the answer for its signature. Arguments go to the app:
 #   scripts/mac-app.sh                       # build and start
 #   scripts/mac-app.sh --show setup          # open the first-run setup
+#   scripts/mac-app.sh --show settings       # open the settings
 #   scripts/mac-app.sh --feed talk.m4a       # listen to a file instead of the Mac
 #   HUIYI_NO_RUN=1 scripts/mac-app.sh        # build only
 # HUIYI_SIGN_IDENTITY=<codesign identity> keeps permissions across rebuilds; ad-hoc signing (the

@@ -4808,4 +4808,28 @@ Bob: I will handle integration testing</value>
   <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
     <value>The microphone is held by the macOS audio service and no app can open it. Restart the Mac and try again</value>
   </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} sentences</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>Click “Start listening” at the top left or the HuiYi icon in the menu bar. Meeting content will be organized here.</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · Glossary</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ Save</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>HuiYi</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>Enable cloud sync (free sync of meetings, glossary, and templates between Mac, Windows, and Android)</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>Unable to connect. Check your network or proxy.</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>Off by default, showing only the original text. Enable anytime from the top right of the live panel or the menu bar menu during a meeting.</value>
+  </data>
 </root>

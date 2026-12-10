@@ -65,6 +65,50 @@ public static class Snapshot
             var subtitles = new SubtitleWindow(model);
             Shot(subtitles, "subtitles");
 
+            // The meeting records, on the meeting with the most to show.
+            var full = model.Store.All.OrderByDescending(s => (s.Notes is { IsEmpty: false } ? 1000 : 0) + s.Lines.Count).FirstOrDefault();
+            foreach (var notes in new[] { true, false })
+            {
+                var records = new RecordsWindow(model);
+                if (full != null) records.ShowSession(full.Id, notes);
+                Shot(records, notes ? "main-notes" : "main-lines");
+            }
+            var searched = new RecordsWindow(model);
+            searched.SearchFor("网关");
+            Dispatcher.UIThread.RunJobs();
+            Shot(searched, "main-search");
+            Shot(TermFixWindow.ForSnapshot("网管", 2), "term-fix");
+            Shot(LineEditWindow.ForSnapshot("发言人 1", "14:05", "超时的问题定位到了，是网关的配置不对。", "We found the timeout: the gateway was misconfigured."), "line-edit");
+            Shot(SpeakerNameWindow.ForSnapshot(2, "Daniel"), "speaker-name");
+            Shot(GroupNameWindow.ForSnapshot(model.Store), "group-name");
+            Shot(Dialog.ForSnapshot("删除「11月4日 支付项目周会」？", "逐字稿和纪要会一起删掉，删除后无法恢复。", "删除", true), "dialog-delete");
+            if (full != null)
+            {
+                Shot(InsertLinesWindow.ForSnapshot(full), "insert-lines");
+                var two = model.Store.All.Take(2).Select(s => s.Id).ToList();
+                if (two.Count == 2) Shot(MergeSessionsWindow.ForSnapshot(model.Store.ComputeMergePreview(two)), "merge");
+                Shot(new SpeakersWindow(model, full.Id), "speakers");
+                Shot(new AskMeetingWindow(model, full.Id), "ask");
+            }
+            Shot(new TodoCenterWindow(model, _ => { }), "todos");
+            Shot(new TemplateWindow(model), "templates");
+            var mine = new TemplateWindow(model);
+            mine.CopyForSnapshot();
+            Shot(mine, "templates-mine");
+            Shot(new GlossaryWindow(model), "glossary");
+            Shot(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, ["weekly"]), "glossary-scope");
+            Shot(new GlossaryCandidatesWindow(model), "glossary-candidates");
+            if (full != null) Shot(new ScratchpadWindow(full, _ => { }), "scratchpad");
+            foreach (var (tab, name) in new[] { (SettingsWindow.Subtitles, "subtitles"), (SettingsWindow.AiServices, "ai"), (SettingsWindow.Meetings, "meetings"), (SettingsWindow.Sync, "sync"), (SettingsWindow.General, "general") })
+            {
+                var settings = new SettingsWindow(model) { Height = 1500 };
+                settings.ShowPage(tab);
+                Shot(settings, "settings-" + name);
+            }
+            Shot(KeywordsWindow.ForSnapshot(SpeakerNameGuess.DefaultKeywords.ToList()), "keywords");
+            Shot(new PairingWindow(model), "pairing");
+            Shot(new VoiceLibraryWindow(model), "voice-library");
+
             for (var step = 0; step < 4; step++)
             {
                 var setup = new SetupWindow(model);

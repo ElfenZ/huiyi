@@ -34,6 +34,7 @@ public partial class LivePanel : FloatingWindow
         ModeIcon.Content = Glyphs.Icon(Glyphs.Subtitles);
         OpacityBtn.Content = Glyphs.Icon(Glyphs.Opacity, 13);
         ReadyMic.Content = Glyphs.Icon(Glyphs.Mic, 24, 1.6);
+        ScratchpadIcon.Content = Glyphs.Icon(Glyphs.Pencil, 13);
         DragBy(Header);
         Grip.PointerPressed += (_, e) =>
         {
@@ -179,6 +180,7 @@ public partial class LivePanel : FloatingWindow
         clock.Stop();
         PauseBtn.IsVisible = false;
         StopBtn.IsVisible = false;
+        ScratchpadBtn.IsVisible = false;
         StartBtn.IsVisible = false;
         ModeBtn.IsVisible = false;
         EndBanner.IsVisible = false;
@@ -241,6 +243,7 @@ public partial class LivePanel : FloatingWindow
         }
         StopBtn.IsVisible = true;
         ModeBtn.IsVisible = true;
+        RefreshScratchpadDot();
         RenderPauseState();
         clock.Start();
         ApplyOpacity();
@@ -249,12 +252,39 @@ public partial class LivePanel : FloatingWindow
         ShowNoFocusWindow();
     }
 
+    private ScratchpadWindow? scratchpad;
+
+    /// 随手记: a normal window that takes the keyboard (this panel never does).
+    private void Scratchpad_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sessionId is not { } id || Model.Store.Snapshot(id) is not { } s) return;
+        if (scratchpad is { IsVisible: true })
+        {
+            scratchpad.ShowInFront(null);
+            return;
+        }
+        scratchpad = new ScratchpadWindow(s, text =>
+        {
+            Model.Store.SetUserNotes(id, string.IsNullOrWhiteSpace(text) ? null : text);
+            RefreshScratchpadDot();
+        });
+        scratchpad.Closed += (_, _) => scratchpad = null;
+        scratchpad.ShowInFront(null);
+    }
+
+    private void RefreshScratchpadDot()
+    {
+        ScratchpadBtn.IsVisible = sessionId != null;
+        ScratchpadDot.IsVisible = sessionId != null && !string.IsNullOrWhiteSpace(Model.Store.Snapshot(sessionId)?.UserNotes);
+    }
+
     /// Developer snapshot: a stored meeting's lines and notes as the live panel would show them.
     public void Preview(string id, bool notesTab)
     {
         sessionId = id;
         if (Model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, Model.Settings.TranslationOn, null, Model.SpeakerDisplayFor(s));
         EmptyHint.IsVisible = lines.Count == 0;
+        RefreshScratchpadDot();
         Model.Notes.Show(id);
         RenderNotes();
         TabNotes.IsChecked = notesTab;

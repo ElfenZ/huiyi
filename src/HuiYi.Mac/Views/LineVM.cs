@@ -97,8 +97,10 @@ public sealed class LineVM : INotifyPropertyChanged
             canReplay = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Time));
+            OnPropertyChanged(nameof(ReplayTip));
         }
     }
+    public string ReplayTip => canReplay ? L.T("点击从此句原声回听") : L.T("点此从该句原声回听（开启本机录音留存后可用）");
 
     /// `start`: the meeting's start, so the line shows the real time it was said.
     public LineVM(TranscriptLine l, DateTime start)

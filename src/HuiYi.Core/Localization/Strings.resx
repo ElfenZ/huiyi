@@ -4808,4 +4808,28 @@
   <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
     <value>麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试</value>
   </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} 句</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · 词库</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ 保存</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>会译</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>暂时连不上，请检查网络或代理</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。</value>
+  </data>
 </root>
