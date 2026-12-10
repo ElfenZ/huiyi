@@ -16,8 +16,8 @@ public sealed partial class ModelStore
         return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headerCts.Token);
     }
 
-    private static async Task DownloadQwenRanges(HttpClient http, string url, string part, long size,
-        Action<long> progress, CancellationToken token)
+    private static async Task DownloadRanges(HttpClient http, string url, string part, long size,
+        Action<long> progress, CancellationToken token, bool bustRangeCache)
     {
         await using var dst = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 65536, useAsync: true);
         if (dst.Length > size) dst.SetLength(0);
@@ -28,7 +28,7 @@ public sealed partial class ModelStore
             var from = dst.Position;
             var end = Math.Min(from + QwenDownloadChunk, size) - 1;
             // Give each offset a distinct URL so an intermediary cannot replay a previous range.
-            var requestUrl = $"{url}?download=true&offset={from}";
+            var requestUrl = bustRangeCache ? $"{url}?download=true&offset={from}" : url;
             using var rangeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             rangeCts.CancelAfter(TimeSpan.FromSeconds(45));
             using var response = await GetModelResponse(http, requestUrl, new RangeHeaderValue(from, end), rangeCts.Token);

@@ -1,20 +1,14 @@
-using HuiYi.Audio;
-using HuiYi.Localization;
-using NAudio.Wave;
-
 namespace HuiYi.Speech;
 
 /// Windows media import backed by Media Foundation file probing and decoding.
 public static class WindowsMediaImport
 {
     public static async Task<Session> Recognize(string path, ISpeechRecognizer recognizer, ModelStore models,
-        bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath = null, Func<SpeechVocabulary>? vocabulary = null)
+        bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath = null,
+        Func<SpeechVocabulary>? vocabulary = null, IMediaAudioExtractor? extractor = null)
     {
-        token.ThrowIfCancellationRequested();
-        double duration;
-        using (var reader = new MediaFoundationReader(path)) duration = reader.TotalTime.TotalSeconds;
-        if (duration <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
-        using var source = new FileSource(path, realTime: false);
-        return await MediaImport.Recognize(Path.GetFileNameWithoutExtension(path), duration, source, recognizer, models, distinguishVoices, progress, token, saveAudioWavPath, vocabulary).ConfigureAwait(false);
+        using var media = await (extractor ?? new WindowsMediaAudioExtractor()).OpenAsync(path, progress, token).ConfigureAwait(false);
+        return await MediaImport.Recognize(Path.GetFileNameWithoutExtension(path), media.DurationSeconds, media.Source,
+            recognizer, models, distinguishVoices, progress, token, saveAudioWavPath, vocabulary).ConfigureAwait(false);
     }
 }

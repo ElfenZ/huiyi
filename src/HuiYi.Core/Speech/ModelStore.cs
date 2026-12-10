@@ -232,74 +232,74 @@ public sealed partial class ModelStore
         long doneBefore = 0;
         foreach (var f in files)
         {
-            var target = PathOf(f.RelativePath);
-            if (new FileInfo(target) is { Exists: true } info && f.Fits(info.Length) && File.Exists(target + ".ok"))
-            {
-                doneBefore += f.Size;
-                progress?.Report((doneBefore, totalBytes));
-                continue;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            // A file already there (put by hand, or from before) only needs its hash checked.
-            if (File.Exists(target) && new FileInfo(target).Length is var have && f.Fits(have)
-                && await Sha256Of(target, ct) is var haveHash && f.Matches(have, haveHash))
-            {
-                await File.WriteAllTextAsync(target + ".ok", haveHash, ct);
-                doneBefore += f.Size;
-                progress?.Report((doneBefore, totalBytes));
-                continue;
-            }
-            Exception? last = null;
-            var ok = false;
-            foreach (var url in OrderUrls(f.Urls, mirror))
-            {
-                try
-                {
-                    var part = target + ".part";
-                    // Fixed-revision Qwen files are big enough for CDN connections to drop mid-file.
-                    // Resume by byte range from either host; the same final hash still gates installation.
-                    var resume = allowQwenResume && f.Size > QwenDownloadChunk;
-                    if (resume)
-                        await DownloadQwenRanges(http, url, part, f.Size, got => progress?.Report((doneBefore + got, totalBytes)), ct);
-                    else
-                    using (var resp = await GetModelResponse(http, url, null, ct))
-                    {
-                        resp.EnsureSuccessStatusCode();
-                        await using var src = await resp.Content.ReadAsStreamAsync(ct);
-                        await using var dst = File.Create(part);
-                        var buffer = new byte[1 << 16];
-                        long got = 0;
-                        int n;
-                        while ((n = await src.ReadAsync(buffer, ct)) > 0)
-                        {
-                            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                            got += n;
-                            progress?.Report((doneBefore + got, totalBytes));
-                        }
-                    }
-                    var hash = await Sha256Of(part, ct);
-                    var length = new FileInfo(part).Length;
-                    if (!f.Matches(length, hash))
-                    {
-                        if (resume) File.Delete(part);
-                        throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
-                    }
-                    File.Move(part, target, true);
-                    await File.WriteAllTextAsync(target + ".ok", hash, ct);
-                    ok = true;
-                    Log.Debug($"models: {f.RelativePath} downloaded from {new Uri(url).Host}");
-                    break;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception e)
-                {
-                    last = e;
-                    Log.Debug($"models: {f.RelativePath} from {new Uri(url).Host} failed: {e.Message}");
-                }
-            }
-            if (!ok) throw new IOException(L.F("下载 {0} 失败", f.RelativePath), last);
+            await EnsureVerifiedFileAsync(http, f with { Urls = OrderUrls(f.Urls, mirror).ToArray() }, PathOf(f.RelativePath),
+                got => progress?.Report((doneBefore + got, totalBytes)), ct,
+                resume: allowQwenResume && f.Size > QwenDownloadChunk, bustRangeCache: allowQwenResume);
             doneBefore += f.Size;
         }
+    }
+
+    /// Download to a resumable staging file and verify the pinned length and SHA-256 before publishing.
+    public static async Task EnsureVerifiedFileAsync(HttpClient http, ModelFile f, string target,
+        Action<long>? progress, CancellationToken ct, bool resume = true, bool bustRangeCache = false)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (new FileInfo(target) is { Exists: true } info && f.Fits(info.Length))
+        {
+            if (File.Exists(target + ".ok") || f.Matches(info.Length, await Sha256Of(target, ct)))
+            {
+                if (!File.Exists(target + ".ok")) await File.WriteAllTextAsync(target + ".ok", f.Sha256, ct);
+                progress?.Invoke(f.Size);
+                return;
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Exception? last = null;
+        foreach (var url in f.Urls)
+        {
+            var part = target + ".part";
+            try
+            {
+                if (resume)
+                    await DownloadRanges(http, url, part, f.Size, got => progress?.Invoke(got), ct, bustRangeCache);
+                else
+                {
+                    using var resp = await GetModelResponse(http, url, null, ct);
+                    resp.EnsureSuccessStatusCode();
+                    await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                    await using var dst = File.Create(part);
+                    var buffer = new byte[1 << 16];
+                    long got = 0;
+                    int n;
+                    while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                        got += n;
+                        progress?.Invoke(got);
+                    }
+                }
+                var hash = await Sha256Of(part, ct);
+                var length = new FileInfo(part).Length;
+                if (!f.Matches(length, hash))
+                {
+                    File.Delete(part);
+                    throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(part, target, true);
+                await File.WriteAllTextAsync(target + ".ok", hash, ct);
+                progress?.Invoke(f.Size);
+                Log.Debug($"download: {f.RelativePath} downloaded from {new Uri(url).Host}");
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception e)
+            {
+                last = e;
+                Log.Debug($"download: {f.RelativePath} from {new Uri(url).Host} failed ({e.GetType().Name})");
+            }
+        }
+        throw new IOException(L.F("下载 {0} 失败", f.RelativePath), last);
     }
 
     private static async Task<string> Sha256Of(string file, CancellationToken ct)

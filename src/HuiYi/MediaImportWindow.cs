@@ -175,9 +175,16 @@ public sealed class MediaImportWindow : Window
     private void PreviewRoute()
     {
         var choice = ModelPicker.Choice;
-        var route = AppSettings.AsrChoiceRemoteBackend(choice) is { } backend ? AppModel.DescribeCloudAsrRoute(model.Settings, backend) : null;
+        var route = AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+            ? AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : null;
         UiText.Set(routeHint, "Text", () => choice == null ? L.T(AsrChoicePicker.ModelLibraryHint) : RouteDescription(route));
     }
+
+    private const string FfmpegTitle = "下载 ffmpeg？";
+    private const string FfmpegApprove = "下载并继续";
+    private static string FfmpegMessage(long bytes) => L.F("Windows 无法解码此文件。需下载约 {0} MB 的 ffmpeg 组件来提取音轨。", (long)Math.Ceiling(bytes / 1_000_000.0));
+
+    internal static Window PreviewFfmpegConsent(long bytes) => Dialog.ForSnapshot(L.T(FfmpegTitle), FfmpegMessage(bytes), L.T(FfmpegApprove), false);
 
     internal async Task Run(string input, bool remote, Func<string, bool>? confirmation = null,
         Func<AppModel.MediaRecognitionRoute, string, IProgress<double>, CancellationToken, string?, Task<Session>>? recognize = null)
@@ -228,7 +235,22 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await (recognize == null ? model.TranscribeMedia(route, path, reporter, token, tempWav) : recognize(route, path, reporter, token, tempWav));
+            var stages = new Progress<MediaExtractionStage>(stage =>
+            {
+                if (cancellation?.Token != token || saving) return;
+                progress.IsIndeterminate = stage == MediaExtractionStage.Extracting;
+                UiText.Set(status, "Text", () => L.T(stage switch
+                {
+                    MediaExtractionStage.Downloading => "正在下载 ffmpeg…",
+                    MediaExtractionStage.Extracting => "正在提取音轨…",
+                    _ => "正在识别音轨…",
+                }));
+            });
+            var extractor = new WindowsMediaAudioExtractor((bytes, ct) => Dispatcher.InvokeAsync(() =>
+                Dialog.Confirm(this, L.T(FfmpegTitle), FfmpegMessage(bytes), L.T(FfmpegApprove)),
+                System.Windows.Threading.DispatcherPriority.Normal, ct).Task, stages);
+            var session = await (recognize == null ? model.TranscribeMedia(route, path, reporter, token, tempWav, extractor: extractor)
+                : recognize(route, path, reporter, token, tempWav));
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
