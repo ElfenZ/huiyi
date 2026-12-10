@@ -1,0 +1,45 @@
+using System.Runtime.CompilerServices;
+
+namespace HuiYi;
+
+/// Registers the macOS implementations into the Core's hooks when this assembly loads: where files
+/// live and the Keychain for API keys.
+public static class MacPlatform
+{
+    private static int registered;
+
+    /// ~/Library/Application Support/HuiYi for what the Windows app keeps in %APPDATA%, and a Local
+    /// folder inside it for models, recordings and the debug log. .NET maps both of the Windows
+    /// folders to Application Support on a Mac; keeping Local apart means the two never collide.
+    public static string Roaming => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "HuiYi");
+    public static string Local => Path.Combine(Roaming, "Local");
+
+#pragma warning disable CA2255 // Intentional platform auto-registration hook when HuiYi.Platform.Mac loads.
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Register()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        if (Interlocked.Exchange(ref registered, 1) != 0) return;
+        Apply();
+    }
+
+    /// Only what is still at the Core's defaults: a host that chose first (the CLI's HUIYI_DATA,
+    /// tests with their own key store) keeps its choice.
+    internal static void Apply()
+    {
+        if (Paths.Roaming == DefaultOf(Environment.SpecialFolder.ApplicationData)) Paths.Roaming = Roaming;
+        if (Paths.Local == DefaultOf(Environment.SpecialFolder.LocalApplicationData)) Paths.Local = Local;
+        AIKey.Backend ??= new KeychainKeyStore();
+    }
+
+    internal static string DefaultRoaming => DefaultOf(Environment.SpecialFolder.ApplicationData);
+    internal static string DefaultLocal => DefaultOf(Environment.SpecialFolder.LocalApplicationData);
+
+    /// Forces loading the macOS platform assembly and registering its providers at process startup.
+    public static void EnsureRegistered() => Register();
+
+    private static string DefaultOf(Environment.SpecialFolder folder) =>
+        Path.Combine(Environment.GetFolderPath(folder), "HuiYi");
+}
