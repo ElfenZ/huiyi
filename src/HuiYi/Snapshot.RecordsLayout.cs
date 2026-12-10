@@ -67,7 +67,10 @@ public static partial class Snapshot
                 Drag(-50, canceled: true);
                 Check(Width() == 430 && AppSettings.Load().RecordsSidebarWidth == 430, "Canceled resize lost the chosen width.");
                 main.ListenProjectBox.SelectedValue = project.Id;
-                Check(Equals(main.ListenProjectBox.ToolTip, title) && main.ListenProjectBox.SelectionBoxItemTemplate != null,
+                var projectTip = (ToolTip)main.ListenProjectBox.ToolTip;
+                projectTip.PlacementTarget = main.ListenProjectBox;
+                var projectTipText = (TextBlock)((StackPanel)projectTip.Content).Children[1];
+                Check(projectTipText.Text == title && main.ListenProjectBox.SelectionBoxItemTemplate != null,
                     "Project picker did not expose the full selection or apply the display template.");
                 ReadingScale.Interface.Factor = zoom;
                 main.Width = main.MinWidth;

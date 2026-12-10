@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
 using HuiYi.Localization;
 using Microsoft.Win32;
 
@@ -10,6 +11,16 @@ public partial class MainWindow
 {
     private const string SaveRecordingLabel = "另存录音…";
     private const string MissingRecordingMessage = "本地录音已不存在。";
+
+    private void OpenRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is { } id) LaunchRecording(id, reveal: false);
+    }
+
+    private void RevealRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is { } id) LaunchRecording(id, reveal: true);
+    }
 
     private void LaunchRecording(string id, bool reveal)
     {

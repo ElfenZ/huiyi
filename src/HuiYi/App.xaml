@@ -554,6 +554,10 @@
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="emptySelection" Property="Visibility" Value="Visible"/>
                             </MultiTrigger>
+                            <Trigger Property="local:AsrChoicePicker.CompactSelection" Value="True">
+                                <Setter TargetName="emptySelection" Property="TextWrapping" Value="NoWrap"/>
+                                <Setter TargetName="emptySelection" Property="TextTrimming" Value="CharacterEllipsis"/>
+                            </Trigger>
                             <Trigger Property="IsEditable" Value="True">
                                 <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="shown" Property="Visibility" Value="Collapsed"/>
@@ -596,7 +600,7 @@
         <!-- The desktop selectors that show full phrases, not compact codes. Keep the native
              ComboBox and use the same text template in the field and in the popup. -->
         <DataTemplate x:Key="DesktopPhraseComboText">
-            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="335"/>
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="335" HorizontalAlignment="Left"/>
         </DataTemplate>
         <Style x:Key="DesktopPhraseComboItem" TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
             <Setter Property="ContentTemplate" Value="{StaticResource DesktopPhraseComboText}"/>
@@ -606,7 +610,8 @@
             <Setter Property="Padding" Value="11,3,30,3"/>
         </Style>
         <DataTemplate x:Key="AsrChoiceText">
-            <TextBlock x:Name="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+            <!-- A capped text width must not center text inside the stretched popup row. -->
+            <TextBlock x:Name="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="True">
                     <Setter TargetName="name" Property="TextWrapping" Value="Wrap"/>
@@ -617,7 +622,7 @@
         </DataTemplate>
         <DataTemplate x:Key="AsrChoiceGroup">
             <TextBlock Text="{Binding Name}" FontSize="{DynamicResource DesktopType.Detail}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource Muted}" Margin="9,5,9,2"/>
+                       Foreground="{DynamicResource Muted}" Margin="13,5,9,2" HorizontalAlignment="Left"/>
         </DataTemplate>
         <!-- A switch: a rounded track with a knob, indigo when on. Background is the track when off. -->
         <Style x:Key="Switch" TargetType="CheckBox">

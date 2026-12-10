@@ -35,44 +35,78 @@
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
                         <TextBlock x:Name="AppName" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <!-- One wide action, then four compact 2x2 tools with icons. -->
-                    <StackPanel x:Name="ListenProjectPanel" Margin="0,12,0,0">
-                        <Label Content="{local:Loc Key='本次会议的项目'}" Target="{Binding ElementName=ListenProjectBox}"
-                               Padding="0,0,0,4" FontSize="{x:Static local:DesktopType.Label}"/>
-                        <ComboBox x:Name="ListenProjectBox" Style="{StaticResource DesktopPhraseComboBox}" SelectedValuePath="Tag" MinHeight="32" HorizontalContentAlignment="Stretch"
-                                  ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"
-                                  AutomationProperties.Name="{local:Loc Key='本次会议的项目'}"/>
-                    </StackPanel>
-                    <StackPanel x:Name="ListenModelPanel" Margin="0,6,0,0"/>
-                    <local:MeetingActionButton x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,8,0,0" Click="Listen_Click"/>
+                    <local:MeetingActionButton x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,12,0,0" Click="Listen_Click"/>
+                    <Grid x:Name="ListenOptions" Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="3*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ComboBox x:Name="ListenProjectBox" Style="{StaticResource DesktopPhraseComboBox}" SelectedValuePath="Tag" MinWidth="0" Margin="0,0,4,0"
+                                  HorizontalContentAlignment="Stretch" AutomationProperties.Name="{local:Loc Key='本次会议的项目'}">
+                            <ComboBox.ToolTip>
+                                <ToolTip MaxWidth="320">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Key='本次会议的项目'}" FontWeight="SemiBold" FontSize="{DynamicResource DesktopType.Detail}"/>
+                                        <TextBlock Text="{Binding PlacementTarget.SelectedItem.Content, RelativeSource={RelativeSource AncestorType=ToolTip}}" TextWrapping="Wrap" FontSize="{DynamicResource DesktopType.Detail}"/>
+                                    </StackPanel>
+                                </ToolTip>
+                            </ComboBox.ToolTip>
+                        </ComboBox>
+                        <Decorator x:Name="ListenModelHost" Grid.Column="1" Margin="4,0,0,0"/>
+                        <Decorator x:Name="ListenModelHintHost" Grid.Row="1" Grid.ColumnSpan="2"/>
+                    </Grid>
                     <UniformGrid Columns="2" Margin="0,8,0,0">
-                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,0,4,4" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
+                        <UniformGrid.Resources>
+                            <Style x:Key="SidebarAction" TargetType="Button" BasedOn="{StaticResource Btn}">
+                                <Setter Property="Padding" Value="6,7"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="True"/>
+                            </Style>
+                            <Style x:Key="SidebarActionLabel" TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="{DynamicResource DesktopType.Label}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                            </Style>
+                            <Style x:Key="SidebarActionIcon" TargetType="TextBlock">
+                                <Setter Property="DockPanel.Dock" Value="Left"/>
+                                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                                <Setter Property="FontSize" Value="{x:Static local:DesktopType.Label}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Primary}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="Margin" Value="0,0,4,0"/>
+                            </Style>
+                        </UniformGrid.Resources>
+                        <Button Style="{StaticResource SidebarAction}" Margin="0,0,4,4" AutomationProperties.Name="{local:Loc Key='导入音视频'}" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
                             <DockPanel VerticalAlignment="Center">
-                                <TextBlock DockPanel.Dock="Left" Text="&#xE8B5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Primary}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="{local:Loc Key='导入音视频'}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource SidebarActionIcon}" Text="&#xE8B5;"/>
+                                <TextBlock Style="{StaticResource SidebarActionLabel}" Text="{local:Loc Key='导入音视频'}"/>
                             </DockPanel>
                         </Button>
-                        <Button x:Name="TodoButton" Style="{StaticResource Btn}" Padding="8,7" Margin="4,0,0,4" HorizontalContentAlignment="Stretch" Click="Todos_Click">
+                        <Button x:Name="TodoButton" Style="{StaticResource SidebarAction}" Margin="4,0,0,4" Click="Todos_Click">
                             <DockPanel x:Name="TodoBadgeRow" VerticalAlignment="Center" SizeChanged="TodoBadgeRow_SizeChanged">
                                 <Border x:Name="TodoBadge" DockPanel.Dock="Right" Background="{DynamicResource PrimarySoft}" CornerRadius="7" Padding="5,1" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
                                     <TextBlock x:Name="TodoBadgeText" FontSize="{DynamicResource DesktopType.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" TextWrapping="NoWrap"/>
                                 </Border>
                                 <DockPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="TodoIcon" DockPanel.Dock="Left" Text="&#xE73A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Primary}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                    <TextBlock x:Name="TodoLabel" Text="{local:Loc Key='待办中心'}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TodoIcon" Style="{StaticResource SidebarActionIcon}" Text="&#xE73A;"/>
+                                    <TextBlock x:Name="TodoLabel" Style="{StaticResource SidebarActionLabel}" Text="{local:Loc Key='待办中心'}"/>
                                 </DockPanel>
                             </DockPanel>
                         </Button>
-                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,4,4,0" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='纪要模板中心：选默认模板、自定义模板'}" Click="Templates_Click">
+                        <Button Style="{StaticResource SidebarAction}" Margin="0,4,4,0" AutomationProperties.Name="{local:Loc Key='纪要模板'}" ToolTip="{local:Loc Key='纪要模板中心：选默认模板、自定义模板'}" Click="Templates_Click">
                             <DockPanel VerticalAlignment="Center">
-                                <TextBlock DockPanel.Dock="Left" Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Primary}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="{local:Loc Key='纪要模板'}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource SidebarActionIcon}" Text="&#xE8A5;"/>
+                                <TextBlock Style="{StaticResource SidebarActionLabel}" Text="{local:Loc Key='纪要模板'}"/>
                             </DockPanel>
                         </Button>
-                        <Button Style="{StaticResource Btn}" Padding="8,7" Margin="4,4,0,0" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='人名、产品名、术语的写法和译法'}" Click="Glossary_Click">
+                        <Button Style="{StaticResource SidebarAction}" Margin="4,4,0,0" AutomationProperties.Name="{local:Loc Key='词库'}" ToolTip="{local:Loc Key='人名、产品名、术语的写法和译法'}" Click="Glossary_Click">
                             <DockPanel VerticalAlignment="Center">
-                                <TextBlock DockPanel.Dock="Left" Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Primary}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="{local:Loc Key='词库'}" FontSize="{x:Static local:DesktopType.Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource SidebarActionIcon}" Text="&#xE82D;"/>
+                                <TextBlock Style="{StaticResource SidebarActionLabel}" Text="{local:Loc Key='词库'}"/>
                             </DockPanel>
                         </Button>
                     </UniformGrid>
@@ -308,6 +342,12 @@
                             </Button>
                         </Border>
                     </Grid>
+                    <WrapPanel x:Name="AudioFileActions" Visibility="Collapsed" Margin="0,0,0,8">
+                        <Button Content="{local:Loc Key='打开录音文件'}" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="OpenRecording_Click"/>
+                        <Button Content="{local:Loc Key='在文件夹中显示'}" Style="{StaticResource GhostBtn}" Click="RevealRecording_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="AudioFileMissing" Visibility="Collapsed" Style="{StaticResource DesktopHelper}" Margin="0,0,0,10"
+                               Text="{local:Loc Key='本场会议未保留本地录音，可在「设置 › 会议」开启录音回听'}"/>
                     <Grid x:Name="HeaderToolbar" Margin="0,0,0,12" SizeChanged="HeaderToolbar_SizeChanged">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

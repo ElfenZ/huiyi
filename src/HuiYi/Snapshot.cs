@@ -28,6 +28,7 @@ public static partial class Snapshot
             await VerifyMeetingMergeUi(model, folder);
             VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
             VerifyAsrBinding(folder);
+            await VerifyFfmpegConsent(folder);
         }
         var latest = model.Store.All.FirstOrDefault(s => s.Lines.Count > 0);
         if (latest != null && latest.Notes == null) model.Store.SetNotes(latest.Id, Sample());
@@ -56,7 +57,7 @@ public static partial class Snapshot
         var main = new MainWindow(model);
         if (demo && ReadingScale.Interface.Factor >= 1.5) main.Width = main.MinWidth;
         Save(main, folder, "main-notes", keepOpen: true);
-        if (demo) SaveElement(main.ListenModelPanel, folder, "main-asr-picker", main.Background,
+        if (demo) SaveElement(main.ListenOptions, folder, "main-asr-picker", main.Background,
             ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
         SaveElement((FrameworkElement)main.NotesHost.Content, folder, "main-notes-terms", Brushes.White);
         main.ShowTab(notes: false);
@@ -78,11 +79,21 @@ public static partial class Snapshot
                 SaveDropDown(main.SpeakerDisplayBox, folder, "dropdown-record-speakers-default-anonymous", zoomFactor);
                 model.Settings.SpeakerDisplay = defaultSpeakerDisplay;
 
+                SyncCheck(main.AudioFileActions.Visibility == Visibility.Collapsed && main.AudioFileMissing.Visibility == Visibility.Visible,
+                    "The meeting without audio did not show just the missing recording note.");
+                Save(main, folder, "record-audio-missing", keepOpen: true);
+
                 // Use an actual local WAV in the generated meeting, never a user's recording.
                 var file = Path.Combine(model.Store.SessionFolder(latest.Id), "audio.wav");
                 using (var wav = new HuiYi.Audio.Pcm16WavWriter(file)) wav.Write(new float[16000]);
                 SaveExportMenu(main, folder, "export-menu-recording");
                 await VerifyRecordingExport(model, main, latest.Id, file, folder);
+                // Opening a playback view can hold the WAV; render it after the export checks move the file.
+                var recorded = new MainWindow(model) { Width = main.Width };
+                recorded.ShowTab(notes: false);
+                SyncCheck(recorded.AudioFileActions.Visibility == Visibility.Visible && recorded.AudioFileMissing.Visibility == Visibility.Collapsed,
+                    "The meeting with audio did not show just the recording actions.");
+                Save(recorded, folder, "record-audio-available");
                 if (model.IsAsrChoiceReady(model.TranscribeChoice))
                     await VerifyRecordingTranscript(model, main, latest.Id, folder);
                 else
@@ -136,12 +147,11 @@ public static partial class Snapshot
         Save(settings, folder, "settings-sync", keepOpen: true);
         settings.Pages.SelectedIndex = 5;
         Save(settings, folder, "settings-general", keepOpen: true);
-        if (demo && settings.InterfaceScaleBox.SelectedIndex == settings.InterfaceScaleBox.Items.Count - 1)
+        if (demo && ReadingScale.Interface.Factor == AppSettings.MaximumReadingScale)
         {
-            // Exercise the same selection change the user makes to get back from the largest zoom.
-            settings.InterfaceScaleBox.SelectedIndex = 2;
+            settings.InterfaceScaleEditor.ResetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Save(settings, folder, "settings-general-reset-zoom", keepOpen: true);
-            settings.InterfaceScaleBox.SelectedIndex = settings.InterfaceScaleBox.Items.Count - 1;
+            model.SetInterfaceScale(AppSettings.MaximumReadingScale);
         }
         settings.Pages.SelectedIndex = 1;
         Save(settings, folder, "settings-ai", keepOpen: true);
@@ -151,6 +161,19 @@ public static partial class Snapshot
         {
             settings.Pages.SelectedIndex = 0;
             settings.UpdateLayout();
+            var translationBox = settings.TranslationProviderBox;
+            ((FrameworkElement)((FrameworkElement)translationBox.Parent).Parent).BringIntoView();
+            Save(settings, folder, "settings-translation-ai", keepOpen: true);
+            SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
+            var previousTranslationProvider = translationBox.SelectedIndex;
+            translationBox.SelectedIndex = 1;
+            var translationProviderId = (string)((ComboBoxItem)translationBox.SelectedItem).Tag;
+            SyncCheck(model.Settings.TranslationProvider()?.Id == translationProviderId && AppSettings.Load().TranslationProviderId == translationProviderId,
+                "Selecting a translation service did not apply and persist it immediately");
+            translationBox.SelectedIndex = 0;
+            SyncCheck(model.Settings.TranslationProviderId == null && AppSettings.Load().TranslationProviderId == null &&
+                model.Settings.TranslationProvider() == model.Settings.ActiveProvider(), "Selecting the default translation service did not follow the default");
+            translationBox.SelectedIndex = previousTranslationProvider;
             settings.SpeakerDisplayBox.BringIntoView();
             var speakerDisplay = settings.SpeakerDisplayBox.SelectedIndex;
             settings.SpeakerDisplayBox.SelectedIndex = 2;
@@ -196,6 +219,7 @@ public static partial class Snapshot
             var candidates = model.GlossaryReview.Collect([latest], s => model.GlossaryFor(s.Id), model.Glossary,
                 new HashSet<string>(), includeKnown: true);
             Save(new GlossaryCandidatesWindow(model, candidates), folder, "glossary-review");
+            VerifyLibraryCandidates(model, folder);
             VerifyGlossaryReview(model, glossaryProject.Id, folder);
             VerifyGlossaryPromotion(model, glossaryProject.Id, folder);
         }
@@ -399,6 +423,21 @@ public static partial class Snapshot
             File.Delete(destination);
             model.Toast -= OnToast;
         }
+    }
+
+    private static void VerifyLibraryCandidates(AppModel model, string folder)
+    {
+        var window = new GlossaryCandidatesWindow(model);
+        Save(window, folder, "glossary-candidates", keepOpen: true);
+        var picks = Elements<CheckBox>(window).Where(box => box.IsEnabled).ToArray();
+        SyncCheck(picks.Length > 0, "The demo notes did not offer glossary candidates.");
+        foreach (var pick in picks) pick.IsChecked = true;
+        Click(Elements<Button>(window).Single(b => Equals(b.Content, L.T("忽略所选"))));
+        var empty = Elements<TextBlock>(window).Single(t => t.Text == L.T("没有新的候选词"));
+        SyncCheck(empty.Visibility == Visibility.Visible && !Elements<CheckBox>(window).Any() &&
+            !Elements<Button>(window).Single(b => Equals(b.Content, L.F("加入所选（{0}）", 0))).IsEnabled,
+            "Ignoring the remaining candidates did not show the empty state or disable adding.");
+        Save(window, folder, "glossary-candidates-empty");
     }
 
     private static void VerifyGlossaryReview(AppModel model, string project, string folder)
