@@ -473,7 +473,7 @@ public static partial class Snapshot
 
     private static void VerifyGlossaryPromotion(AppModel model, string project, string folder)
     {
-        var word = new GlossaryTerm { Text = "Promote fixture" };
+        var word = new GlossaryTerm { Text = "支付网关", Misheard = ["支付网管"] };
         if (model.Glossary.SaveIn(project, word) != GlossaryWriteResult.Saved) throw new InvalidOperationException("Could not seed project term.");
         var editor = new GlossaryWindow(model, initialProject: project, termId: word.Id);
         Prepare(editor);
@@ -492,7 +492,20 @@ public static partial class Snapshot
         Respond(true);
         if (model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || !model.Glossary.Terms.Any(t => t.Id == word.Id && t.Enabled))
             throw new InvalidOperationException("Confirmed promotion did not move the enabled word.");
-        editor.Close();
+        var other = model.Store.CreateGroup("验收项目");
+        editor.TermScopeBox.SelectedValue = project;
+        Save(editor, folder, "glossary-move-scope", keepOpen: true);
+        SaveDropDown(editor.TermScopeBox, folder, "glossary-move-scope-options");
+        DriveModal<Dialog>(editor.SaveBtn, dialog => Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("移动")))));
+        SyncCheck(Equals(editor.ScopeBox.SelectedValue, project) && editor.TextBox.Text == word.Text
+            && model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) && model.Glossary.Terms.All(t => t.Id != word.Id),
+            "Moving a global term did not select it in the destination project");
+        editor.TermScopeBox.SelectedValue = other.Id;
+        Click(editor.SaveBtn);
+        SyncCheck(Equals(editor.ScopeBox.SelectedValue, other.Id) && editor.TextBox.Text == word.Text
+            && model.Glossary.TermsIn(other.Id).Any(t => t.Id == word.Id) && model.Glossary.TermsIn(project).All(t => t.Id != word.Id),
+            "Moving a term between projects did not select the saved term");
+        Save(editor, folder, "glossary-move-saved");
     }
 
     private static void VerifyKnownGlossaryEdits(AppModel model, MainWindow main, string folder)

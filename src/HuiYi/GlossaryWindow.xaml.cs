@@ -15,7 +15,7 @@ public partial class GlossaryWindow : Window
     private readonly IReadOnlyList<CandidateSource> reviewSources;
     private GlossaryTerm current = new();
     private bool loading;
-    private string? project;
+    private string? project, editProject;
     private bool exists;
     private IReadOnlyList<GlossaryTerm> ScopeTerms => model.Glossary.TermsIn(project);
     private bool dirty;
@@ -45,7 +45,7 @@ public partial class GlossaryWindow : Window
         else Show(new GlossaryTerm());
         if (reviewTarget != null)
         {
-            ScopeBox.IsEnabled = ListHost.IsEnabled = NewBtn.IsEnabled = CandidatesBtn.IsEnabled = false;
+            ScopeBox.IsEnabled = TermScopeBox.IsEnabled = ListHost.IsEnabled = NewBtn.IsEnabled = CandidatesBtn.IsEnabled = false;
             if (!exists) SavedText.Text = GlossaryScopeUi.Error(GlossaryWriteResult.Conflict);
         }
     }
@@ -59,6 +59,7 @@ public partial class GlossaryWindow : Window
         var was = loading;
         loading = true;
         GlossaryScopeUi.Fill(ScopeBox, model.Store, project);
+        GlossaryScopeUi.Fill(TermScopeBox, model.Store, editProject);
         loading = was;
     }
 
@@ -75,6 +76,8 @@ public partial class GlossaryWindow : Window
     private void Show(GlossaryTerm t)
     {
         current = t.Clone();
+        editProject = project;
+        RefreshScopes();
         exists = ScopeTerms.Any(x => x.Id == t.Id);
         loading = true;
         TextBox.Text = current.Text;
@@ -222,6 +225,13 @@ public partial class GlossaryWindow : Window
         Show(ScopeTerms.FirstOrDefault() ?? new());
     }
 
+    private void TermScope_Selected(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || TermScopeBox.SelectedItem == null) return;
+        editProject = GlossaryScopeUi.Project(TermScopeBox);
+        Field_Changed(sender, e);
+    }
+
     private void Field_Changed(object sender, RoutedEventArgs e)
     {
         if (loading || !IsLoaded && sender != TextBox) return;
@@ -235,13 +245,18 @@ public partial class GlossaryWindow : Window
     {
         if (reviewTarget != null && (!exists || current.Id != reviewTarget.TermId || project != reviewTarget.Project)) return false;
         var term = FromFields();
-        var result = model.Glossary.SaveIn(project, term, IsNew ? null : current);
+        if (!IsNew && editProject != project) return Move(term, editProject);
+        var newScope = editProject != project;
+        var result = model.Glossary.SaveIn(editProject, term, IsNew ? null : current);
         if (result != GlossaryWriteResult.Saved)
         {
             SavedText.Text = GlossaryScopeUi.Error(result);
             return false;
         }
-        current = ScopeTerms.First(t => t.Id == term.Id);
+        project = editProject;
+        var saved = ScopeTerms.First(t => t.Id == term.Id);
+        if (newScope) ShowInDestination(saved);
+        else current = saved;
         exists = true;
         dirty = false;
         var pendingSources = reviewSources.Where(source => model.GlossaryReview.Linked(source, model.Glossary) == null).ToList();
@@ -259,27 +274,53 @@ public partial class GlossaryWindow : Window
 
     private void Promote_Click(object sender, RoutedEventArgs e)
     {
-        if (project == null || dirty && !Save()) return;
-        var existing = model.Glossary.Terms.FirstOrDefault(t => Glossary.SameText(t.Text, current.Text));
-        var eligibility = model.Glossary.PromotionEligibility(current, existing);
-        if (eligibility != GlossaryWriteResult.Saved) { SavedText.Text = GlossaryScopeUi.Error(eligibility); return; }
-        var effect = L.T("提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。");
-        var confirmed = existing == null
-            ? Dialog.Confirm(this, L.T("提升为全局词条？"), effect, L.T("确认提升"))
-            : Dialog.Confirm(this, L.T("全局词库已有同名词条"),
-                L.F("全局词条：\n{0}\n\n项目词条：\n{1}\n\n合并误听写法；同语言译法或说明冲突时保留全局值。", GlossaryScopeUi.Describe(existing), GlossaryScopeUi.Describe(current))
-                + "\n\n" + effect, L.T("确认合并"));
-        if (!confirmed) return;
-        var promotedId = existing?.Id ?? current.Id;
-        var result = model.Glossary.Promote(project, current, existing, confirmed);
-        if (result.Global != GlossaryWriteResult.Saved) { SavedText.Text = GlossaryScopeUi.Error(result.Global); return; }
-        if (result.Project != GlossaryWriteResult.Saved) { SavedText.Text = L.T("已存全局，项目词条未能移除。"); return; }
-        var reviewUpdated = model.GlossaryReview.Retarget(new(project, current.Id), new(null, promotedId));
-        project = null;
-        RefreshScopes();
-        Show(ScopeTerms.First(term => term.Id == promotedId));
-        SavedText.Text = reviewUpdated ? L.F("已保存到{0}", L.T("全局词库"))
-            : L.T("已存全局，但未能更新候选记录。");
+        if (project != null && !IsNew) Move(FromFields(), null);
+    }
+
+    private bool Move(GlossaryTerm draft, string? destination)
+    {
+        var existing = model.Glossary.TermsIn(destination).FirstOrDefault(t => Glossary.SameText(t.Text, draft.Text));
+        string? effect = null;
+        if (destination == null)
+        {
+            var eligibility = model.Glossary.PromotionEligibility(draft, existing);
+            if (eligibility != GlossaryWriteResult.Saved) { SavedText.Text = GlossaryScopeUi.Error(eligibility); return false; }
+            effect = L.T("提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。");
+        }
+        else if (project == null)
+            effect = L.T("移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。");
+        if (existing != null)
+        {
+            var message = L.F("目标词条：\n{0}\n\n要移动的词条：\n{1}\n\n合并误听写法，冲突时保留目标词条的译法和说明。",
+                GlossaryScopeUi.Describe(existing), GlossaryScopeUi.Describe(draft));
+            if (effect != null) message += "\n\n" + effect;
+            if (!Dialog.Confirm(this, L.T("目标词库已有同名词条"), message, L.T("确认合并"))) return false;
+        }
+        else if (destination == null)
+        {
+            if (!Dialog.Confirm(this, L.T("提升为全局词条？"), effect!, L.T("确认提升"))) return false;
+        }
+        else if (effect != null && !Dialog.Confirm(this, L.T("移到项目词库？"), effect, L.T("移动"))) return false;
+
+        var result = model.Glossary.MoveTerm(current.Id, project, destination, current, draft, existing);
+        if (result != GlossaryWriteResult.Saved)
+        {
+            SavedText.Text = GlossaryScopeUi.Error(result == GlossaryWriteResult.ConfirmationRequired ? GlossaryWriteResult.Conflict : result);
+            return false;
+        }
+        var targetId = existing?.Id ?? current.Id;
+        var reviewUpdated = model.GlossaryReview.Retarget(new(project, current.Id), new(destination, targetId));
+        project = destination;
+        ShowInDestination(ScopeTerms.First(term => term.Id == targetId));
+        SavedText.Text = reviewUpdated ? L.F("已保存到{0}", GlossaryScopeUi.ScopeName(model.Store, project))
+            : L.T("词条已移动，但未能更新候选记录。");
+        return true;
+    }
+
+    private void ShowInDestination(GlossaryTerm term)
+    {
+        SearchBox.Clear();
+        Show(term);
     }
 
     private void New_Click(object sender, RoutedEventArgs e)
@@ -319,10 +360,11 @@ public partial class GlossaryWindow : Window
         }
         var template = model.TemplateFor(null).Id;
         var global = model.Glossary.ActiveTerms(template).Where(t => project != null || t.Id != current.Id).ToList();
-        var scoped = project == null ? new List<GlossaryTerm>() : ScopeTerms.Where(t => t.Id != current.Id).ToList();
+        var scoped = editProject == null ? new List<GlossaryTerm>()
+            : model.Glossary.TermsIn(editProject).Where(t => editProject != project || t.Id != current.Id).ToList();
         var edited = FromFields();
-        if (edited.Text.Length > 0 && (project != null || model.Glossary.LegacyTermApplies(edited, template)))
-            (project == null ? global : scoped).Add(edited);
+        if (edited.Text.Length > 0 && (editProject != null || model.Glossary.LegacyTermApplies(edited, template)))
+            (editProject == null ? global : scoped).Add(edited);
         var (fixedText, fixes) = new TermFixer(Glossary.MergeScopes(global, scoped)).Fix(text);
         TryResult.Text = fixedText;
         TryFixes.Text = fixes.Count == 0 ? L.T("没有需要改的。")

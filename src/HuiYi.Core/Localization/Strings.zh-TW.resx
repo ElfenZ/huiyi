@@ -2106,6 +2106,30 @@
   <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
     <value>例如：伊麗靜、Kubernetes、閘道</value>
   </data>
+  <data name="所属范围" xml:space="preserve">
+    <value>所屬範圍</value>
+  </data>
+  <data name="目标词库已有同名词条" xml:space="preserve">
+    <value>目標詞庫已有同名詞條</value>
+  </data>
+  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
+    <value>目標詞條：&#10;{0}&#10;&#10;要移動的詞條：&#10;{1}&#10;&#10;合併誤聽寫法，衝突時保留目標詞條的譯法和說明。</value>
+  </data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
+    <value>移動後只在目標專案生效，不再隨全域詞庫同步，也不再限定紀要範本。</value>
+  </data>
+  <data name="移到项目词库？" xml:space="preserve">
+    <value>移到專案詞庫？</value>
+  </data>
+  <data name="移动" xml:space="preserve">
+    <value>移動</value>
+  </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>詞條已移動，但未能更新候選記錄。</value>
+  </data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
+    <value>已寫入目標詞庫，原詞條未能移除。請重試。</value>
+  </data>
   <data name="常被听成" xml:space="preserve">
     <value>常被聽成</value>
   </data>

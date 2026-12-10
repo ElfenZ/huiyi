@@ -4,7 +4,7 @@ namespace HuiYi;
 
 public readonly record struct GlossaryContext(string? Template, string? Project);
 
-public enum GlossaryWriteResult { Saved, Empty, Conflict, InvalidProject, Failed, ConfirmationRequired, ProjectDisabled, GlobalDisabled, GlobalTemplateLimited }
+public enum GlossaryWriteResult { Saved, Empty, Conflict, InvalidProject, Failed, ConfirmationRequired, ProjectDisabled, GlobalDisabled, GlobalTemplateLimited, SourceRemovalFailed }
 
 public sealed partial class Glossary
 {
@@ -67,13 +67,8 @@ public sealed partial class Glossary
     public GlossaryWriteResult SaveIn(string? project, GlossaryTerm draft, GlossaryTerm? observed = null)
     {
         if (project != null && ValidProject(project) == null) return GlossaryWriteResult.InvalidProject;
-        var term = draft.Clone();
-        term.Text = term.Text.Trim();
-        term.Note = term.Note.Trim();
-        term.Misheard = term.Misheard.Select(m => m.Trim()).Where(m => m.Length > 0 && !SameText(m, term.Text))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var term = PrepareTerm(draft, project);
         if (term.Text.Length == 0) return GlossaryWriteResult.Empty;
-        if (project != null) term.Group = "";
         lock (gate)
         {
             var list = WorkingList(project);
@@ -114,40 +109,72 @@ public sealed partial class Glossary
         return GlossaryWriteResult.Saved;
     }
 
-    /// Publish globally before removing the project copy. If the second file fails, both copies remain.
+    /// Write the target before removing the original. A failed removal leaves both copies for retry.
+    public GlossaryWriteResult MoveTerm(string termId, string? fromProject, string? toProject,
+        GlossaryTerm? observed = null, GlossaryTerm? draft = null, GlossaryTerm? confirmedTarget = null)
+    {
+        if ((fromProject != null && ValidProject(fromProject) == null) || (toProject != null && ValidProject(toProject) == null))
+            return GlossaryWriteResult.InvalidProject;
+        GlossaryWriteResult result;
+        lock (gate)
+        {
+            var source = WorkingList(fromProject);
+            var entry = source.FirstOrDefault(t => t.Id == termId);
+            if (entry == null || observed != null && !Unchanged(entry, observed)) return GlossaryWriteResult.Conflict;
+            if (fromProject == toProject) return GlossaryWriteResult.Saved;
+            var moved = PrepareTerm(draft ?? entry, toProject);
+            if (moved.Text.Length == 0) return GlossaryWriteResult.Empty;
+            moved.Id = entry.Id;
+            moved.Group = "";
+            var target = WorkingList(toProject);
+            var matches = target.Where(t => SameText(t.Text, moved.Text)).ToList();
+            if (matches.Count > 1) return GlossaryWriteResult.Conflict;
+            var existing = matches.FirstOrDefault();
+            if (toProject == null)
+            {
+                var eligibility = PromotionEligibilityCore(moved, existing);
+                if (eligibility != GlossaryWriteResult.Saved) return eligibility;
+            }
+            if (existing != null && confirmedTarget == null) return GlossaryWriteResult.ConfirmationRequired;
+            if (confirmedTarget != null && (existing == null || !Unchanged(existing, confirmedTarget))) return GlossaryWriteResult.Conflict;
+            if (target.Any(t => t.Id == moved.Id && t != existing)) return GlossaryWriteResult.Conflict;
+            if (existing != null)
+            {
+                var merged = existing.Clone();
+                merged.Misheard = merged.Misheard.Concat(moved.Misheard).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var translation in moved.Translations) merged.Translations.TryAdd(translation.Key, translation.Value);
+                if (merged.Note.Length == 0) merged.Note = moved.Note;
+                target[target.IndexOf(existing)] = merged;
+            }
+            else target.Add(moved);
+            if (!PersistList(toProject, target)) return GlossaryWriteResult.Failed;
+            source.Remove(entry);
+            result = PersistList(fromProject, source) ? GlossaryWriteResult.Saved : GlossaryWriteResult.SourceRemovalFailed;
+        }
+        Changed?.Invoke();
+        return result;
+    }
+
     public (GlossaryWriteResult Global, GlossaryWriteResult Project) Promote(string project, GlossaryTerm source,
         GlossaryTerm? observedGlobal, bool confirmed)
     {
         if (ValidProject(project) == null) return (GlossaryWriteResult.InvalidProject, GlossaryWriteResult.InvalidProject);
         if (!confirmed) return (GlossaryWriteResult.ConfirmationRequired, GlossaryWriteResult.ConfirmationRequired);
-        GlossaryWriteResult removal;
-        lock (gate)
-        {
-            var scoped = WorkingList(project);
-            if (scoped.RemoveAll(t => t.Id == source.Id && Unchanged(t, source)) == 0)
-                return (GlossaryWriteResult.Conflict, GlossaryWriteResult.Conflict);
-            var globals = WorkingList(null);
-            var matching = globals.Where(t => SameText(t.Text, source.Text)).ToList();
-            if (observedGlobal == null ? matching.Count != 0 : matching.Count != 1 || !Unchanged(matching[0], observedGlobal))
-                return (GlossaryWriteResult.Conflict, GlossaryWriteResult.Conflict);
-            var eligibility = PromotionEligibilityCore(source, observedGlobal);
-            if (eligibility != GlossaryWriteResult.Saved) return (eligibility, eligibility);
-            var draft = observedGlobal?.Clone() ?? source.Clone();
-            draft.Group = observedGlobal?.Group ?? "";
-            if (observedGlobal != null)
-            {
-                draft.Misheard.AddRange(source.Misheard);
-                draft.Misheard = draft.Misheard.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                foreach (var translation in source.Translations) draft.Translations.TryAdd(translation.Key, translation.Value);
-                if (draft.Note.Length == 0) draft.Note = source.Note;
-                globals[globals.IndexOf(matching[0])] = draft;
-            }
-            else globals.Add(draft);
-            if (!PersistList(null, globals)) return (GlossaryWriteResult.Failed, GlossaryWriteResult.Failed);
-            removal = PersistList(project, scoped) ? GlossaryWriteResult.Saved : GlossaryWriteResult.Failed;
-        }
-        Changed?.Invoke();
-        return (GlossaryWriteResult.Saved, removal);
+        var result = MoveTerm(source.Id, project, null, source, confirmedTarget: observedGlobal);
+        if (result == GlossaryWriteResult.SourceRemovalFailed) return (GlossaryWriteResult.Saved, GlossaryWriteResult.Failed);
+        if (result == GlossaryWriteResult.ConfirmationRequired) result = GlossaryWriteResult.Conflict;
+        return (result, result);
+    }
+
+    private static GlossaryTerm PrepareTerm(GlossaryTerm draft, string? project)
+    {
+        var term = draft.Clone();
+        term.Text = term.Text.Trim();
+        term.Note = term.Note.Trim();
+        term.Misheard = term.Misheard.Select(m => m.Trim()).Where(m => m.Length > 0 && !SameText(m, term.Text))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (project != null) term.Group = "";
+        return term;
     }
 
     private static bool Unchanged(GlossaryTerm current, GlossaryTerm observed) =>

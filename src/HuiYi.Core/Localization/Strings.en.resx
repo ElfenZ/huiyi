@@ -2106,6 +2106,30 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
     <value>e.g. Yi Lijing, Kubernetes, gateway</value>
   </data>
+  <data name="所属范围" xml:space="preserve">
+    <value>Term scope</value>
+  </data>
+  <data name="目标词库已有同名词条" xml:space="preserve">
+    <value>The target glossary already has this term</value>
+  </data>
+  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
+    <value>Target term:&#10;{0}&#10;&#10;Term to move:&#10;{1}&#10;&#10;Merge misheard forms and keep the target translations and note if they conflict.</value>
+  </data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
+    <value>After moving, this term applies only to the target project and no longer syncs or follows a notes template.</value>
+  </data>
+  <data name="移到项目词库？" xml:space="preserve">
+    <value>Move to the project glossary?</value>
+  </data>
+  <data name="移动" xml:space="preserve">
+    <value>Move</value>
+  </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>Term moved, but its review links could not be updated.</value>
+  </data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
+    <value>Saved to the target glossary, but the source term could not be removed. Try again.</value>
+  </data>
   <data name="常被听成" xml:space="preserve">
     <value>Often misheard as</value>
   </data>

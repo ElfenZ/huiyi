@@ -31,6 +31,7 @@ internal static class GlossaryScopeUi
         GlossaryWriteResult.ProjectDisabled => "项目词条已停用。启用后才能提升为全局。",
         GlossaryWriteResult.GlobalDisabled => "同名全局词条已停用，项目词条已保留。",
         GlossaryWriteResult.GlobalTemplateLimited => "同名全局词条限定了纪要模板，项目词条已保留。",
+        GlossaryWriteResult.SourceRemovalFailed => "已写入目标词库，原词条未能移除。请重试。",
         _ => "保存失败，请检查数据目录的写入权限后重试。",
     });
 

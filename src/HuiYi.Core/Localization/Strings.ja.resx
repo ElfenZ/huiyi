@@ -2106,6 +2106,30 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
     <value>例：伊丽静、Kubernetes、网关</value>
   </data>
+  <data name="所属范围" xml:space="preserve">
+    <value>用語の範囲</value>
+  </data>
+  <data name="目标词库已有同名词条" xml:space="preserve">
+    <value>移動先に同じ用語があります</value>
+  </data>
+  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
+    <value>移動先の用語：&#10;{0}&#10;&#10;移動する用語：&#10;{1}&#10;&#10;誤認識の表記を統合します。競合する訳語や説明は移動先を優先します。</value>
+  </data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
+    <value>移動後は移動先のプロジェクトのみで有効になり、同期や議事録テンプレートの制限はなくなります。</value>
+  </data>
+  <data name="移到项目词库？" xml:space="preserve">
+    <value>プロジェクト用語集に移動しますか？</value>
+  </data>
+  <data name="移动" xml:space="preserve">
+    <value>移動</value>
+  </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>用語を移動しましたが、候補とのリンクを更新できませんでした。</value>
+  </data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
+    <value>移動先に保存しましたが、元の用語を削除できませんでした。再試行してください。</value>
+  </data>
   <data name="常被听成" xml:space="preserve">
     <value>よくある誤認識</value>
   </data>

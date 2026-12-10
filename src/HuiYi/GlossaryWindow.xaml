@@ -63,7 +63,11 @@
                 <StackPanel Margin="0,0,8,0">
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
-                            <TextBlock Text="{local:Loc Key='正确写法'}" FontWeight="SemiBold"/>
+                            <Label x:Name="TermScopeLabel" Content="{local:Loc Key='所属范围'}" Target="{Binding ElementName=TermScopeBox}"
+                                   Padding="0" FontSize="{DynamicResource DesktopType.Label}" FontWeight="SemiBold"/>
+                            <ComboBox x:Name="TermScopeBox" Margin="0,6,0,0" MinHeight="32" SelectionChanged="TermScope_Selected"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=TermScopeLabel}"/>
+                            <TextBlock Text="{local:Loc Key='正确写法'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="TextBox" Tag="{local:Loc Key='比如：伊丽静、Kubernetes、网关'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
 
                             <TextBlock Text="{local:Loc Key='常被听成'}" FontWeight="SemiBold" Margin="0,16,0,0"/>

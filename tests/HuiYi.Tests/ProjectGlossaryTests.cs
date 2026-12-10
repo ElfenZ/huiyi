@@ -124,6 +124,53 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(GlossaryWriteResult.ProjectDisabled, glossary.Promote("p", disabledSource, null, confirmed: true).Global);
     }
 
+    [Theory]
+    [InlineData(null, "a")]
+    [InlineData("a", null)]
+    [InlineData("a", "b")]
+    public void MovePersistsTheSameTermInItsNewScope(string? from, string? to)
+    {
+        var file = Path.Combine(root, "glossary.json");
+        var glossary = new Glossary(file, id => id is "a" or "b");
+        var word = new GlossaryTerm { Text = "Original", Misheard = ["alias"] };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(from, word));
+        Assert.Equal(GlossaryWriteResult.InvalidProject, glossary.MoveTerm(word.Id, from, "removed"));
+        Assert.Equal(word.Id, Assert.Single(glossary.TermsIn(from)).Id);
+        var draft = word.Clone();
+        draft.Text = "Edited";
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.MoveTerm(word.Id, from, to, word, draft));
+        var reopened = new Glossary(file, id => id is "a" or "b");
+        Assert.Empty(reopened.TermsIn(from));
+        var saved = Assert.Single(reopened.TermsIn(to));
+        Assert.Equal((word.Id, "Edited"), (saved.Id, saved.Text));
+        Assert.Equal(new[] { "alias" }, saved.Misheard);
+    }
+
+    [Fact]
+    public void MoveRespectsConfirmationAndCanRetrySourceRemovalWithoutDuplicatingTheMerge()
+    {
+        var file = Path.Combine(root, "glossary.json");
+        var glossary = new Glossary(file, id => id == "a");
+        var source = new GlossaryTerm { Text = "Term", Note = "source", Misheard = ["old alias"], Translations = new() { ["en"] = "source", ["ja"] = "追加" } };
+        var target = new GlossaryTerm { Text = "term", Note = "target", Misheard = ["existing alias"], Translations = new() { ["en"] = "target" } };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, source));
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("a", target));
+        Assert.Equal(GlossaryWriteResult.ConfirmationRequired, glossary.MoveTerm(source.Id, null, "a"));
+        Assert.Equal(new[] { "existing alias" }, Assert.Single(glossary.TermsIn("a")).Misheard);
+        Directory.CreateDirectory(file + ".tmp");
+        Assert.Equal(GlossaryWriteResult.SourceRemovalFailed, glossary.MoveTerm(source.Id, null, "a", confirmedTarget: target));
+        var partial = new Glossary(file, id => id == "a");
+        Assert.Equal(source.Id, Assert.Single(partial.Terms).Id);
+        var merged = Assert.Single(partial.TermsIn("a"));
+        Assert.Equal((target.Id, "target", "target", "追加"), (merged.Id, merged.Note, merged.Translations["en"], merged.Translations["ja"]));
+        Assert.Equal(new[] { "existing alias", "old alias" }, merged.Misheard);
+        Directory.Delete(file + ".tmp");
+        Assert.Equal(GlossaryWriteResult.Saved, partial.MoveTerm(source.Id, null, "a", confirmedTarget: merged));
+        var reopened = new Glossary(file, id => id == "a");
+        Assert.Empty(reopened.Terms);
+        Assert.Equal(merged.Misheard, Assert.Single(reopened.TermsIn("a")).Misheard);
+    }
+
     [Fact]
     public void LiveMeetingGroupCannotChangeThroughMoveCreateSyncOrDelive()
     {
