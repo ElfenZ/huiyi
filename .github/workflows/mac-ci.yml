@@ -1,0 +1,33 @@
+# Builds the Mac platform (Swift capture library included) and runs the tests on macOS.
+name: mac-ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: macOS Build & Tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build Mac solution
+        run: dotnet build HuiYi.Mac.sln -c Release
+
+      - name: Check the native library is universal
+        run: lipo -archs src/HuiYi.Platform.Mac/Native/build/libhuiyi_macaudio.dylib | grep -q "x86_64 arm64"
+
+      - name: Run unit tests
+        run: dotnet test tests/HuiYi.Tests -c Release --no-build
