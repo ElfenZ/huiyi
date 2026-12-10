@@ -4955,4 +4955,19 @@ Bob: I will handle integration testing</value>
   <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
     <value>Fewer threads run quieter and save power; more recognize faster. Default 4. The model reloads automatically after a change.</value>
   </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>Text size</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>Adjust text size</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>Adjust opacity and text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>Transcript and notes text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>Transcript and notes text size  {0:0}%</value>
+  </data>
 </root>

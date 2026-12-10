@@ -4955,4 +4955,19 @@
   <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
     <value>线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型</value>
   </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>文字大小</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>调整文字大小</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>调整透明度和文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>逐字稿和纪要文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>逐字稿和纪要文字大小  {0:0}%</value>
+  </data>
 </root>

@@ -106,6 +106,7 @@ public sealed class AppModel
     public AppModel(bool preview = false)
     {
         L.SetLanguage(Settings.UiLanguage);
+        ReadingScale.Instance.Factor = Settings.ReadingScale;
         Routing = new MicRouting(Settings);
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
@@ -659,6 +660,14 @@ public sealed class AppModel
         // when 同声传译 or its routing changed, not for every switch flipped in settings (issue #1).
         ApplySpeakKey(route: routedFor != (Settings.SpeakEnabled, Settings.SpeakRouteMic));
         StateChanged?.Invoke();
+    }
+
+    /// Reading text size (transcript lines and notes) for every open window; saved at once.
+    public void SetReadingScale(double value)
+    {
+        Settings.ReadingScale = AppSettings.ClampReadingScale(value);
+        ReadingScale.Instance.Factor = Settings.ReadingScale;
+        SaveSettings();
     }
 
     private (bool On, bool Route)? routedFor;

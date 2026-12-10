@@ -58,6 +58,11 @@ public sealed class AppSettings
     public double OverlayOpacity { get; set; } = 1.0;
     public static double ClampOpacity(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.35, 1.0);
+    /// How large the reading text is (transcript lines and notes, in the live panel and the records
+    /// window): 1.0 is the original size, 0.8–2.0. The floating subtitles keep their own size.
+    public double ReadingScale { get; set; } = 1.0;
+    public static double ClampReadingScale(double value) =>
+        Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.8, 2.0);
     /// The notes template new meetings use (built-in id or one of the user's).
     public string DefaultTemplateId { get; set; } = NoteTemplates.DefaultId;
     /// "auto": the notes follow the subtitles' target language.
