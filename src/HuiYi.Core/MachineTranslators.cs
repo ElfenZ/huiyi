@@ -20,6 +20,12 @@ public static class MachineTranslators
     /// Not a free translator: the user's AI service for the line being said too (free ones
     /// stand in when it fails or none is set up).
     public const string Ai = "ai";
+    private const string AiPrefix = Ai + ":";
+
+    public static string AiSource(string serviceId) => AiPrefix + serviceId;
+    public static string? AiSourceServiceId(string? source) => source?.StartsWith(AiPrefix, StringComparison.Ordinal) == true
+        ? source[AiPrefix.Length..] : null;
+    public static bool IsAiSource(string? source) => source == Ai || AiSourceServiceId(source) != null;
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 

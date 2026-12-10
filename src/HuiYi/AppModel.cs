@@ -120,8 +120,10 @@ public sealed partial class AppModel
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
         Ai.Refresh();
-        translationAi = Ai.CreateSibling(Settings.TranslationProvider);
-        translationAiProviderId = Settings.TranslationProvider()?.Id;
+        TranslationSourceWasRemoved = Settings.ResetMissingTranslationService();
+        if (TranslationSourceWasRemoved) Settings.Save();
+        translationAi = Ai.CreateSibling(Settings.DesktopTranslationProvider);
+        translationAiProviderId = Settings.DesktopTranslationProvider()?.Id;
         Translator = new TranslationService(translationAi);
         Notes = new NotesEngine(Ai, Store)
         {
@@ -627,9 +629,11 @@ public sealed partial class AppModel
         return removed;
     }
 
+    internal bool TranslationSourceWasRemoved { get; set; }
+
     public void RefreshTranslationAi(string? editedProviderId = null)
     {
-        var id = Settings.TranslationProvider()?.Id;
+        var id = Settings.DesktopTranslationProvider()?.Id;
         if (id == translationAiProviderId && (id == null || id != editedProviderId)) return;
         translationAiProviderId = id;
         translationAi.Refresh();
@@ -638,6 +642,7 @@ public sealed partial class AppModel
 
     public void SaveSettings(string? editedProviderId = null)
     {
+        TranslationSourceWasRemoved |= Settings.ResetMissingTranslationService();
         Settings.Save();
         RefreshTranslationAi(editedProviderId);
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;

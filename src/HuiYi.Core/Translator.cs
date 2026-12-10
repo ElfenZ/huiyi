@@ -2,8 +2,8 @@ namespace HuiYi;
 
 /// The AI service (when set up) → a free machine translator. Finished sentences and speak-back go to
 /// the AI, which keeps names consistent through a glossary from the meeting notes. Partial text,
-/// refreshed every second while someone talks, never does: it would use up the account's ~2 requests
-/// per second. It goes to the free translator chosen in settings (or the first that answers).
+/// refreshed every second while someone talks, goes to the chosen source: free unless the user
+/// explicitly selects an AI service.
 public sealed class TranslationService(AiClient ai)
 {
     public enum Kind { Draft, Sentence, Speak }
@@ -12,7 +12,7 @@ public sealed class TranslationService(AiClient ai)
     /// The user's glossary: its spellings and fixed translations win over the translator's.
     public HuiYi.Glossary? Terms { get; set; }
     public Func<bool> UseGlossary { get; set; } = () => true;
-    /// Which free translator: MachineTranslators.Auto, or one engine's id.
+    /// The current draft translation source: automatic, a free engine, or an AI source.
     public Func<string> Machine = () => MachineTranslators.Auto;
     /// No free translator answered (the chosen one, or under auto every one): fires once per
     /// episode with the chosen engine's id (or "auto"), for a hint to the user.
@@ -33,7 +33,7 @@ public sealed class TranslationService(AiClient ai)
     }
 
     /// The user chose the AI for the line being said too, and an AI service is set up.
-    private bool AiForDrafts => Machine() == MachineTranslators.Ai && ai.Usable;
+    private bool AiForDrafts => MachineTranslators.IsAiSource(Machine()) && ai.Usable;
 
     /// Every translator to try is in its back-off: drafts skip them rather than queue up.
     public bool MachineResting => !AiForDrafts && Engines().All(Resting);
@@ -85,7 +85,7 @@ public sealed class TranslationService(AiClient ai)
                     backoff = resting.TryGetValue(e.Id, out var r) ? Math.Min(300, r.Backoff * 2) : 15;
                     resting[e.Id] = (DateTime.Now.AddSeconds(backoff), backoff);
                 }
-                Log.Debug($"translate {e.Id} failed: {ex.GetType().Name} {ex.Message}, resting {backoff:0} s");
+                Log.Debug($"translate {e.Id} failed: {ex.GetType().Name}, resting {backoff:0} s");
             }
         }
         if (tried && !limitedSaid)

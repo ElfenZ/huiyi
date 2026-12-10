@@ -147,25 +147,42 @@ public partial class SettingsWindow : Window
         if (box.SelectedItem == null && box.Items.Count > 0) box.SelectedIndex = 0;
     }
 
-    private void FillMachines() => Fill(MachineBox,
-        [(MachineTranslators.Auto, L.T("自动（推荐）")), (MachineTranslators.Ai, L.T("AI 大模型")), .. MachineTranslators.All.Select(e => (e.Id, L.T(e.Name)))], model.Settings.MachineTranslator);
-
-    private void FillTranslationProviders()
+    private void FillMachines()
     {
         var was = loading;
         loading = true;
-        var s = model.Settings;
-        Fill(TranslationProviderBox, [("", L.T("跟随默认 AI 服务")), .. s.Providers.Select(p => (p.Id, $"{p.Name} · {p.Model}"))],
-            s.TranslationProviderId ?? "", (DataTemplate)FindResource("DesktopPhraseComboText"));
-        if (TranslationProviderBox.Items[0] is ComboBoxItem follow)
-            UiText.Set(follow, "Content", () => L.T("跟随默认 AI 服务"));
-        loading = was;
+        try
+        {
+            var s = model.Settings;
+            var selected = s.MachineTranslator;
+            if (selected == MachineTranslators.Ai)
+                selected = s.ActiveProvider() is { } provider ? MachineTranslators.AiSource(provider.Id) : MachineTranslators.Auto;
+            var free = MachineTranslators.All.Select(e => (e.Id, L.T(e.Name))).ToArray();
+            var services = s.Providers.Select(p => (MachineTranslators.AiSource(p.Id), $"{p.Name} · {p.Model}"));
+            Fill(MachineBox, [(MachineTranslators.Auto, L.T("自动（推荐）")), .. free, .. services], selected,
+                (DataTemplate)FindResource("DesktopPhraseComboText"));
+            if (s.Providers.Count > 0)
+            {
+                var line = new Border { Height = 1, Margin = new(0, 2, 0, 2) };
+                line.SetResourceReference(Border.BackgroundProperty, "ControlLine");
+                MachineBox.Items.Insert(1 + free.Length, new ComboBoxItem
+                {
+                    Content = line, ContentTemplate = null, IsEnabled = false, Focusable = false,
+                    MinHeight = 0, Padding = new(11, 0, 11, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                });
+            }
+            MachineFallbackHint.Visibility = model.TranslationSourceWasRemoved ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally { loading = was; }
     }
 
-    private void TranslationProvider_Changed(object sender, SelectionChangedEventArgs e)
+    private void Machine_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (loading) return;
-        model.Settings.TranslationProviderId = TagOf(TranslationProviderBox) is { Length: > 0 } id ? id : null;
+        if (loading || TagOf(MachineBox) is not { Length: > 0 } source) return;
+        model.Settings.MachineTranslator = source;
+        model.Settings.TranslationProviderId = null;
+        model.TranslationSourceWasRemoved = false;
+        MachineFallbackHint.Visibility = Visibility.Collapsed;
         model.SaveSettings();
     }
 
@@ -223,7 +240,6 @@ public partial class SettingsWindow : Window
         FillThemes();
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.Target);
         FillMachines();
-        FillTranslationProviders();
         FillSpeakerDisplay();
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
@@ -257,7 +273,6 @@ public partial class SettingsWindow : Window
         var oldDisplay = s.Display;
         var oldCapturable = s.HideFromCaptures;
         s.Target = TagOf(TargetBox);
-        s.MachineTranslator = TagOf(MachineBox) is { Length: > 0 } machine ? machine : MachineTranslators.Auto;
         s.Display = ModeSubs.IsChecked == true ? DisplayMode.Subtitles : DisplayMode.Notes;
         s.SpeakerVoices = VoicesOn.IsChecked == true;
         s.RedoSpeakers = RedoOn.IsChecked == true;
@@ -552,7 +567,7 @@ public partial class SettingsWindow : Window
             (DataTemplate)FindResource("DesktopPhraseComboText"));
         if (s.Providers.Count == 0) ActiveBox.Items.Add(UiText.Bind(new ComboBoxItem { Content = L.T("还没有添加 AI 服务"), Tag = "", IsEnabled = false }, ("Content", () => L.T("还没有添加 AI 服务"))));
         if (s.Providers.Count == 0) ActiveBox.SelectedIndex = 0;
-        FillTranslationProviders();
+        FillMachines();
         loading = was;
         LoadEditor(s.ActiveProvider());
     }
@@ -613,6 +628,7 @@ public partial class SettingsWindow : Window
         if (loading || TagOf(ActiveBox) is not { Length: > 0 } id) return;
         model.Settings.ActiveProviderId = id;
         model.SaveSettings();
+        if (model.Settings.MachineTranslator == MachineTranslators.Ai) FillMachines();
         model.Ai.Refresh();
         _ = model.Ai.Check();
         LoadEditor(model.Settings.ActiveProvider());
@@ -667,7 +683,7 @@ public partial class SettingsWindow : Window
         if (KeyBox.Password.Trim() is { Length: > 0 } key) AIKey.Save(editing.Id, key);
         KeyBox.Clear();
         model.SaveSettings(editing.Id);
-        FillTranslationProviders();
+        FillMachines();
         return true;
     }
 
@@ -722,7 +738,10 @@ public partial class SettingsWindow : Window
     private void DeleteProvider_Click(object sender, RoutedEventArgs e)
     {
         if (editing == null) return;
-        if (!Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), L.T("这个 AI 服务和它的 API key 会一起删除。"), L.T("删除"), danger: true)) return;
+        var detail = L.T("这个 AI 服务和它的 API key 会一起删除。");
+        if (MachineTranslators.AiSourceServiceId(model.Settings.MachineTranslator) == editing.Id)
+            detail += "\n\n" + L.T("删除后，翻译源将切换为自动。");
+        if (!Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), detail, L.T("删除"), danger: true)) return;
         AIKey.Remove(editing.Id);
         model.Settings.Providers.Remove(editing);
         if (model.Settings.TranslationProviderId == editing.Id) model.Settings.TranslationProviderId = null;

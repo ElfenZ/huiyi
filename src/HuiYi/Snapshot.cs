@@ -161,19 +161,25 @@ public static partial class Snapshot
         {
             settings.Pages.SelectedIndex = 0;
             settings.UpdateLayout();
-            var translationBox = settings.TranslationProviderBox;
+            var translationBox = settings.MachineBox;
             ((FrameworkElement)((FrameworkElement)translationBox.Parent).Parent).BringIntoView();
             Save(settings, folder, "settings-translation-ai", keepOpen: true);
             SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
-            var previousTranslationProvider = translationBox.SelectedIndex;
-            translationBox.SelectedIndex = 1;
-            var translationProviderId = (string)((ComboBoxItem)translationBox.SelectedItem).Tag;
-            SyncCheck(model.Settings.TranslationProvider()?.Id == translationProviderId && AppSettings.Load().TranslationProviderId == translationProviderId,
-                "Selecting a translation service did not apply and persist it immediately");
-            translationBox.SelectedIndex = 0;
-            SyncCheck(model.Settings.TranslationProviderId == null && AppSettings.Load().TranslationProviderId == null &&
-                model.Settings.TranslationProvider() == model.Settings.ActiveProvider(), "Selecting the default translation service did not follow the default");
-            translationBox.SelectedIndex = previousTranslationProvider;
+            var picked = translationBox.Items.OfType<ComboBoxItem>().Last();
+            var source = (string)picked.Tag;
+            var translationProviderId = MachineTranslators.AiSourceServiceId(source)!;
+            translationBox.SelectedItem = picked;
+            SyncCheck(model.Settings.DesktopTranslationProvider()?.Id == translationProviderId && AppSettings.Load().MachineTranslator == source,
+                "Selecting an AI translation source did not apply and persist the service");
+            settings.Pages.SelectedIndex = 1;
+            settings.ActiveBox.SelectedItem = settings.ActiveBox.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, translationProviderId));
+            DriveModal<Dialog>(settings.DeleteBtn, dialog => Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("删除")))));
+            settings.Pages.SelectedIndex = 0;
+            SyncCheck(model.Settings.MachineTranslator == MachineTranslators.Auto && AppSettings.Load().MachineTranslator == MachineTranslators.Auto
+                && Equals((translationBox.SelectedItem as ComboBoxItem)?.Tag, MachineTranslators.Auto) && settings.MachineFallbackHint.Visibility == Visibility.Visible,
+                "Deleting the selected service did not reset the translation source or show feedback");
+            settings.MachineFallbackHint.BringIntoView();
+            Save(settings, folder, "settings-translation-fallback", keepOpen: true);
             settings.SpeakerDisplayBox.BringIntoView();
             var speakerDisplay = settings.SpeakerDisplayBox.SelectedIndex;
             settings.SpeakerDisplayBox.SelectedIndex = 2;

@@ -171,6 +171,25 @@ public sealed class AiClientHttpTests : IDisposable
     }
 
     [Fact]
+    public void DesktopTranslationSourceFollowsTheDefaultForLegacyAiAndResetsADeletedPinnedService()
+    {
+        var normal = ProviderPreset.Find("deepseek").Create();
+        var pinned = ProviderPreset.Find("deepseek").Create();
+        var settings = new AppSettings { Providers = [normal, pinned], ActiveProviderId = normal.Id, TranslationProviderId = pinned.Id };
+        settings.MachineTranslator = MachineTranslators.Ai;
+        Assert.Same(normal, settings.DesktopTranslationProvider());
+        settings.MachineTranslator = MachineTranslators.AiSource(pinned.Id);
+        Assert.Same(pinned, settings.DesktopTranslationProvider());
+        settings.Providers.Remove(pinned);
+        Assert.Null(settings.DesktopTranslationProvider());
+        Assert.True(settings.ResetMissingTranslationService());
+        Assert.Equal(MachineTranslators.Auto, settings.MachineTranslator);
+        Assert.Null(settings.TranslationProviderId);
+        Assert.Same(normal, settings.DesktopTranslationProvider());
+        Assert.False(settings.ResetMissingTranslationService());
+    }
+
+    [Fact]
     public async Task TranslationAndDefault_UseSeparateModelKeyAndCheckState_ForSamePreset()
     {
         var preset = ProviderPreset.Find("deepseek");
@@ -181,7 +200,8 @@ public sealed class AiClientHttpTests : IDisposable
         Assert.True(AIKey.Save(normal.Id, "default-test"));
         Assert.True(AIKey.Save(translation.Id, "translation-test"));
         AIKey.Backend = keyStore; // Verify persisted key lookup, not just AIKey's cache.
-        var original = new AppSettings { Providers = [normal, translation], ActiveProviderId = normal.Id, TranslationProviderId = translation.Id };
+        var original = new AppSettings { Providers = [normal, translation], ActiveProviderId = normal.Id,
+            MachineTranslator = MachineTranslators.AiSource(translation.Id) };
         var serialized = JsonSerializer.Serialize(original, HuiYi.Json.Options);
         Assert.DoesNotContain("default-test", serialized);
         Assert.DoesNotContain("translation-test", serialized);
@@ -197,16 +217,16 @@ public sealed class AiClientHttpTests : IDisposable
                 : JsonResponse(HttpStatusCode.OK, """{"choices":[{"message":{"content":"Bonjour"},"finish_reason":"stop"}]}""");
         }));
         var ai = new AiClient(http) { Provider = settings.ActiveProvider };
-        var translationAi = ai.CreateSibling(settings.TranslationProvider);
-        var translator = new TranslationService(translationAi) { Catalog = [] };
+        var translationAi = ai.CreateSibling(settings.DesktopTranslationProvider);
+        var translator = new TranslationService(translationAi) { Catalog = [], Machine = () => settings.MachineTranslator };
         await ai.Check();
         Assert.Equal(AiClient.KeyState.Invalid, ai.State);
         Assert.Equal(AiClient.KeyState.Unchecked, translationAi.State);
         await translationAi.Check();
         Assert.Equal(AiClient.KeyState.Ok, translationAi.State);
-        foreach (var kind in new[] { TranslationService.Kind.Sentence, TranslationService.Kind.Speak })
+        foreach (var kind in Enum.GetValues<TranslationService.Kind>())
             Assert.Equal("Bonjour", await translator.Translate("Hello", "en", "fr", kind));
-        Assert.Equal(new[] { "default-test", "translation-test", "translation-test", "translation-test" }, seen.Select(r => r.Key));
+        Assert.Equal(new[] { "default-test", "translation-test", "translation-test", "translation-test", "translation-test" }, seen.Select(r => r.Key));
         Assert.Equal(normal.Model, seen[0].Body["model"]!.GetValue<string>());
         Assert.All(seen.Skip(1), request => Assert.Equal(translation.Model, request.Body["model"]!.GetValue<string>()));
         Assert.All(seen, request =>

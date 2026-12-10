@@ -24,6 +24,21 @@ public sealed class AppSettings
         (!string.IsNullOrWhiteSpace(TranslationProviderId) ? Providers.FirstOrDefault(p => p.Id == TranslationProviderId) : null)
         ?? ActiveProvider();
 
+    public AiProvider? DesktopTranslationProvider()
+    {
+        if (MachineTranslators.AiSourceServiceId(MachineTranslator) is { } id)
+            return Providers.FirstOrDefault(p => p.Id == id);
+        return MachineTranslator == MachineTranslators.Ai ? ActiveProvider() : TranslationProvider();
+    }
+
+    public bool ResetMissingTranslationService()
+    {
+        if (MachineTranslators.AiSourceServiceId(MachineTranslator) is not { } id || Providers.Any(p => p.Id == id)) return false;
+        MachineTranslator = MachineTranslators.Auto;
+        TranslationProviderId = null;
+        return true;
+    }
+
     /// "auto" follows the system languages; otherwise a target code ("zh-CN", "en"…).
     public string Target { get; set; } = "auto";
     public DisplayMode Display { get; set; } = DisplayMode.Notes;
@@ -42,8 +57,7 @@ public sealed class AppSettings
     /// Translate the subtitles. Off by default: many meetings only need the words and the notes,
     /// and with it off nothing is sent to a translator.
     public bool TranslationOn { get; set; }
-    /// The free translator for the line being said (and whole lines without an AI service):
-    /// "auto" or an engine id from MachineTranslators.
+    /// The source for live drafts: "auto", a free engine id, legacy "ai", or "ai:<serviceId>".
     public string MachineTranslator { get; set; } = MachineTranslators.Auto;
     /// Tell the other side's voices apart (发言人 1、发言人 2…). On by default.
     public bool SpeakerVoices { get; set; } = true;
