@@ -23,6 +23,8 @@
     <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <!-- Updates from the GitHub releases, as on Windows (Velopack's osx channels). -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Off-screen rendering for the snapshot switch (every window to PNG, no desktop needed). -->
     <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
   </ItemGroup>
@@ -30,6 +32,8 @@
   <ItemGroup>
     <!-- Made-up meetings for snapshots (the demo switch), shared with the Windows app. -->
     <Compile Include="..\HuiYi\Demo.cs" Link="Demo.cs" />
+    <!-- Checking, downloading and applying updates: Velopack only, shared with the Windows app. -->
+    <Compile Include="..\HuiYi\Updates.cs" Link="Updates.cs" />
   </ItemGroup>
 
   <ItemGroup>

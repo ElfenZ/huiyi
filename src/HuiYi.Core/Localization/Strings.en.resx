@@ -4949,7 +4949,4 @@ Bob: I will handle integration testing</value>
   <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
     <value>This is not an installed copy (development build), so it can&#x27;t open at login.</value>
   </data>
-  <data name="Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。" xml:space="preserve">
-    <value>The Mac version doesn&#x27;t update itself yet: download the new version from the release page and drag it into Applications to replace the old one. The permissions you granted stay on.</value>
-  </data>
 </root>

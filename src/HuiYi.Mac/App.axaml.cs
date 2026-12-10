@@ -14,6 +14,8 @@ public partial class App : Application
 {
     public static App Instance => (App)Current!;
     public MacAppModel Model { get; private set; } = null!;
+    /// New versions from the GitHub releases (Velopack's osx-arm64 / osx-x64 channels), as on Windows.
+    public static HuiYi.App.Updates Updates { get; } = new();
 
     private TrayIcon? tray;
     private LivePanel? livePanel;
@@ -55,7 +57,12 @@ public partial class App : Application
         // However the app quits (the menu, the Dock, ⌘Q, logging out, the system reopening it after a
         // permission): the meeting ends, the records are written and the system mic is given back.
         lifetime.ShutdownRequested += (_, _) => Model.Shutdown();
-        lifetime.Exit += (_, _) => Model.Shutdown();
+        // A version the user already downloaded goes in once we have quit.
+        lifetime.Exit += (_, _) =>
+        {
+            Model.Shutdown();
+            ApplyUpdateOnExit();
+        };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Model.Shutdown();
         MacWindows.SetDockIcon(true);
         // Text you can select (lines, translations, notes): 复制 and 全选 on a right click, as the
@@ -106,6 +113,10 @@ public partial class App : Application
         if (args.Contains("--listen")) _ = ToggleListening();
         StartMeetingDetection();
         MacLoginItem.Refresh();
+        Updates.Changed += () => Dispatcher.UIThread.Post(UpdateTray);
+        // --update-now (developers): check, download and restart into a newer version at once.
+        if (args.Contains("--update-now")) _ = UpdateNow();
+        else StartUpdateChecks();
         // --say <text> [--say-language en]: 同声传译's voice says it, in my ears (--into-room: into BlackHole).
         if (Arg("--say") is { } say) _ = SayForDeveloper(say, Arg("--say-language") ?? "en", args.Contains("--into-room"));
     }
@@ -199,6 +210,8 @@ public partial class App : Application
         Item(L.T("纪要模板"), () => OpenTemplates());
         Item(L.T("词库"), OpenGlossary);
         Item(L.T("设置"), () => OpenSettings());
+        if (Updates.ReadyVersion is { } next) Item(L.F("重启并更新到 {0}", next), RestartToUpdate);
+        else if (Updates.AvailableVersion is { } found) Item(L.F("发现新版本 {0}", found), () => UpdateWindow.ShowFor(Model, Updates));
         menu.Items.Add(new NativeMenuItemSeparator());
         Item(L.F("退出{0}", Brand.Name), Quit);
     }
@@ -390,6 +403,52 @@ public partial class App : Application
         }
         settings.ShowPage(tab);
         Bring(settings);
+    }
+
+    // MARK: Updates
+
+    private DispatcherTimer? updateTimer;
+    private string? toldAbout;
+    private int appliedOnExit;
+
+    /// Half a minute after start, then every six hours: check GitHub; a newer version opens the
+    /// 发现新版本 box once per version per run (下次提醒 means "next time I start").
+    private void StartUpdateChecks()
+    {
+        if (!Updates.Installed) return;
+        updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        updateTimer.Tick += async (_, _) =>
+        {
+            updateTimer.Interval = TimeSpan.FromHours(6);
+            if (await Updates.Check() && Updates.AvailableVersion != toldAbout)
+            {
+                toldAbout = Updates.AvailableVersion;
+                UpdateWindow.ShowFor(Model, Updates);
+            }
+        };
+        updateTimer.Start();
+    }
+
+    private async Task UpdateNow()
+    {
+        Log.Debug($"updates: --update-now from {Updates.Version}");
+        if (await Updates.Check() && await Updates.Download(_ => { })) RestartToUpdate();
+    }
+
+    /// Stops everything cleanly, then lets Velopack swap in the new version and start it.
+    public void RestartToUpdate()
+    {
+        if (Updates.ReadyVersion == null) return;
+        Model.Shutdown();
+        if (tray != null) tray.IsVisible = false;
+        Interlocked.Exchange(ref appliedOnExit, 1);
+        Updates.ApplyAndRestart();
+    }
+
+    private void ApplyUpdateOnExit()
+    {
+        if (Interlocked.Exchange(ref appliedOnExit, 1) == 1) return;
+        Updates.ApplyOnExit();
     }
 
     public void Quit()

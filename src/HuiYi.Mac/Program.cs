@@ -1,4 +1,5 @@
 using Avalonia;
+using Velopack;
 
 namespace HuiYi.Mac;
 
@@ -7,6 +8,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // First thing: when an update runs us with its hook arguments, Velopack handles them and exits.
+        VelopackApp.Build().Run();
         MacPlatform.EnsureRegistered();
         UseSystemLanguage();
         // --snapshot <folder>: every window rendered off screen to PNG (no desktop, no permissions).
