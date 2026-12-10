@@ -4,8 +4,8 @@
 #   scripts/mac-bundle.sh <build dir> <HuiYi.app> <version> <icon tool dir> [dotnet root]
 # <icon tool dir>: a framework-dependent build that draws the icon (`dotnet HuiYi.dll --export-iconset`).
 # [dotnet root]: for a development build, which carries no .NET of its own; leave it out for a
-# self-contained publish. Signed with HUIYI_SIGN_IDENTITY, else "HuiYi Dev" when the keychain has it,
-# else ad hoc.
+# self-contained publish. Signed with HUIYI_SIGN_IDENTITY, else "HuiYi Release" or "HuiYi Dev" when
+# the keychain has it, else ad hoc.
 set -euo pipefail
 src="$1"; app="$2"; version="$3"; icon_tool="$4"; dotnet_root="${5:-}"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -50,7 +50,14 @@ PLIST
 # screen recording) for as long as the certificate stays the same, from build to build and version
 # to version. Ad hoc changes with every build and is asked again.
 identity="${HUIYI_SIGN_IDENTITY:-}"
-if [[ -z "$identity" ]] && security find-certificate -c "HuiYi Dev" >/dev/null 2>&1; then identity="HuiYi Dev"; fi
+# The release certificate first when this Mac has it: the development copy and an installed release
+# then share one set of permissions (macOS keys them to the bundle ID and the signature; with two
+# certificates each copy's grant shows as on in System Settings but refuses the other).
+if [[ -z "$identity" ]]; then
+  for name in "HuiYi Release" "HuiYi Dev"; do
+    if security find-certificate -c "$name" >/dev/null 2>&1; then identity="$name"; break; fi
+  done
+fi
 keychain_args=()
 [[ -n "${HUIYI_SIGN_KEYCHAIN:-}" ]] && keychain_args=(--keychain "$HUIYI_SIGN_KEYCHAIN")
 codesign --force --deep "${keychain_args[@]+"${keychain_args[@]}"}" --sign "${identity:--}" "$app"

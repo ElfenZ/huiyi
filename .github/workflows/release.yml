@@ -164,8 +164,9 @@ jobs:
       - name: Check the signature
         run: |
           for arch in arm64 x64; do
-            codesign --verify --deep --strict "artifacts/mac-dmg/$arch/HuiYi.app"
-            req="$(codesign -d -r- "artifacts/mac-dmg/$arch/HuiYi.app" 2>&1)"
+            app="artifacts/mac-build.noindex/dmg/$arch/HuiYi.app"
+            codesign --verify --deep --strict "$app"
+            req="$(codesign -d -r- "$app" 2>&1)"
             echo "$req"
             [[ "$req" == *'certificate root = H"5b28a439b0994de71e20cca55283de91ecbfbd19"'* ]]
           done

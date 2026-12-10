@@ -20,12 +20,14 @@ tool="$root/src/HuiYi.Mac/bin/Release/net8.0"
 
 mkdir -p "$root/artifacts"
 for arch in "${arches[@]}"; do
-  pub="$root/artifacts/mac-publish/$arch"
+  # Built under a .noindex folder: Spotlight skips it, so these copies never show up in Launchpad
+  # next to the installed app.
+  pub="$root/artifacts/mac-build.noindex/publish/$arch"
   rm -rf "$pub"
   dotnet publish "$root/src/HuiYi.Mac" -c Release -r "osx-$arch" --self-contained true \
     -p:Version="$version" -p:DebugType=none -o "$pub" -v q --nologo >/dev/null
   cp "$root/LICENSE" "$root/NOTICE" "$pub/"
-  stage="$root/artifacts/mac-dmg/$arch"
+  stage="$root/artifacts/mac-build.noindex/dmg/$arch"
   rm -rf "$stage"
   mkdir -p "$stage"
   "$root/scripts/mac-bundle.sh" "$pub" "$stage/HuiYi.app" "$version" "$tool"
