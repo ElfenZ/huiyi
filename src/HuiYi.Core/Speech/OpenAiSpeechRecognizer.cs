@@ -31,10 +31,27 @@ public sealed class OpenAiSpeechRecognizer : CloudSpeechRecognizer
     {
         normalized = "";
         if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || uri.Host.Length == 0
-            || (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
+            || (uri.Scheme != "https" && !(uri.Scheme == "http" && IsLocalNetwork(uri)))
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0) return false;
         normalized = uri.AbsoluteUri.TrimEnd('/');
         return !normalized.EndsWith("/audio/transcriptions", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// Plain http is fine only where traffic never leaves the user's own network: loopback, private LAN
+    /// (RFC 1918, link-local, IPv6 ULA) and bare/.local hostnames. Self-hosted ASR on a LAN box is the common case.
+    private static bool IsLocalNetwork(Uri uri)
+    {
+        if (uri.IsLoopback) return true;
+        if (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip))
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return true;
+            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+                return (ip.GetAddressBytes()[0] & 0xFE) == 0xFC;
+            var b = ip.GetAddressBytes();
+            return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31)
+                || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
+        }
+        return !uri.Host.Contains('.') || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
     }
 
     protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)

@@ -18,6 +18,19 @@ public sealed class RemoteAsrTests
         Assert.Equal(expected, RemoteAsrRecognizer.ResolveEndpoint(baseUrl, protocol));
     }
 
+    [Theory]
+    [InlineData("http://192.168.233.77:18081/v1", true)]
+    [InlineData("http://10.0.0.5/v1", true)]
+    [InlineData("http://172.20.1.1/v1", true)]
+    [InlineData("http://asr-box:8000/v1", true)]
+    [InlineData("http://127.0.0.1:8000/v1", true)]
+    [InlineData("http://8.8.8.8/v1", false)]
+    [InlineData("http://172.32.0.1/v1", false)]
+    [InlineData("http://example.com/v1", false)]
+    [InlineData("https://example.com/v1", true)]
+    public void OpenAiBaseUrl_AllowsPlainHttpOnlyOnLocalNetwork(string url, bool ok) =>
+        Assert.Equal(ok, OpenAiSpeechRecognizer.TryBaseUrl(url, out _));
+
     [Fact]
     public void EncodePcm16Wav_ProducesValidHeaderAndSanitizesNonFiniteSamples()
     {
