@@ -67,9 +67,14 @@ public abstract class CardWindow<T> : Window
     /// Closes with `value` as the answer.
     protected void Finish(T? value)
     {
+        // The first answer counts: closing deactivates the card, which must not undo a save.
+        if (finished) return;
+        finished = true;
         answer = value;
         Close(value);
     }
+
+    private bool finished;
 
     private static bool InsideInteractive(Visual? v)
     {

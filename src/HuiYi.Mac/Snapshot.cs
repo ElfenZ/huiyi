@@ -99,17 +99,39 @@ public static class Snapshot
             Shot(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, ["weekly"]), "glossary-scope");
             Shot(new GlossaryCandidatesWindow(model), "glossary-candidates");
             if (full != null) Shot(new ScratchpadWindow(full, _ => { }), "scratchpad");
-            foreach (var (tab, name) in new[] { (SettingsWindow.Subtitles, "subtitles"), (SettingsWindow.AiServices, "ai"), (SettingsWindow.Meetings, "meetings"), (SettingsWindow.Sync, "sync"), (SettingsWindow.General, "general") })
+            foreach (var (tab, name) in new[] { (SettingsWindow.Subtitles, "subtitles"), (SettingsWindow.AiServices, "ai"), (SettingsWindow.Interpreting, "interpreting"), (SettingsWindow.Meetings, "meetings"), (SettingsWindow.Sync, "sync"), (SettingsWindow.General, "general") })
             {
                 var settings = new SettingsWindow(model) { Height = 1500 };
                 settings.ShowPage(tab);
                 Shot(settings, "settings-" + name);
             }
+            // 同声传译 with 我的声音 open, and the live panel's 同传 strip (in memory only: a copied settings file).
+            var speakWas = (model.Settings.SpeakEnabled, model.Settings.VoiceClone.Enabled);
+            model.Settings.SpeakEnabled = true;
+            model.Settings.VoiceClone.Enabled = true;
+            var clone = new SettingsWindow(model) { Height = 1700 };
+            clone.ShowPage(SettingsWindow.Interpreting);
+            Shot(clone, "settings-interpreting-clone");
+            if (last != null)
+            {
+                var p = new LivePanel(model);
+                p.Preview(last.Id, false);
+                Shot(p, "panel-speak");
+                // While it speaks: the typed-text box is disabled and must still be readable.
+                var speaking = new LivePanel(model);
+                speaking.Preview(last.Id, false);
+                speaking.Show();
+                speaking.FindControl<TextBox>("SpeakInput")!.IsEnabled = false;
+                Shot(speaking, "panel-speak-disabled");
+            }
+            (model.Settings.SpeakEnabled, model.Settings.VoiceClone.Enabled) = speakWas;
+            Shot(MeetingPromptWindow.ForSnapshot(model), "meeting-prompt");
+            Shot(new MediaImportWindow(model), "media-import");
             Shot(KeywordsWindow.ForSnapshot(SpeakerNameGuess.DefaultKeywords.ToList()), "keywords");
             Shot(new PairingWindow(model), "pairing");
             Shot(new VoiceLibraryWindow(model), "voice-library");
 
-            for (var step = 0; step < 4; step++)
+            for (var step = 0; step < 5; step++)
             {
                 var setup = new SetupWindow(model);
                 setup.ShowStep(step);

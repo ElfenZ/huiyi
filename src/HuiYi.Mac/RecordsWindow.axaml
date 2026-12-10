@@ -44,7 +44,7 @@
                                 <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                                                   HorizontalContentAlignment="Stretch" VerticalAlignment="Center"/>
                                 <Button Grid.Column="2" Classes="ghost" Content="⋯" FontSize="15" Foreground="#9AA1B2" Padding="1" Width="23" VerticalAlignment="Center"
-                                        HorizontalContentAlignment="Center" Click="TreeMenu_Click" ToolTip.Tip="{local:Loc 更多操作}"/>
+                                        HorizontalContentAlignment="Center" Click="TreeMenu_Click" AutomationProperties.Name="{local:Loc 更多操作}" ToolTip.Tip="{local:Loc 更多操作}"/>
                             </Grid>
                         </Border>
                         <ItemsPresenter Name="PART_ItemsPresenter" IsVisible="{TemplateBinding IsExpanded}" Margin="26,0,0,0"/>
@@ -104,7 +104,7 @@
                     <Button x:Name="ListenBtn" Classes="primary" Content="{local:Loc 开始收听}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Padding="0,9" Margin="0,14,0,0" Click="Listen_Click"/>
                     <UniformGrid Columns="2" Margin="0,8,0,0">
-                        <Button Classes="tool" Margin="0,0,4,4" IsEnabled="False" ToolTip.Tip="{local:Loc 导入本地录音、视频或视频链接}">
+                        <Button Classes="tool" Margin="0,0,4,4" ToolTip.Tip="{local:Loc 导入本地录音、视频或视频链接}" Click="Import_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Path Classes="tool" Data="{x:Static local:Glyphs.Import}"/>
                                 <TextBlock Text="{local:Loc 导入音视频}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -149,7 +149,7 @@
                     </Border>
                     <DockPanel Margin="4,14,0,0">
                         <Button DockPanel.Dock="Right" Classes="ghost muted" Content="＋" Width="26" FontSize="16" Padding="2" HorizontalContentAlignment="Center"
-                                ToolTip.Tip="{local:Loc 新建分组}" Click="NewGroup_Click"/>
+                                AutomationProperties.Name="{local:Loc 新建分组}" ToolTip.Tip="{local:Loc 新建分组}" Click="NewGroup_Click"/>
                         <Button x:Name="MergeModeBtn" DockPanel.Dock="Right" Classes="ghost muted" Content="{local:Loc 多选合并}" FontSize="11" Padding="6,2" Margin="0,0,4,0"
                                 ToolTip.Tip="{local:Loc 勾选多条中断的会议记录合并为一场完整会议}" Click="MergeMode_Click"/>
                         <TextBlock Text="{local:Loc 分组}" Foreground="#9AA1B2" FontSize="11" VerticalAlignment="Center"/>
@@ -168,7 +168,7 @@
                 <DockPanel DockPanel.Dock="Bottom" Margin="4,10,6,0">
                     <Button DockPanel.Dock="Right" Classes="ghost" Width="36" Height="36" Padding="0" Margin="6,0,0,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                            Background="#F3F4F8" CornerRadius="9" Click="Settings_Click" ToolTip.Tip="{local:Loc 设置}">
+                            Background="#F3F4F8" CornerRadius="9" Click="Settings_Click" AutomationProperties.Name="{local:Loc 设置}" ToolTip.Tip="{local:Loc 设置}">
                         <Path Data="{x:Static local:Glyphs.Gear}" Stroke="#5A5F6B" StrokeThickness="1.4" StrokeJoin="Round" Stretch="Uniform" Width="15" Height="15"/>
                     </Button>
                     <Border Background="#F3F4F8" CornerRadius="9" Padding="10,0,10,0" Height="36">
@@ -189,7 +189,7 @@
                                 <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="#646B80" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,4,0" VerticalAlignment="Center">
                                     <Path Data="{x:Static local:Glyphs.Export}" Stroke="#4F5BD5" StrokeThickness="1.3" Stretch="Uniform" Width="12" Height="12" Margin="0,0,6,0"
-                                          IsVisible="{Binding HasExport}" ToolTip.Tip="{Binding ExportFolder}"/>
+                                          IsVisible="{Binding HasExport}" AutomationProperties.Name="{Binding ExportFolder}" ToolTip.Tip="{Binding ExportFolder}"/>
                                     <TextBlock Text="{Binding Count}" FontSize="11" Foreground="#9AA1B2"/>
                                 </StackPanel>
                             </Grid>
@@ -235,7 +235,7 @@
                     <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,14">
                         <TextBlock x:Name="MetaText" Foreground="#9AA1B2" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         <Button x:Name="SpeakersPanel" Grid.Column="1" Classes="ghost" Padding="6,3" Margin="16,0,0,0" MaxWidth="270" IsVisible="False"
-                                Click="Speakers_Click" ToolTip.Tip="{local:Loc 管理发言人}">
+                                Click="Speakers_Click" AutomationProperties.Name="{local:Loc 管理发言人}" ToolTip.Tip="{local:Loc 管理发言人}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="SpeakersCount" FontSize="12" Foreground="#646B80" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="SpeakersPreview" FontSize="12" Foreground="#9AA1B2" MaxWidth="130" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -271,8 +271,8 @@
                 <DockPanel>
                     <StackPanel x:Name="SearchNavigation" DockPanel.Dock="Top" Orientation="Horizontal" IsVisible="False" Margin="0,0,0,8">
                         <TextBlock x:Name="SearchCount" VerticalAlignment="Center" Foreground="#646B80" Margin="0,0,10,0"/>
-                        <Button Classes="ghost" Content="↑" Padding="9,3" Click="PreviousMatch_Click" ToolTip.Tip="{local:Loc 上一个匹配}"/>
-                        <Button Classes="ghost" Content="↓" Padding="9,3" Click="NextMatch_Click" ToolTip.Tip="{local:Loc 下一个匹配}"/>
+                        <Button Classes="ghost" Content="↑" Padding="9,3" Click="PreviousMatch_Click" AutomationProperties.Name="{local:Loc 上一个匹配}" ToolTip.Tip="{local:Loc 上一个匹配}"/>
+                        <Button Classes="ghost" Content="↓" Padding="9,3" Click="NextMatch_Click" AutomationProperties.Name="{local:Loc 下一个匹配}" ToolTip.Tip="{local:Loc 下一个匹配}"/>
                     </StackPanel>
                     <Grid>
                         <ScrollViewer x:Name="NotesScroll" VerticalScrollBarVisibility="Auto">
@@ -282,7 +282,7 @@
                                         <DockPanel Margin="0,0,0,6">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock x:Name="UserNotesSavedHint" Foreground="#9AA1B2" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <Button Classes="ghost" Content="{local:Loc 截取画面}" FontSize="11.5" Padding="8,2" Margin="0,0,4,0" IsEnabled="False"
+                                                <Button Classes="ghost" Content="{local:Loc 截取画面}" FontSize="11.5" Padding="8,2" Margin="0,0,4,0" Click="Snip_Click"
                                                         ToolTip.Tip="{local:Loc 截取当前屏幕区域作为会议插图，可自动 AI 识图}"/>
                                                 <Button Classes="ghost" Content="{local:Loc 展开编辑}" FontSize="11.5" Padding="8,2" Click="ExpandNotes_Click"
                                                         ToolTip.Tip="{local:Loc 打开完整随手记窗口，支持快捷标签与时间戳}"/>

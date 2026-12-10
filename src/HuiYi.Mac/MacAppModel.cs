@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using HuiYi.Audio;
 using HuiYi.Localization;
+using HuiYi.Speak;
 using HuiYi.Speech;
 using HuiYi.Sync;
 
@@ -9,7 +10,6 @@ namespace HuiYi.Mac;
 /// The Mac app's model: the Windows AppModel (src/HuiYi/AppModel.cs) with the Mac's audio, archive
 /// and languages. Kept close to it, member for member, so a change there is easy to bring here.
 /// Engines raise events on worker threads; every handler here hops to the UI thread first.
-/// 同声传译 (SpeakEngine) joins once it moves into Core.
 public sealed class MacAppModel
 {
     public AppSettings Settings { get; } = AppSettings.Load();
@@ -20,6 +20,10 @@ public sealed class MacAppModel
     public NotesEngine Notes { get; }
     public MeetingController? Meeting { get; private set; }
     public ISpeechRecognizer? Recognizer { get; private set; }
+    /// 同声传译: hold the key, speak, and the translation is said into BlackHole.
+    public SpeakEngine? Speak { get; private set; }
+    /// While 同声传译 is on, the system microphone is BlackHole; my words come from my real mic.
+    public MacMicRouting Routing { get; }
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
@@ -69,6 +73,7 @@ public sealed class MacAppModel
     public event Action? NotesChanged;
     public event Action<string>? Toast;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
+    public event Action? SpeakChanged;
 
     private Task? loading;
     private ListenEngine? listenEngine;
@@ -95,6 +100,7 @@ public sealed class MacAppModel
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
         Ai.Refresh();
+        Routing = new MacMicRouting(Settings);
         Translator = new TranslationService(Ai);
         Notes = new NotesEngine(Ai, Store)
         {
@@ -144,6 +150,7 @@ public sealed class MacAppModel
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
             if (ModelsReady) loading = Task.Run(Load);
+            ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
         }
@@ -223,6 +230,7 @@ public sealed class MacAppModel
         };
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
+        var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new MacSpeakPlatform());
         meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
@@ -234,9 +242,14 @@ public sealed class MacAppModel
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
+        speak.MyMic = Routing.MyMicId;
+        speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
+        speak.Problem += m => Ui(() => Toast?.Invoke(m));
+        speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
         listenEngine = listen;
         Recognizer = rec;
         Meeting = meeting;
+        Speak = speak;
         Log.Debug(useRemote
             ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
             : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
@@ -251,6 +264,7 @@ public sealed class MacAppModel
         listenEngine = null;
         voiceprints = null;
         Meeting = null;
+        Speak = null;
         loading = null;
         try { oldListen?.Dispose(); } catch { }
         try { oldRec?.Dispose(); } catch { }
@@ -373,7 +387,11 @@ public sealed class MacAppModel
             var hasMic = await Task.Run(() => MacAudioDevices.Inputs().Count > 0);
             micSwitch = hasMic ? new SwitchableSource(() => new MacMicSource(ListenMicId()), Settings.ListenMic) : null;
             var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
-            source = new BothEnds(new SteadySource(new MacLoopbackSource()), mic);
+            // While I hold the interpreting key my words become a 我 line of their own, so the
+            // microphone is muted for them here; and our own voice in my speakers is never heard as theirs.
+            source = new BothEnds(new SteadySource(new MacLoopbackSource()), mic,
+                muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
+                mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
         // Starting a Core Audio tap or device can take a moment: never on the UI thread.
         var meeting = Meeting!;
@@ -411,9 +429,10 @@ public sealed class MacAppModel
         StateChanged?.Invoke();
     }
 
-    /// The room's microphone: the one chosen while it is there, else the system's default (null).
+    /// The room's microphone: the one chosen while it is there, else my real one (never BlackHole,
+    /// which is the system's default while interpreting).
     public string? ListenMicId() =>
-        Settings.ListenMicId is { } chosen && MacAudioDevices.Inputs().Any(d => d.Id == chosen) ? chosen : null;
+        Settings.ListenMicId is { } chosen && MacAudioDevices.Inputs().Any(d => d.Id == chosen) ? chosen : Routing.MyMicId();
 
     public void StopListening()
     {
@@ -527,6 +546,36 @@ public sealed class MacAppModel
     }
 
     /// Attaches a PNG screenshot to a meeting and optionally runs AI vision extraction in the background.
+    private bool askedScreen;
+
+    /// 截取画面: the region the user picks goes into the meeting as an illustration, at the meeting's
+    /// current moment (live) or its end. `hide`/`show` put our own windows out of the way meanwhile.
+    public async Task Snip(string sessionId, Action? hide = null, Action? show = null)
+    {
+        if (Store.Snapshot(sessionId) is not { } s) return;
+        if (!MacScreenSnip.Allowed && !MacScreenSnip.Request())
+        {
+            // The first refusal is the system's own prompt; after that, the settings page.
+            if (askedScreen) MacWindows.Open(MacScreenSnip.SettingsLink);
+            askedScreen = true;
+            Say(L.T("截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。"));
+            return;
+        }
+        hide?.Invoke();
+        byte[]? png;
+        try
+        {
+            await Task.Delay(150);
+            png = await MacScreenSnip.Capture();
+        }
+        finally { show?.Invoke(); }
+        if (png == null) return;
+        var t = s.Id == LiveSessionId
+            ? Math.Max(0, (DateTime.UtcNow - s.StartedAt.ToUniversalTime()).TotalSeconds)
+            : s.Lines.LastOrDefault()?.T ?? 0;
+        AttachSnapshot(sessionId, t, png);
+    }
+
     public MeetingSnapshot? AttachSnapshot(string sessionId, double secondsIn, byte[] pngBytes)
     {
         var snap = Store.AddSnapshot(sessionId, secondsIn, pngBytes, ".png");
@@ -637,12 +686,158 @@ public sealed class MacAppModel
     {
         Settings.Save();
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;
+        // The system mic changes only when 同声传译 or its routing did, not for every switch flipped.
+        ApplySpeakKey(route: routedFor != (Settings.SpeakEnabled, Settings.SpeakRouteMic));
         StateChanged?.Invoke();
     }
 
+    // MARK: 同声传译
+
+    private (bool On, bool Route)? routedFor;
+    private MacKeyWatch? keyWatch;
+    private SpeakKey? watchedKey;
+
+    /// The hold key can't be seen: 输入监控 is off for 会译 (the panel and settings say so).
+    public bool SpeakKeyBlocked { get; private set; }
+
+    /// 同声传译 on or off, from the menu bar, the panel or settings.
+    public void SetSpeak(bool on)
+    {
+        if (Settings.SpeakEnabled == on) return;
+        Settings.SpeakEnabled = on;
+        SaveSettings();
+        SpeakChanged?.Invoke();
+    }
+
+    /// The hold key is watched, and the system mic switched to BlackHole, only while 同声传译 is on.
+    public void ApplySpeakKey(bool route = true)
+    {
+        if (route)
+        {
+            routedFor = (Settings.SpeakEnabled, Settings.SpeakRouteMic);
+            // Core Audio's device list can take a moment: off the UI thread.
+            _ = Task.Run(() =>
+            {
+                try { Routing.Apply(); }
+                catch (Exception e) { Log.Debug($"routing: {e.Message}"); }
+            });
+        }
+        if (!Settings.SpeakEnabled)
+        {
+            keyWatch?.Dispose();
+            keyWatch = null;
+            watchedKey = null;
+            SpeakKeyBlocked = false;
+            return;
+        }
+        if (keyWatch != null)
+        {
+            if (watchedKey != Settings.SpeakKey) keyWatch.Set(Settings.SpeakKey);
+            watchedKey = Settings.SpeakKey;
+            return;
+        }
+        _ = WatchKey();
+    }
+
+    /// Asks for 输入监控 the first time (the system's own dialog), then watches the key.
+    private async Task WatchKey()
+    {
+        var allowed = await Task.Run(() => MacKeyWatch.Allowed || MacKeyWatch.Request());
+        if (!Settings.SpeakEnabled || keyWatch != null) return;
+        keyWatch = allowed ? MacKeyWatch.Start(Settings.SpeakKey) : null;
+        SpeakKeyBlocked = keyWatch == null;
+        if (keyWatch != null)
+        {
+            watchedKey = Settings.SpeakKey;
+            keyWatch.Down += BeginHoldSpeak;
+            keyWatch.Up += EndHoldSpeak;
+        }
+        else
+        {
+            Log.Debug("speak: key watch refused (input monitoring)");
+            Say(L.T("按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。"));
+            WaitForKeyPermission();
+        }
+        SpeakChanged?.Invoke();
+    }
+
+    private DispatcherTimer? keyPermissionWait;
+
+    /// Until 输入监控 is switched on: looks again every two seconds and tries once more when it is
+    /// (macOS usually lets the key be seen only after the app is reopened: it offers 退出并重新打开).
+    private void WaitForKeyPermission()
+    {
+        if (keyPermissionWait != null) return;
+        keyPermissionWait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        keyPermissionWait.Tick += (_, _) =>
+        {
+            if (Settings.SpeakEnabled && keyWatch == null && !MacKeyWatch.Allowed) return;
+            keyPermissionWait?.Stop();
+            keyPermissionWait = null;
+            if (!Settings.SpeakEnabled || keyWatch != null) return;
+            keyWatch = MacKeyWatch.Start(Settings.SpeakKey);
+            SpeakKeyBlocked = keyWatch == null;
+            if (keyWatch != null)
+            {
+                watchedKey = Settings.SpeakKey;
+                keyWatch.Down += BeginHoldSpeak;
+                keyWatch.Up += EndHoldSpeak;
+                Log.Debug("speak: key watch started after permission");
+            }
+            SpeakChanged?.Invoke();
+        };
+        keyPermissionWait.Start();
+    }
+
+    private volatile bool speakKeyDown;
+
+    public void BeginHoldSpeak()
+    {
+        speakKeyDown = true;
+        Ui(() => _ = PressSpeak());
+    }
+
+    public void EndHoldSpeak()
+    {
+        speakKeyDown = false;
+        Ui(() => Speak?.Release());
+    }
+
+    private async Task PressSpeak()
+    {
+        if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
+        if (MacPermissions.Microphone == MacPermission.NotAsked && !await Task.Run(MacPermissions.RequestMicrophone))
+        {
+            Say(L.T("会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。"));
+            return;
+        }
+        if (!speakKeyDown) return;
+        Speak?.Press();
+    }
+
+    private bool? virtualMicSeen;
+
+    /// BlackHole as last seen by a window. When it shows up while the app runs (installed, or Core
+    /// Audio restarted), the system mic is switched to it now, as Windows does after installing
+    /// VB-CABLE, not at the next start.
+    public void VirtualMicSeen(bool installed)
+    {
+        var was = virtualMicSeen;
+        virtualMicSeen = installed;
+        if (installed && was == false) ApplySpeakKey();
+    }
+
+    private int shutDown;
+
+    /// Once, whichever way the app quits.
     public void Shutdown()
     {
+        if (Interlocked.Exchange(ref shutDown, 1) == 1) return;
+        Log.Debug("app: shutting down");
         Sync.Dispose();
+        keyWatch?.Dispose();
+        try { Routing.Restore(); }
+        catch (Exception e) { Log.Debug($"routing: {e.Message}"); }
         if (IsListening) Meeting!.Stop();
         Store.Flush();
     }

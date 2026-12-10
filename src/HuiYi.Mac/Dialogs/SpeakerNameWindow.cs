@@ -9,6 +9,17 @@ namespace HuiYi.Mac;
 /// under the name that was clicked. Enter saves, Esc cancels; "" puts 发言人 N back.
 public sealed class SpeakerNameWindow : CardWindow<string>
 {
+    /// Under a name near the screen's edge: moved back inside its work area.
+    private void KeepOnScreen()
+    {
+        if (Screens.ScreenFromWindow(this) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var size = PixelSize.FromSize(Bounds.Size, screen.Scaling);
+        var x = Math.Clamp(Position.X, area.X, Math.Max(area.X, area.Right - size.Width));
+        var y = Math.Clamp(Position.Y, area.Y, Math.Max(area.Y, area.Bottom - size.Height));
+        if (x != Position.X || y != Position.Y) Position = new PixelPoint(x, y);
+    }
+
     /// `at`: where to open, in screen pixels (null: centred on `owner`).
     public static Task<string?> Ask(Window owner, PixelPoint? at, int number, string current) =>
         new SpeakerNameWindow(at, number, current, isNew: false).Ask(owner);
@@ -52,7 +63,21 @@ public sealed class SpeakerNameWindow : CardWindow<string>
         }
         body.Children.Add(buttons);
         SetBody(body, 16);
-        Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        Opened += (_, _) =>
+        {
+            // Off a real desktop (snapshots) there is no app to bring forward and nothing to leave.
+            if (TryGetPlatformHandle() is { HandleDescriptor: "NSWindow" })
+            {
+                KeepOnScreen();
+                // Opened from the live panel, the app isn't active: the card takes the keyboard anyway.
+                MacWindows.ActivateApp();
+                Activate();
+                // A click elsewhere puts it away, as on Windows.
+                Deactivated += (_, _) => { if (IsVisible) Finish(default); };
+            }
+            box.Focus();
+            box.SelectAll();
+        };
     }
 }
 

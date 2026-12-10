@@ -8,6 +8,7 @@ import ObjectiveC
 // layout), and the window server is told it prevents activation.
 
 private var allowKeyTag: UInt8 = 0
+private var originalClassTag: UInt8 = 0
 
 /// AvnPanel, plus: key only while allowed (a text box in use), never main. A click on a button then
 /// leaves the keyboard with the meeting app.
@@ -41,6 +42,9 @@ public func hy_window_make_panel(_ p: UnsafeMutableRawPointer) -> Int32 {
     if !w.isKind(of: NSPanel.self) {
         guard let base = NSClassFromString("AvnPanel"),
               class_getInstanceSize(base) == class_getInstanceSize(object_getClass(w)) else { return 0 }
+        let original: AnyClass = object_getClass(w)!
+        objc_setAssociatedObject(w, &originalClassTag, original, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        NSLog("HuiYi: panel from %@", NSStringFromClass(original))
         object_setClass(w, panelClass(base))
     }
     // A runtime subclass is invisible to Swift's `as?`; it is an NSPanel by construction.
@@ -56,6 +60,18 @@ public func hy_window_make_panel(_ p: UnsafeMutableRawPointer) -> Int32 {
         unsafeBitCast(panel.method(for: sel), to: Setter.self)(panel, sel, true)
     }
     return 1
+}
+
+/// Gives the window its own class back before it closes: AppKit releases a window as the class it
+/// was made with (the observers it registered then are removed on dealloc), and a quit that closes
+/// a swapped window crashed in -[NSWindow dealloc].
+@_cdecl("hy_window_unmake_panel")
+public func hy_window_unmake_panel(_ p: UnsafeMutableRawPointer) {
+    let w = window(p)
+    guard let original = objc_getAssociatedObject(w, &originalClassTag) as? AnyClass else { return }
+    objc_setAssociatedObject(w, &originalClassTag, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    w.styleMask.remove(.nonactivatingPanel)
+    object_setClass(w, original)
 }
 
 /// Lets the panel take the keyboard (1) while the user types in it, or gives it back (0).
@@ -85,7 +101,7 @@ public func hy_app_activate() {
     NSApp.activate(ignoringOtherApps: true)
 }
 
-/// Dock icon while a normal window is open (1), menu bar only (0).
+/// In the Dock (1), or the menu bar only (0).
 @_cdecl("hy_app_set_dock")
 public func hy_app_set_dock(_ on: Int32) {
     _ = NSApp.setActivationPolicy(on != 0 ? .regular : .accessory)

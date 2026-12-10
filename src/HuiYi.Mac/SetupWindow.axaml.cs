@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -8,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using HuiYi.Audio;
 using HuiYi.Localization;
+using HuiYi.Speak;
 using HuiYi.Speech;
 
 namespace HuiYi.Mac;
@@ -17,7 +19,7 @@ namespace HuiYi.Mac;
 public partial class SetupWindow : Window
 {
     private const string CustomModelTag = "__custom__";
-    private static readonly string[] StepNames = ["识别方式", "授权", "试听", "AI 服务"];
+    private static readonly string[] StepNames = ["识别方式", "授权", "试听", "AI 服务", "同声传译"];
     private readonly MacAppModel model;
     private readonly Control[] pages;
     private CancellationTokenSource? download;
@@ -34,7 +36,7 @@ public partial class SetupWindow : Window
     {
         this.model = model;
         InitializeComponent();
-        pages = [Page0, Page1, Page2, Page3];
+        pages = [Page0, Page1, Page2, Page3, Page4];
         if (model == null) return;
         L.Changed += LanguageChanged;
         UiText.Set(this, TitleProperty, () => L.F("{0} · 开始使用", L.T("会译")));
@@ -45,7 +47,11 @@ public partial class SetupWindow : Window
         model.Ai.Changed += () => Dispatcher.UIThread.Post(RenderKey);
         FillPresets();
         // Back from System Settings with a permission switched on: show it.
-        Activated += (_, _) => RenderPermissions();
+        Activated += (_, _) =>
+        {
+            RenderPermissions();
+            RenderVirtualMic();
+        };
         Closed += (_, _) =>
         {
             model.Subtitle -= OnSubtitle;
@@ -57,6 +63,7 @@ public partial class SetupWindow : Window
         RenderModels();
         RenderKey();
         RenderPermissions();
+        RenderVirtualMic();
         Go(0);
         if (!selectingRemote && !model.ModelsReady) _ = Download();
     }
@@ -575,6 +582,44 @@ public partial class SetupWindow : Window
     private void GetKey_Click(object? sender, RoutedEventArgs e) => MacWindows.Open(Chosen.KeyUrl);
 
     private void Back_Click(object? sender, RoutedEventArgs e) => Go(page - 1);
+
+    // MARK: 同声传译
+
+    /// BlackHole, there or not (installed while this window waited: seen when it comes back to the front).
+    private void RenderVirtualMic()
+    {
+        var installed = MacVirtualMic.Installed;
+        model.VirtualMicSeen(installed);
+        var reload = MacVirtualMic.NeedsReload;
+        UiText.Set(VirtualMicText, TextBlock.TextProperty, () => installed ? L.T("✓ 已安装 BlackHole 2ch 虚拟麦克风") : reload ? L.T("BlackHole 已安装，还没生效") : L.T("还没有虚拟麦克风"));
+        VirtualMicText.Foreground = installed ? Palette.OnAir : Palette.Ink;
+        UiText.Set(VirtualMicHelp, TextBlock.TextProperty, () => reload
+            ? L.F("系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。", MacVirtualMic.Reload)
+            : L.F("BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。", MacVirtualMic.Brew));
+        VirtualMicDownloadBtn.IsVisible = !reload;
+        UiText.Set(VirtualMicCopyBtn, ContentProperty, () => reload ? L.T("复制命令") : L.T("复制安装命令"));
+        VirtualMicHelp.IsVisible = !installed;
+        VirtualMicButtons.IsVisible = !installed;
+        var was = SpeakOn.Tag;
+        SpeakOn.Tag = "loading";
+        SpeakOn.IsChecked = model.Settings.SpeakEnabled;
+        SpeakOn.Tag = was;
+    }
+
+    private void VirtualMicDownload_Click(object? sender, RoutedEventArgs e) => MacWindows.Open(MacVirtualMic.Download);
+
+    private async void VirtualMicBrew_Click(object? sender, RoutedEventArgs e)
+    {
+        var command = MacVirtualMic.NeedsReload ? MacVirtualMic.Reload : MacVirtualMic.Brew;
+        if (Clipboard is { } clipboard) await clipboard.SetTextAsync(command);
+        model.Say(L.F("已复制：{0}", command));
+    }
+
+    private void Speak_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (model == null || SpeakOn.Tag is "loading") return;
+        model.SetSpeak(SpeakOn.IsChecked == true);
+    }
 
     private void Next_Click(object? sender, RoutedEventArgs e)
     {

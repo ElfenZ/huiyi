@@ -118,7 +118,8 @@ public partial class RecordsWindow : Window
     }
 
     private void Live_Click(object? sender, RoutedEventArgs e) => App.Instance.ShowLive();
-    private void Templates_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenTemplates();
+    private void Templates_Click(object? sender, RoutedEventArgs e) =>
+        App.Instance.OpenTemplates(selected is { } id ? model.TemplateFor(model.Store.Get(id)).Id : null);
     private void Glossary_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenGlossary();
     private void Settings_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenSettings();
 
@@ -173,6 +174,26 @@ public partial class RecordsWindow : Window
     private void Session_Selected(object? sender, SelectionChangedEventArgs e)
     {
         if (!refreshingList && e.AddedItems.Count > 0 && e.AddedItems[0] is SessionRow r && r.Id != selected) ShowDetail(r.Id, keepTab: false);
+    }
+
+    private async void Snip_Click(object? sender, RoutedEventArgs e)
+    {
+        if (selected is not { } id) return;
+        await model.Snip(id, Hide, () =>
+        {
+            Show();
+            Activate();
+        });
+        if (selected == id) ShowDetail(id, keepTab: true);
+    }
+
+    private async void Import_Click(object? sender, RoutedEventArgs e)
+    {
+        var window = new MediaImportWindow(model);
+        await window.ShowDialog(this);
+        if (window.ImportedId is not { } id) return;
+        Refresh();
+        ShowSession(id, notes: false);
     }
 
     /// Opens a meeting, as from the to-do centre or the panel's 查看纪要.
@@ -1052,15 +1073,14 @@ public partial class RecordsWindow : Window
     private void OpenRecording_Click(object? sender, RoutedEventArgs e) => LaunchRecording(reveal: false);
     private void RevealRecording_Click(object? sender, RoutedEventArgs e) => LaunchRecording(reveal: true);
 
-    private void LaunchRecording(bool reveal)
+    private async void LaunchRecording(bool reveal)
     {
         if (selected is not { } id) return;
         // The file may have been moved or removed since this meeting was shown.
         var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(id));
         ApplyAudioPath(path);
         if (path == null) return;
-        if (reveal) MacWindows.Reveal(path);
-        else MacWindows.Open(path);
+        if (!await MacWindows.TryOpen(path, reveal)) model.Say(L.T("无法打开本机录音，请检查文件和系统的默认播放器。"));
     }
 
     // MARK: Title

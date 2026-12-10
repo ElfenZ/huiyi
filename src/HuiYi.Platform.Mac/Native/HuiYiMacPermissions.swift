@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // System Audio Recording has no public API to ask whether it is allowed: the first tap simply waits
@@ -31,3 +32,11 @@ public func hy_audio_capture_request() -> Int32 {
     done.wait()
     return granted ? 1 : 0
 }
+
+/// Screen Recording, for 截取画面: 1 allowed, 0 not (yet).
+@_cdecl("hy_screen_capture_allowed")
+public func hy_screen_capture_allowed() -> Int32 { CGPreflightScreenCaptureAccess() ? 1 : 0 }
+
+/// Asks for Screen Recording: the system's prompt the first time, after that only the answer.
+@_cdecl("hy_screen_capture_request")
+public func hy_screen_capture_request() -> Int32 { CGRequestScreenCaptureAccess() ? 1 : 0 }

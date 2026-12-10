@@ -5,19 +5,20 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using HuiYi.Audio;
 using HuiYi.Localization;
+using HuiYi.Speak;
 using HuiYi.Speech;
 using HuiYi.Sync;
 
 namespace HuiYi.Mac;
 
-/// Settings (the Windows app's SettingsWindow), page for page: 字幕, AI 服务, 会议, 云同步, 通用.
-/// 同声传译 comes with phase 5; the meeting-app watch, launch at login and updates with phases 4 and
-/// 6 (docs/superpowers/plans/2026-12-10-mac-03-settings.md). Every page is built from the settings,
+/// Settings (the Windows app's SettingsWindow), page for page: 字幕, AI 服务, 同声传译, 会议, 云同步,
+/// 通用. The meeting-app watch, launch at login and updates come with phases 4 and 6
+/// (docs/superpowers/plans/2026-12-10-mac-03-settings.md). Every page is built from the settings,
 /// so a new interface language builds them again, on the same page.
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     /// The Windows app's tab numbers, which `App.OpenSettings` callers use.
-    public const int Subtitles = 0, AiServices = 1, Meetings = 3, Sync = 4, General = 5;
+    public const int Subtitles = 0, AiServices = 1, Interpreting = 2, Meetings = 3, Sync = 4, General = 5;
 
     private readonly MacAppModel model;
     private bool loading = true;
@@ -47,7 +48,14 @@ public sealed class SettingsWindow : Window
         Content = new DockPanel { Children = { tabBar, pageHost } };
 
         void OnLanguage() => Dispatcher.UIThread.Post(Rebuild);
-        void OnAi() => Dispatcher.UIThread.Post(() => { if (!closing) RenderKey(); });
+        void OnAi() => Dispatcher.UIThread.Post(() =>
+        {
+            if (closing) return;
+            RenderKey();
+            RenderVoiceClone();
+            RenderVoices();
+        });
+        void OnSpeak() => Dispatcher.UIThread.Post(RenderSpeakState);
         void OnState() => Dispatcher.UIThread.Post(() =>
         {
             if (closing) return;
@@ -64,11 +72,14 @@ public sealed class SettingsWindow : Window
         L.Changed += OnLanguage;
         model.Ai.Changed += OnAi;
         model.StateChanged += OnState;
+        model.SpeakChanged += OnSpeak;
         model.Voices.Changed += OnVoices;
         model.Glossary.Changed += OnGlossary;
         Activated += (_, _) =>
         {
             _ = RefreshMics();
+            MacVoices.Refresh();
+            RenderVoices();
             RenderVoiceLibraryCount();
             RenderModels();
             RenderSyncStatus();
@@ -79,17 +90,21 @@ public sealed class SettingsWindow : Window
             L.Changed -= OnLanguage;
             model.Ai.Changed -= OnAi;
             model.StateChanged -= OnState;
+            model.SpeakChanged -= OnSpeak;
             model.Voices.Changed -= OnVoices;
             model.Glossary.Changed -= OnGlossary;
             modelDownloadCts?.Cancel();
+            FlushCloneVoiceId();
+            StopAndDisposeRecorder();
+            try { voiceCloneCts?.Cancel(); } catch (ObjectDisposedException) { }
         };
         Rebuild();
     }
 
-    /// Opens one page (a Windows tab number; 同声传译 shows 字幕 until it comes to the Mac).
+    /// Opens one page (a Windows tab number).
     public void ShowPage(int tab)
     {
-        page = tab is AiServices or Meetings or Sync or General ? tab : Subtitles;
+        page = tab is AiServices or Interpreting or Meetings or Sync or General ? tab : Subtitles;
         RenderTabs();
         pageHost.Content = pages.GetValueOrDefault(page);
     }
@@ -102,6 +117,7 @@ public sealed class SettingsWindow : Window
         pages.Clear();
         pages[Subtitles] = Scroll(BuildSubtitles());
         pages[AiServices] = Scroll(BuildAi());
+        pages[Interpreting] = Scroll(BuildInterpreting());
         pages[Meetings] = Scroll(BuildMeetings());
         pages[Sync] = Scroll(BuildSync());
         pages[General] = Scroll(BuildGeneral());
@@ -113,7 +129,7 @@ public sealed class SettingsWindow : Window
     private void RenderTabs()
     {
         tabs.Children.Clear();
-        foreach (var (tab, name) in new[] { (Subtitles, "字幕"), (AiServices, "AI 服务"), (Meetings, "会议"), (Sync, "云同步"), (General, "通用") })
+        foreach (var (tab, name) in new[] { (Subtitles, "字幕"), (AiServices, "AI 服务"), (Interpreting, "同声传译"), (Meetings, "会议"), (Sync, "云同步"), (General, "通用") })
         {
             var button = new RadioButton { Classes = { "tab" }, Content = L.T(name), GroupName = "settings-page", IsChecked = tab == page, Padding = new Thickness(16, 5) };
             button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true && page != tab) ShowPage(tab); };
@@ -353,8 +369,12 @@ public sealed class SettingsWindow : Window
             Log.Debug($"settings: inputs {e.GetType().Name}");
             return;
         }
+        // BlackHole too, now: installed while the window was open.
+        RenderVirtualMic();
+        FillSpeakMics(inputs);
         if (listenMicBox == null || listenMicBox.IsDropDownOpen) return;
-        Fill(listenMicBox, [("", L.T("自动（系统麦克风）")), .. inputs.Select(d => (d.Id, d.Name))], model.Settings.ListenMicId ?? "");
+        Fill(listenMicBox, [("", L.T("自动（系统麦克风）")), .. inputs.Where(d => !MacVirtualMic.IsVirtual(d.Name)).Select(d => (d.Id, d.Name))],
+            model.Settings.ListenMicId ?? "");
     }
 
     private void RenderGlossaryHelp()
@@ -1076,13 +1096,18 @@ public sealed class SettingsWindow : Window
         var action = Combo([("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], s.SilenceEnd.ToString(),
             tag => { s.SilenceEnd = Enum.TryParse<MeetingEndWatch.Silence>(tag, out var v) ? v : MeetingEndWatch.Silence.Prompt; Save(); }, 130);
         var end = Panel(Overline(L.T("自动结束")),
-            Row(L.T("没人说话超过"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { minutes, action } }, 0));
+            Switch(L.T("会议软件挂断后，自动结束本场记录"), s.FollowMeetingApps, on => { s.FollowMeetingApps = on; Save(); }),
+            Helper(L.T("识别 Zoom、Teams、腾讯会议、飞书、钉钉、Webex 等：它们不再占用麦克风，就当作会议结束。")),
+            Row(L.T("没人说话超过"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { minutes, action } }, 12));
+        var detect = Panel(Overline(L.T("开会检测提醒")),
+            Switch(L.T("检测到会议软件通话时，提醒我开始记录"), s.MeetingDetectPrompt, on => { s.MeetingDetectPrompt = on; Save(); }),
+            Helper(L.T("当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。")));
         var audio = Panel(Overline(L.T("本机录音回听")),
             Switch(L.T("会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）"), s.KeepAudio, on => { s.KeepAudio = on; Save(); }),
             Helper(L.T("录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。")),
             Row(L.T("录音自动清理"), Combo([("7", L.T("7 天后自动清理")), ("30", L.T("30 天后自动清理")), ("90", L.T("90 天后自动清理")), ("0", L.T("不自动清理"))],
                 s.AudioRetentionDays.ToString(), tag => { s.AudioRetentionDays = int.TryParse(tag, out var d) ? d : 30; Save(); }, 160), 10));
-        return Pages(end, audio);
+        return Pages(end, detect, audio);
     }
 
     // MARK: 云同步
@@ -1397,6 +1422,16 @@ public sealed class SettingsWindow : Window
                     Dispatcher.UIThread.Post(() => L.SetLanguage(tag));
                 }, 210), 0),
             Helper(L.T("切换后立即生效。字幕和纪要语言可分别设置。")));
+        // The switch reads the launch agent itself: it can be removed in System Settings › Login Items too.
+        var inBundle = MacLoginItem.AppPath() != null;
+        var login = Switch(L.T("登录 Mac 后自动启动"), MacLoginItem.Enabled, on =>
+        {
+            s.LaunchAtLogin = MacLoginItem.Set(on) && on;
+            Save();
+        });
+        login.IsEnabled = inBundle;
+        var startup = Panel(Overline(L.T("启动")), login,
+            Helper(inBundle ? L.T("登录后在菜单栏待命，不打开窗口。") : L.T("当前不是安装版（开发版），不能开机自启。")));
         modelState = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
         RenderModelState();
         var data = Panel(Overline(L.T("本机模型与数据")), modelState,
@@ -1409,11 +1444,17 @@ public sealed class SettingsWindow : Window
         var github = Btn(L.T("GitHub 开源仓库 ↗"), "ghost", () => MacWindows.Open(ReleaseCheck.RepoUrl));
         github.HorizontalAlignment = HorizontalAlignment.Left;
         github.Margin = new Thickness(-6, 4, 0, 0);
+        // No auto-update on the Mac yet: the release page has the new disk image, signed with the same
+        // certificate, so installing over the old copy keeps the permissions.
+        var releases = Btn(L.T("前往发布页下载"), "ghost", () => MacWindows.Open(ReleaseCheck.ReleasesPageUrl));
+        releases.HorizontalAlignment = HorizontalAlignment.Left;
+        releases.Margin = new Thickness(-6, 4, 0, 0);
         var about = Panel(Overline(L.T("版本与更新")),
             new TextBlock { Text = $"{Brand.Name} {version}", FontSize = 13 },
-            Helper(L.T("当前不是安装版（开发版），不能自动更新。")),
-            github);
-        return Pages(language, data, about,
+            Helper(inBundle ? L.T("Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。")
+                : L.T("当前不是安装版（开发版），不能自动更新。")),
+            inBundle ? releases : github);
+        return Pages(language, startup, data, about,
             new TextBlock { Classes = { "helper" }, Margin = new Thickness(2, 0, 0, 0), Text = L.T("语音识别与发言人区分都在本机完成。开源组件与许可见安装目录里的 NOTICE。") });
     }
 

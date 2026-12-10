@@ -68,6 +68,9 @@ internal static unsafe partial class MacNative
     internal static partial int hy_window_make_panel(IntPtr window);
 
     [LibraryImport(Lib)]
+    internal static partial void hy_window_unmake_panel(IntPtr window);
+
+    [LibraryImport(Lib)]
     internal static partial void hy_window_allow_key(IntPtr window, int on);
 
     [LibraryImport(Lib)]
@@ -84,6 +87,18 @@ internal static unsafe partial class MacNative
 
     [LibraryImport(Lib)]
     internal static partial IntPtr hy_preferred_languages();
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_mic_users();
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_screen_capture_allowed();
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_screen_capture_request();
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int hy_media_to_wav16k(string source, string target);
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial IntPtr hy_player_open(string path);
@@ -116,6 +131,49 @@ internal static unsafe partial class MacNative
         try { return Marshal.PtrToStringUTF8(p); }
         finally { hy_free(p); }
     }
+
+    // 同声传译 (Native/HuiYiMacSpeak.swift).
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial IntPtr hy_out_open(string? uid, int rate);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_out_push(IntPtr handle, short* samples, int frames);
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_out_pending(IntPtr handle);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_out_close(IntPtr handle);
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_virtual_mic_uid();
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_default_input_uid();
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int hy_set_default_input(string uid);
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_tts_voices_json();
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial short* hy_tts_synthesize(string text, string? voiceId, string language, out int frames);
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_listen_permission();
+
+    [LibraryImport(Lib)]
+    internal static partial int hy_listen_request();
+
+    [LibraryImport(Lib)]
+    internal static partial IntPtr hy_key_watch_start(int keycode, ulong mask, delegate* unmanaged[Cdecl]<int, IntPtr, void> callback, IntPtr ctx);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_key_watch_set(IntPtr handle, int keycode, ulong mask);
+
+    [LibraryImport(Lib)]
+    internal static partial void hy_key_watch_stop(IntPtr handle);
 
     /// An OSStatus as macOS prints it: four characters when it is a code like 'nope', else the number.
     internal static string Status(int status)

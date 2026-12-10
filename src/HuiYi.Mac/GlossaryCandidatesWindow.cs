@@ -39,6 +39,7 @@ public sealed class GlossaryCandidatesWindow : Window
         UiText.Set(ignore, ContentControl.ContentProperty, () => L.T("忽略所选"));
         ignore.Click += (_, _) => Ignore();
         add.Click += (_, _) => AddPicked();
+        add.IsDefault = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Margin = new Thickness(0, 14, 0, 0), Children = { ignore, add } };
         DockPanel.SetDock(buttons, Dock.Bottom);
 

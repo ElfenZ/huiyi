@@ -13,6 +13,8 @@ using HuiYi.Speech;
 //   huiyi-cli both <audio> [target]        the app's source: the Mac and the microphone, file played aloud
 //   huiyi-cli mics                         microphones, the default marked
 //   huiyi-cli permissions                  where the user stands on the microphone
+//   huiyi-cli import <file|link>           导入音视频: a file or video link recognized as the app imports it
+//   huiyi-cli micusers                     meeting apps in a call (开会检测)
 // Audio of any kind macOS reads (afconvert). loopback, mic and both need permission: run them from
 // Terminal (macOS asks for it), or through scripts/mac-cli.sh, which wraps the CLI in an app.
 Console.OutputEncoding = Encoding.UTF8;
@@ -59,12 +61,38 @@ switch (cmd)
     case "permissions":
         Console.WriteLine($"microphone: {MacPermissions.Microphone}");
         break;
+    case "import":
+    {
+        var input = args[1];
+        string? dir = null;
+        if (input.Contains("://"))
+        {
+            dir = Path.Combine(Path.GetTempPath(), "huiyi-cli-import-" + Guid.NewGuid().ToString("N"));
+            var got = await MacVideoDownload.Download(input, dir, CancellationToken.None);
+            Console.WriteLine($"downloaded: {got.Title} ({Path.GetExtension(got.Path)})");
+            input = got.Path;
+        }
+        try
+        {
+            using var rec = new Recognizer(models, threads: asrThreads, model: asrModel, language: asrLang);
+            var w = Stopwatch.StartNew();
+            var session = await MacMediaImport.Recognize(input, rec, models, false, null, CancellationToken.None);
+            foreach (var line in session.Lines) Console.WriteLine($"{line.T,7:F1}  {line.Src}");
+            Console.WriteLine($"{session.Lines.Count} lines, {(session.EndedAt - session.StartedAt)?.TotalSeconds:F1} s in {w.ElapsedMilliseconds} ms");
+        }
+        finally { if (dir != null) Directory.Delete(dir, true); }
+        break;
+    }
+    case "micusers":
+        foreach (var (k, v) in MacMicUsers.InCall()) Console.WriteLine($"{v} ({k})");
+        Console.WriteLine("done");
+        break;
     case "mics":
         foreach (var d in MacAudioDevices.Inputs())
             Console.WriteLine($"{(d.IsDefault ? "*" : " ")} {d.Name}  {d.Id}{(MacAudioDevices.IsStuck(d.Id) == true ? "  STUCK (sudo killall coreaudiod)" : "")}");
         break;
     default:
-        Console.WriteLine("usage: models | transcribe <f> | listen <f> [target] | loopback <f> [target] | mic [seconds] | both <f> [target] | mics | permissions");
+        Console.WriteLine("usage: models | transcribe <f> | listen <f> [target] | loopback <f> [target] | mic [seconds] | both <f> [target] | mics | permissions | import <file|link> | micusers");
         break;
 }
 

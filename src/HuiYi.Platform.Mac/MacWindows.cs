@@ -9,6 +9,12 @@ public static class MacWindows
     /// keyboard with it. False when it could not be made one (it then floats as a normal window).
     public static bool MakePanel(IntPtr nsWindow) => nsWindow != IntPtr.Zero && MacNative.hy_window_make_panel(nsWindow) == 1;
 
+    /// Back to the window's own class, before it closes (see hy_window_unmake_panel).
+    public static void UnmakePanel(IntPtr nsWindow)
+    {
+        if (nsWindow != IntPtr.Zero) MacNative.hy_window_unmake_panel(nsWindow);
+    }
+
     /// Lets the panel take the keyboard while the user types in it (a text box), or gives it back.
     public static void AllowKey(IntPtr nsWindow, bool on)
     {
@@ -51,6 +57,27 @@ public static class MacWindows
 
     /// The file selected in a Finder window (Windows' explorer /select).
     public static void Reveal(string path) => RunOpen("-R", path);
+
+    /// Open or Reveal, and whether it worked (`open` fails when no app opens the file).
+    public static async Task<bool> TryOpen(string path, bool reveal)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { UseShellExecute = false, RedirectStandardError = true };
+            if (reveal) start.ArgumentList.Add("-R");
+            start.ArgumentList.Add(path);
+            using var p = System.Diagnostics.Process.Start(start);
+            if (p == null) return false;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await p.WaitForExitAsync(cts.Token);
+            return p.ExitCode == 0;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
+        {
+            Log.Debug($"open: failed {e.GetType().Name}");
+            return false;
+        }
+    }
 
     private static void RunOpen(params string[] args)
     {

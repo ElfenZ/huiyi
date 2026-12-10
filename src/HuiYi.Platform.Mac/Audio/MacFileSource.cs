@@ -5,7 +5,7 @@ using HuiYi.Localization;
 namespace HuiYi.Audio;
 
 /// Any audio file macOS reads, as 16 kHz mono in 100 ms chunks: the Mac version of the Windows
-/// FileSource. macOS's own afconvert decodes it to a temporary WAV first. `realTime`: paced like
+/// FileSource. Decoded to a temporary WAV first (MacMediaDecoder). `realTime`: paced like
 /// live audio (the developer --feed switch), else as fast as it decodes.
 public sealed class MacFileSource(string path, bool realTime = true) : IFiniteAudioSource
 {
@@ -64,19 +64,7 @@ public sealed class MacFileSource(string path, bool realTime = true) : IFiniteAu
 
     public void Dispose() => Stop();
 
-    private static string ToWav16k(string path)
-    {
-        var wav = Path.Combine(Path.GetTempPath(), $"huiyi-{Guid.NewGuid():N}.wav");
-        using var p = Process.Start(new ProcessStartInfo("/usr/bin/afconvert")
-        {
-            ArgumentList = { "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", path, wav },
-            RedirectStandardError = true, UseShellExecute = false,
-        })!;
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidDataException(error.Trim());
-        return wav;
-    }
+    private static string ToWav16k(string path) => MacMediaDecoder.ToWav16k(path);
 
     /// afconvert writes a plain RIFF: the data chunk's offset and length.
     private static (int Offset, int Length) DataChunk(byte[] bytes)

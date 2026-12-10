@@ -4832,4 +4832,124 @@
   <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
     <value>默認關閉，只顯示原文。開會時也可以在實時面板右上角或選單列選單里隨時打開。</value>
   </data>
+  <data name="BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。" xml:space="preserve">
+    <value>BlackHole 是免費開源的虛擬音效卡：到官網下載安裝，或在「終端機」裡執行 {0}。</value>
+  </data>
+  <data name="{0}（增强）" xml:space="preserve">
+    <value>{0}（增強）</value>
+  </data>
+  <data name="{0}（高级）" xml:space="preserve">
+    <value>{0}（進階）</value>
+  </data>
+  <data name="✓ 已安装 BlackHole 2ch 虚拟麦克风" xml:space="preserve">
+    <value>✓ 已安裝 BlackHole 2ch 虛擬麥克風</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。" xml:space="preserve">
+    <value>會譯沒有使用麥克風的權限：請在「系統設定 › 隱私權與安全性 › 麥克風」裡允許會譯。</value>
+  </data>
+  <data name="去官网下载 ↗" xml:space="preserve">
+    <value>到官網下載 ↗</value>
+  </data>
+  <data name="右 Command" xml:space="preserve">
+    <value>右 Command</value>
+  </data>
+  <data name="右 Option" xml:space="preserve">
+    <value>右 Option</value>
+  </data>
+  <data name="同声传译打开后，播报会从 BlackHole 送进会议。" xml:space="preserve">
+    <value>同步口譯開啟後，播報會從 BlackHole 送進會議。</value>
+  </data>
+  <data name="同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。" xml:space="preserve">
+    <value>同步口譯要靠它把譯好的聲音送進會議。BlackHole 是免費開源的虛擬音效卡：到官網下載安裝，或在「終端機」裡執行 {0}。裝好後回到這裡會自動識別。</value>
+  </data>
+  <data name="同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译" xml:space="preserve">
+    <value>同步口譯：按鍵需要「輸入監控」權限（設定 › 同步口譯）；也可以在下面打字轉譯</value>
+  </data>
+  <data name="在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。" xml:space="preserve">
+    <value>在「系統設定 › 輔助使用 › 朗讀內容 › 系統語音 › 管理語音」裡加入{0}語音（免費，約幾十到幾百 MB），裝好後重新打開設定就能選、能試聽。</value>
+  </data>
+  <data name="复制安装命令" xml:space="preserve">
+    <value>複製安裝指令</value>
+  </data>
+  <data name="已复制：{0}" xml:space="preserve">
+    <value>已複製：{0}</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。" xml:space="preserve">
+    <value>已開啟「我的聲音」。如需離線備援，可在「系統設定 › 輔助使用 › 朗讀內容 › 系統語音」裡加入{0}語音。</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。" xml:space="preserve">
+    <value>已開啟「我的聲音」：雲端音色無法使用時，自動改用此系統{0}語音。</value>
+  </data>
+  <data name="当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。" xml:space="preserve">
+    <value>目前使用螞蟻百靈：{0}預設用 Ming 合成；選一個系統語音則改用它。</value>
+  </data>
+  <data name="打开同声传译时，自动把系统麦克风切到 BlackHole" xml:space="preserve">
+    <value>開啟同步口譯時，自動把系統麥克風切到 BlackHole</value>
+  </data>
+  <data name="打开系统设置 ↗" xml:space="preserve">
+    <value>打開系統設定 ↗</value>
+  </data>
+  <data name="按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。" xml:space="preserve">
+    <value>按住右 Option 說話，放開後自動譯成對方的語言，透過虛擬麥克風播報進會議。開啟後會譯會把系統麥克風切到虛擬麥克風，會議軟體的麥克風用「預設」即可。</value>
+  </data>
+  <data name="按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>按住說話需要「輸入監控」權限：請在「系統設定 › 隱私權與安全性 › 輸入監控」裡打開會譯，然後重新打開會譯。</value>
+  </data>
+  <data name="播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。" xml:space="preserve">
+    <value>播報{0}時使用的系統語音。「增強」「進階」語音更自然，可以在系統設定裡下載。</value>
+  </data>
+  <data name="第 5 步 · 同声传译（可跳过）" xml:space="preserve">
+    <value>第 5 步 · 同步口譯（可跳過）</value>
+  </data>
+  <data name="系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加" xml:space="preserve">
+    <value>系統裡沒有{0}語音，這句沒有播報：在「系統設定 › 輔助使用 › 朗讀內容 › 系統語音」裡加入</value>
+  </data>
+  <data name="系统麦克风现在是 BlackHole，播报会送进会议。" xml:space="preserve">
+    <value>系統麥克風現在是 BlackHole，播報會送進會議。</value>
+  </data>
+  <data name="试听失败：没能打开扬声器" xml:space="preserve">
+    <value>試聽失敗：沒能打開揚聲器</value>
+  </data>
+  <data name="还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装" xml:space="preserve">
+    <value>還沒裝虛擬麥克風（BlackHole 2ch），先在設定 › 同步口譯裡安裝</value>
+  </data>
+  <data name="还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>還看不到按鍵：請在「系統設定 › 隱私權與安全性 › 輸入監控」裡打開會譯，然後重新打開會譯。</value>
+  </data>
+  <data name="这台 Mac 还没有{0}语音" xml:space="preserve">
+    <value>這台 Mac 還沒有{0}語音</value>
+  </data>
+  <data name="BlackHole 已安装，还没生效" xml:space="preserve">
+    <value>BlackHole 已安裝，還沒生效</value>
+  </data>
+  <data name="系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。" xml:space="preserve">
+    <value>系統的音訊服務還沒載入它：在「終端機」裡執行 {0}（或重新開機），再回到這裡就能識別。</value>
+  </data>
+  <data name="复制命令" xml:space="preserve">
+    <value>複製指令</value>
+  </data>
+  <data name="同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑" xml:space="preserve">
+    <value>同步口譯：BlackHole 還沒生效，在「終端機」裡執行 {0} 或重新開機</value>
+  </data>
+  <data name="全选" xml:space="preserve">
+    <value>全選</value>
+  </data>
+  <data name="这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试" xml:space="preserve">
+    <value>這種格式需要 FFmpeg 才能讀取：在「終端機」裡執行 brew install ffmpeg 後再試</value>
+  </data>
+  <data name="截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>擷取畫面需要「螢幕與系統錄音」權限：請在「系統設定 › 隱私權與安全性 › 螢幕與系統錄音」裡開啟會譯，然後重新開啟會譯。</value>
+  </data>
+  <data name="登录 Mac 后自动启动" xml:space="preserve">
+    <value>登入 Mac 後自動啟動</value>
+  </data>
+  <data name="登录后在菜单栏待命，不打开窗口。" xml:space="preserve">
+    <value>登入後在選單列待命，不開啟視窗。</value>
+  </data>
+  <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
+    <value>目前不是安裝版（開發版），不能開機自啟。</value>
+  </data>
+  <data name="Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。" xml:space="preserve">
+    <value>Mac 版暫不支援自動更新：新版本到發布頁下載，拖進「應用程式」取代舊版即可，已授予的權限不用重新開啟。</value>
+  </data>
 </root>

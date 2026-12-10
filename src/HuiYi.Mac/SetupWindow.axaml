@@ -141,6 +141,24 @@
                         <TextBlock x:Name="KeyText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </DockPanel>
                 </StackPanel>
+                <!-- 5: 同声传译 -->
+                <StackPanel x:Name="Page4" IsVisible="False">
+                    <TextBlock Text="{local:Loc '第 5 步 · 同声传译（可跳过）'}" Classes="overline"/>
+                    <TextBlock Text="{local:Loc 让对方听懂你说的话}" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock Classes="helper" FontSize="13" Margin="0,8,0,0"
+                               Text="{local:Loc '按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。'}"/>
+                    <Border Classes="panel" Background="#F5F6FA" BorderThickness="0" Margin="0,22,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="VirtualMicText" FontSize="13" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="VirtualMicHelp" Classes="helper" Margin="0,4,0,0"/>
+                            <StackPanel x:Name="VirtualMicButtons" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                                <Button x:Name="VirtualMicDownloadBtn" Classes="primary" Content="{local:Loc '去官网下载 ↗'}" Click="VirtualMicDownload_Click"/>
+                                <Button x:Name="VirtualMicCopyBtn" Content="{local:Loc 复制安装命令}" Click="VirtualMicBrew_Click"/>
+                            </StackPanel>
+                            <CheckBox x:Name="SpeakOn" Classes="switch" Content="{local:Loc 打开同声传译}" Margin="0,12,0,0" IsCheckedChanged="Speak_Changed"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </DockPanel>
     </Grid>

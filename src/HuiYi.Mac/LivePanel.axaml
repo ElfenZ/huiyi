@@ -7,7 +7,7 @@
         Foreground="#E8EAF2">
     <!-- The Windows app's NotesWindow.xaml: header, end banner, tabs, transcript / notes, ready view. -->
     <Border Background="#1B1E2B" CornerRadius="10" BorderBrush="#2E3346" BorderThickness="1">
-        <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
             <!-- Header: drag to move. Two columns so the state never runs under the buttons. -->
             <Grid x:Name="Header" Grid.Row="0" Background="Transparent" Margin="16,12,10,10" ColumnDefinitions="*,Auto">
                 <StackPanel x:Name="HeaderLeft" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
@@ -78,6 +78,10 @@
                             <RadioButton x:Name="TabNotes" Classes="seg" Content="{local:Loc 纪要}" GroupName="tab" IsCheckedChanged="Tab_Checked"/>
                         </StackPanel>
                     </Border>
+                    <Button x:Name="SnipBtn" Classes="nightIcon" Margin="6,0,0,0" Width="28" Height="26" Padding="0" IsVisible="False"
+                            ToolTip.Tip="{local:Loc 截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要}" Click="Snip_Click">
+                        <ContentControl x:Name="SnipIcon" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
                     <Button x:Name="ScratchpadBtn" Classes="nightIcon" Margin="6,0,0,0" Width="28" Height="26" Padding="0" IsVisible="False"
                             ToolTip.Tip="{local:Loc 随手记：记下重点或待确认事项，AI 生成纪要时优先纳入}" Click="Scratchpad_Click">
                         <Grid Width="22" Height="20">
@@ -98,7 +102,8 @@
                                         <Rectangle Fill="{Binding WhoBrush}" RadiusX="1.5" RadiusY="1.5"/>
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="11" FontWeight="SemiBold" Cursor="Hand"
+                                                           Background="Transparent" ToolTip.Tip="{local:Loc 点击修正这句的发言人或改名}" PointerReleased="Who_Click"/>
                                                 <TextBlock Text="{Binding Time}" Foreground="#5F6578" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding StarGlyph}" Foreground="{Binding StarBrushNight}" Opacity="{Binding StarOpacity}"
                                                            FontSize="12" Margin="8,0,0,0" Cursor="Hand" VerticalAlignment="Center" Background="Transparent"
@@ -174,8 +179,21 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            <!-- 同声传译: what the hold-to-speak key is doing, and a line to type something to say. -->
+            <StackPanel x:Name="SpeakSection" Grid.Row="4" Margin="12,0,12,12" IsVisible="False">
+                <Border Padding="10,7" CornerRadius="6" Background="#252939">
+                    <DockPanel>
+                        <Ellipse x:Name="SpeakDot" Width="7" Height="7" Fill="#8E94A8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SpeakText" FontSize="12" Foreground="#B8BDCD" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+                </Border>
+                <DockPanel x:Name="SpeakInputBar" Margin="0,8,0,0">
+                    <Button x:Name="SpeakSendBtn" DockPanel.Dock="Right" Classes="primary" Content="{local:Loc 转译}" Padding="14,5" Margin="8,0,0,0" Click="SpeakSend_Click"/>
+                    <TextBox x:Name="SpeakInput" Classes="night" PlaceholderText="{local:Loc 输入文字，转译后播报给对方…}"/>
+                </DockPanel>
+            </StackPanel>
             <!-- Resize from the corner: three faint dots. -->
-            <Grid x:Name="Grip" Grid.Row="3" Width="16" Height="16" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            <Grid x:Name="Grip" Grid.Row="3" Grid.RowSpan="2" Width="16" Height="16" Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                   Margin="0,0,3,3" Cursor="BottomRightCorner">
                 <Ellipse Width="2.5" Height="2.5" Fill="#5F6578" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2"/>
                 <Ellipse Width="2.5" Height="2.5" Fill="#5F6578" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,7,2"/>

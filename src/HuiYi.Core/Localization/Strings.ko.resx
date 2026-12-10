@@ -4832,4 +4832,124 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
     <value>기본적으로 꺼져 있어 원문만 표시합니다. 회의 중에도 실시간 패널 오른쪽 위나 메뉴 막대 메뉴에서 언제든 켤 수 있습니다.</value>
   </data>
+  <data name="BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。" xml:space="preserve">
+    <value>BlackHole은 무료 오픈 소스 가상 오디오 장치입니다. 공식 사이트에서 다운로드하거나 「터미널」에서 {0}을(를) 실행하세요.</value>
+  </data>
+  <data name="{0}（增强）" xml:space="preserve">
+    <value>{0}(향상됨)</value>
+  </data>
+  <data name="{0}（高级）" xml:space="preserve">
+    <value>{0}(프리미엄)</value>
+  </data>
+  <data name="✓ 已安装 BlackHole 2ch 虚拟麦克风" xml:space="preserve">
+    <value>✓ BlackHole 2ch 가상 마이크가 설치됨</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。" xml:space="preserve">
+    <value>HuiYi에 마이크 사용 권한이 없습니다. 「시스템 설정 › 개인정보 보호 및 보안 › 마이크」에서 HuiYi를 허용하세요.</value>
+  </data>
+  <data name="去官网下载 ↗" xml:space="preserve">
+    <value>공식 사이트에서 다운로드 ↗</value>
+  </data>
+  <data name="右 Command" xml:space="preserve">
+    <value>오른쪽 Command</value>
+  </data>
+  <data name="右 Option" xml:space="preserve">
+    <value>오른쪽 Option</value>
+  </data>
+  <data name="同声传译打开后，播报会从 BlackHole 送进会议。" xml:space="preserve">
+    <value>동시통역을 켜면 음성이 BlackHole을 통해 회의로 전달됩니다.</value>
+  </data>
+  <data name="同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。" xml:space="preserve">
+    <value>동시통역은 번역된 음성을 회의로 보내기 위해 이것이 필요합니다. BlackHole은 무료 오픈 소스 가상 오디오 장치입니다. 공식 사이트에서 다운로드하거나 「터미널」에서 {0}을(를) 실행하세요. 설치 후 여기로 돌아오면 자동으로 인식됩니다.</value>
+  </data>
+  <data name="同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译" xml:space="preserve">
+    <value>동시통역: 키를 쓰려면 「입력 모니터링」 권한이 필요합니다(설정 › 동시통역). 아래에 입력해 번역할 수도 있습니다</value>
+  </data>
+  <data name="在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。" xml:space="preserve">
+    <value>「시스템 설정 › 손쉬운 사용 › 읽기 및 말하기 › 시스템 음성 › 음성 관리」에서 {0} 음성을 추가하세요(무료, 수십~수백 MB). 추가한 뒤 설정을 다시 열면 선택하고 미리 들을 수 있습니다.</value>
+  </data>
+  <data name="复制安装命令" xml:space="preserve">
+    <value>설치 명령 복사</value>
+  </data>
+  <data name="已复制：{0}" xml:space="preserve">
+    <value>복사됨: {0}</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。" xml:space="preserve">
+    <value>「내 목소리」가 켜져 있습니다. 오프라인 대비용으로 「시스템 설정 › 손쉬운 사용 › 읽기 및 말하기 › 시스템 음성」에서 {0} 음성을 추가할 수 있습니다.</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。" xml:space="preserve">
+    <value>「내 목소리」가 켜져 있습니다. 클라우드 음성을 쓸 수 없을 때는 이 시스템 {0} 음성으로 자동 전환됩니다.</value>
+  </data>
+  <data name="当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。" xml:space="preserve">
+    <value>현재 Ant Ling 사용 중: {0}은(는) 기본으로 Ming으로 합성합니다. 시스템 음성을 선택하면 그것을 사용합니다.</value>
+  </data>
+  <data name="打开同声传译时，自动把系统麦克风切到 BlackHole" xml:space="preserve">
+    <value>동시통역을 켜면 시스템 마이크를 BlackHole로 자동 전환</value>
+  </data>
+  <data name="打开系统设置 ↗" xml:space="preserve">
+    <value>시스템 설정 열기 ↗</value>
+  </data>
+  <data name="按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。" xml:space="preserve">
+    <value>오른쪽 Option을 누른 채 말하고 떼면 상대방 언어로 번역되어 가상 마이크를 통해 회의에 재생됩니다. 켜면 HuiYi가 시스템 마이크를 가상 마이크로 바꾸므로 회의 앱의 마이크는 「기본값」으로 두면 됩니다.</value>
+  </data>
+  <data name="按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>눌러서 말하기에는 「입력 모니터링」 권한이 필요합니다. 「시스템 설정 › 개인정보 보호 및 보안 › 입력 모니터링」에서 HuiYi를 켠 뒤 HuiYi를 다시 여세요.</value>
+  </data>
+  <data name="播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。" xml:space="preserve">
+    <value>{0}을(를) 읽을 때 사용하는 시스템 음성입니다. 「향상됨」「프리미엄」 음성이 더 자연스러우며 시스템 설정에서 다운로드할 수 있습니다.</value>
+  </data>
+  <data name="第 5 步 · 同声传译（可跳过）" xml:space="preserve">
+    <value>5단계 · 동시통역(건너뛰기 가능)</value>
+  </data>
+  <data name="系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加" xml:space="preserve">
+    <value>시스템에 {0} 음성이 없어 읽지 않았습니다. 「시스템 설정 › 손쉬운 사용 › 읽기 및 말하기 › 시스템 음성」에서 추가하세요</value>
+  </data>
+  <data name="系统麦克风现在是 BlackHole，播报会送进会议。" xml:space="preserve">
+    <value>시스템 마이크가 지금 BlackHole입니다. 음성이 회의로 전달됩니다.</value>
+  </data>
+  <data name="试听失败：没能打开扬声器" xml:space="preserve">
+    <value>미리 듣기 실패: 스피커를 열 수 없습니다</value>
+  </data>
+  <data name="还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装" xml:space="preserve">
+    <value>가상 마이크(BlackHole 2ch)가 아직 없습니다. 먼저 설정 › 동시통역에서 설치하세요</value>
+  </data>
+  <data name="还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>아직 키를 감지할 수 없습니다. 「시스템 설정 › 개인정보 보호 및 보안 › 입력 모니터링」에서 HuiYi를 켠 뒤 HuiYi를 다시 여세요.</value>
+  </data>
+  <data name="这台 Mac 还没有{0}语音" xml:space="preserve">
+    <value>이 Mac에는 아직 {0} 음성이 없습니다</value>
+  </data>
+  <data name="BlackHole 已安装，还没生效" xml:space="preserve">
+    <value>BlackHole이 설치되었지만 아직 적용되지 않았습니다</value>
+  </data>
+  <data name="系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。" xml:space="preserve">
+    <value>시스템 오디오 서비스가 아직 불러오지 않았습니다. 「터미널」에서 {0}을(를) 실행하거나 Mac을 재시동한 뒤 여기로 돌아오세요.</value>
+  </data>
+  <data name="复制命令" xml:space="preserve">
+    <value>명령 복사</value>
+  </data>
+  <data name="同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑" xml:space="preserve">
+    <value>동시통역: BlackHole이 아직 적용되지 않았습니다. 「터미널」에서 {0}을(를) 실행하거나 Mac을 재시동하세요</value>
+  </data>
+  <data name="全选" xml:space="preserve">
+    <value>모두 선택</value>
+  </data>
+  <data name="这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试" xml:space="preserve">
+    <value>이 형식을 읽으려면 FFmpeg가 필요합니다. 「터미널」에서 brew install ffmpeg를 실행한 뒤 다시 시도하세요</value>
+  </data>
+  <data name="截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>화면을 캡처하려면 「화면 및 시스템 오디오 녹음」 권한이 필요합니다. 「시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 녹음」에서 HuiYi를 켠 뒤 HuiYi를 다시 여세요.</value>
+  </data>
+  <data name="登录 Mac 后自动启动" xml:space="preserve">
+    <value>Mac에 로그인하면 자동으로 시작</value>
+  </data>
+  <data name="登录后在菜单栏待命，不打开窗口。" xml:space="preserve">
+    <value>로그인 후 창을 열지 않고 메뉴 막대에서 대기합니다.</value>
+  </data>
+  <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
+    <value>설치 버전이 아니므로(개발 버전) 로그인 시 자동 시작할 수 없습니다.</value>
+  </data>
+  <data name="Mac 版暂不支持自动更新：新版本到发布页下载，拖进「应用程序」替换旧版即可，已授予的权限不用重新打开。" xml:space="preserve">
+    <value>Mac 버전은 아직 자동 업데이트를 지원하지 않습니다. 릴리스 페이지에서 새 버전을 내려받아 「응용 프로그램」으로 끌어 기존 버전을 교체하세요. 허용한 권한은 그대로 유지됩니다.</value>
+  </data>
 </root>

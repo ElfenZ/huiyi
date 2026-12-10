@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace HuiYi;
 
 public enum DisplayMode { Notes, Subtitles }
-public enum SpeakKey { RightCtrl, RightAlt }
+/// The hold-to-talk key. `RightCommand` is the Mac's (where `RightCtrl`, the default, means 右 Option).
+public enum SpeakKey { RightCtrl, RightAlt, RightCommand }
 /// How named speakers appear in transcripts, notes and exports.
 public enum SpeakerDisplayMode { Name, NameWithNumber, NumberOnly }
 

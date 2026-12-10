@@ -431,6 +431,42 @@
             <Setter Property="Background" Value="White"/>
             <Setter Property="BoxShadow" Value="none"/>
         </Style>
+        <!-- A text box on the dark live panel: 同声传译's typed text. -->
+        <Style Selector="TextBox.night">
+            <Setter Property="Foreground" Value="#E8EAF2"/>
+            <Setter Property="BorderBrush" Value="#3A3F55"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="CaretBrush" Value="#C9CEFF"/>
+            <Setter Property="SelectionBrush" Value="#4F5BD5"/>
+            <Setter Property="SelectionForegroundBrush" Value="White"/>
+        </Style>
+        <Style Selector="TextBox.night /template/ TextBlock#PART_Placeholder, TextBox.night /template/ TextBlock#PART_FloatingPlaceholder">
+            <Setter Property="Foreground" Value="#6E7488"/>
+        </Style>
+        <Style Selector="TextBox.night /template/ Border#PART_BorderElement, TextBox.night:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#3A3F55"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <Style Selector="TextBox.night:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#6C7BFF"/>
+            <Setter Property="BoxShadow" Value="0 0 0 3 #336C7BFF"/>
+        </Style>
+        <Style Selector="TextBox.night:focus, TextBox.night:pointerover">
+            <Setter Property="Foreground" Value="#E8EAF2"/>
+        </Style>
+        <!-- Disabled while 同声传译 speaks: still readable on the dark panel (Fluent's grey is not). -->
+        <Style Selector="TextBox.night:disabled /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#161925"/>
+            <Setter Property="BorderBrush" Value="#2E3346"/>
+        </Style>
+        <Style Selector="TextBox.night:disabled">
+            <Setter Property="Foreground" Value="#9AA0B4"/>
+        </Style>
+        <Style Selector="TextBox.night:disabled /template/ TextBlock#PART_Placeholder, TextBox.night:disabled /template/ TextBlock#PART_FloatingPlaceholder">
+            <Setter Property="Foreground" Value="#5C6276"/>
+        </Style>
         <!-- Dropdowns: our own frame, chevron and menu card instead of Fluent's. -->
         <Style Selector="ComboBox">
             <Setter Property="CornerRadius" Value="7"/>

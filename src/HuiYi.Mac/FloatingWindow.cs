@@ -37,6 +37,16 @@ public abstract class FloatingWindow : Window
         ApplyCapturable();
     }
 
+    /// Closing (the user, or a quit closing every window): the NSWindow gets its own class back first,
+    /// or AppKit crashes releasing it.
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || !made) return;
+        made = false;
+        MacWindows.UnmakePanel(NativeHandle);
+    }
+
     /// Shows (or keeps showing) the window without taking focus.
     public void ShowNoFocusWindow()
     {

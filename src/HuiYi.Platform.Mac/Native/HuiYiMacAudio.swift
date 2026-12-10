@@ -65,7 +65,7 @@ func address(_ selector: AudioObjectPropertySelector,
 
 /// HAL notifications on the HAL's own thread. A .NET host never runs the main CFRunLoop; without
 /// this the HAL waits for it, so creating the tap's aggregate device stalls ~90 s and never starts.
-private let halThread: Void = {
+let halThread: Void = {
     var runLoop: CFRunLoop? = nil
     var addr = address(kAudioHardwarePropertyRunLoop)
     _ = withUnsafePointer(to: &runLoop) {

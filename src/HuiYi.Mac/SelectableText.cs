@@ -47,6 +47,7 @@ public sealed class SelectableText : SelectableTextBlock
         var pieces = new List<Run>();
         var marks = Marks?.Where(m => m.To.Length > 0).OrderByDescending(m => m.To.Length).ToList();
         var plain = new System.Text.StringBuilder();
+        string? tip = null;
         for (var i = 0; i < text.Length;)
         {
             var hit = marks?.FirstOrDefault(m => string.CompareOrdinal(text, i, m.To, 0, m.To.Length) == 0);
@@ -55,10 +56,11 @@ public sealed class SelectableText : SelectableTextBlock
             var froms = string.Join("、", marks!.Where(m => m.To == hit.To).Select(m => m.From).Distinct());
             pieces.Add(new Run(hit.To) { TextDecorations = Dashed });
             // A run can't carry a tooltip in Avalonia: the box tells it, for the first corrected word.
-            ToolTip.SetTip(this, L.F("识别为「{0}」，已按词库改成「{1}」", froms, hit.To));
+            tip ??= L.F("识别为「{0}」，已按词库改成「{1}」", froms, hit.To);
             i += hit.To.Length;
         }
         if (plain.Length > 0 || pieces.Count == 0) pieces.Add(new Run(plain.ToString()));
+        ToolTip.SetTip(this, tip);
         var inlines = new InlineCollection();
         inlines.AddRange(TextHighlight.Split(pieces, Query as string ?? ""));
         Inlines = inlines;

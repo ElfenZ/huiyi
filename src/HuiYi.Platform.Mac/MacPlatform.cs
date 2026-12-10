@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 namespace HuiYi;
 
 /// Registers the macOS implementations into the Core's hooks when this assembly loads: where files
-/// live and the Keychain for API keys.
+/// live, the Keychain for API keys, and which meeting apps are in a call.
 public static class MacPlatform
 {
     private static int registered;
@@ -32,6 +32,9 @@ public static class MacPlatform
         if (Paths.Roaming == DefaultOf(Environment.SpecialFolder.ApplicationData)) Paths.Roaming = Roaming;
         if (Paths.Local == DefaultOf(Environment.SpecialFolder.LocalApplicationData)) Paths.Local = Local;
         AIKey.Backend ??= new KeychainKeyStore();
+        // Meetings end when the meeting app hangs up, and 开会检测 sees one start (Core Audio's
+        // process list, as Windows reads its microphone bookkeeping).
+        MeetingController.DefaultMeetingApps = MacMicUsers.InCall;
     }
 
     internal static string DefaultRoaming => DefaultOf(Environment.SpecialFolder.ApplicationData);

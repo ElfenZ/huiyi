@@ -7,9 +7,9 @@ using HuiYi.Localization;
 
 namespace HuiYi.Mac;
 
-/// Lives in the menu bar (the Windows app's tray). Its menu starts and ends meetings and opens the
-/// rest; the live panel and the subtitles float over the meeting app. No Dock icon, except while a
-/// normal window (setup, records, settings) is open.
+/// Lives in the menu bar (the Windows app's tray) and in the Dock. The menu starts and ends meetings
+/// and opens the rest; the live panel and the subtitles float over the meeting app; a click on the
+/// Dock icon opens the meeting records.
 public partial class App : Application
 {
     public static App Instance => (App)Current!;
@@ -24,8 +24,11 @@ public partial class App : Application
     private GlossaryWindow? glossary;
     private SettingsWindow? settings;
     private ToastWindow? toast;
-    private readonly List<Window> normalWindows = [];
     private IClassicDesktopStyleApplicationLifetime? desktop;
+    private readonly MeetingStartWatch meetingStartWatch = new();
+    private Timer? meetingDetectTimer;
+    private int meetingDetectBusy;
+    private MeetingPromptWindow? meetingPrompt;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -49,7 +52,26 @@ public partial class App : Application
         };
         Model = new MacAppModel();
         if (Arg("--ui-language") is { } language) L.SetLanguage(language);
+        // However the app quits (the menu, the Dock, ⌘Q, logging out, the system reopening it after a
+        // permission): the meeting ends, the records are written and the system mic is given back.
+        lifetime.ShutdownRequested += (_, _) => Model.Shutdown();
+        lifetime.Exit += (_, _) => Model.Shutdown();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Model.Shutdown();
+        MacWindows.SetDockIcon(true);
+        // Text you can select (lines, translations, notes): 复制 and 全选 on a right click, as the
+        // Windows app's read-only text boxes have.
+        Control.ContextRequestedEvent.AddClassHandler<SelectableTextBlock>((text, e) =>
+        {
+            if (text.ContextMenu != null || text.ContextFlyout != null) return;
+            e.Handled = true;
+            var copy = new MenuItem { Header = L.T("复制"), IsEnabled = !string.IsNullOrEmpty(text.SelectedText) };
+            copy.Click += (_, _) => text.Copy();
+            var all = new MenuItem { Header = L.T("全选") };
+            all.Click += (_, _) => text.SelectAll();
+            new ContextMenu { Items = { copy, all } }.Open(text);
+        });
         Model.StateChanged += UpdateTray;
+        Model.SpeakChanged += UpdateTray;
         Model.Toast += Say;
         Model.EndPending += OnEndPending;
         Model.Subtitle += s => subtitles?.Show(s);
@@ -73,8 +95,68 @@ public partial class App : Application
         if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
         else if (show == "main") OpenRecords();
         else if (show == "settings") OpenSettings();
-        else if (show == "ready" || !args.Contains("--background")) ShowReady();
+        else if (show == "interpreting") OpenSettings(SettingsWindow.Interpreting);
+        else if (show == "ready") ShowReady();
+        else if (!args.Contains("--background"))
+        {
+            // Opened by the user: the meeting records, with the live panel ready for 开始会议 beside them.
+            ShowReady();
+            OpenRecords();
+        }
         if (args.Contains("--listen")) _ = ToggleListening();
+        StartMeetingDetection();
+        MacLoginItem.Refresh();
+        // --say <text> [--say-language en]: 同声传译's voice says it, in my ears (--into-room: into BlackHole).
+        if (Arg("--say") is { } say) _ = SayForDeveloper(say, Arg("--say-language") ?? "en", args.Contains("--into-room"));
+    }
+
+    private async Task SayForDeveloper(string text, string language, bool intoRoom)
+    {
+        try
+        {
+            if (!await Model.EnsureEngines() || Model.Speak is not { } speak) { Log.Debug("app: say: no engines"); return; }
+            await speak.SayIntoRoom(text, language, intoRoom);
+            Log.Debug("app: say: done");
+        }
+        catch (Exception e) { Log.Debug($"app: say: {e.GetType().Name} {e.Message}"); }
+    }
+
+    // MARK: 开会检测
+
+    /// Every 3 seconds (off the UI thread): a meeting app newly in a call while nothing records
+    /// brings up the prompt, once per call (the Windows app's StartMeetingDetection).
+    private void StartMeetingDetection()
+    {
+        meetingDetectTimer = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref meetingDetectBusy, 1) == 1) return;
+            try
+            {
+                if (!Model.ModelsReady || !Model.Settings.OnboardingDone) return;
+                var active = MeetingController.DefaultMeetingApps();
+                var hit = meetingStartWatch.Tick(DateTime.UtcNow, active, Model.IsListening, Model.Settings.MeetingDetectPrompt);
+                if (hit is { } detected) Dispatcher.UIThread.Post(() => ShowMeetingPrompt(detected.AppId, detected.AppName));
+            }
+            catch (Exception e)
+            {
+                Log.Debug($"detect: failed ({e.GetType().Name})");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref meetingDetectBusy, 0);
+            }
+        }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(3));
+    }
+
+    private void ShowMeetingPrompt(string appId, string appName)
+    {
+        if (Model.IsListening || meetingPrompt is { IsVisible: true }) return;
+        Log.Debug($"detect: {appName} in a call");
+        meetingPrompt = new MeetingPromptWindow(Model, appName,
+            onStart: () => _ = ToggleListening(),
+            onDismiss: () => meetingStartWatch.Dismiss(appId));
+        meetingPrompt.Closed += (_, _) => meetingPrompt = null;
+        meetingPrompt.ShowPrompt();
     }
 
     // MARK: The menu bar
@@ -109,6 +191,9 @@ public partial class App : Application
         var translate = Item(L.T("翻译字幕"), () => Model.SetTranslation(!Model.Settings.TranslationOn));
         translate.ToggleType = MenuItemToggleType.CheckBox;
         translate.IsChecked = Model.Settings.TranslationOn;
+        var speak = Item(L.T("同声传译"), () => Model.SetSpeak(!Model.Settings.SpeakEnabled));
+        speak.ToggleType = MenuItemToggleType.CheckBox;
+        speak.IsChecked = Model.Settings.SpeakEnabled;
         menu.Items.Add(new NativeMenuItemSeparator());
         Item(L.T("会议记录"), () => OpenRecords());
         Item(L.T("纪要模板"), () => OpenTemplates());
@@ -286,19 +371,9 @@ public partial class App : Application
         Bring(glossary);
     }
 
-    /// A normal window: in front, with a Dock icon while any is open (a menu-bar app has none).
+    /// A normal window, in front.
     private void Bring(Window w)
     {
-        if (!normalWindows.Contains(w))
-        {
-            normalWindows.Add(w);
-            w.Closed += (_, _) =>
-            {
-                normalWindows.Remove(w);
-                if (normalWindows.Count == 0) MacWindows.SetDockIcon(false);
-            };
-        }
-        MacWindows.SetDockIcon(true);
         w.Show();
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         MacWindows.ActivateApp();

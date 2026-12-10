@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using HuiYi.Localization;
+using HuiYi.Speak;
 using HuiYi.Speech;
 
 namespace HuiYi.Mac;
@@ -35,6 +36,7 @@ public partial class LivePanel : FloatingWindow
         OpacityBtn.Content = Glyphs.Icon(Glyphs.Opacity, 13);
         ReadyMic.Content = Glyphs.Icon(Glyphs.Mic, 24, 1.6);
         ScratchpadIcon.Content = Glyphs.Icon(Glyphs.Pencil, 13);
+        SnipIcon.Content = Glyphs.Icon(Glyphs.Snip, 13);
         DragBy(Header);
         Grip.PointerPressed += (_, e) =>
         {
@@ -54,17 +56,87 @@ public partial class LivePanel : FloatingWindow
         model.StateChanged += RenderMic;
         model.StateChanged += RenderPauseState;
         model.StateChanged += RenderNotes;
+        model.StateChanged += RenderSpeak;
+        model.SpeakChanged += RenderSpeak;
+        // The panel never takes the keyboard, except while the user types something to say.
+        SpeakInput.GotFocus += (_, _) => AllowKey(true);
+        SpeakInput.LostFocus += (_, _) => AllowKey(false);
+        SpeakInput.AddHandler(PointerPressedEvent, (_, _) => AllowKey(true), RoutingStrategies.Tunnel);
+        SpeakInput.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { e.Handled = true; SendSpeak(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; AllowKey(false); }
+        };
         clock.Tick += (_, _) => Tick();
         RenderTranslate();
         RenderMic();
         RenderPauseState();
+        RenderSpeak();
         ApplyOpacityValue();
+    }
+
+    /// 同声传译's strip: shown while it is on; what the key does now, and the typed-text line.
+    private void RenderSpeak()
+    {
+        if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(RenderSpeak); return; }
+        var on = Model.Settings.SpeakEnabled;
+        SpeakSection.IsVisible = on;
+        if (!on) return;
+        var key = Model.Settings.SpeakKey == SpeakKey.RightCommand ? L.T("右 Command") : L.T("右 Option");
+        var state = Model.Speak?.Status ?? SpeakEngine.State.Idle;
+        var mic = MacVirtualMic.Installed;
+        Model.VirtualMicSeen(mic);
+        SpeakDot.Fill = state == SpeakEngine.State.Idle ? Palette.NightMuted : Palette.Primary;
+        SpeakText.Text = state switch
+        {
+            SpeakEngine.State.Recording => L.T("录音中 · 松开按键后翻译"),
+            SpeakEngine.State.Working => L.T("正在翻译…"),
+            SpeakEngine.State.Speaking => L.T("正在播报给对方"),
+            _ when !mic && MacVirtualMic.NeedsReload => L.F("同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑", MacVirtualMic.Reload),
+            _ when !mic => L.T("同声传译：需要先安装虚拟麦克风（设置 › 同声传译）"),
+            _ when Model.SpeakKeyBlocked => L.T("同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译"),
+            _ => L.F("同声传译：按住 {0} 说，松开后译成{1}播报", key, L.T(Languages.ChineseName(Model.Speak?.Target() ?? "en"))),
+        };
+        SpeakInputBar.IsVisible = mic;
+        var idle = state == SpeakEngine.State.Idle;
+        SpeakSendBtn.IsEnabled = idle;
+        SpeakInput.IsEnabled = idle;
+    }
+
+    private void SpeakSend_Click(object? sender, RoutedEventArgs e) => SendSpeak();
+
+    private void SendSpeak()
+    {
+        var text = (SpeakInput.Text ?? "").Trim();
+        if (text.Length == 0)
+        {
+            AllowKey(true);
+            SpeakInput.Focus();
+            return;
+        }
+        if (Model.Speak?.SpeakText(text) != true) return;
+        SpeakInput.Text = "";
+        AllowKey(false);
     }
 
     private void LanguageChanged()
     {
         OnLine("");
         RenderNotes();
+        RenderSpeak();
+    }
+
+    /// A click on a speaker's name: reassign this line's speaker or rename them for the whole meeting.
+    private void Who_Click(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left || sender is not Control { DataContext: LineVM vm } chip || sessionId is not { } id) return;
+        e.Handled = true;
+        LineSpeakerMenu.Open(chip, this, Model, id, vm, () =>
+        {
+            if (Model.Store.Snapshot(id) is { } s)
+                LineVM.Sync(lines, s, Model.Settings.TranslationOn, Model.Meeting is { } m ? m.Shown : null, Model.SpeakerDisplayFor(s));
+            RefreshScratchpadDot();
+        });
     }
 
     /// The translation switch follows the setting (the menu bar and settings change it too);
@@ -151,7 +223,7 @@ public partial class LivePanel : FloatingWindow
         SharedText.IsVisible = true;
         HeaderLeft.Measure(Size.Infinity);
         var room = Header.Bounds.Width - HeaderRight.Bounds.Width - HeaderRight.Margin.Left;
-        if (HeaderLeft.DesiredSize.Width > room) Shared.IsVisible = false;
+        if (HeaderLeft.DesiredSize.Width > room) SharedText.IsVisible = false;
     }
 
     /// Top right of the work area, fully on screen (shorter than the screen when it must be).
@@ -164,7 +236,7 @@ public partial class LivePanel : FloatingWindow
     }
 
     /// Opened from the menu bar with no meeting going: the panel waits, and nothing records until
-    /// 开始会议 (unless 单击直接开始收听 is chosen in settings).
+    /// 开始会议.
     public void ShowReady(bool show = true)
     {
         RenderFrom();
@@ -180,7 +252,7 @@ public partial class LivePanel : FloatingWindow
         clock.Stop();
         PauseBtn.IsVisible = false;
         StopBtn.IsVisible = false;
-        ScratchpadBtn.IsVisible = false;
+        ScratchpadBtn.IsVisible = SnipBtn.IsVisible = false;
         StartBtn.IsVisible = false;
         ModeBtn.IsVisible = false;
         EndBanner.IsVisible = false;
@@ -255,6 +327,13 @@ public partial class LivePanel : FloatingWindow
     private ScratchpadWindow? scratchpad;
 
     /// 随手记: a normal window that takes the keyboard (this panel never does).
+    private async void Snip_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sessionId is not { } id) return;
+        var wasVisible = IsVisible;
+        await Model.Snip(id, () => { if (wasVisible) Hide(); }, () => { if (wasVisible) ShowNoFocusWindow(); });
+    }
+
     private void Scratchpad_Click(object? sender, RoutedEventArgs e)
     {
         if (sessionId is not { } id || Model.Store.Snapshot(id) is not { } s) return;
@@ -274,7 +353,7 @@ public partial class LivePanel : FloatingWindow
 
     private void RefreshScratchpadDot()
     {
-        ScratchpadBtn.IsVisible = sessionId != null;
+        ScratchpadBtn.IsVisible = SnipBtn.IsVisible = sessionId != null;
         ScratchpadDot.IsVisible = sessionId != null && !string.IsNullOrWhiteSpace(Model.Store.Snapshot(sessionId)?.UserNotes);
     }
 
