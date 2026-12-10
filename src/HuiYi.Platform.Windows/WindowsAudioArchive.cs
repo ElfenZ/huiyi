@@ -18,20 +18,27 @@ public static class WindowsAudioArchive
         try
         {
             if (!AudioArchive.MixWavsToMonoPcm16(wavPaths, tempWav)) return null;
-            var m4aPath = Path.Combine(sessionFolder, "audio.m4a");
+            var m4aPath = Path.Combine(sessionFolder, AudioArchive.DefaultM4aName);
+            var stagedM4a = Path.Combine(sessionFolder, "audio.tmp.m4a");
             try
             {
                 EnsureMediaFoundation();
                 using var reader = new WaveFileReader(tempWav);
                 // 48 kbps mono AAC gives crystal-clear voice quality at ~21 MB/hour.
-                EncodeAac(reader, m4aPath);
-                if (File.Exists(m4aPath) && new FileInfo(m4aPath).Length > 128)
+                EncodeAac(reader, stagedM4a);
+                if (File.Exists(stagedM4a) && new FileInfo(stagedM4a).Length > 128)
+                {
+                    File.Move(stagedM4a, m4aPath, overwrite: true);
                     return m4aPath;
+                }
             }
             catch (Exception ex)
             {
                 Log.Debug($"audio: AAC encode unavailable ({ex.GetType().Name}), keeping WAV fallback");
-                try { if (File.Exists(m4aPath)) File.Delete(m4aPath); } catch { }
+            }
+            finally
+            {
+                try { File.Delete(stagedM4a); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
 
             var wavOut = Path.Combine(sessionFolder, "audio.wav");

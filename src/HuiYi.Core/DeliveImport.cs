@@ -98,13 +98,14 @@ public static partial class DeliveImport
                 result.WithMedia++;
                 if (store == null || encoder == null) continue;
                 var folder = store.SessionFolder(session.Id);
-                var output = Path.Combine(folder, "audio.m4a");
-                if (File.Exists(output) && new FileInfo(output).Length > 128)
+                if (AudioArchive.FindAudioFile(folder) != null)
                 {
                     if (store.Get(session.Id)?.HasAudio != true) store.SetHasAudio(session.Id, true);
                     result.ExistingAudio++;
                     continue;
                 }
+                var savedSession = store.Get(session.Id) ?? session;
+                var output = AudioArchive.AvailableTitledFile(folder, savedSession.StartedAt, savedSession.Title, ".m4a");
                 var temporary = Path.Combine(folder, "audio.delive-tmp.m4a");
                 try
                 {
@@ -112,7 +113,7 @@ public static partial class DeliveImport
                     if (duration <= TimeSpan.Zero || new FileInfo(temporary).Length <= 128)
                         throw new InvalidDataException("Encapsulation failed");
                     token.ThrowIfCancellationRequested();
-                    File.Move(temporary, output, overwrite: true);
+                    File.Move(temporary, output);
                     store.SetHasAudio(session.Id, true);
                     result.Encoded++;
                     result.AudioDuration += duration;

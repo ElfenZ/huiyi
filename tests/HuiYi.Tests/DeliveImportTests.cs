@@ -79,7 +79,8 @@ public sealed class DeliveImportTests : IDisposable
         Assert.Equal(1, resumed.ExistingAudio);
         Assert.Equal(3, encodes);
         Assert.Equal("Edited after import", store.Get(session.Id)!.Title);
-        Assert.Equal("audio.m4a", Path.GetFileName(AudioArchive.FindAudioFile(store.SessionFolder(session.Id))));
+        Assert.Equal(session.StartedAt.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + " Example.m4a",
+            Path.GetFileName(AudioArchive.FindAudioFile(store.SessionFolder(session.Id))));
     }
 
     [Fact]

@@ -4,7 +4,44 @@ namespace HuiYi;
 /// and enforces automatic retention cleanup). Audio files are strictly local and never uploaded by cloud sync.
 public static class AudioArchive
 {
-    private static readonly string[] Candidates = ["audio.m4a", "audio.opus", "audio.wav"];
+    public const string DefaultM4aName = "audio.m4a";
+    private static readonly string[] Candidates = [DefaultM4aName, "audio.opus", "audio.wav"];
+    private static readonly string[] Extensions = [".m4a", ".opus", ".wav"];
+    private static readonly StringComparer FileNames = StringComparer.OrdinalIgnoreCase;
+
+    internal static bool IsFixedName(string name) => Candidates.Contains(name, FileNames);
+
+    internal static bool IsArchiveName(string name)
+    {
+        if (!Extensions.Contains(Path.GetExtension(name), FileNames)) return false;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        return !stem.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            && !stem.EndsWith("-tmp", StringComparison.OrdinalIgnoreCase)
+            && !stem.StartsWith("source-audio", StringComparison.OrdinalIgnoreCase)
+            && !stem.StartsWith("transcript-backup", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string AvailableTitledFile(string folder, DateTime startedAt, string? title, string extension)
+    {
+        if (!Extensions.Contains(extension, FileNames)) throw new ArgumentException("Unsupported archive extension.", nameof(extension));
+        var invalid = "<>:\"/\\|?*";
+        var clean = new string((title ?? "").Where(c => !char.IsControl(c) && !invalid.Contains(c)).ToArray()).Trim().TrimEnd('.', ' ');
+        if (clean.Length > 80)
+        {
+            var length = char.IsHighSurrogate(clean[79]) ? 79 : 80;
+            clean = clean[..length].TrimEnd('.', ' ');
+        }
+        if (clean.Length == 0) clean = "audio";
+        var date = startedAt.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var stem = date + " " + clean;
+        var occupied = Directory.Exists(folder)
+            ? Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).ToHashSet(FileNames) : [];
+        for (var n = 1; ; n++)
+        {
+            var file = stem + (n == 1 ? "" : $" ({n})") + extension.ToLowerInvariant();
+            if (IsArchiveName(file) && !occupied.Contains(file)) return Path.Combine(folder, file);
+        }
+    }
 
     /// Returns the local archived audio file path inside `sessionFolder`, or null if none exists.
     public static string? FindAudioFile(string sessionFolder) => FindAudioFiles(sessionFolder).FirstOrDefault();
@@ -52,30 +89,46 @@ public static class AudioArchive
     }
 
     /// All existing archives, in playback preference order. Deleting a meeting removes every one.
-    public static IEnumerable<string> FindAudioFiles(string sessionFolder)
+    public static IEnumerable<string> FindAudioFiles(string sessionFolder) => FindAudioFiles(sessionFolder, includeEmpty: false);
+
+    private static IEnumerable<string> FindAudioFiles(string sessionFolder, bool includeEmpty)
     {
         if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) yield break;
         foreach (var name in Candidates)
         {
             var file = new FileInfo(Path.Combine(sessionFolder, name));
-            bool available;
-            try { available = file.Exists && file.Length > 44; }
-            catch (IOException) { continue; } // The recording may have been removed since the folder was opened.
-            catch (UnauthorizedAccessException) { continue; }
-            if (available) yield return file.FullName;
+            if (Available(file, includeEmpty)) yield return file.FullName;
         }
+        if (UniqueNamedArchive(sessionFolder) is { } named && Available(named, includeEmpty))
+            yield return named.FullName;
+    }
+
+    internal static FileInfo? UniqueNamedArchive(string folder)
+    {
+        try
+        {
+            var found = new DirectoryInfo(folder).EnumerateFiles().Where(f => !IsFixedName(f.Name) && IsArchiveName(f.Name)).Take(2).ToArray();
+            return found.Length == 1 ? found[0] : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal static bool HasNamedArchive(string folder) => new DirectoryInfo(folder).EnumerateFiles()
+        .Any(f => !IsFixedName(f.Name) && IsArchiveName(f.Name));
+
+    private static bool Available(FileInfo file, bool includeEmpty)
+    {
+        try { return file.Exists && (includeEmpty || file.Length > 44); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// Removes any locally archived audio files from `sessionFolder`.
     public static bool DeleteAudioFiles(string sessionFolder)
     {
         var deleted = false;
-        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) return false;
-        foreach (var name in Candidates)
+        foreach (var full in FindAudioFiles(sessionFolder, includeEmpty: true))
         {
-            var full = Path.Combine(sessionFolder, name);
-            if (!File.Exists(full)) continue;
-            try { File.Delete(full); deleted = true; } catch { }
+            try { File.Delete(full); deleted = true; } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return deleted;
     }

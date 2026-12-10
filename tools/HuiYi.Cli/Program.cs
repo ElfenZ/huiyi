@@ -16,6 +16,11 @@ using NAudio.Wave;
 //   huiyi-cli say <text> <lang>            speak with a Windows voice on the speakers
 //   huiyi-cli micusers                     meeting apps using a mic now
 Console.OutputEncoding = Encoding.UTF8;
+if (args.FirstOrDefault() == "rename-audio")
+{
+    Environment.ExitCode = AudioRenameCommand.Run(args[1..]);
+    return;
+}
 if (args.FirstOrDefault() == "import-delive")
 {
     Environment.ExitCode = await DeliveCommand.Run(args[1..]);

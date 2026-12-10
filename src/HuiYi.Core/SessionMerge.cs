@@ -475,11 +475,11 @@ public sealed partial class SessionStore
             if (recording == null) return MergeAudioStatus.Missing;
             parts.Add(new(recording.Path, offsets[i]));
         }
-        var staged = Path.Combine(mergedFolder, "audio.merge.m4a");
+        var staged = Path.Combine(mergedFolder, "audio.merge-tmp.m4a");
         try
         {
             var result = audioMerger.Merge(parts, staged);
-            File.Move(staged, Path.Combine(mergedFolder, "audio.m4a"));
+            File.Move(staged, Path.Combine(mergedFolder, AudioArchive.DefaultM4aName));
             timeline = result;
             return MergeAudioStatus.Included;
         }
