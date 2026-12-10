@@ -4,13 +4,17 @@
 
 ## Hard rules
 
-- API keys live only in `%APPDATA%\HuiYi\keys\<service id>.key`, DPAPI-encrypted (`AIKey`): never in settings, logs or exports.
+- API keys live only in the platform's key store behind `AIKey`: on Windows `%APPDATA%\HuiYi\keys\<service id>.key`, DPAPI-encrypted; on macOS the login Keychain (`KeychainKeyStore`, service `io.github.lingyichen.huiyi`). Never in settings, logs or exports, and tests never touch the real Keychain.
 - Every AI call goes through `AiClient` (start gate, priorities, the platform's own thinking switch from `ProviderPreset`, content in the system message). Services are OpenAI-compatible; platforms are presets in `Providers.cs`, never special cases elsewhere. **Global AI request rule: NEVER include `max_tokens` (or `max_completion_tokens`) in any AI model request (`AiClient` must omit it globally across chat, check, translation, speaker naming, glossary check, and notes), and ALWAYS disable thinking/reasoning via the platform's thinking-off parameter in `Providers.cs`.** Partial (draft) text goes to the free translator chosen in 翻译源 (`MachineTranslators`; auto tries them fastest first and rests one that fails), or to the AI only when the user picks AI 大模型 there; at most once a second, one at a time.
 - Never speak untranslated text into the room (`TranslationService.LooksTranslated`). Never bundle VB-CABLE or the models; models are downloaded and checked against pinned SHA-256 (`ModelStore`).
 - The live panel (实时面板) and the floating subtitles (悬浮字幕) never take focus (`WS_EX_NOACTIVATE`) and stay out of captures (`WDA_EXCLUDEFROMCAPTURE`) unless the user turns on 在屏幕共享和录屏中显示字幕窗口 (then they show 共享中可见).
 - Engines in `HuiYi.Core` are UI-free and raise events on worker threads; `AppModel` hops to the UI thread.
 - `session.json` stays compatible with Cicada's format (camelCase, ISO-8601 UTC dates without fractions).
 - The debug log never holds transcript text, translations or the key.
+
+## macOS (in progress)
+
+`src/HuiYi.Platform.Mac` is the Mac's `HuiYi.Platform.Windows`: what the Mac plays through a Core Audio process tap (macOS 14.2+), the microphone through a HAL IOProc, keys in the Keychain, files under `~/Library/Application Support/HuiYi` (`Local/` inside it for models and the log). The native half is Swift in `Native/`, built into `libhuiyi_macaudio.dylib` (arm64 + x86_64) by the project on a Mac and reached by P/Invoke. No Mac UI yet. Things that bite: a .NET host must hand HAL notifications to the HAL's own thread (`kAudioHardwarePropertyRunLoop`), or the tap stalls ~90 s and stays silent; capture needs an app bundle with `NSAudioCaptureUsageDescription` / `NSMicrophoneUsageDescription`, and the first start blocks until the user answers, so never on the UI thread; the microphone is asked for (AVCaptureDevice) before its device starts; an ad-hoc signed build is asked again after every rebuild. coreaudiod can keep an input device "running" for a client that is gone; then every app's start of it waits ~10 s and fails with 'stop' until coreaudiod restarts: `hy_mic_start` returns 'ghst' for it (`MacCaptureFailure.DeviceStuck`, `MacAudioDevices.IsStuck`), so the user can be told to reboot instead of seeing a code.
 
 ## Design
 
@@ -26,9 +30,20 @@ dotnet run --project tools/HuiYi.Cli -- loopback <audio file>
 powershell -File scripts/package.ps1
 ```
 
+On a Mac (`.NET 8 SDK` and the Xcode command line tools):
+
+```bash
+dotnet build HuiYi.Mac.sln
+dotnet test tests/HuiYi.Tests                        # Core + Mac platform; `#if WINDOWS` marks Windows-only tests
+scripts/mac-cli.sh loopback <audio file>             # huiyi-cli in an app bundle, so macOS can ask for permission
+dotnet build tests/HuiYi.Tests -p:HuiYiPlatform=windows -p:EnableWindowsTargeting=true   # does Windows still build?
+```
+
 ## Verifying
 
 Run the app and check the behaviour, not just the build. Use `huiyi-cli loopback` with a clip to drive the real capture path, read `%LOCALAPPDATA%\HuiYi\debug.log`. To check the UI without taking over the desktop, run the app with `--snapshot <folder>`: every window renders to PNG off screen (the capture-proof ones too); `--feed <audio>` listens to a file instead of the PC. VB-CABLE, a real meeting and a real voice need a person.
+
+On a Mac, `huiyi-cli` (`tools/HuiYi.Cli/Program.Mac.cs`) has `models`, `transcribe`, `listen`, `loopback`, `mic`, `both`, `mics` and `permissions`; run the ones that capture through `scripts/mac-cli.sh` (a plain Terminal works too, asking in Terminal's name). The debug log is `~/Library/Application Support/HuiYi/Local/debug.log`.
 
 ## Conventions
 
