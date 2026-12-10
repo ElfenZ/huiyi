@@ -71,7 +71,17 @@ public static partial class Snapshot
             SaveElement(main.SidebarTools, folder, "merge-sidebar-listen", main.Background, zoom);
             main.Close();
 
-            Save(new MergeSessionsWindow(model.Store.ComputeMergePreview(sessions.Select(s => s.Id).ToArray())), folder, "merge-confirmation");
+            var mergeIds = sessions.Select(s => s.Id).ToArray();
+            var mergePreview = model.Store.ComputeMergePreview(mergeIds);
+            Save(new MergeSessionsWindow(mergePreview), folder, "merge-confirmation");
+            foreach (var source in mergePreview.Sources.Where(src => !src.HasLocalAudio))
+            {
+                using var wav = new HuiYi.Audio.Pcm16WavWriter(Path.Combine(model.Store.SessionFolder(source.Id), "audio.wav"));
+                wav.Write(new float[16_000]);
+            }
+            Save(new MergeSessionsWindow(model.Store.ComputeMergePreview(mergeIds)), folder, "merge-confirmation-audio");
+            foreach (var source in mergePreview.Sources.Where(src => !src.HasLocalAudio))
+                File.Delete(Path.Combine(model.Store.SessionFolder(source.Id), "audio.wav"));
             Save(new InsertLinesWindow(sessions[0], settings.SpeakerDisplay), folder, "merge-insert-dialog");
             File.WriteAllText(Path.Combine(folder, "merge-refinement-verification.txt"), "Refusal, local-live eligibility and immutable authorized destination/model passed; no network transport was used.");
         }

@@ -65,8 +65,11 @@ public partial class MainWindow
 
     private void MergeSelected_Click(object sender, RoutedEventArgs e) => ExecuteMergeChecked();
 
-    private void ExecuteMergeChecked()
+    private bool mergingMeetings;
+
+    private async void ExecuteMergeChecked()
     {
+        if (mergingMeetings) return;
         var ids = mergeCheckedIds.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
         if (ids.Count < 2) return;
         try
@@ -74,18 +77,23 @@ public partial class MainWindow
             var preview = model.Store.ComputeMergePreview(ids);
             var title = MergeSessionsWindow.Ask(this, preview);
             if (title == null) return;
-            var merged = model.Store.MergeSessions(ids, title);
+            mergingMeetings = true;
+            var audioMerger = preview.Sources.All(source => source.HasLocalAudio) ? new WindowsAudioArchive.MeetingMerger() : null;
+            var (merged, audio) = await Task.Run(() => model.Store.MergeSessionsKeepingSources(ids, title, audioMerger));
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
             ShowDetail(merged.Id, keepTab: false);
-            model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+            model.Say(audio is MergeAudioStatus.Failed or MergeAudioStatus.Missing
+                ? L.T("会议已合并，但录音未能拼接。原会议和录音仍保留。")
+                : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));
             LibraryError.Visibility = Visibility.Visible;
         }
+        finally { mergingMeetings = false; }
     }
 
     private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)

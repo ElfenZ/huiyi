@@ -1,4 +1,5 @@
 using HuiYi.Localization;
+using HuiYi.Speech;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -161,32 +162,57 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
     public event Action<string>? Failed;
     public event Action? Finished;
     private CancellationTokenSource? cts;
+    internal TemporaryImportWave? TemporaryWave { get; init; }
+    internal Func<CancellationToken, Task<TemporaryImportWave>>? RecoverDecoder { get; init; }
 
     public void Start()
     {
         cts = new CancellationTokenSource();
         var token = cts.Token;
-        Task.Run(async () =>
+        _ = Task.Run(async () =>
         {
+            long fedSamples = 0;
+            double fedSeconds = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                using var reader = new MediaFoundationReader(path);
-                var format = reader.WaveFormat;
-                var resampler = new Resampler(format.SampleRate);
-                var chunk = new byte[format.AverageBytesPerSecond / 10 / format.BlockAlign * format.BlockAlign];
-                int n;
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                double fed = 0;
-                while (!token.IsCancellationRequested && (n = reader.Read(chunk, 0, chunk.Length)) > 0)
+                async Task Decode(string input, bool wav, double startSeconds)
                 {
-                    var mono = format.ToMonoFloat(chunk, n);
-                    Samples?.Invoke(resampler.Process(mono));
-                    fed += (double)mono.Length / format.SampleRate;
-                    if (realTime)
+                    WaveStream Open() => wav ? new WaveFileReader(input) : new MediaFoundationReader(input);
+                    using var reader = ReadDecoder(Open);
+                    if (startSeconds > 0) reader.CurrentTime = TimeSpan.FromSeconds(Math.Min(startSeconds, reader.TotalTime.TotalSeconds));
+                    var format = reader.WaveFormat;
+                    var resampler = new Resampler(format.SampleRate);
+                    var chunk = new byte[format.AverageBytesPerSecond / 10 / format.BlockAlign * format.BlockAlign];
+                    while (!token.IsCancellationRequested)
                     {
-                        var ahead = fed - clock.Elapsed.TotalSeconds;
-                        if (ahead > 0) await Task.Delay(TimeSpan.FromSeconds(ahead), token);
+                        var n = ReadDecoder(() => reader.Read(chunk, 0, chunk.Length));
+                        if (n == 0) break;
+                        var mono = ReadDecoder(() => format.ToMonoFloat(chunk, n));
+                        var output = resampler.Process(mono);
+                        Samples?.Invoke(output);
+                        fedSamples += output.Length;
+                        fedSeconds += (double)mono.Length / format.SampleRate;
+                        if (realTime)
+                        {
+                            var ahead = fedSeconds - clock.Elapsed.TotalSeconds;
+                            if (ahead > 0) await Task.Delay(TimeSpan.FromSeconds(ahead), token);
+                        }
                     }
+                }
+
+                try
+                {
+                    await Decode(path, TemporaryWave != null, 0);
+                    if (fedSamples == 0 && RecoverDecoder != null && !token.IsCancellationRequested)
+                        throw new DecoderFailure(new InvalidDataException(L.T("文件没有可识别的音轨")));
+                }
+                catch (DecoderFailure) when (RecoverDecoder != null && File.Exists(path))
+                {
+                    token.ThrowIfCancellationRequested();
+                    using var recovered = await RecoverDecoder(token);
+                    // Continue at the first sample not sent to recognition; don't submit earlier clips twice.
+                    await Decode(recovered.Path, wav: true, fedSamples / 16_000.0);
                 }
                 // A little silence so the last sentence ends.
                 for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
@@ -194,16 +220,26 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
                     Samples?.Invoke(new float[1600]);
                     if (realTime) await Task.Delay(100, token);
                 }
-                Finished?.Invoke();
+                if (!token.IsCancellationRequested) Finished?.Invoke();
             }
-            catch (OperationCanceledException) { }
-            catch (Exception e)
-            {
-                Failed?.Invoke(e.Message);
-            }
-        }, token);
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception e) { Failed?.Invoke(e.Message); }
+            finally { TemporaryWave?.Dispose(); }
+        });
     }
 
+    private static T ReadDecoder<T>(Func<T> read)
+    {
+        try { return read(); }
+        catch (Exception e) when (WindowsMediaAudioExtractor.IsDecoderError(e)) { throw new DecoderFailure(e); }
+    }
+
+    private sealed class DecoderFailure(Exception inner) : IOException(inner.Message, inner);
+
     public void Stop() => cts?.Cancel();
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        if (cts == null) TemporaryWave?.Dispose();
+    }
 }
