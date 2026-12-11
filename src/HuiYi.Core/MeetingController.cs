@@ -54,8 +54,9 @@ public sealed class MeetingController
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
     /// or null. Runs in the background; the line is updated when it answers.
     public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
-    /// Optional background remote ASR refinement for finished local-ASR segments (off unless enabled in settings).
-    /// Runs asynchronously without blocking local subtitles; when text improves, updates transcript, translation and notes.
+    /// Platform-provided refinement for finished local-ASR segments when enabled in settings.
+    /// A dispatcher explicitly authorized at Start takes precedence for that capture.
+    public Func<float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
     private Func<float[], CancellationToken, Task<Recognized?>>? refineLine;
     private readonly SemaphoreSlim refineSlots = new(2, 2);
     private int refinePending;
@@ -752,7 +753,7 @@ public sealed class MeetingController
         lock (gate)
         {
             if (SessionId != id) return;
-            refine = refineLine;
+            refine = refineLine ?? (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr ? RefineLine : null);
             draft = partialTranslation;
             draftFrom = partialTranslatedFrom;
             endedSrc = frozenSrc;

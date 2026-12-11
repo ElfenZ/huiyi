@@ -9,6 +9,16 @@ namespace HuiYi.App;
 
 public partial class MainWindow
 {
+    private void OpenRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is { } id) LaunchRecording(id, reveal: false);
+    }
+
+    private void RevealRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (selected is { } id) LaunchRecording(id, reveal: true);
+    }
+
     private const string SaveRecordingLabel = "另存录音…";
     private const string MissingRecordingMessage = "本地录音已不存在。";
 

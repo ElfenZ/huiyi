@@ -191,7 +191,7 @@ public static partial class Snapshot
         model.SetTranslation(true);
         Check(subs.SourceText.FontSize < 30 && subs.TranslationText.Text == translation && subs.SourceText.Text == source,
             "Turning translation back on restores the cached translation and secondary size");
-        Check(ReadingScale.LivePanel.Factor == 1.3, "Subtitle and interface settings do not change the panel reading scale");
+        Check(ReadingScale.Instance.Factor == 1.3, "Subtitle and interface settings do not change the panel reading scale");
 
         var nextSession = model.Store.All.First(s => s.Id != session.Id);
         subs.BeginSubtitleSession(session.Id);

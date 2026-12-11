@@ -7,22 +7,26 @@ using System.Windows.Media.Effects;
 
 namespace HuiYi.App;
 
+/// User confirmation payload from MergeSessionsWindow.
+public sealed record MergeSessionsResult(string Title, bool GenerateNotes);
+
 /// Modal confirmation showing the source meetings and whether their recordings can be included.
 public sealed class MergeSessionsWindow : Window
 {
     private readonly TextBox titleBox;
-    private string? confirmedTitle;
+    private readonly CheckBox generateNotesCheck;
+    private MergeSessionsResult? result;
 
-    /// Shows the merge preview over `owner`. Returns the chosen merged title on confirm, or null when cancelled.
-    public static string? Ask(Window owner, SessionMergePreview preview)
+    /// Shows the merge preview over `owner`. Returns the chosen merged title and auto-notes option, or null when cancelled.
+    public static MergeSessionsResult? Ask(Window owner, SessionMergePreview preview, bool hasAiKey = true)
     {
-        var w = new MergeSessionsWindow(preview) { Owner = owner?.IsVisible == true ? owner : null };
+        var w = new MergeSessionsWindow(preview, hasAiKey) { Owner = owner?.IsVisible == true ? owner : null };
         if (w.Owner == null) w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         w.ShowDialog();
-        return w.confirmedTitle;
+        return w.result;
     }
 
-    internal MergeSessionsWindow(SessionMergePreview preview)
+    internal MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -137,7 +141,21 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 10),
         });
 
-        // Explain the missing-recording choice in the same confirmation, not a second dialog.
+        // Auto-generate notes option
+        generateNotesCheck = new CheckBox
+        {
+            Content = hasAiKey
+                ? L.T("合并后立即生成完整 AI 纪要")
+                : L.T("合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）"),
+            IsChecked = hasAiKey,
+            IsEnabled = hasAiKey,
+            FontSize = DesktopType.Detail,
+            Foreground = hasAiKey ? ink : muted,
+            Margin = new Thickness(0, 0, 0, 12),
+        };
+        body.Children.Add(generateNotesCheck);
+
+        // Explain the missing-recording choice in the same confirmation.
         var warnBox = new Border
         {
             Background = DesktopTheme.Brush("WarningBack"),
@@ -176,7 +194,8 @@ public sealed class MergeSessionsWindow : Window
         UiText.Set(confirmBtn, "Content", () => L.T(missingAudio ? "仍然合并（不带录音）" : "合并"));
         confirmBtn.Click += (_, _) =>
         {
-            confirmedTitle = string.IsNullOrWhiteSpace(titleBox.Text) ? preview.SuggestedTitle : titleBox.Text.Trim();
+            var title = string.IsNullOrWhiteSpace(titleBox.Text) ? preview.SuggestedTitle : titleBox.Text.Trim();
+            result = new MergeSessionsResult(title, generateNotesCheck.IsChecked == true);
             Close();
         };
         actions.Children.Add(cancelBtn);

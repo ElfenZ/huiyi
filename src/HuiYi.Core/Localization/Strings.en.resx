@@ -1401,6 +1401,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分" xml:space="preserve">
     <value>Speech models ready for Chinese, English, Japanese, Korean, Cantonese, and speaker identification</value>
   </data>
+  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
+    <value>Speech models have not been downloaded. They will download automatically before you first listen.</value>
+  </data>
   <data name="译成" xml:space="preserve">
     <value>Translate into</value>
   </data>
@@ -1541,9 +1544,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="重新整理纪要" xml:space="preserve">
     <value>Regenerate notes</value>
-  </data>
-  <data name="重新转录" xml:space="preserve">
-    <value>Retranscribe</value>
   </data>
   <data name="重试" xml:space="preserve">
     <value>Retry</value>
@@ -1818,9 +1818,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="关闭" xml:space="preserve">
     <value>Close</value>
   </data>
-  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
-    <value>This personal build doesn't update itself; reinstall to upgrade</value>
-  </data>
   <data name="上一个匹配" xml:space="preserve">
     <value>Previous match</value>
   </data>
@@ -1965,36 +1962,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="导入音视频" xml:space="preserve">
     <value>Import media</value>
   </data>
-  <data name="导入 Delive 记录…" xml:space="preserve">
-    <value>Import Delive history…</value>
-  </data>
-  <data name="选择会话 JSON" xml:space="preserve">
-    <value>Choose session JSON</value>
-  </data>
-  <data name="选择录音目录" xml:space="preserve">
-    <value>Choose recordings folder</value>
-  </data>
-  <data name="开始导入" xml:space="preserve">
-    <value>Start import</value>
-  </data>
-  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
-    <value>Turn off HuiYi cloud sync before importing Delive records.</value>
-  </data>
-  <data name="正在读取会话 JSON…" xml:space="preserve">
-    <value>Reading session JSON…</value>
-  </data>
-  <data name="正在导入：{0}/{1}" xml:space="preserve">
-    <value>Importing: {0}/{1}</value>
-  </data>
-  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
-    <value>{0} added, {1} already imported, {2} recordings converted, {3} items incomplete.</value>
-  </data>
-  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
-    <value>Canceled. Import again to resume unfinished records.</value>
-  </data>
-  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
-    <value>Import did not finish. Check the session JSON, recordings folder, and available disk space.</value>
-  </data>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>This file has no readable audio track</value>
   </data>
@@ -2105,30 +2072,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="正确写法" xml:space="preserve">
     <value>Correct spelling</value>
-  </data>
-  <data name="所属范围" xml:space="preserve">
-    <value>Term scope</value>
-  </data>
-  <data name="目标词库已有同名词条" xml:space="preserve">
-    <value>The target glossary already has this term</value>
-  </data>
-  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
-    <value>Target term:&#10;{0}&#10;&#10;Term to move:&#10;{1}&#10;&#10;Merge misheard forms and keep the target translations and note if they conflict.</value>
-  </data>
-  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
-    <value>After moving, this term applies only to the target project and no longer syncs or follows a notes template.</value>
-  </data>
-  <data name="移到项目词库？" xml:space="preserve">
-    <value>Move to the project glossary?</value>
-  </data>
-  <data name="移动" xml:space="preserve">
-    <value>Move</value>
-  </data>
-  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
-    <value>Term moved, but its review links could not be updated.</value>
-  </data>
-  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
-    <value>Saved to the target glossary, but the source term could not be removed. Try again.</value>
   </data>
   <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
     <value>e.g. Yi Lijing, Kubernetes, gateway</value>
@@ -2318,15 +2261,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="翻译源" xml:space="preserve">
     <value>Translator</value>
-  </data>
-  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
-    <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
-  </data>
-  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
-    <value>The selected AI service was removed. Translation source switched to Auto.</value>
-  </data>
-  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
-    <value>The translation source will switch to Auto.</value>
   </data>
   <data name="自动（推荐）" xml:space="preserve">
     <value>Auto (recommended)</value>
@@ -2928,32 +2862,8 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="语音识别模型" xml:space="preserve">
     <value>Speech recognition model</value>
   </data>
-  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
-    <value>Try again after the meeting, live interpreting, or other transcription finishes.</value>
-  </data>
-  <data name="请等本机转录完成后再开始会议或同声传译。" xml:space="preserve">
-    <value>Wait for local transcription to finish before starting a meeting or live interpreting.</value>
-  </data>
-  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
-    <value>Qwen3-ASR 0.6B</value>
-  </data>
-  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
-    <value>Qwen3-ASR 1.7B</value>
-  </data>
-  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
-    <value>On-device multilingual transcription; final subtitles only · About 987 MB</value>
-  </data>
-  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
-    <value>On-device multilingual transcription; higher memory use · About 2.4 GB</value>
-  </data>
   <data name="识别语言" xml:space="preserve">
     <value>Recognition language</value>
-  </data>
-  <data name="识别线程数" xml:space="preserve">
-    <value>Recognition threads</value>
-  </data>
-  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
-    <value>Fewer threads run quieter and save power; more recognize faster. Default 4. The model reloads automatically after a change.</value>
   </data>
   <data name="当前模型：{0}" xml:space="preserve">
     <value>Model: {0}</value>
@@ -2984,6 +2894,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="切换模型失败：{0}" xml:space="preserve">
     <value>Failed to switch model: {0}</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>Cannot delete the currently active model</value>
   </data>
   <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
     <value>~{0:0} MB · Switch or manage models anytime in Settings</value>
@@ -3453,12 +3366,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="移除声纹" xml:space="preserve">
     <value>Remove voiceprint</value>
   </data>
-  <data name="确认疑似" xml:space="preserve">
-    <value>Confirm</value>
-  </data>
-  <data name="疑似：{0}" xml:space="preserve">
-    <value>Possible match: {0}</value>
-  </data>
   <data name="记住声纹" xml:space="preserve">
     <value>Remember voice</value>
   </data>
@@ -3476,108 +3383,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="声纹库管理" xml:space="preserve">
     <value>Voice Library</value>
-  </data>
-  <data name="从历史会议学习声纹" xml:space="preserve">
-    <value>Learn voiceprints from past meetings</value>
-  </data>
-  <data name="开始学习" xml:space="preserve">
-    <value>Start learning</value>
-  </data>
-  <data name="学习进度" xml:space="preserve">
-    <value>Learning progress</value>
-  </data>
-  <data name="正在停止学习…" xml:space="preserve">
-    <value>Stopping…</value>
-  </data>
-  <data name="停止学习" xml:space="preserve">
-    <value>Stop learning</value>
-  </data>
-  <data name="正在扫描历史会议…" xml:space="preserve">
-    <value>Scanning past meetings…</value>
-  </data>
-  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
-    <value>Could not read learning history. Check the data folder and try again.</value>
-  </data>
-  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
-    <value>Add {0} people, update {1} · {2} meetings</value>
-  </data>
-  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
-    <value>{0} meetings skipped: no recording or named speakers.</value>
-  </data>
-  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
-    <value>{0} · {1} meetings · {2} s</value>
-  </data>
-  <data name="没有待学习的声纹。" xml:space="preserve">
-    <value>No voiceprints to learn.</value>
-  </data>
-  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
-    <value>{0}/{1} meetings processed · {2} voiceprints learned · {3} skipped</value>
-  </data>
-  <data name="本场声纹" xml:space="preserve">
-    <value>Meeting voiceprints</value>
-  </data>
-  <data name="采用所选姓名" xml:space="preserve">
-    <value>Use selected names</value>
-  </data>
-  <data name="开始学习和比对" xml:space="preserve">
-    <value>Start learning and matching</value>
-  </data>
-  <data name="正在检查本场声纹…" xml:space="preserve">
-    <value>Checking meeting voiceprints…</value>
-  </data>
-  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
-    <value>Learn {0} speakers · Match {1} unnamed speakers · Skip {2}</value>
-  </data>
-  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
-    <value>{0} speakers have neither a voice vector nor a local recording.</value>
-  </data>
-  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
-    <value>{0} speakers have no sufficiently long clips.</value>
-  </data>
-  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
-    <value>Voiceprint model missing. Install it in Settings; only saved vectors can be used now.</value>
-  </data>
-  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
-    <value>Canceled. No voiceprints or names were written.</value>
-  </data>
-  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
-    <value>Could not process voiceprints. Check the meeting, recording or data folder.</value>
-  </data>
-  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
-    <value>Processed {0}/{1} speakers</value>
-  </data>
-  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
-    <value>Learned {0} speakers · Skipped {1}</value>
-  </data>
-  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
-    <value>No name suggestions met the matching threshold.</value>
-  </data>
-  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
-    <value>Select only names you recognize. Leave the others unchecked.</value>
-  </data>
-  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
-    <value>Speaker {0}: possibly {1} (meets matching threshold)</value>
-  </data>
-  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
-    <value>Used {0}/{1} selected names.</value>
-  </data>
-  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
-    <value>Voiceprint model unavailable. Install it in Settings to learn from recordings. You can still learn from saved vectors only.</value>
-  </data>
-  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
-    <value>Stopped. Completed voiceprints will be skipped next time.</value>
-  </data>
-  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
-    <value>Voiceprint learning failed. Completed work was saved. Check the data folder or model and retry.</value>
-  </data>
-  <data name="已有声纹向量" xml:space="preserve">
-    <value>Saved vectors</value>
-  </data>
-  <data name="需要从录音提取" xml:space="preserve">
-    <value>Needs recording extraction</value>
-  </data>
-  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
-    <value>A voiceprint with this name already exists. Merge them into one?</value>
   </data>
   <data name="{0} 人" xml:space="preserve">
     <value>{0} saved</value>
@@ -4149,144 +3954,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>Updated speaker for this line</value>
   </data>
-  <data name="文字大小" xml:space="preserve">
-    <value>Text size</value>
-  </data>
-  <data name="调整文字大小" xml:space="preserve">
-    <value>Adjust text size</value>
-  </data>
-  <data name="调整透明度和文字大小" xml:space="preserve">
-    <value>Adjust opacity and text size</value>
-  </data>
-  <data name="逐字稿和纪要文字大小" xml:space="preserve">
-    <value>Transcript and notes text size</value>
-  </data>
-  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
-    <value>Transcript and notes text size  {0:0}%</value>
-  </data>
-  <data name="从会议里找词" xml:space="preserve">
-    <value>Find terms in meetings</value>
-  </data>
-  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
-    <value>Terms the AI notes marked in past meetings that the glossary doesn't have yet. Tick the ones to add; recognition, translation and notes will use that spelling from now on.</value>
-  </data>
-  <data name="没有新的候选词" xml:space="preserve">
-    <value>No new candidate terms</value>
-  </data>
-  <data name="听成：{0}" xml:space="preserve">
-    <value>Heard as: {0}</value>
-  </data>
-  <data name="加入所选（{0}）" xml:space="preserve">
-    <value>Add selected ({0})</value>
-  </data>
-  <data name="忽略所选" xml:space="preserve">
-    <value>Dismiss selected</value>
-  </data>
-  <data name="已加入 {0} 个词" xml:space="preserve">
-    <value>Added {0} terms</value>
-  </data>
-  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
-    <value>Dismissed {0} terms; they won't be suggested again</value>
-  </data>
-  <data name="绑定导出文件夹…" xml:space="preserve">
-    <value>Link export folder…</value>
-  </data>
-  <data name="取消绑定" xml:space="preserve">
-    <value>Unlink export folder</value>
-  </data>
-  <data name="已绑定导出文件夹" xml:space="preserve">
-    <value>Export folder linked</value>
-  </data>
-  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
-    <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
-  </data>
-  <data name="打开录音文件" xml:space="preserve">
-    <value>Open recording</value>
-  </data>
-  <data name="在文件夹中显示" xml:space="preserve">
-    <value>Show in folder</value>
-  </data>
-  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
-    <value>Could not open the local recording. Check the file and your default media player.</value>
-  </data>
-  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
-    <value>Recordings stay on this device and are never synced. Compressed recordings use about 20 MB per hour and are kept for 30 days by default. Change this below.</value>
-  </data>
-  <data name="本机识别" xml:space="preserve">
-    <value>On-device recognition</value>
-  </data>
-  <data name="OpenAI 兼容" xml:space="preserve">
-    <value>OpenAI-compatible</value>
-  </data>
-  <data name="识别方式" xml:space="preserve">
-    <value>Recognition backend</value>
-  </data>
-  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
-    <value>When the glossary is on, Soniox also receives terms relevant to the current meeting.</value>
-  </data>
-  <data name="接口地址" xml:space="preserve">
-    <value>API base URL</value>
-  </data>
-  <data name="请填写云识别的模型名称。" xml:space="preserve">
-    <value>Enter the cloud recognition model name.</value>
-  </data>
-  <data name="请输入有效的接口地址。" xml:space="preserve">
-    <value>Enter a valid API base URL.</value>
-  </data>
-  <data name="请填写此服务商的 API Key。" xml:space="preserve">
-    <value>Enter an API key for this provider.</value>
-  </data>
-  <data name="应用识别设置" xml:space="preserve">
-    <value>Apply recognition settings</value>
-  </data>
-  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
-    <value>API key saved securely. Leave blank to keep it.</value>
-  </data>
-  <data name="API Key" xml:space="preserve">
-    <value>API key</value>
-  </data>
-  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
-    <value>Leave blank for auto-detection or enter a language code such as zh or en.</value>
-  </data>
-  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
-    <value>Cloud recognition is unavailable. This utterance was transcribed on your device.</value>
-  </data>
-  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
-    <value>Cloud recognition is unavailable and no local model is ready. Check your settings or connection.</value>
-  </data>
-  <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
-    <value>Cloud recognition is on. Speaker identification still runs on your device. See NOTICE in the installation folder for open-source licenses.</value>
-  </data>
-  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
-    <value>When the glossary is on, ElevenLabs receives relevant terms for this meeting and adds a 20% transcription surcharge.</value>
-  </data>
-  <data name="豆包语音" xml:space="preserve">
-    <value>Doubao Voice</value>
-  </data>
-  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
-    <value>When the glossary is on, the provider also receives relevant terms for this meeting.</value>
-  </data>
-  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
-    <value>Volcengine does not support this language code.</value>
-  </data>
-  <data name="阿里云百炼" xml:space="preserve">
-    <value>Alibaba Cloud Model Studio</value>
-  </data>
-  <data name="地域" xml:space="preserve">
-    <value>Region</value>
-  </data>
-  <data name="北京" xml:space="preserve">
-    <value>Beijing</value>
-  </data>
-  <data name="新加坡" xml:space="preserve">
-    <value>Singapore</value>
-  </data>
-  <data name="业务空间 ID" xml:space="preserve">
-    <value>Workspace ID</value>
-  </data>
-  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
-    <value>Enter a valid Model Studio workspace ID.</value>
-  </data>
   <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
     <value>Connecting to download mirror ({0}/{1})…</value>
   </data>
@@ -4301,6 +3968,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="麦克风录音中断：" xml:space="preserve">
     <value>Microphone recording interrupted: </value>
+  </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>Alibaba Cloud Model Studio</value>
   </data>
   <data name="MiniMax" xml:space="preserve">
     <value>MiniMax</value>
@@ -4539,6 +4209,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
     <value>Supports public Bilibili video URLs, b23.tv short links, or sharing directly from Bilibili.</value>
   </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>Start import</value>
+  </data>
   <data name="正在解析 B 站视频…" xml:space="preserve">
     <value>Resolving Bilibili video…</value>
   </data>
@@ -4664,6 +4337,12 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="接口协议" xml:space="preserve">
     <value>Protocol</value>
+  </data>
+  <data name="接口地址" xml:space="preserve">
+    <value>API base URL</value>
+  </data>
+  <data name="API Key" xml:space="preserve">
+    <value>API key</value>
   </data>
   <data name="模型名称" xml:space="preserve">
     <value>Model</value>
@@ -4815,6 +4494,12 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="收起配置" xml:space="preserve">
     <value>Collapse</value>
   </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>Choose speech recognition</value>
+  </data>
+  <data name="识别方式" xml:space="preserve">
+    <value>Recognition backend</value>
+  </data>
   <data name="保存并启用" xml:space="preserve">
     <value>Save &amp; enable</value>
   </data>
@@ -4827,8 +4512,718 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
     <value>Only ~1.8 MB voice detection needed · minimal CPU · switch back to local anytime</value>
   </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>Save &amp; enable Remote ASR to continue</value>
+  </data>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>Downloading lightweight voice detection model (~1.8 MB)…</value>
+  </data>
+  <data name="＋ 补录内容" xml:space="preserve">
+    <value>+ Insert Lines</value>
+  </data>
+  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
+    <value>✓ Will refine utterances in background with {0}</value>
+  </data>
+  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
+    <value>Keep low-latency local subtitles, then refine each finished sentence in the background via remote ASR and sync translations, speakers, and notes.</value>
+  </data>
+  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
+    <value>Refine local ASR with remote ASR in background</value>
+  </data>
+  <data name="补录文本" xml:space="preserve">
+    <value>Transcript to insert</value>
+  </data>
+  <data name="补录逐字稿内容" xml:space="preserve">
+    <value>Insert Transcript Lines</value>
+  </data>
+  <data name="插入时间点" xml:space="preserve">
+    <value>Timestamp</value>
+  </data>
+  <data name="插入逐字稿" xml:space="preserve">
+    <value>Insert</value>
+  </data>
+  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
+    <value>Click ✎ on any line to edit, or click Insert Lines to fill missing gaps</value>
+  </data>
+  <data name="多选合并" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="发言人（默认）" xml:space="preserve">
+    <value>Speaker (Default)</value>
+  </data>
+  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
+    <value>Speakers: no multi-speaker labels found in these meetings.</value>
+  </data>
+  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
+    <value>Speaker alignment: {0} speakers total ({1} auto-unified by name or voiceprint). Unmatched speakers keep separate numbers to prevent mix-ups.</value>
+  </data>
+  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
+    <value>Speaker separation: {0} speakers total. Unnamed speakers from different fragments get separate numbers to avoid mix-ups; rename them anytime to merge.</value>
+  </data>
+  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
+    <value>Format: 05:20 or 1:02:15 (offset from meeting start)</value>
+  </data>
+  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
+    <value>Select interrupted meeting fragments to merge into one complete meeting</value>
+  </data>
+  <data name="合并" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="合并 {0} 场会议记录" xml:space="preserve">
+    <value>Merge {0} Meetings</value>
+  </data>
+  <data name="合并后的会议标题" xml:space="preserve">
+    <value>Merged meeting title</value>
+  </data>
+  <data name="合并会议记录" xml:space="preserve">
+    <value>Merge Meetings</value>
+  </data>
+  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
+    <value>Merge failed. Please check the selected meetings and try again.</value>
+  </data>
+  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
+    <value>Merge {0} selected meetings…</value>
+  </data>
+  <data name="继续此会议" xml:space="preserve">
+    <value>Resume this meeting</value>
+  </data>
+  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
+    <value>Will combine chronologically into 1 complete meeting ({0} lines total).</value>
+  </data>
+  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
+    <value>Manually insert speech missed during an outage. Supports one line per utterance in 'Speaker: text' format, then regenerate AI notes.</value>
+  </data>
+  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
+    <value>Example:
+Alice: We confirmed release for next Wednesday
+Bob: I will handle integration testing</value>
+  </data>
+  <data name="录制中的会议无法合并" xml:space="preserve">
+    <value>A live meeting cannot be merged</value>
+  </data>
+  <data name="默认发言人" xml:space="preserve">
+    <value>Default speaker</value>
+  </data>
+  <data name="请输入要补录的内容" xml:space="preserve">
+    <value>Please enter text to insert</value>
+  </data>
+  <data name="去配置远程 ASR" xml:space="preserve">
+    <value>Configure Remote ASR</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>Merge terms</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
+    <value>Remote ASR is not configured yet. Please set provider and API Key first.</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
+    <value>Remote ASR is not configured yet. Please configure provider and API Key above.</value>
+  </data>
+  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
+    <value>Manually insert or batch-paste missed transcript lines using 'Speaker: text' format</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
+    <value>Note: Original fragments will be permanently deleted and cannot be undone. Partial notes will be cleared; click Generate Notes afterward.</value>
+  </data>
+  <data name="选择并合并会议…" xml:space="preserve">
+    <value>Select &amp; merge meetings…</value>
+  </data>
+  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
+    <value>Inserted {0} line(s). Click Generate Notes to update summary.</value>
+  </data>
+  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
+    <value>Merged {0} meetings. Click Generate Notes for a unified summary.</value>
+  </data>
+  <data name="已选 {0} 场" xml:space="preserve">
+    <value>{0} selected</value>
+  </data>
+  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
+    <value>Continue recording and transcribing directly into this meeting</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
+    <value>Auto-detect 'Speaker: text' and leading timestamps per line</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
+    <value>Auto-detect 'Speaker: text' and leading timestamps (e.g. [05:20] Alice: ...)</value>
+  </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>Could not parse AI reply into valid notes. Please retry or switch models.</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI API Key is invalid or out of balance. Check Settings › AI Service.</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI service returned error ({0}). Please check model config or quota.</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI notes generation timed out. Check your network or switch models and retry.</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI is reading the full transcript and generating meeting notes…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI is regenerating the full meeting notes…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>Generate unified AI notes right after merging</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>Generate unified AI notes after merging (configure AI service in Settings first)</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>Notes generation did not complete</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>Check AI Settings</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>Longer meetings may take 10–40 seconds; notes will appear here automatically when ready.</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>Configure AI Service</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>An unexpected error occurred while generating notes. Please retry.</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>Note: Original fragments will be permanently deleted and cannot be undone. Partial notes will be cleared so unified notes can be generated.</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>Could not connect to AI service. Please check your network or proxy settings.</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>Merged {0} meetings. Generating unified AI notes…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>No notes yet. Click Generate Notes below or in the top-right toolbar to start.</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>Open recording</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>Could not open the local recording. Check the file and your default media player.</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>Recordings stay on this device and are never synced. Compressed recordings use about 20 MB per hour and are kept for 30 days by default. Change this below.</value>
+  </data>
+  <data name="从会议里找词" xml:space="preserve">
+    <value>Find terms in meetings</value>
+  </data>
+  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
+    <value>Terms the AI notes marked in past meetings that the glossary doesn't have yet. Tick the ones to add; recognition, translation and notes will use that spelling from now on.</value>
+  </data>
+  <data name="没有新的候选词" xml:space="preserve">
+    <value>No new candidate terms</value>
+  </data>
+  <data name="听成：{0}" xml:space="preserve">
+    <value>Heard as: {0}</value>
+  </data>
+  <data name="加入所选（{0}）" xml:space="preserve">
+    <value>Add selected ({0})</value>
+  </data>
+  <data name="忽略所选" xml:space="preserve">
+    <value>Dismiss selected</value>
+  </data>
+  <data name="已加入 {0} 个词" xml:space="preserve">
+    <value>Added {0} terms</value>
+  </data>
+  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
+    <value>Dismissed {0} terms; they won't be suggested again</value>
+  </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>Link export folder…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>Unlink export folder</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>Export folder linked</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>The meeting was saved, but auto-export failed. Check the folder linked to this group.</value>
+  </data>
+  <data name="macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。" xml:space="preserve">
+    <value>macOS asks for each of these separately. HuiYi listens only after you start a meeting; speech is recognized on this Mac and recordings are never uploaded.</value>
+  </data>
+  <data name="{0} · 已暂停" xml:space="preserve">
+    <value>{0} · Paused</value>
+  </data>
+  <data name="{0} · 收听中" xml:space="preserve">
+    <value>{0} · Listening</value>
+  </data>
+  <data name="✓ 已允许" xml:space="preserve">
+    <value>✓ Allowed</value>
+  </data>
+  <data name="会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。" xml:space="preserve">
+    <value>HuiYi isn't allowed to record system audio. Allow HuiYi in System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording, then start again.</value>
+  </data>
+  <data name="允许" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="允许会译听到会议" xml:space="preserve">
+    <value>Let HuiYi hear your meetings</value>
+  </data>
+  <data name="去系统设置" xml:space="preserve">
+    <value>Open System Settings</value>
+  </data>
+  <data name="听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。" xml:space="preserve">
+    <value>Hears the other side in meeting apps and videos. In macOS this is "System Audio Recording Only" under Screen &amp; System Audio Recording.</value>
+  </data>
+  <data name="听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。" xml:space="preserve">
+    <value>Hears you and the people in the room. You can mute it at any time during a meeting.</value>
+  </data>
+  <data name="已被拒绝：点「去系统设置」打开会译的开关" xml:space="preserve">
+    <value>Denied: click "Open System Settings" and turn HuiYi on</value>
+  </data>
+  <data name="录制系统声音" xml:space="preserve">
+    <value>Record system audio</value>
+  </data>
+  <data name="无法读取这个音频文件：" xml:space="preserve">
+    <value>Can't read this audio file: </value>
+  </data>
+  <data name="第 2 步 · 授权" xml:space="preserve">
+    <value>Step 2 · Permissions</value>
+  </data>
+  <data name="第 3 步 · 试听" xml:space="preserve">
+    <value>Step 3 · Preview</value>
+  </data>
+  <data name="第 4 步 · AI 服务（可跳过）" xml:space="preserve">
+    <value>Step 4 · AI service (optional)</value>
+  </data>
+  <data name="面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。" xml:space="preserve">
+    <value>Panel hidden; the meeting is still being recorded. Click the HuiYi icon in the menu bar to bring it back.</value>
+  </data>
+  <data name="麦克风" xml:space="preserve">
+    <value>Microphone</value>
+  </data>
+  <data name="麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译" xml:space="preserve">
+    <value>Microphone not allowed: allow HuiYi in System Settings › Privacy &amp; Security › Microphone</value>
+  </data>
+  <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
+    <value>The microphone is held by the macOS audio service and no app can open it. Restart the Mac and try again</value>
+  </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} sentences</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>Click “Start listening” at the top left or the HuiYi icon in the menu bar. Meeting content will be organized here.</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · Glossary</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ Save</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>HuiYi</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>Enable cloud sync (free sync of meetings, glossary, and templates between Mac, Windows, and Android)</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>Unable to connect. Check your network or proxy.</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>Off by default, showing only the original text. Enable anytime from the top right of the live panel or the menu bar menu during a meeting.</value>
+  </data>
+  <data name="BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。" xml:space="preserve">
+    <value>BlackHole is a free, open-source virtual audio device. Download it from its website, or run {0} in Terminal.</value>
+  </data>
+  <data name="{0}（增强）" xml:space="preserve">
+    <value>{0} (Enhanced)</value>
+  </data>
+  <data name="{0}（高级）" xml:space="preserve">
+    <value>{0} (Premium)</value>
+  </data>
+  <data name="✓ 已安装 BlackHole 2ch 虚拟麦克风" xml:space="preserve">
+    <value>✓ BlackHole 2ch virtual microphone installed</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。" xml:space="preserve">
+    <value>HuiYi can't use the microphone. Allow HuiYi in System Settings › Privacy &amp; Security › Microphone.</value>
+  </data>
+  <data name="去官网下载 ↗" xml:space="preserve">
+    <value>Download from website ↗</value>
+  </data>
+  <data name="右 Command" xml:space="preserve">
+    <value>Right Command</value>
+  </data>
+  <data name="右 Option" xml:space="preserve">
+    <value>Right Option</value>
+  </data>
+  <data name="同声传译打开后，播报会从 BlackHole 送进会议。" xml:space="preserve">
+    <value>With interpreting on, speech is sent into the meeting through BlackHole.</value>
+  </data>
+  <data name="同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。" xml:space="preserve">
+    <value>Interpreting needs it to send the translated voice into the meeting. BlackHole is a free, open-source virtual audio device: download it from its website, or run {0} in Terminal. It is detected automatically when you come back here.</value>
+  </data>
+  <data name="同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译" xml:space="preserve">
+    <value>Interpreting: the key needs Input Monitoring permission (Settings › Interpreting). You can also type below to translate.</value>
+  </data>
+  <data name="在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。" xml:space="preserve">
+    <value>Add a {0} voice in System Settings › Accessibility › Spoken Content › System Voice › Manage Voices (free, tens to hundreds of MB). Reopen Settings afterwards to choose and preview it.</value>
+  </data>
+  <data name="复制安装命令" xml:space="preserve">
+    <value>Copy install command</value>
+  </data>
+  <data name="已复制：{0}" xml:space="preserve">
+    <value>Copied: {0}</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。" xml:space="preserve">
+    <value>"My voice" is on. For an offline fallback, add a {0} voice in System Settings › Accessibility › Spoken Content › System Voice.</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。" xml:space="preserve">
+    <value>"My voice" is on. When the cloud voice is unavailable, this system {0} voice is used instead.</value>
+  </data>
+  <data name="当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。" xml:space="preserve">
+    <value>Using Ant Ling: {0} is synthesized with Ming by default. Choose a system voice to use it instead.</value>
+  </data>
+  <data name="打开同声传译时，自动把系统麦克风切到 BlackHole" xml:space="preserve">
+    <value>Switch the system microphone to BlackHole while interpreting is on</value>
+  </data>
+  <data name="打开系统设置 ↗" xml:space="preserve">
+    <value>Open System Settings ↗</value>
+  </data>
+  <data name="按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。" xml:space="preserve">
+    <value>Hold Right Option and speak. When you let go, it is translated into the other side's language and spoken into the meeting through the virtual microphone. When on, HuiYi switches the system microphone to the virtual one, so the meeting app can stay on "Default".</value>
+  </data>
+  <data name="按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>Hold-to-speak needs Input Monitoring permission. Turn on HuiYi in System Settings › Privacy &amp; Security › Input Monitoring, then reopen HuiYi.</value>
+  </data>
+  <data name="播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。" xml:space="preserve">
+    <value>The system voice used to speak {0}. Enhanced and Premium voices sound more natural; download them in System Settings.</value>
+  </data>
+  <data name="第 5 步 · 同声传译（可跳过）" xml:space="preserve">
+    <value>Step 5 · Interpreting (optional)</value>
+  </data>
+  <data name="系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加" xml:space="preserve">
+    <value>No {0} voice on this Mac, so this wasn't spoken. Add one in System Settings › Accessibility › Spoken Content › System Voice.</value>
+  </data>
+  <data name="系统麦克风现在是 BlackHole，播报会送进会议。" xml:space="preserve">
+    <value>The system microphone is now BlackHole; speech goes into the meeting.</value>
+  </data>
+  <data name="试听失败：没能打开扬声器" xml:space="preserve">
+    <value>Preview failed: couldn't open the speakers</value>
+  </data>
+  <data name="还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装" xml:space="preserve">
+    <value>No virtual microphone (BlackHole 2ch) yet. Install it in Settings › Interpreting first.</value>
+  </data>
+  <data name="还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>The key can't be seen yet. Turn on HuiYi in System Settings › Privacy &amp; Security › Input Monitoring, then reopen HuiYi.</value>
+  </data>
+  <data name="这台 Mac 还没有{0}语音" xml:space="preserve">
+    <value>This Mac has no {0} voice yet</value>
+  </data>
+  <data name="BlackHole 已安装，还没生效" xml:space="preserve">
+    <value>BlackHole is installed but not active yet</value>
+  </data>
+  <data name="系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。" xml:space="preserve">
+    <value>macOS hasn't loaded it yet. Run {0} in Terminal (or restart the Mac), then come back here.</value>
+  </data>
+  <data name="复制命令" xml:space="preserve">
+    <value>Copy command</value>
+  </data>
+  <data name="同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑" xml:space="preserve">
+    <value>Interpreting: BlackHole isn't active yet. Run {0} in Terminal or restart the Mac</value>
+  </data>
+  <data name="全选" xml:space="preserve">
+    <value>Select All</value>
+  </data>
+  <data name="这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试" xml:space="preserve">
+    <value>This format needs FFmpeg: run brew install ffmpeg in Terminal, then try again</value>
+  </data>
+  <data name="截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>Capturing the screen needs the Screen &amp; System Audio Recording permission: turn on HuiYi in System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording, then reopen HuiYi.</value>
+  </data>
+  <data name="登录 Mac 后自动启动" xml:space="preserve">
+    <value>Open at login</value>
+  </data>
+  <data name="登录后在菜单栏待命，不打开窗口。" xml:space="preserve">
+    <value>Waits in the menu bar after login, without opening windows.</value>
+  </data>
+  <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
+    <value>This is not an installed copy (development build), so it can&#x27;t open at login.</value>
+  </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>Recognition threads</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>Fewer threads run quieter and save power; more recognize faster. Default 4. The model reloads automatically after a change.</value>
+  </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>Text size</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>Adjust text size</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>Adjust opacity and text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>Transcript and notes text size</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>Transcript and notes text size  {0:0}%</value>
+  </data>
+  <data name="重新转录" xml:space="preserve">
+    <value>Retranscribe</value>
+  </data>
+  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
+    <value>This personal build doesn't update itself; reinstall to upgrade</value>
+  </data>
+  <data name="导入 Delive 记录…" xml:space="preserve">
+    <value>Import Delive history…</value>
+  </data>
+  <data name="选择会话 JSON" xml:space="preserve">
+    <value>Choose session JSON</value>
+  </data>
+  <data name="选择录音目录" xml:space="preserve">
+    <value>Choose recordings folder</value>
+  </data>
+  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
+    <value>Turn off HuiYi cloud sync before importing Delive records.</value>
+  </data>
+  <data name="正在读取会话 JSON…" xml:space="preserve">
+    <value>Reading session JSON…</value>
+  </data>
+  <data name="正在导入：{0}/{1}" xml:space="preserve">
+    <value>Importing: {0}/{1}</value>
+  </data>
+  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
+    <value>{0} added, {1} already imported, {2} recordings converted, {3} items incomplete.</value>
+  </data>
+  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
+    <value>Canceled. Import again to resume unfinished records.</value>
+  </data>
+  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
+    <value>Import did not finish. Check the session JSON, recordings folder, and available disk space.</value>
+  </data>
+  <data name="所属范围" xml:space="preserve">
+    <value>Term scope</value>
+  </data>
+  <data name="目标词库已有同名词条" xml:space="preserve">
+    <value>The target glossary already has this term</value>
+  </data>
+  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
+    <value>Target term:&#10;{0}&#10;&#10;Term to move:&#10;{1}&#10;&#10;Merge misheard forms and keep the target translations and note if they conflict.</value>
+  </data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
+    <value>After moving, this term applies only to the target project and no longer syncs or follows a notes template.</value>
+  </data>
+  <data name="移到项目词库？" xml:space="preserve">
+    <value>Move to the project glossary?</value>
+  </data>
+  <data name="移动" xml:space="preserve">
+    <value>Move</value>
+  </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>Term moved, but its review links could not be updated.</value>
+  </data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
+    <value>Saved to the target glossary, but the source term could not be removed. Try again.</value>
+  </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>The selected AI service was removed. Translation source switched to Auto.</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>The translation source will switch to Auto.</value>
+  </data>
+  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
+    <value>Try again after the meeting, live interpreting, or other transcription finishes.</value>
+  </data>
+  <data name="请等本机转录完成后再开始会议或同声传译。" xml:space="preserve">
+    <value>Wait for local transcription to finish before starting a meeting or live interpreting.</value>
+  </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>On-device multilingual transcription; final subtitles only · About 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>On-device multilingual transcription; higher memory use · About 2.4 GB</value>
+  </data>
+  <data name="确认疑似" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="疑似：{0}" xml:space="preserve">
+    <value>Possible match: {0}</value>
+  </data>
+  <data name="从历史会议学习声纹" xml:space="preserve">
+    <value>Learn voiceprints from past meetings</value>
+  </data>
+  <data name="开始学习" xml:space="preserve">
+    <value>Start learning</value>
+  </data>
+  <data name="学习进度" xml:space="preserve">
+    <value>Learning progress</value>
+  </data>
+  <data name="正在停止学习…" xml:space="preserve">
+    <value>Stopping…</value>
+  </data>
+  <data name="停止学习" xml:space="preserve">
+    <value>Stop learning</value>
+  </data>
+  <data name="正在扫描历史会议…" xml:space="preserve">
+    <value>Scanning past meetings…</value>
+  </data>
+  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
+    <value>Could not read learning history. Check the data folder and try again.</value>
+  </data>
+  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
+    <value>Add {0} people, update {1} · {2} meetings</value>
+  </data>
+  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
+    <value>{0} meetings skipped: no recording or named speakers.</value>
+  </data>
+  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
+    <value>{0} · {1} meetings · {2} s</value>
+  </data>
+  <data name="没有待学习的声纹。" xml:space="preserve">
+    <value>No voiceprints to learn.</value>
+  </data>
+  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
+    <value>{0}/{1} meetings processed · {2} voiceprints learned · {3} skipped</value>
+  </data>
+  <data name="本场声纹" xml:space="preserve">
+    <value>Meeting voiceprints</value>
+  </data>
+  <data name="采用所选姓名" xml:space="preserve">
+    <value>Use selected names</value>
+  </data>
+  <data name="开始学习和比对" xml:space="preserve">
+    <value>Start learning and matching</value>
+  </data>
+  <data name="正在检查本场声纹…" xml:space="preserve">
+    <value>Checking meeting voiceprints…</value>
+  </data>
+  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
+    <value>Learn {0} speakers · Match {1} unnamed speakers · Skip {2}</value>
+  </data>
+  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
+    <value>{0} speakers have neither a voice vector nor a local recording.</value>
+  </data>
+  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
+    <value>{0} speakers have no sufficiently long clips.</value>
+  </data>
+  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
+    <value>Voiceprint model missing. Install it in Settings; only saved vectors can be used now.</value>
+  </data>
+  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
+    <value>Canceled. No voiceprints or names were written.</value>
+  </data>
+  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
+    <value>Could not process voiceprints. Check the meeting, recording or data folder.</value>
+  </data>
+  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
+    <value>Processed {0}/{1} speakers</value>
+  </data>
+  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
+    <value>Learned {0} speakers · Skipped {1}</value>
+  </data>
+  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
+    <value>No name suggestions met the matching threshold.</value>
+  </data>
+  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
+    <value>Select only names you recognize. Leave the others unchecked.</value>
+  </data>
+  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
+    <value>Speaker {0}: possibly {1} (meets matching threshold)</value>
+  </data>
+  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
+    <value>Used {0}/{1} selected names.</value>
+  </data>
+  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
+    <value>Voiceprint model unavailable. Install it in Settings to learn from recordings. You can still learn from saved vectors only.</value>
+  </data>
+  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
+    <value>Stopped. Completed voiceprints will be skipped next time.</value>
+  </data>
+  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
+    <value>Voiceprint learning failed. Completed work was saved. Check the data folder or model and retry.</value>
+  </data>
+  <data name="已有声纹向量" xml:space="preserve">
+    <value>Saved vectors</value>
+  </data>
+  <data name="需要从录音提取" xml:space="preserve">
+    <value>Needs recording extraction</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>A voiceprint with this name already exists. Merge them into one?</value>
+  </data>
+  <data name="本机识别" xml:space="preserve">
+    <value>On-device recognition</value>
+  </data>
+  <data name="OpenAI 兼容" xml:space="preserve">
+    <value>OpenAI-compatible</value>
+  </data>
+  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
+    <value>When the glossary is on, Soniox also receives terms relevant to the current meeting.</value>
+  </data>
+  <data name="请填写云识别的模型名称。" xml:space="preserve">
+    <value>Enter the cloud recognition model name.</value>
+  </data>
+  <data name="请输入有效的接口地址。" xml:space="preserve">
+    <value>Enter a valid API base URL.</value>
+  </data>
+  <data name="请填写此服务商的 API Key。" xml:space="preserve">
+    <value>Enter an API key for this provider.</value>
+  </data>
+  <data name="应用识别设置" xml:space="preserve">
+    <value>Apply recognition settings</value>
+  </data>
+  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
+    <value>API key saved securely. Leave blank to keep it.</value>
+  </data>
+  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
+    <value>Leave blank for auto-detection or enter a language code such as zh or en.</value>
+  </data>
+  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
+    <value>Cloud recognition is unavailable. This utterance was transcribed on your device.</value>
+  </data>
+  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
+    <value>Cloud recognition is unavailable and no local model is ready. Check your settings or connection.</value>
+  </data>
+  <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
+    <value>Cloud recognition is on. Speaker identification still runs on your device. See NOTICE in the installation folder for open-source licenses.</value>
+  </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>When the glossary is on, ElevenLabs receives relevant terms for this meeting and adds a 20% transcription surcharge.</value>
+  </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>Doubao Voice</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>When the glossary is on, the provider also receives relevant terms for this meeting.</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>Volcengine does not support this language code.</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>Region</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>Beijing</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>Singapore</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>Workspace ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>Enter a valid Model Studio workspace ID.</value>
   </data>
   <data name="界面缩放" xml:space="preserve">
     <value>Interface zoom</value>
@@ -4927,9 +5322,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="全局词库已有同名词条" xml:space="preserve">
     <value>A matching global term exists</value>
-  </data>
-  <data name="确认合并" xml:space="preserve">
-    <value>Merge terms</value>
   </data>
   <data name="已存全局，项目词条未能移除。" xml:space="preserve">
     <value>Saved globally, but the project entry could not be removed.</value>
@@ -5211,143 +5603,6 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="可在下方模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>Download a local model or set up a remote service in the library below.</value></data>
   <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>Go to Settings → Model library to download a model or set up a remote service.</value></data>
   <data name="到设置的模型库添加模型。" xml:space="preserve"><value>Settings → Model library</value></data>
-  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
-    <value>Speech models have not been downloaded. They will download automatically before you first listen.</value>
-  </data>
-  <data name="无法删除当前正在使用的模型" xml:space="preserve">
-    <value>Cannot delete the currently active model</value>
-  </data>
-  <data name="选择语音识别方式" xml:space="preserve">
-    <value>Choose speech recognition</value>
-  </data>
-  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
-    <value>Save &amp; enable Remote ASR to continue</value>
-  </data>
-  <data name="＋ 补录内容" xml:space="preserve">
-    <value>+ Insert Lines</value>
-  </data>
-  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
-    <value>✓ Will refine utterances in background with {0}</value>
-  </data>
-  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
-    <value>Keep low-latency local subtitles, then refine each finished sentence in the background via remote ASR and sync translations, speakers, and notes.</value>
-  </data>
-  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
-    <value>Refine local ASR with remote ASR in background</value>
-  </data>
-  <data name="补录文本" xml:space="preserve">
-    <value>Transcript to insert</value>
-  </data>
-  <data name="补录逐字稿内容" xml:space="preserve">
-    <value>Insert Transcript Lines</value>
-  </data>
-  <data name="插入时间点" xml:space="preserve">
-    <value>Timestamp</value>
-  </data>
-  <data name="插入逐字稿" xml:space="preserve">
-    <value>Insert</value>
-  </data>
-  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
-    <value>Click ✎ on any line to edit, or click Insert Lines to fill missing gaps</value>
-  </data>
-  <data name="多选合并" xml:space="preserve">
-    <value>Merge</value>
-  </data>
-  <data name="发言人（默认）" xml:space="preserve">
-    <value>Speaker (Default)</value>
-  </data>
-  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
-    <value>Speakers: no multi-speaker labels found in these meetings.</value>
-  </data>
-  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
-    <value>Speaker alignment: {0} speakers total ({1} auto-unified by name or voiceprint). Unmatched speakers keep separate numbers to prevent mix-ups.</value>
-  </data>
-  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
-    <value>Speaker separation: {0} speakers total. Unnamed speakers from different fragments get separate numbers to avoid mix-ups; rename them anytime to merge.</value>
-  </data>
-  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
-    <value>Format: 05:20 or 1:02:15 (offset from meeting start)</value>
-  </data>
-  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
-    <value>Select interrupted meeting fragments to merge into one complete meeting</value>
-  </data>
-  <data name="合并" xml:space="preserve">
-    <value>Merge</value>
-  </data>
-  <data name="合并 {0} 场会议记录" xml:space="preserve">
-    <value>Merge {0} Meetings</value>
-  </data>
-  <data name="合并后的会议标题" xml:space="preserve">
-    <value>Merged meeting title</value>
-  </data>
-  <data name="合并会议记录" xml:space="preserve">
-    <value>Merge Meetings</value>
-  </data>
-  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
-    <value>Merge failed. Please check the selected meetings and try again.</value>
-  </data>
-  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
-    <value>Merge {0} selected meetings…</value>
-  </data>
-  <data name="继续此会议" xml:space="preserve">
-    <value>Resume this meeting</value>
-  </data>
-  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
-    <value>Will combine chronologically into 1 complete meeting ({0} lines total).</value>
-  </data>
-  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
-    <value>Manually insert speech missed during an outage. Supports one line per utterance in 'Speaker: text' format, then regenerate AI notes.</value>
-  </data>
-  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
-    <value>Example:
-Alice: We confirmed release for next Wednesday
-Bob: I will handle integration testing</value>
-  </data>
-  <data name="录制中的会议无法合并" xml:space="preserve">
-    <value>A live meeting cannot be merged</value>
-  </data>
-  <data name="默认发言人" xml:space="preserve">
-    <value>Default speaker</value>
-  </data>
-  <data name="请输入要补录的内容" xml:space="preserve">
-    <value>Please enter text to insert</value>
-  </data>
-  <data name="去配置远程 ASR" xml:space="preserve">
-    <value>Configure Remote ASR</value>
-  </data>
-  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
-    <value>Remote ASR is not configured yet. Please set provider and API Key first.</value>
-  </data>
-  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
-    <value>Remote ASR is not configured yet. Please configure provider and API Key above.</value>
-  </data>
-  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
-    <value>Manually insert or batch-paste missed transcript lines using 'Speaker: text' format</value>
-  </data>
-  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
-    <value>Note: Original fragments will be permanently deleted and cannot be undone. Partial notes will be cleared; click Generate Notes afterward.</value>
-  </data>
-  <data name="选择并合并会议…" xml:space="preserve">
-    <value>Select &amp; merge meetings…</value>
-  </data>
-  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
-    <value>Inserted {0} line(s). Click Generate Notes to update summary.</value>
-  </data>
-  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
-    <value>Merged {0} meetings. Click Generate Notes for a unified summary.</value>
-  </data>
-  <data name="已选 {0} 场" xml:space="preserve">
-    <value>{0} selected</value>
-  </data>
-  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
-    <value>Continue recording and transcribing directly into this meeting</value>
-  </data>
-  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
-    <value>Auto-detect 'Speaker: text' and leading timestamps per line</value>
-  </data>
-  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
-    <value>Auto-detect 'Speaker: text' and leading timestamps (e.g. [05:20] Alice: ...)</value>
-  </data>
   <data name="本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。" xml:space="preserve">
     <value>Each locally recognized speech segment in this meeting and supported vocabulary terms will be sent to {0}. Model: {1}. Cancel to keep live recognition on-device.</value>
   </data>

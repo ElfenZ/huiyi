@@ -4,7 +4,8 @@ namespace HuiYi;
 
 public enum DesktopThemeMode { System, Light, Dark }
 public enum DisplayMode { Notes, Subtitles }
-public enum SpeakKey { RightCtrl, RightAlt }
+/// The hold-to-talk key. `RightCommand` is the Mac's (where `RightCtrl`, the default, means 右 Option).
+public enum SpeakKey { RightCtrl, RightAlt, RightCommand }
 /// How named speakers appear in transcripts, notes and exports.
 public enum SpeakerDisplayMode { Name, NameWithNumber, NumberOnly }
 
@@ -80,7 +81,7 @@ public sealed class AppSettings
     public double OverlayOpacity { get; set; } = 1.0;
     public static double ClampOpacity(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.35, 1.0);
-    /// Windows interface zoom, reusing the saved records reading size (0.8–2.0).
+    /// Shared reading size (0.8–2.0); Windows also uses it for records and settings interface zoom.
     public double ReadingScale { get; set; } = 1.0;
     /// Preferred Windows records sidebar width, in logical DIPs before interface zoom.
     public double RecordsSidebarWidth { get; set; } = 290;
@@ -202,9 +203,6 @@ public sealed class AppSettings
 
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
-    /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
-    public int AsrThreads { get; set; } = 4;
-    public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
     /// Speech recognition stays on this device until a Windows user explicitly chooses a cloud backend.
     public string AsrBackend { get; set; } = Speech.AsrBackends.Local;
     public Dictionary<string, AsrCredentialBinding>? WindowsAsrCredentials { get; set; }
@@ -279,6 +277,9 @@ public sealed class AppSettings
         get => remoteAsr;
         set => remoteAsr = value ?? new();
     }
+    /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
+    public int AsrThreads { get; set; } = 4;
+    public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
     /// A click on the tray icon starts recording at once. Off by default: the click opens the live
     /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
     public bool TrayClickStarts { get; set; }

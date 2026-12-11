@@ -16,28 +16,31 @@ public static class GlossaryCandidates
     public static List<GlossaryCandidate> Collect(IEnumerable<Session> sessions, Glossary glossary, IReadOnlySet<string> dismissed)
     {
         var known = glossary.Terms.Select(t => t.Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var byName = new Dictionary<string, (string Name, string Note, List<string> Heard, HashSet<string> Meetings)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in sessions)
-        {
-            if (s.Notes is not { } notes) continue;
-            foreach (var t in notes.Terms)
-            {
-                var name = t.Name.Trim();
-                if (name.Length == 0 || dismissed.Contains(name)) continue;
-                if (!byName.TryGetValue(name, out var c)) byName[name] = c = (name, "", [], []);
-                if (c.Note.Length == 0 && t.Note.Trim().Length > 0) c.Note = t.Note.Trim();
-                foreach (var h in t.Heard.Select(h => h.Trim()).Where(h => h.Length > 0 && h != name))
-                    if (!c.Heard.Contains(h)) c.Heard.Add(h);
-                c.Meetings.Add(s.Id);
-                byName[name] = c;
-            }
-        }
-        return byName.Values
+        var terms = from session in sessions
+                    from term in session.Notes?.Terms ?? []
+                    let name = term.Name.Trim()
+                    where name.Length > 0 && !dismissed.Contains(name)
+                    select (GlossaryReview.Source(session.Id, null, name), term, (CandidateTermLink?)null);
+        return Aggregate(terms)
             .Where(c => c.Heard.Count > 0 ? !glossary.Knows(c.Name, c.Heard) : !known.Contains(c.Name))
-            .Select(c => new GlossaryCandidate(c.Name, c.Note, c.Heard, c.Meetings.Count))
-            .OrderByDescending(c => c.Heard.Count > 0).ThenByDescending(c => c.Meetings).ThenBy(c => c.Name, StringComparer.CurrentCulture)
+            .Select(c => new GlossaryCandidate(c.Name, c.Note, c.Heard, c.Sources.Count))
             .ToList();
     }
+
+    internal static IEnumerable<TermReviewCandidate> Aggregate(
+        IEnumerable<(CandidateSource Source, NoteTerm Term, CandidateTermLink? Link)> terms) => terms
+        .GroupBy(c => (c.Source.Project, c.Source.Name, c.Link))
+        .Select(group => new TermReviewCandidate(
+            group.First().Term.Name.Trim(),
+            group.Select(c => c.Term.Note.Trim()).FirstOrDefault(note => note.Length > 0) ?? "",
+            group.SelectMany(c => c.Term.Heard).Select(heard => heard.Trim())
+                .Where(heard => heard.Length > 0 && !Glossary.SameText(heard, group.Key.Name))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            group.Key.Project,
+            group.Select(c => c.Source).Distinct().ToList()))
+        .OrderByDescending(c => c.Heard.Count > 0)
+        .ThenByDescending(c => c.Sources.Count)
+        .ThenBy(c => c.Name, StringComparer.CurrentCulture);
 }
 
 /// Candidates the user said no to, kept beside the glossary so they are not offered again.
@@ -131,7 +134,7 @@ public sealed class GlossaryReview
     public List<TermReviewCandidate> Collect(IEnumerable<Session> sessions, Func<Session, GlossaryContext> contextFor,
         Glossary glossary, IReadOnlySet<string> legacyDismissed, bool includeKnown = false)
     {
-        var candidates = new List<(CandidateSource Source, NoteTerm Term)>();
+        var candidates = new List<(CandidateSource Source, NoteTerm Term, CandidateTermLink? Link)>();
         foreach (var session in sessions)
         {
             var context = contextFor(session);
@@ -142,15 +145,10 @@ public sealed class GlossaryReview
                 if (!includeKnown && ((context.Project == null && legacyDismissed.Contains(term.Name.Trim())) ||
                     state.Dismissed.Contains(key with { Session = "" }) || Linked(key, glossary) != null ||
                     Known(term, context, glossary) != null)) continue;
-                candidates.Add((key, term));
+                candidates.Add((key, term, includeKnown ? Linked(key, glossary)?.Link : null));
             }
         }
-        return candidates.GroupBy(c => (c.Source.Project, c.Source.Name,
-            Link: includeKnown ? Linked(c.Source, glossary)?.Link : null)).Select(g => new TermReviewCandidate(
-                g.First().Term.Name.Trim(), g.Select(c => c.Term.Note.Trim()).FirstOrDefault(n => n.Length > 0) ?? "",
-                g.SelectMany(c => c.Term.Heard).Select(h => h.Trim()).Where(h => h.Length > 0 && !Glossary.SameText(h, g.Key.Name))
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), g.Key.Project, g.Select(c => c.Source).Distinct().ToList()))
-            .OrderByDescending(c => c.Heard.Count > 0).ThenByDescending(c => c.Sources.Count).ThenBy(c => c.Name, StringComparer.CurrentCulture).ToList();
+        return GlossaryCandidates.Aggregate(candidates).ToList();
     }
 
     public static GlossaryTerm? Known(NoteTerm term, GlossaryContext context, Glossary glossary) => glossary.TermsIn(context.Project)

@@ -872,20 +872,27 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 if (waitingNotesResult)
                 {
                     waitingNotesResult = false;
-                    switch (Model.Notes.Status)
+                    if (Model.Notes.LastFailedId == sessionId && !string.IsNullOrWhiteSpace(Model.Notes.LastError))
                     {
-                        case NotesEngine.State.RateLimited:
-                            ShowToast(L.T("请求太多，稍后再试"));
-                            break;
-                        case NotesEngine.State.InvalidKey:
-                            ShowToast(L.T("AI 服务的 key 不可用"));
-                            break;
-                        case NotesEngine.State.NoKey:
-                            ShowToast(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"));
-                            break;
-                        case NotesEngine.State.Failed:
-                            ShowToast(L.T("纪要这次没刷新"));
-                            break;
+                        ShowToast(Model.Notes.LastError);
+                    }
+                    else
+                    {
+                        switch (Model.Notes.Status)
+                        {
+                            case NotesEngine.State.RateLimited:
+                                ShowToast(L.T("请求太多，稍后再试"));
+                                break;
+                            case NotesEngine.State.InvalidKey:
+                                ShowToast(L.T("AI 服务的 key 不可用"));
+                                break;
+                            case NotesEngine.State.NoKey:
+                                ShowToast(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"));
+                                break;
+                            case NotesEngine.State.Failed:
+                                ShowToast(L.T("纪要这次没刷新"));
+                                break;
+                        }
                     }
                 }
             }
@@ -2230,11 +2237,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
             ShowToast(L.T("这场会议还没有对话内容"));
             return;
         }
-        if (!Model.Ai.Usable)
+        if (!Model.Ai.HasKey)
         {
-            ShowToast(!Model.Ai.HasKey
-                ? L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。")
-                : L.T("AI 服务的 key 不可用"));
+            ShowToast(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"));
             return;
         }
 

@@ -149,18 +149,26 @@ public partial class MainWindow
         try
         {
             var preview = model.Store.ComputeMergePreview(ids);
-            var title = MergeSessionsWindow.Ask(this, preview);
-            if (title == null) return;
+            var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
+            if (choice == null) return;
             mergingMeetings = true;
             var audioMerger = preview.Sources.All(source => source.HasLocalAudio) ? new WindowsAudioArchive.MeetingMerger() : null;
-            var (merged, audio) = await Task.Run(() => model.Store.MergeSessionsKeepingSources(ids, title, audioMerger));
+            var (merged, audio) = await Task.Run(() => model.Store.MergeSessionsKeepingSources(ids, choice.Title, audioMerger));
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
-            ShowDetail(merged.Id, keepTab: false);
+            var generate = choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0;
+            if (generate) StartGenerateNotes(merged.Id);
+            else
+            {
+                ShowDetail(merged.Id, keepTab: false);
+                TabNotes.IsChecked = true;
+            }
             model.Say(audio is MergeAudioStatus.Failed or MergeAudioStatus.Missing
                 ? L.T("会议已合并，但录音未能拼接。原会议和录音仍保留。")
-                : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+                : generate
+                    ? L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count)
+                    : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {

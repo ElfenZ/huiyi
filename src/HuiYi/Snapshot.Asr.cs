@@ -109,7 +109,7 @@ public static partial class Snapshot
     private static async Task VerifyReadingScaleSliders(AppModel model, string folder)
     {
         var originalInterface = ReadingScale.Interface.Factor;
-        var originalLive = ReadingScale.LivePanel.Factor;
+        var originalLive = ReadingScale.Instance.Factor;
         var settings = new SettingsWindow(model);
         settings.Pages.SelectedItem = settings.GeneralPage;
         Save(settings, folder, "settings-scale-initial", keepOpen: true);
@@ -120,7 +120,7 @@ public static partial class Snapshot
             var factor = percent / 100.0;
             settings.InterfaceScaleEditor.Slider.Value = percent;
             await Task.Delay(240); // Non-thumb changes (keyboard/track) commit after the input settles.
-            SyncCheck(AppSettings.Load().ReadingScale == factor && ReadingScale.LivePanel.Factor == originalLive,
+            SyncCheck(AppSettings.Load().ReadingScale == factor && ReadingScale.Instance.Factor == originalLive,
                 "the interface slider failed to save its value or changed the live panel");
             settings.Width = settings.MinWidth;
             main.Width = main.MinWidth;

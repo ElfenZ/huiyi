@@ -9,7 +9,7 @@ public partial class NotesWindow
 
     private void OpacityPopup_Opened(object? sender, EventArgs e)
     {
-        var pct = Math.Round(AppSettings.ClampReadingScale(ReadingScale.LivePanel.Factor) * 100);
+        var pct = Math.Round(AppSettings.ClampReadingScale(ReadingScale.Instance.Factor) * 100);
         syncingTextSize = true;
         QuickTextSizeSlider.Value = pct;
         QuickTextSizeValue.Text = $"{pct:0}%";

@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private bool listPending;
     /// What the notes on show were built from: unchanged, they aren't built again.
     private string? notesKey;
+    private string? waitingNotesSessionId;
     private int glossaryRevision;
     private readonly LocalAudioPlayer audioPlayer = new();
     private readonly System.Windows.Threading.DispatcherTimer audioTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -81,7 +82,7 @@ public partial class MainWindow : Window
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
         model.StateChanged += () => Dispatcher.BeginInvoke(() => { RefreshListeningProject(); RefreshSelectedDetails(); });
-        model.NotesChanged += RefreshSelectedDetails;
+        model.NotesChanged += OnNotesChanged;
         // 加入词库 buttons in the notes show what the glossary knows.
         model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
         Refresh();
@@ -200,8 +201,8 @@ public partial class MainWindow : Window
         var displayMode = model.SpeakerDisplayFor(s);
         if (model.Store.Snapshot(id) is { } snap)
         {
-            var canReplay = !string.IsNullOrEmpty(AudioArchive.FindAudioFile(model.Store.SessionFolder(snap.Id)));
-            LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: canReplay);
+            RenderAudioSection(snap);
+            LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: currentAudioPath != null);
             RenderSpeakers(snap);
             RenderSnapshots(snap);
             RenderAudioSection(snap);
@@ -209,6 +210,7 @@ public partial class MainWindow : Window
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
         var generating = model.Notes.GeneratingId == id;
+        var notesErr = !generating && model.Notes.LastFailedId == id ? model.Notes.LastError : null;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
         ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
@@ -216,26 +218,178 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.NamesForNotes(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, glossaryRevision, builtIn, displayMode, model.GlossaryFor(id),
+        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode, model.GlossaryFor(id),
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
         notesKey = key;
-        NotesHost.Content = s.Notes is { IsEmpty: false } n
-            ? NotesRenderer.Build(n, s.StartedAt, DesktopType.Body, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode, termAction: () => ReviewButton(s.Id))
-            : new Border
-            {
-                Style = (Style)FindResource("Panel"),
-                Child = UiText.Bind(new TextBlock
-                {
-                    Style = (Style)FindResource("DesktopHelper"), Margin = new Thickness(0),
-                    Text = model.Ai.HasKey ? L.T("这场会议还没有纪要，点右上角「生成纪要」。")
-                                             : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
-                }, ("Text", () => model.Ai.HasKey ? L.T("这场会议还没有纪要，点右上角「生成纪要」。")
-                                             : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"))),
-            };
+        NotesHost.Content = BuildNotesContent(s, generating, notesErr, names, builtIn, displayMode);
         FinishDetail(s, keepTab, switched);
+    }
+
+    private UIElement BuildNotesContent(Session s, bool generating, string? notesErr,
+        IReadOnlyDictionary<int, string> names, bool builtIn, SpeakerDisplayMode displayMode)
+    {
+        if (s.Notes is { IsEmpty: false } n)
+        {
+            var rendered = NotesRenderer.Build(n, s.StartedAt, DesktopType.Body, cards: true, names: names, localizeHeadings: builtIn,
+                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode, termAction: () => ReviewButton(s.Id));
+            if (!generating && string.IsNullOrEmpty(notesErr)) return rendered;
+
+            var wrap = new StackPanel();
+            wrap.Children.Add(BuildNotesStatusBanner(generating, notesErr));
+            wrap.Children.Add(rendered);
+            return wrap;
+        }
+
+        if (generating)
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("AI 正在通读整场会议，整理完整纪要…"),
+                FontSize = DesktopType.Label,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = DesktopTheme.Brush("Primary"),
+            });
+            stack.Children.Add(new ProgressBar
+            {
+                IsIndeterminate = true,
+                Height = 4,
+                Margin = new Thickness(0, 10, 0, 8),
+                Foreground = DesktopTheme.Brush("Primary"),
+                Background = DesktopTheme.Brush("PrimarySoft"),
+                BorderThickness = new Thickness(0),
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Style = (Style)FindResource("DesktopHelper"),
+                Margin = new Thickness(0),
+                Text = L.T("较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。"),
+            });
+            return new Border { Style = (Style)FindResource("Panel"), Child = stack };
+        }
+
+        if (!string.IsNullOrEmpty(notesErr))
+        {
+            return BuildNotesStatusBanner(generating: false, notesErr);
+        }
+
+        var emptyStack = new StackPanel();
+        emptyStack.Children.Add(UiText.Bind(new TextBlock
+        {
+            Style = (Style)FindResource("DesktopHelper"), FontSize = DesktopType.Label, Margin = new Thickness(0),
+            Text = model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
+                                   : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
+        }, ("Text", () => model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
+                                          : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"))));
+        if (s.Id != model.LiveSessionId)
+        {
+            var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            var btn = new Button
+            {
+                Content = model.Ai.HasKey ? L.T("生成纪要") : L.T("去配置 AI 服务"),
+                Style = (Style)FindResource("PrimaryBtn"),
+                Padding = new Thickness(16, 6, 16, 6),
+            };
+            btn.Click += Generate_Click;
+            actionRow.Children.Add(btn);
+            emptyStack.Children.Add(actionRow);
+        }
+        return new Border { Style = (Style)FindResource("Panel"), Child = emptyStack };
+    }
+
+    private Border BuildNotesStatusBanner(bool generating, string? notesErr)
+    {
+        var stack = new StackPanel();
+        if (generating)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = L.T("AI 正在重新整理整场会议纪要…"),
+                FontSize = DesktopType.Label,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = DesktopTheme.Brush("Primary"),
+            });
+            stack.Children.Add(new ProgressBar
+            {
+                IsIndeterminate = true,
+                Height = 4,
+                Margin = new Thickness(0, 8, 0, 0),
+                Foreground = DesktopTheme.Brush("Primary"),
+                Background = DesktopTheme.Brush("PrimarySoft"),
+                BorderThickness = new Thickness(0),
+            });
+            return new Border
+            {
+                Background = DesktopTheme.Brush("PrimarySoft"),
+                BorderBrush = DesktopTheme.Brush("Line"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 10, 14, 10),
+                Margin = new Thickness(0, 0, 0, 12),
+                Child = stack,
+            };
+        }
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = L.T("纪要生成未完成"),
+            FontSize = DesktopType.Label,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = DesktopTheme.Brush("PaperWarning"),
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = notesErr ?? L.T("纪要这次没刷新"),
+            FontSize = DesktopType.Detail,
+            Foreground = DesktopTheme.Brush("Ink"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 10),
+        });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var retry = new Button
+        {
+            Content = L.T("重试生成"),
+            Style = (Style)FindResource("PrimaryBtn"),
+            Padding = new Thickness(14, 5, 14, 5),
+        };
+        retry.Click += Generate_Click;
+        actions.Children.Add(retry);
+        if (model.Notes.Status is NotesEngine.State.NoKey or NotesEngine.State.InvalidKey)
+        {
+            var cfg = new Button
+            {
+                Content = L.T("检查 AI 服务设置"),
+                Style = (Style)FindResource("Btn"),
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(8, 0, 0, 0),
+            };
+            cfg.Click += Settings_Click;
+            actions.Children.Add(cfg);
+        }
+        stack.Children.Add(actions);
+        return new Border
+        {
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xF5, 0xF0)),
+            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xC6, 0xB3)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = stack,
+        };
+    }
+
+    private void OnNotesChanged()
+    {
+        if (waitingNotesSessionId is { } waiting && model.Notes.GeneratingId != waiting)
+        {
+            waitingNotesSessionId = null;
+            if (model.Notes.LastFailedId == waiting && !string.IsNullOrWhiteSpace(model.Notes.LastError))
+                model.Say(model.Notes.LastError);
+        }
+        RefreshSelectedDetails();
     }
 
     private void FinishDetail(Session s, bool keepTab, bool switched)
@@ -736,13 +890,29 @@ public partial class MainWindow : Window
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
         if (selected == null) return;
+        StartGenerateNotes(selected);
+    }
+
+    private void StartGenerateNotes(string id)
+    {
+        var s = model.Store.Get(id);
+        if (s == null) return;
         if (!model.Ai.HasKey)
         {
+            model.Say(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"));
             ((App)Application.Current).OpenSettings();
             return;
         }
-        model.Notes.Generate(selected);
-        ShowDetail(selected, keepTab: true);
+        if (s.Lines.Count == 0)
+        {
+            model.Say(L.T("这场会议还没有对话内容"));
+            return;
+        }
+        waitingNotesSessionId = id;
+        TabNotes.IsChecked = true;
+        model.Notes.Generate(id);
+        notesKey = null;
+        ShowDetail(id, keepTab: true);
     }
 
     private void Export_Click(object sender, RoutedEventArgs e)
@@ -1137,6 +1307,7 @@ public partial class MainWindow : Window
         currentAudioPath = path;
         foreach (var line in lines) line.CanReplay = path != null;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
+        AudioFileActions.Visibility = AudioReplayBar.Visibility;
         AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {

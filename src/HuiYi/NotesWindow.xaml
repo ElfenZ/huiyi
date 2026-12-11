@@ -33,7 +33,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Header: drag to move -->
+            <!-- Header (and any blank spot of the panel): drag to move -->
             <!-- Two columns so the state on the left never runs under the buttons on the right. -->
             <Grid x:Name="Header" Grid.Row="0" Background="Transparent" Margin="16,12,10,10" Cursor="SizeAll">
                 <Grid.ColumnDefinitions>

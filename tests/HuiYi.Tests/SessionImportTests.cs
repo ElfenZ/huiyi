@@ -34,6 +34,7 @@ public sealed class SessionImportTests : IDisposable
         Assert.Empty(Directory.GetDirectories(root));
     }
 
+#if WINDOWS
     [Theory]
     [InlineData("file:///C:/private.wav")]
     [InlineData("--exec anything")]
@@ -61,6 +62,7 @@ public sealed class SessionImportTests : IDisposable
         Assert.DoesNotContain("private.example", message);
         Assert.DoesNotContain("secret", message);
     }
+#endif
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 }

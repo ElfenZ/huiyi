@@ -152,7 +152,7 @@ public sealed class SessionOrganizationTests : IDisposable
         Assert.False(store.IsArchived(id));
     }
 
-    [Fact]
+    [WindowsFact]
     public void FailedSaveLeavesMemoryDiskAndEventsUntouched()
     {
         var store = Open();
@@ -232,7 +232,7 @@ public sealed class SessionOrganizationTests : IDisposable
         Assert.False(json.RootElement.GetProperty("sessions").TryGetProperty(first, out _));
     }
 
-    [Fact]
+    [WindowsFact]
     public void DeleteSaveFailureRecoversStaleMetadataOnReload()
     {
         var store = Open();

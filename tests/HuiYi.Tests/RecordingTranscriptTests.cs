@@ -115,6 +115,7 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.True(store.CanRestoreTranscript(original.Id));
     }
 
+#if WINDOWS
     [Fact]
     public async Task WindowsFileSourceDecodesTheExistingM4aArchiveWhileProtected()
     {
@@ -138,6 +139,8 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.True(hasSignal);
         Assert.Equal(identity, AudioArchive.Identify(folder));
     }
+
+#endif
 
     [Theory]
     [InlineData(false)]

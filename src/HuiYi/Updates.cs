@@ -8,7 +8,8 @@ namespace HuiYi.App;
 
 /// New versions come from the GitHub repository's releases. Checked a little after start and every
 /// six hours; nothing is downloaded until the user says 立即更新 in the 发现新版本 box. Only an
-/// installed copy (Setup.exe or the portable zip) updates itself: a dev build just says so.
+/// installed copy (Setup.exe or the portable zip on Windows, the app from the dmg on a Mac) updates
+/// itself: a dev build just says so. Shared by the Windows and Mac apps.
 public sealed class Updates
 {
     public const string Repo = "https://github.com/LingyiChen-AI/huiyi";
@@ -22,7 +23,15 @@ public sealed class Updates
 
     public Updates()
     {
-        try { manager = new UpdateManager(new GithubSource(Repo, null, false)); }
+        // HUIYI_UPDATE_FEED=<folder> (developers): a local folder of packed releases instead of GitHub,
+        // to try an update end to end before publishing.
+        try
+        {
+            IUpdateSource source = Environment.GetEnvironmentVariable("HUIYI_UPDATE_FEED") is { Length: > 0 } feed
+                ? new SimpleFileSource(new System.IO.DirectoryInfo(feed))
+                : new GithubSource(Repo, null, false);
+            manager = new UpdateManager(source);
+        }
         catch (Exception e) { Log.Debug($"updates: unavailable {e.Message}"); }
     }
 
@@ -41,9 +50,13 @@ public sealed class Updates
     public string Status => status();
     private void SetStatus(Func<string> message) => status = L.Capture(message);
 
-    /// The personal build (branch `local`) never checks the upstream releases: same package id, so an
-    /// update from there would replace it with a build lacking the personal features.
+    /// The personal Windows build never checks upstream releases: updating the same package id
+    /// would replace it with a build lacking the personal features. The Mac app links this file too.
+#if WINDOWS
     public static readonly bool PersonalBuild = true;
+#else
+    public static readonly bool PersonalBuild = false;
+#endif
 
     /// Asks GitHub whether there is a newer version. Downloads nothing. True when there is one.
     public async Task<bool> Check()

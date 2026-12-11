@@ -169,13 +169,13 @@ public static partial class Snapshot
 
             var mergeIds = sessions.Select(s => s.Id).ToArray();
             var mergePreview = model.Store.ComputeMergePreview(mergeIds);
-            Save(new MergeSessionsWindow(mergePreview), folder, "merge-confirmation");
+            Save(new MergeSessionsWindow(mergePreview, hasAiKey: false), folder, "merge-confirmation");
             foreach (var source in mergePreview.Sources.Where(src => !src.HasLocalAudio))
             {
                 using var wav = new HuiYi.Audio.Pcm16WavWriter(Path.Combine(model.Store.SessionFolder(source.Id), "audio.wav"));
                 wav.Write(new float[16_000]);
             }
-            Save(new MergeSessionsWindow(model.Store.ComputeMergePreview(mergeIds)), folder, "merge-confirmation-audio");
+            Save(new MergeSessionsWindow(model.Store.ComputeMergePreview(mergeIds), hasAiKey: true), folder, "merge-confirmation-audio");
             foreach (var source in mergePreview.Sources.Where(src => !src.HasLocalAudio))
                 File.Delete(Path.Combine(model.Store.SessionFolder(source.Id), "audio.wav"));
             Save(new InsertLinesWindow(sessions[0], settings.SpeakerDisplay), folder, "merge-insert-dialog");

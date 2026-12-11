@@ -8,7 +8,7 @@ namespace HuiYi.App;
 public sealed class ReadingScale : INotifyPropertyChanged
 {
     public static ReadingScale Interface { get; } = new();
-    public static ReadingScale LivePanel { get; } = new();
+    public static ReadingScale Instance { get; } = new();
 
     private double factor = 1.0;
 

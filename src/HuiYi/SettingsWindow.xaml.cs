@@ -41,7 +41,7 @@ public partial class SettingsWindow : Window
         ModeSubs.IsChecked = s.Display == DisplayMode.Subtitles;
         RefreshSubtitleSize();
         model.SubtitleSizeChanged += RefreshSubtitleSize;
-        LiveScaleEditor.Use(ReadingScale.LivePanel, model.SetLivePanelReadingScale);
+        LiveScaleEditor.Use(ReadingScale.Instance, model.SetLivePanelReadingScale);
         InterfaceScaleEditor.Use(ReadingScale.Interface, model.SetInterfaceScale);
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;

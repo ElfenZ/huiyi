@@ -12,6 +12,7 @@ public sealed class MediaExtractorTests : IDisposable
     private static ModelStore.ModelFile Pin() => new("asset.zip", ["https://unit.test/asset.zip"], Expected.Length,
         Convert.ToHexString(SHA256.HashData(Expected)).ToLowerInvariant());
 
+#if WINDOWS
     [Fact]
     public async Task NativeWavTakesPrecedenceWithoutConsent()
     {
@@ -21,6 +22,8 @@ public sealed class MediaExtractorTests : IDisposable
         using var result = await extractor.OpenAsync(file, null, CancellationToken.None);
         Assert.InRange(result.DurationSeconds, 0.99, 1.01);
     }
+
+#endif
 
     [Fact]
     public async Task WrongHashDoesNotPublishAnAsset()

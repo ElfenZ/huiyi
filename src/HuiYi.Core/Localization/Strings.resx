@@ -1518,6 +1518,9 @@
   <data name="识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分" xml:space="preserve">
     <value>识别模型已就绪：中文、英语、日语、韩语、粤语，以及发言人区分</value>
   </data>
+  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
+    <value>识别模型未下载，首次收听前会自动下载</value>
+  </data>
   <data name="译成" xml:space="preserve">
     <value>译成</value>
   </data>
@@ -1671,9 +1674,6 @@
   <data name="重新整理纪要" xml:space="preserve">
     <value>重新整理纪要</value>
   </data>
-  <data name="重新转录" xml:space="preserve">
-    <value>重新转录</value>
-  </data>
   <data name="重试" xml:space="preserve">
     <value>重试</value>
   </data>
@@ -1817,9 +1817,6 @@
   </data>
   <data name="关闭" xml:space="preserve">
     <value>关闭</value>
-  </data>
-  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
-    <value>个人构建不会自动更新，升级请重新安装</value>
   </data>
   <data name="上一个匹配" xml:space="preserve">
     <value>上一个匹配</value>
@@ -1965,36 +1962,6 @@
   <data name="导入音视频" xml:space="preserve">
     <value>导入音视频</value>
   </data>
-  <data name="导入 Delive 记录…" xml:space="preserve">
-    <value>导入 Delive 记录…</value>
-  </data>
-  <data name="选择会话 JSON" xml:space="preserve">
-    <value>选择会话 JSON</value>
-  </data>
-  <data name="选择录音目录" xml:space="preserve">
-    <value>选择录音目录</value>
-  </data>
-  <data name="开始导入" xml:space="preserve">
-    <value>开始导入</value>
-  </data>
-  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
-    <value>先关闭会译的云同步，再导入 Delive 记录。</value>
-  </data>
-  <data name="正在读取会话 JSON…" xml:space="preserve">
-    <value>正在读取会话 JSON…</value>
-  </data>
-  <data name="正在导入：{0}/{1}" xml:space="preserve">
-    <value>正在导入：{0}/{1}</value>
-  </data>
-  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
-    <value>新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。</value>
-  </data>
-  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
-    <value>已取消。再次导入会接着处理未完成的记录。</value>
-  </data>
-  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
-    <value>导入未完成。请检查会话 JSON、录音目录和磁盘空间。</value>
-  </data>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>文件没有可识别的音轨</value>
   </data>
@@ -2105,30 +2072,6 @@
   </data>
   <data name="正确写法" xml:space="preserve">
     <value>正确写法</value>
-  </data>
-  <data name="所属范围" xml:space="preserve">
-    <value>所属范围</value>
-  </data>
-  <data name="目标词库已有同名词条" xml:space="preserve">
-    <value>目标词库已有同名词条</value>
-  </data>
-  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
-    <value>目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。</value>
-  </data>
-  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
-    <value>移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。</value>
-  </data>
-  <data name="移到项目词库？" xml:space="preserve">
-    <value>移到项目词库？</value>
-  </data>
-  <data name="移动" xml:space="preserve">
-    <value>移动</value>
-  </data>
-  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
-    <value>词条已移动，但未能更新候选记录。</value>
-  </data>
-  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
-    <value>已写入目标词库，原词条未能移除。请重试。</value>
   </data>
   <data name="比如：伊丽静、Kubernetes、网关" xml:space="preserve">
     <value>比如：伊丽静、Kubernetes、网关</value>
@@ -2318,15 +2261,6 @@
   </data>
   <data name="翻译源" xml:space="preserve">
     <value>翻译源</value>
-  </data>
-  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
-    <value>自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。</value>
-  </data>
-  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
-    <value>所选 AI 服务已删除，翻译源已切换为自动。</value>
-  </data>
-  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
-    <value>删除后，翻译源将切换为自动。</value>
   </data>
   <data name="自动（推荐）" xml:space="preserve">
     <value>自动（推荐）</value>
@@ -2928,32 +2862,8 @@
   <data name="语音识别模型" xml:space="preserve">
     <value>语音识别模型</value>
   </data>
-  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
-    <value>请在会议、同声传译和其他转录结束后重试。</value>
-  </data>
-  <data name="请等本机转录完成后再开始会议或同声传译。" xml:space="preserve">
-    <value>请等本机转录完成后再开始会议或同声传译。</value>
-  </data>
-  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
-    <value>Qwen3-ASR 0.6B</value>
-  </data>
-  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
-    <value>Qwen3-ASR 1.7B</value>
-  </data>
-  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
-    <value>本机多语转录，实时只显示终稿 · 约 987 MB</value>
-  </data>
-  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
-    <value>本机多语转录，内存占用较高 · 约 2.4 GB</value>
-  </data>
   <data name="识别语言" xml:space="preserve">
     <value>识别语言</value>
-  </data>
-  <data name="识别线程数" xml:space="preserve">
-    <value>识别线程数</value>
-  </data>
-  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
-    <value>线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型</value>
   </data>
   <data name="当前模型：{0}" xml:space="preserve">
     <value>当前模型：{0}</value>
@@ -2984,6 +2894,9 @@
   </data>
   <data name="切换模型失败：{0}" xml:space="preserve">
     <value>切换模型失败：{0}</value>
+  </data>
+  <data name="无法删除当前正在使用的模型" xml:space="preserve">
+    <value>无法删除当前正在使用的模型</value>
   </data>
   <data name="约 {0:0} MB · 可随时在设置中切换或增删模型" xml:space="preserve">
     <value>约 {0:0} MB · 可随时在设置中切换或增删模型</value>
@@ -3453,12 +3366,6 @@
   <data name="移除声纹" xml:space="preserve">
     <value>移除声纹</value>
   </data>
-  <data name="确认疑似" xml:space="preserve">
-    <value>确认疑似</value>
-  </data>
-  <data name="疑似：{0}" xml:space="preserve">
-    <value>疑似：{0}</value>
-  </data>
   <data name="记住声纹" xml:space="preserve">
     <value>记住声纹</value>
   </data>
@@ -3476,108 +3383,6 @@
   </data>
   <data name="声纹库管理" xml:space="preserve">
     <value>声纹库管理</value>
-  </data>
-  <data name="从历史会议学习声纹" xml:space="preserve">
-    <value>从历史会议学习声纹</value>
-  </data>
-  <data name="开始学习" xml:space="preserve">
-    <value>开始学习</value>
-  </data>
-  <data name="学习进度" xml:space="preserve">
-    <value>学习进度</value>
-  </data>
-  <data name="正在停止学习…" xml:space="preserve">
-    <value>正在停止学习…</value>
-  </data>
-  <data name="停止学习" xml:space="preserve">
-    <value>停止学习</value>
-  </data>
-  <data name="正在扫描历史会议…" xml:space="preserve">
-    <value>正在扫描历史会议…</value>
-  </data>
-  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
-    <value>无法读取声纹学习记录，请检查数据目录后重试。</value>
-  </data>
-  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
-    <value>将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议</value>
-  </data>
-  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
-    <value>{0} 场无音频或无命名，已跳过。</value>
-  </data>
-  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
-    <value>{0} · {1} 场 · {2} 秒</value>
-  </data>
-  <data name="没有待学习的声纹。" xml:space="preserve">
-    <value>没有待学习的声纹。</value>
-  </data>
-  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
-    <value>已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条</value>
-  </data>
-  <data name="本场声纹" xml:space="preserve">
-    <value>本场声纹</value>
-  </data>
-  <data name="采用所选姓名" xml:space="preserve">
-    <value>采用所选姓名</value>
-  </data>
-  <data name="开始学习和比对" xml:space="preserve">
-    <value>开始学习和比对</value>
-  </data>
-  <data name="正在检查本场声纹…" xml:space="preserve">
-    <value>正在检查本场声纹…</value>
-  </data>
-  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
-    <value>将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人</value>
-  </data>
-  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
-    <value>{0} 人没有声纹向量，也没有本机录音。</value>
-  </data>
-  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
-    <value>{0} 人没有足够长的语音片段。</value>
-  </data>
-  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
-    <value>缺少声纹模型。请在设置中安装；现在只能使用已有向量。</value>
-  </data>
-  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
-    <value>已取消，未写入声纹或姓名。</value>
-  </data>
-  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
-    <value>无法处理本场声纹，请检查会议、录音或数据目录。</value>
-  </data>
-  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
-    <value>已处理 {0}/{1} 位发言人</value>
-  </data>
-  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
-    <value>已学习 {0} 人 · 跳过 {1} 人</value>
-  </data>
-  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
-    <value>没有达到匹配阈值的姓名建议。</value>
-  </data>
-  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
-    <value>只采用你确认的姓名；不勾选即可忽略。</value>
-  </data>
-  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
-    <value>发言人 {0}：可能是 {1}（达到匹配阈值）</value>
-  </data>
-  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
-    <value>已采用 {0}/{1} 个姓名。</value>
-  </data>
-  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
-    <value>缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。</value>
-  </data>
-  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
-    <value>已停止。下次学习将跳过已完成的声纹。</value>
-  </data>
-  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
-    <value>声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。</value>
-  </data>
-  <data name="已有声纹向量" xml:space="preserve">
-    <value>已有声纹向量</value>
-  </data>
-  <data name="需要从录音提取" xml:space="preserve">
-    <value>需要从录音提取</value>
-  </data>
-  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
-    <value>已有同名声纹，合并为一人？</value>
   </data>
   <data name="{0} 人" xml:space="preserve">
     <value>{0} 人</value>
@@ -4149,144 +3954,6 @@
   <data name="已修正这句的发言人" xml:space="preserve">
     <value>已修正这句的发言人</value>
   </data>
-  <data name="文字大小" xml:space="preserve">
-    <value>文字大小</value>
-  </data>
-  <data name="调整文字大小" xml:space="preserve">
-    <value>调整文字大小</value>
-  </data>
-  <data name="调整透明度和文字大小" xml:space="preserve">
-    <value>调整透明度和文字大小</value>
-  </data>
-  <data name="逐字稿和纪要文字大小" xml:space="preserve">
-    <value>逐字稿和纪要文字大小</value>
-  </data>
-  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
-    <value>逐字稿和纪要文字大小  {0:0}%</value>
-  </data>
-  <data name="从会议里找词" xml:space="preserve">
-    <value>从会议里找词</value>
-  </data>
-  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
-    <value>AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。</value>
-  </data>
-  <data name="没有新的候选词" xml:space="preserve">
-    <value>没有新的候选词</value>
-  </data>
-  <data name="听成：{0}" xml:space="preserve">
-    <value>听成：{0}</value>
-  </data>
-  <data name="加入所选（{0}）" xml:space="preserve">
-    <value>加入所选（{0}）</value>
-  </data>
-  <data name="忽略所选" xml:space="preserve">
-    <value>忽略所选</value>
-  </data>
-  <data name="已加入 {0} 个词" xml:space="preserve">
-    <value>已加入 {0} 个词</value>
-  </data>
-  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
-    <value>已忽略 {0} 个词，以后不再提示</value>
-  </data>
-  <data name="绑定导出文件夹…" xml:space="preserve">
-    <value>绑定导出文件夹…</value>
-  </data>
-  <data name="取消绑定" xml:space="preserve">
-    <value>取消绑定</value>
-  </data>
-  <data name="已绑定导出文件夹" xml:space="preserve">
-    <value>已绑定导出文件夹</value>
-  </data>
-  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
-    <value>会议已保存，但自动导出失败。请检查分组绑定的文件夹。</value>
-  </data>
-  <data name="打开录音文件" xml:space="preserve">
-    <value>打开录音文件</value>
-  </data>
-  <data name="在文件夹中显示" xml:space="preserve">
-    <value>在文件夹中显示</value>
-  </data>
-  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
-    <value>无法打开本机录音，请检查文件和系统的默认播放器。</value>
-  </data>
-  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
-    <value>录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。</value>
-  </data>
-  <data name="本机识别" xml:space="preserve">
-    <value>本机识别</value>
-  </data>
-  <data name="OpenAI 兼容" xml:space="preserve">
-    <value>OpenAI 兼容</value>
-  </data>
-  <data name="识别方式" xml:space="preserve">
-    <value>识别方式</value>
-  </data>
-  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
-    <value>使用词库时，Soniox 也会收到适用于当前会议的词条。</value>
-  </data>
-  <data name="接口地址" xml:space="preserve">
-    <value>接口地址</value>
-  </data>
-  <data name="请填写云识别的模型名称。" xml:space="preserve">
-    <value>请填写云识别的模型名称。</value>
-  </data>
-  <data name="请输入有效的接口地址。" xml:space="preserve">
-    <value>请输入有效的接口地址。</value>
-  </data>
-  <data name="请填写此服务商的 API Key。" xml:space="preserve">
-    <value>请填写此服务商的 API Key。</value>
-  </data>
-  <data name="应用识别设置" xml:space="preserve">
-    <value>应用识别设置</value>
-  </data>
-  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
-    <value>API Key 已加密保存，留空则保持不变</value>
-  </data>
-  <data name="API Key" xml:space="preserve">
-    <value>API Key</value>
-  </data>
-  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
-    <value>可留空自动检测，或填语言代码，例如 zh、en。</value>
-  </data>
-  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
-    <value>云识别暂不可用，已改用本机识别这一句。</value>
-  </data>
-  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
-    <value>云识别暂不可用，且没有可用的本机模型。请检查设置或网络。</value>
-  </data>
-  <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
-    <value>云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。</value>
-  </data>
-  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
-    <value>开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。</value>
-  </data>
-  <data name="豆包语音" xml:space="preserve">
-    <value>豆包语音</value>
-  </data>
-  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
-    <value>开启词库时，服务商也会收到当前会议的相关词条。</value>
-  </data>
-  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
-    <value>火山引擎不支持此语言代码。</value>
-  </data>
-  <data name="阿里云百炼" xml:space="preserve">
-    <value>阿里云百炼</value>
-  </data>
-  <data name="地域" xml:space="preserve">
-    <value>地域</value>
-  </data>
-  <data name="北京" xml:space="preserve">
-    <value>北京</value>
-  </data>
-  <data name="新加坡" xml:space="preserve">
-    <value>新加坡</value>
-  </data>
-  <data name="业务空间 ID" xml:space="preserve">
-    <value>业务空间 ID</value>
-  </data>
-  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
-    <value>请填写有效的百炼业务空间 ID。</value>
-  </data>
   <data name="正在连接下载线路（{0}/{1}）…" xml:space="preserve">
     <value>正在连接下载线路（{0}/{1}）…</value>
   </data>
@@ -4301,6 +3968,9 @@
   </data>
   <data name="麦克风录音中断：" xml:space="preserve">
     <value>麦克风录音中断：</value>
+  </data>
+  <data name="阿里云百炼" xml:space="preserve">
+    <value>阿里云百炼</value>
   </data>
   <data name="MiniMax" xml:space="preserve">
     <value>MiniMax</value>
@@ -4539,6 +4209,9 @@
   <data name="支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。" xml:space="preserve">
     <value>支持 B 站公开视频链接、b23.tv 短链或直接从 B 站分享到会译。</value>
   </data>
+  <data name="开始导入" xml:space="preserve">
+    <value>开始导入</value>
+  </data>
   <data name="正在解析 B 站视频…" xml:space="preserve">
     <value>正在解析 B 站视频…</value>
   </data>
@@ -4664,6 +4337,12 @@
   </data>
   <data name="接口协议" xml:space="preserve">
     <value>接口协议</value>
+  </data>
+  <data name="接口地址" xml:space="preserve">
+    <value>接口地址</value>
+  </data>
+  <data name="API Key" xml:space="preserve">
+    <value>API Key</value>
   </data>
   <data name="模型名称" xml:space="preserve">
     <value>模型名称</value>
@@ -4815,6 +4494,12 @@
   <data name="收起配置" xml:space="preserve">
     <value>收起配置</value>
   </data>
+  <data name="选择语音识别方式" xml:space="preserve">
+    <value>选择语音识别方式</value>
+  </data>
+  <data name="识别方式" xml:space="preserve">
+    <value>识别方式</value>
+  </data>
   <data name="保存并启用" xml:space="preserve">
     <value>保存并启用</value>
   </data>
@@ -4827,8 +4512,718 @@
   <data name="仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地" xml:space="preserve">
     <value>仅需约 1.8 MB 轻量语音检测 · 极低 CPU 占用 · 可随时在设置中切回本地</value>
   </data>
+  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
+    <value>保存并启用远程 ASR 后即可继续</value>
+  </data>
   <data name="正在下载轻量语音检测模型（约 1.8 MB）…" xml:space="preserve">
     <value>正在下载轻量语音检测模型（约 1.8 MB）…</value>
+  </data>
+  <data name="＋ 补录内容" xml:space="preserve">
+    <value>＋ 补录内容</value>
+  </data>
+  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
+    <value>✓ 将在后台使用 {0} 进行精修复核</value>
+  </data>
+  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
+    <value>保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。</value>
+  </data>
+  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
+    <value>本地识别后用远程 ASR 后台精修</value>
+  </data>
+  <data name="补录文本" xml:space="preserve">
+    <value>补录文本</value>
+  </data>
+  <data name="补录逐字稿内容" xml:space="preserve">
+    <value>补录逐字稿内容</value>
+  </data>
+  <data name="插入时间点" xml:space="preserve">
+    <value>插入时间点</value>
+  </data>
+  <data name="插入逐字稿" xml:space="preserve">
+    <value>插入逐字稿</value>
+  </data>
+  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
+    <value>点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段</value>
+  </data>
+  <data name="多选合并" xml:space="preserve">
+    <value>多选合并</value>
+  </data>
+  <data name="发言人（默认）" xml:space="preserve">
+    <value>发言人（默认）</value>
+  </data>
+  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
+    <value>发言人处理：当前记录未包含多发言人标签。</value>
+  </data>
+  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
+    <value>发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。</value>
+  </data>
+  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
+    <value>发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。</value>
+  </data>
+  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
+    <value>格式如 05:20 或 1:02:15（相对会议开始时间）</value>
+  </data>
+  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
+    <value>勾选多条中断的会议记录合并为一场完整会议</value>
+  </data>
+  <data name="合并" xml:space="preserve">
+    <value>合并</value>
+  </data>
+  <data name="合并 {0} 场会议记录" xml:space="preserve">
+    <value>合并 {0} 场会议记录</value>
+  </data>
+  <data name="合并后的会议标题" xml:space="preserve">
+    <value>合并后的会议标题</value>
+  </data>
+  <data name="合并会议记录" xml:space="preserve">
+    <value>合并会议记录</value>
+  </data>
+  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
+    <value>合并失败，请检查所选会议状态后重试。</value>
+  </data>
+  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
+    <value>合并已选的 {0} 场会议…</value>
+  </data>
+  <data name="继续此会议" xml:space="preserve">
+    <value>继续此会议</value>
+  </data>
+  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
+    <value>将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。</value>
+  </data>
+  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
+    <value>可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。</value>
+  </data>
+  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
+    <value>例如：
+张三: 刚才断电期间确定下周三发布
+李四: 我这边负责联调测试</value>
+  </data>
+  <data name="录制中的会议无法合并" xml:space="preserve">
+    <value>录制中的会议无法合并</value>
+  </data>
+  <data name="默认发言人" xml:space="preserve">
+    <value>默认发言人</value>
+  </data>
+  <data name="请输入要补录的内容" xml:space="preserve">
+    <value>请输入要补录的内容</value>
+  </data>
+  <data name="去配置远程 ASR" xml:space="preserve">
+    <value>去配置远程 ASR</value>
+  </data>
+  <data name="确认合并" xml:space="preserve">
+    <value>确认合并</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
+    <value>尚未配置远程 ASR，请先填写服务商与 API Key</value>
+  </data>
+  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
+    <value>尚未配置远程 ASR，请先在上方填写服务商与 API Key</value>
+  </data>
+  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
+    <value>手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
+    <value>提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。</value>
+  </data>
+  <data name="选择并合并会议…" xml:space="preserve">
+    <value>选择并合并会议…</value>
+  </data>
+  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
+    <value>已补录 {0} 句内容，可点击「生成纪要」更新纪要</value>
+  </data>
+  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
+    <value>已合并 {0} 场会议，可点击「生成纪要」整理完整纪要</value>
+  </data>
+  <data name="已选 {0} 场" xml:space="preserve">
+    <value>已选 {0} 场</value>
+  </data>
+  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
+    <value>在当前会议记录基础上继续录音与转写</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
+    <value>自动识别每行「发言人: 内容」及行首时间</value>
+  </data>
+  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
+    <value>自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）</value>
+  </data>
+  <data name="AI 返回内容未能解析为有效纪要，请重试或切换模型" xml:space="preserve">
+    <value>AI 返回内容未能解析为有效纪要，请重试或切换模型</value>
+  </data>
+  <data name="AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查" xml:space="preserve">
+    <value>AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查</value>
+  </data>
+  <data name="AI 服务返回错误（{0}），请检查模型配置或额度" xml:space="preserve">
+    <value>AI 服务返回错误（{0}），请检查模型配置或额度</value>
+  </data>
+  <data name="AI 生成纪要超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI 生成纪要超时，请检查网络或切换模型后重试</value>
+  </data>
+  <data name="AI 正在通读整场会议，整理完整纪要…" xml:space="preserve">
+    <value>AI 正在通读整场会议，整理完整纪要…</value>
+  </data>
+  <data name="AI 正在重新整理整场会议纪要…" xml:space="preserve">
+    <value>AI 正在重新整理整场会议纪要…</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要" xml:space="preserve">
+    <value>合并后立即生成完整 AI 纪要</value>
+  </data>
+  <data name="合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）" xml:space="preserve">
+    <value>合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）</value>
+  </data>
+  <data name="纪要生成未完成" xml:space="preserve">
+    <value>纪要生成未完成</value>
+  </data>
+  <data name="检查 AI 服务设置" xml:space="preserve">
+    <value>检查 AI 服务设置</value>
+  </data>
+  <data name="较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。" xml:space="preserve">
+    <value>较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。</value>
+  </data>
+  <data name="去配置 AI 服务" xml:space="preserve">
+    <value>去配置 AI 服务</value>
+  </data>
+  <data name="生成纪要时发生异常，请重试" xml:space="preserve">
+    <value>生成纪要时发生异常，请重试</value>
+  </data>
+  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。" xml:space="preserve">
+    <value>提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。</value>
+  </data>
+  <data name="无法连接 AI 服务，请检查网络或代理设置" xml:space="preserve">
+    <value>无法连接 AI 服务，请检查网络或代理设置</value>
+  </data>
+  <data name="已合并 {0} 场会议，正在生成完整 AI 纪要…" xml:space="preserve">
+    <value>已合并 {0} 场会议，正在生成完整 AI 纪要…</value>
+  </data>
+  <data name="这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。" xml:space="preserve">
+    <value>这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。</value>
+  </data>
+  <data name="重试生成" xml:space="preserve">
+    <value>重试生成</value>
+  </data>
+  <data name="打开录音文件" xml:space="preserve">
+    <value>打开录音文件</value>
+  </data>
+  <data name="在文件夹中显示" xml:space="preserve">
+    <value>在文件夹中显示</value>
+  </data>
+  <data name="无法打开本机录音，请检查文件和系统的默认播放器。" xml:space="preserve">
+    <value>无法打开本机录音，请检查文件和系统的默认播放器。</value>
+  </data>
+  <data name="录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。" xml:space="preserve">
+    <value>录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。</value>
+  </data>
+  <data name="从会议里找词" xml:space="preserve">
+    <value>从会议里找词</value>
+  </data>
+  <data name="AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。" xml:space="preserve">
+    <value>AI 纪要在过往会议里标出、词库还没有的词。勾选要加入的，识别、翻译和纪要以后都按这个写法。</value>
+  </data>
+  <data name="没有新的候选词" xml:space="preserve">
+    <value>没有新的候选词</value>
+  </data>
+  <data name="听成：{0}" xml:space="preserve">
+    <value>听成：{0}</value>
+  </data>
+  <data name="加入所选（{0}）" xml:space="preserve">
+    <value>加入所选（{0}）</value>
+  </data>
+  <data name="忽略所选" xml:space="preserve">
+    <value>忽略所选</value>
+  </data>
+  <data name="已加入 {0} 个词" xml:space="preserve">
+    <value>已加入 {0} 个词</value>
+  </data>
+  <data name="已忽略 {0} 个词，以后不再提示" xml:space="preserve">
+    <value>已忽略 {0} 个词，以后不再提示</value>
+  </data>
+  <data name="绑定导出文件夹…" xml:space="preserve">
+    <value>绑定导出文件夹…</value>
+  </data>
+  <data name="取消绑定" xml:space="preserve">
+    <value>取消绑定</value>
+  </data>
+  <data name="已绑定导出文件夹" xml:space="preserve">
+    <value>已绑定导出文件夹</value>
+  </data>
+  <data name="会议已保存，但自动导出失败。请检查分组绑定的文件夹。" xml:space="preserve">
+    <value>会议已保存，但自动导出失败。请检查分组绑定的文件夹。</value>
+  </data>
+  <data name="macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。" xml:space="preserve">
+    <value>macOS 会分别询问这两项。会译只在你开始会议后收听，声音在本机识别，不会上传录音。</value>
+  </data>
+  <data name="{0} · 已暂停" xml:space="preserve">
+    <value>{0} · 已暂停</value>
+  </data>
+  <data name="{0} · 收听中" xml:space="preserve">
+    <value>{0} · 收听中</value>
+  </data>
+  <data name="✓ 已允许" xml:space="preserve">
+    <value>✓ 已允许</value>
+  </data>
+  <data name="会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。" xml:space="preserve">
+    <value>会译没有录制系统声音的权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里允许会译，然后再开始。</value>
+  </data>
+  <data name="允许" xml:space="preserve">
+    <value>允许</value>
+  </data>
+  <data name="允许会译听到会议" xml:space="preserve">
+    <value>允许会译听到会议</value>
+  </data>
+  <data name="去系统设置" xml:space="preserve">
+    <value>去系统设置</value>
+  </data>
+  <data name="听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。" xml:space="preserve">
+    <value>听到会议软件和视频里对方的声音。macOS 里叫「屏幕与系统录音」中的「仅系统录音」。</value>
+  </data>
+  <data name="听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。" xml:space="preserve">
+    <value>听到你自己和会议室里的人。不需要时，开会时可以随时闭麦。</value>
+  </data>
+  <data name="已被拒绝：点「去系统设置」打开会译的开关" xml:space="preserve">
+    <value>已被拒绝：点「去系统设置」打开会译的开关</value>
+  </data>
+  <data name="录制系统声音" xml:space="preserve">
+    <value>录制系统声音</value>
+  </data>
+  <data name="无法读取这个音频文件：" xml:space="preserve">
+    <value>无法读取这个音频文件：</value>
+  </data>
+  <data name="第 2 步 · 授权" xml:space="preserve">
+    <value>第 2 步 · 授权</value>
+  </data>
+  <data name="第 3 步 · 试听" xml:space="preserve">
+    <value>第 3 步 · 试听</value>
+  </data>
+  <data name="第 4 步 · AI 服务（可跳过）" xml:space="preserve">
+    <value>第 4 步 · AI 服务（可跳过）</value>
+  </data>
+  <data name="面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。" xml:space="preserve">
+    <value>面板已收起，会议仍在记录。点菜单栏里的会译图标可重新打开。</value>
+  </data>
+  <data name="麦克风" xml:space="preserve">
+    <value>麦克风</value>
+  </data>
+  <data name="麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译" xml:space="preserve">
+    <value>麦克风没有授权：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译</value>
+  </data>
+  <data name="麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试" xml:space="preserve">
+    <value>麦克风被系统音频服务占住了，任何应用都打不开它。重启电脑后再试</value>
+  </data>
+  <data name="{0:MM-dd HH:mm} · {1} · {2} 句" xml:space="preserve">
+    <value>{0:MM-dd HH:mm} · {1} · {2} 句</value>
+  </data>
+  <data name="点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>点左上角「开始收听」，或点菜单栏里的会译图标。会议里听到的内容会整理在这里。</value>
+  </data>
+  <data name="{0} · 词库" xml:space="preserve">
+    <value>{0} · 词库</value>
+  </data>
+  <data name="⌘↩ 保存" xml:space="preserve">
+    <value>⌘↩ 保存</value>
+  </data>
+  <data name="会译" xml:space="preserve">
+    <value>会译</value>
+  </data>
+  <data name="开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）" xml:space="preserve">
+    <value>开启云同步（Mac、Windows 与 Android 免费共享会议记录、词库与模板）</value>
+  </data>
+  <data name="暂时连不上，请检查网络或代理" xml:space="preserve">
+    <value>暂时连不上，请检查网络或代理</value>
+  </data>
+  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。" xml:space="preserve">
+    <value>默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。</value>
+  </data>
+  <data name="BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。" xml:space="preserve">
+    <value>BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。</value>
+  </data>
+  <data name="{0}（增强）" xml:space="preserve">
+    <value>{0}（增强）</value>
+  </data>
+  <data name="{0}（高级）" xml:space="preserve">
+    <value>{0}（高级）</value>
+  </data>
+  <data name="✓ 已安装 BlackHole 2ch 虚拟麦克风" xml:space="preserve">
+    <value>✓ 已安装 BlackHole 2ch 虚拟麦克风</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。" xml:space="preserve">
+    <value>会译没有使用麦克风的权限：请在「系统设置 › 隐私与安全性 › 麦克风」里允许会译。</value>
+  </data>
+  <data name="去官网下载 ↗" xml:space="preserve">
+    <value>去官网下载 ↗</value>
+  </data>
+  <data name="右 Command" xml:space="preserve">
+    <value>右 Command</value>
+  </data>
+  <data name="右 Option" xml:space="preserve">
+    <value>右 Option</value>
+  </data>
+  <data name="同声传译打开后，播报会从 BlackHole 送进会议。" xml:space="preserve">
+    <value>同声传译打开后，播报会从 BlackHole 送进会议。</value>
+  </data>
+  <data name="同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。" xml:space="preserve">
+    <value>同声传译要靠它把译好的声音送进会议。BlackHole 是免费开源的虚拟声卡：去官网下载安装，或在「终端」里运行 {0}。装好后回到这里会自动识别。</value>
+  </data>
+  <data name="同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译" xml:space="preserve">
+    <value>同声传译：按键需要「输入监控」权限（设置 › 同声传译）；也可以在下面打字转译</value>
+  </data>
+  <data name="在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。" xml:space="preserve">
+    <value>在「系统设置 › 辅助功能 › 朗读内容 › 系统声音 › 管理声音」里添加{0}语音（免费，约几十到几百 MB），装好后重新打开设置就能选、能试听。</value>
+  </data>
+  <data name="复制安装命令" xml:space="preserve">
+    <value>复制安装命令</value>
+  </data>
+  <data name="已复制：{0}" xml:space="preserve">
+    <value>已复制：{0}</value>
+  </data>
+  <data name="已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。" xml:space="preserve">
+    <value>已开启「我的声音」。如需离线兜底，可在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加{0}语音。</value>
+  </data>
+  <data name="已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。" xml:space="preserve">
+    <value>已开启「我的声音」：云端音色不可用时，自动回退到此系统{0}语音。</value>
+  </data>
+  <data name="当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。" xml:space="preserve">
+    <value>当前使用蚂蚁百灵：{0}默认用 Ming 合成；选一个系统声音则改用它。</value>
+  </data>
+  <data name="打开同声传译时，自动把系统麦克风切到 BlackHole" xml:space="preserve">
+    <value>打开同声传译时，自动把系统麦克风切到 BlackHole</value>
+  </data>
+  <data name="打开系统设置 ↗" xml:space="preserve">
+    <value>打开系统设置 ↗</value>
+  </data>
+  <data name="按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。" xml:space="preserve">
+    <value>按住右 Option 说话，松开后自动译成对方的语言，通过虚拟麦克风播报进会议。打开后会译会把系统麦克风切到虚拟麦克风，会议软件的麦克风用「默认」即可。</value>
+  </data>
+  <data name="按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>按住说话需要「输入监控」权限：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。</value>
+  </data>
+  <data name="播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。" xml:space="preserve">
+    <value>播报{0}时使用的系统语音。「增强」「高级」声音更自然，可以在系统设置里下载。</value>
+  </data>
+  <data name="第 5 步 · 同声传译（可跳过）" xml:space="preserve">
+    <value>第 5 步 · 同声传译（可跳过）</value>
+  </data>
+  <data name="系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加" xml:space="preserve">
+    <value>系统里没有{0}语音，这句没有播报：在「系统设置 › 辅助功能 › 朗读内容 › 系统声音」里添加</value>
+  </data>
+  <data name="系统麦克风现在是 BlackHole，播报会送进会议。" xml:space="preserve">
+    <value>系统麦克风现在是 BlackHole，播报会送进会议。</value>
+  </data>
+  <data name="试听失败：没能打开扬声器" xml:space="preserve">
+    <value>试听失败：没能打开扬声器</value>
+  </data>
+  <data name="还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装" xml:space="preserve">
+    <value>还没装虚拟麦克风（BlackHole 2ch），先在设置 › 同声传译里安装</value>
+  </data>
+  <data name="还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>还看不到按键：请在「系统设置 › 隐私与安全性 › 输入监控」里打开会译，然后重新打开会译。</value>
+  </data>
+  <data name="这台 Mac 还没有{0}语音" xml:space="preserve">
+    <value>这台 Mac 还没有{0}语音</value>
+  </data>
+  <data name="BlackHole 已安装，还没生效" xml:space="preserve">
+    <value>BlackHole 已安装，还没生效</value>
+  </data>
+  <data name="系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。" xml:space="preserve">
+    <value>系统的音频服务还没加载它：在「终端」里运行 {0}（或重启电脑），再回到这里就能识别。</value>
+  </data>
+  <data name="复制命令" xml:space="preserve">
+    <value>复制命令</value>
+  </data>
+  <data name="同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑" xml:space="preserve">
+    <value>同声传译：BlackHole 还没生效，在「终端」里运行 {0} 或重启电脑</value>
+  </data>
+  <data name="全选" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试" xml:space="preserve">
+    <value>这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试</value>
+  </data>
+  <data name="截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。" xml:space="preserve">
+    <value>截取画面需要「屏幕与系统录音」权限：请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」里打开会译，然后重新打开会译。</value>
+  </data>
+  <data name="登录 Mac 后自动启动" xml:space="preserve">
+    <value>登录 Mac 后自动启动</value>
+  </data>
+  <data name="登录后在菜单栏待命，不打开窗口。" xml:space="preserve">
+    <value>登录后在菜单栏待命，不打开窗口。</value>
+  </data>
+  <data name="当前不是安装版（开发版），不能开机自启。" xml:space="preserve">
+    <value>当前不是安装版（开发版），不能开机自启。</value>
+  </data>
+  <data name="识别线程数" xml:space="preserve">
+    <value>识别线程数</value>
+  </data>
+  <data name="线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型" xml:space="preserve">
+    <value>线程越少越安静省电，越多识别越快。默认 4，修改后会自动重新加载模型</value>
+  </data>
+  <data name="文字大小" xml:space="preserve">
+    <value>文字大小</value>
+  </data>
+  <data name="调整文字大小" xml:space="preserve">
+    <value>调整文字大小</value>
+  </data>
+  <data name="调整透明度和文字大小" xml:space="preserve">
+    <value>调整透明度和文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小" xml:space="preserve">
+    <value>逐字稿和纪要文字大小</value>
+  </data>
+  <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
+    <value>逐字稿和纪要文字大小  {0:0}%</value>
+  </data>
+  <data name="重新转录" xml:space="preserve">
+    <value>重新转录</value>
+  </data>
+  <data name="个人构建不会自动更新，升级请重新安装" xml:space="preserve">
+    <value>个人构建不会自动更新，升级请重新安装</value>
+  </data>
+  <data name="导入 Delive 记录…" xml:space="preserve">
+    <value>导入 Delive 记录…</value>
+  </data>
+  <data name="选择会话 JSON" xml:space="preserve">
+    <value>选择会话 JSON</value>
+  </data>
+  <data name="选择录音目录" xml:space="preserve">
+    <value>选择录音目录</value>
+  </data>
+  <data name="先关闭会译的云同步，再导入 Delive 记录。" xml:space="preserve">
+    <value>先关闭会译的云同步，再导入 Delive 记录。</value>
+  </data>
+  <data name="正在读取会话 JSON…" xml:space="preserve">
+    <value>正在读取会话 JSON…</value>
+  </data>
+  <data name="正在导入：{0}/{1}" xml:space="preserve">
+    <value>正在导入：{0}/{1}</value>
+  </data>
+  <data name="新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。" xml:space="preserve">
+    <value>新增 {0} 条，已有 {1} 条，录音转码 {2} 个，未完成 {3} 项。</value>
+  </data>
+  <data name="已取消。再次导入会接着处理未完成的记录。" xml:space="preserve">
+    <value>已取消。再次导入会接着处理未完成的记录。</value>
+  </data>
+  <data name="导入未完成。请检查会话 JSON、录音目录和磁盘空间。" xml:space="preserve">
+    <value>导入未完成。请检查会话 JSON、录音目录和磁盘空间。</value>
+  </data>
+  <data name="所属范围" xml:space="preserve">
+    <value>所属范围</value>
+  </data>
+  <data name="目标词库已有同名词条" xml:space="preserve">
+    <value>目标词库已有同名词条</value>
+  </data>
+  <data name="目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve">
+    <value>目标词条：&#10;{0}&#10;&#10;要移动的词条：&#10;{1}&#10;&#10;合并误听写法，冲突时保留目标词条的译法和说明。</value>
+  </data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve">
+    <value>移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。</value>
+  </data>
+  <data name="移到项目词库？" xml:space="preserve">
+    <value>移到项目词库？</value>
+  </data>
+  <data name="移动" xml:space="preserve">
+    <value>移动</value>
+  </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>词条已移动，但未能更新候选记录。</value>
+  </data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
+    <value>已写入目标词库，原词条未能移除。请重试。</value>
+  </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>所选 AI 服务已删除，翻译源已切换为自动。</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>删除后，翻译源将切换为自动。</value>
+  </data>
+  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
+    <value>请在会议、同声传译和其他转录结束后重试。</value>
+  </data>
+  <data name="请等本机转录完成后再开始会议或同声传译。" xml:space="preserve">
+    <value>请等本机转录完成后再开始会议或同声传译。</value>
+  </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>本机多语转录，实时只显示终稿 · 约 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>本机多语转录，内存占用较高 · 约 2.4 GB</value>
+  </data>
+  <data name="确认疑似" xml:space="preserve">
+    <value>确认疑似</value>
+  </data>
+  <data name="疑似：{0}" xml:space="preserve">
+    <value>疑似：{0}</value>
+  </data>
+  <data name="从历史会议学习声纹" xml:space="preserve">
+    <value>从历史会议学习声纹</value>
+  </data>
+  <data name="开始学习" xml:space="preserve">
+    <value>开始学习</value>
+  </data>
+  <data name="学习进度" xml:space="preserve">
+    <value>学习进度</value>
+  </data>
+  <data name="正在停止学习…" xml:space="preserve">
+    <value>正在停止学习…</value>
+  </data>
+  <data name="停止学习" xml:space="preserve">
+    <value>停止学习</value>
+  </data>
+  <data name="正在扫描历史会议…" xml:space="preserve">
+    <value>正在扫描历史会议…</value>
+  </data>
+  <data name="无法读取声纹学习记录，请检查数据目录后重试。" xml:space="preserve">
+    <value>无法读取声纹学习记录，请检查数据目录后重试。</value>
+  </data>
+  <data name="将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议" xml:space="preserve">
+    <value>将新增 {0} 人、更新 {1} 人 · 涉及 {2} 场会议</value>
+  </data>
+  <data name="{0} 场无音频或无命名，已跳过。" xml:space="preserve">
+    <value>{0} 场无音频或无命名，已跳过。</value>
+  </data>
+  <data name="{0} · {1} 场 · {2} 秒" xml:space="preserve">
+    <value>{0} · {1} 场 · {2} 秒</value>
+  </data>
+  <data name="没有待学习的声纹。" xml:space="preserve">
+    <value>没有待学习的声纹。</value>
+  </data>
+  <data name="已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条" xml:space="preserve">
+    <value>已处理 {0}/{1} 场 · 已学习 {2} 条声纹 · 跳过 {3} 条</value>
+  </data>
+  <data name="本场声纹" xml:space="preserve">
+    <value>本场声纹</value>
+  </data>
+  <data name="采用所选姓名" xml:space="preserve">
+    <value>采用所选姓名</value>
+  </data>
+  <data name="开始学习和比对" xml:space="preserve">
+    <value>开始学习和比对</value>
+  </data>
+  <data name="正在检查本场声纹…" xml:space="preserve">
+    <value>正在检查本场声纹…</value>
+  </data>
+  <data name="将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人" xml:space="preserve">
+    <value>将学习 {0} 人 · 可比对 {1} 位未命名发言人 · 跳过 {2} 人</value>
+  </data>
+  <data name="{0} 人没有声纹向量，也没有本机录音。" xml:space="preserve">
+    <value>{0} 人没有声纹向量，也没有本机录音。</value>
+  </data>
+  <data name="{0} 人没有足够长的语音片段。" xml:space="preserve">
+    <value>{0} 人没有足够长的语音片段。</value>
+  </data>
+  <data name="缺少声纹模型。请在设置中安装；现在只能使用已有向量。" xml:space="preserve">
+    <value>缺少声纹模型。请在设置中安装；现在只能使用已有向量。</value>
+  </data>
+  <data name="已取消，未写入声纹或姓名。" xml:space="preserve">
+    <value>已取消，未写入声纹或姓名。</value>
+  </data>
+  <data name="无法处理本场声纹，请检查会议、录音或数据目录。" xml:space="preserve">
+    <value>无法处理本场声纹，请检查会议、录音或数据目录。</value>
+  </data>
+  <data name="已处理 {0}/{1} 位发言人" xml:space="preserve">
+    <value>已处理 {0}/{1} 位发言人</value>
+  </data>
+  <data name="已学习 {0} 人 · 跳过 {1} 人" xml:space="preserve">
+    <value>已学习 {0} 人 · 跳过 {1} 人</value>
+  </data>
+  <data name="没有达到匹配阈值的姓名建议。" xml:space="preserve">
+    <value>没有达到匹配阈值的姓名建议。</value>
+  </data>
+  <data name="只采用你确认的姓名；不勾选即可忽略。" xml:space="preserve">
+    <value>只采用你确认的姓名；不勾选即可忽略。</value>
+  </data>
+  <data name="发言人 {0}：可能是 {1}（达到匹配阈值）" xml:space="preserve">
+    <value>发言人 {0}：可能是 {1}（达到匹配阈值）</value>
+  </data>
+  <data name="已采用 {0}/{1} 个姓名。" xml:space="preserve">
+    <value>已采用 {0}/{1} 个姓名。</value>
+  </data>
+  <data name="缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。" xml:space="preserve">
+    <value>缺少声纹模型。请先在设置中安装模型，再学习录音。已有向量的发言人仍可单独学习。</value>
+  </data>
+  <data name="已停止。下次学习将跳过已完成的声纹。" xml:space="preserve">
+    <value>已停止。下次学习将跳过已完成的声纹。</value>
+  </data>
+  <data name="声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。" xml:space="preserve">
+    <value>声纹学习失败。已完成的声纹会保留，请检查数据目录或模型后重试。</value>
+  </data>
+  <data name="已有声纹向量" xml:space="preserve">
+    <value>已有声纹向量</value>
+  </data>
+  <data name="需要从录音提取" xml:space="preserve">
+    <value>需要从录音提取</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>已有同名声纹，合并为一人？</value>
+  </data>
+  <data name="本机识别" xml:space="preserve">
+    <value>本机识别</value>
+  </data>
+  <data name="OpenAI 兼容" xml:space="preserve">
+    <value>OpenAI 兼容</value>
+  </data>
+  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
+    <value>使用词库时，Soniox 也会收到适用于当前会议的词条。</value>
+  </data>
+  <data name="请填写云识别的模型名称。" xml:space="preserve">
+    <value>请填写云识别的模型名称。</value>
+  </data>
+  <data name="请输入有效的接口地址。" xml:space="preserve">
+    <value>请输入有效的接口地址。</value>
+  </data>
+  <data name="请填写此服务商的 API Key。" xml:space="preserve">
+    <value>请填写此服务商的 API Key。</value>
+  </data>
+  <data name="应用识别设置" xml:space="preserve">
+    <value>应用识别设置</value>
+  </data>
+  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
+    <value>API Key 已加密保存，留空则保持不变</value>
+  </data>
+  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
+    <value>可留空自动检测，或填语言代码，例如 zh、en。</value>
+  </data>
+  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
+    <value>云识别暂不可用，已改用本机识别这一句。</value>
+  </data>
+  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
+    <value>云识别暂不可用，且没有可用的本机模型。请检查设置或网络。</value>
+  </data>
+  <data name="云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。" xml:space="preserve">
+    <value>云识别已启用，发言人区分仍在本机完成。开源组件与许可见安装目录里的 NOTICE。</value>
+  </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。</value>
+  </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>豆包语音</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>开启词库时，服务商也会收到当前会议的相关词条。</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>火山引擎不支持此语言代码。</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>地域</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>北京</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>新加坡</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>业务空间 ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>请填写有效的百炼业务空间 ID。</value>
   </data>
   <data name="界面缩放" xml:space="preserve">
     <value>界面缩放</value>
@@ -4927,9 +5322,6 @@
   </data>
   <data name="全局词库已有同名词条" xml:space="preserve">
     <value>全局词库已有同名词条</value>
-  </data>
-  <data name="确认合并" xml:space="preserve">
-    <value>确认合并</value>
   </data>
   <data name="已存全局，项目词条未能移除。" xml:space="preserve">
     <value>已存全局，项目词条未能移除。</value>
@@ -5211,143 +5603,6 @@
   <data name="可在下方模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>可在下方模型库下载本机模型或配置远程服务。</value></data>
   <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>请在设置的模型库下载本机模型或配置远程服务。</value></data>
   <data name="到设置的模型库添加模型。" xml:space="preserve"><value>到设置的模型库添加模型。</value></data>
-  <data name="识别模型未下载，首次收听前会自动下载" xml:space="preserve">
-    <value>识别模型未下载，首次收听前会自动下载</value>
-  </data>
-  <data name="无法删除当前正在使用的模型" xml:space="preserve">
-    <value>无法删除当前正在使用的模型</value>
-  </data>
-  <data name="选择语音识别方式" xml:space="preserve">
-    <value>选择语音识别方式</value>
-  </data>
-  <data name="保存并启用远程 ASR 后即可继续" xml:space="preserve">
-    <value>保存并启用远程 ASR 后即可继续</value>
-  </data>
-  <data name="＋ 补录内容" xml:space="preserve">
-    <value>＋ 补录内容</value>
-  </data>
-  <data name="✓ 将在后台使用 {0} 进行精修复核" xml:space="preserve">
-    <value>✓ 将在后台使用 {0} 进行精修复核</value>
-  </data>
-  <data name="保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。" xml:space="preserve">
-    <value>保持本地低延迟出字，每句说完后在后台交由远程 ASR 复核纠错，并同步更新译文、发言人识别与纪要。</value>
-  </data>
-  <data name="本地识别后用远程 ASR 后台精修" xml:space="preserve">
-    <value>本地识别后用远程 ASR 后台精修</value>
-  </data>
-  <data name="补录文本" xml:space="preserve">
-    <value>补录文本</value>
-  </data>
-  <data name="补录逐字稿内容" xml:space="preserve">
-    <value>补录逐字稿内容</value>
-  </data>
-  <data name="插入时间点" xml:space="preserve">
-    <value>插入时间点</value>
-  </data>
-  <data name="插入逐字稿" xml:space="preserve">
-    <value>插入逐字稿</value>
-  </data>
-  <data name="点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段" xml:space="preserve">
-    <value>点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段</value>
-  </data>
-  <data name="多选合并" xml:space="preserve">
-    <value>多选合并</value>
-  </data>
-  <data name="发言人（默认）" xml:space="preserve">
-    <value>发言人（默认）</value>
-  </data>
-  <data name="发言人处理：当前记录未包含多发言人标签。" xml:space="preserve">
-    <value>发言人处理：当前记录未包含多发言人标签。</value>
-  </data>
-  <data name="发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。" xml:space="preserve">
-    <value>发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。</value>
-  </data>
-  <data name="发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。" xml:space="preserve">
-    <value>发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。</value>
-  </data>
-  <data name="格式如 05:20 或 1:02:15（相对会议开始时间）" xml:space="preserve">
-    <value>格式如 05:20 或 1:02:15（相对会议开始时间）</value>
-  </data>
-  <data name="勾选多条中断的会议记录合并为一场完整会议" xml:space="preserve">
-    <value>勾选多条中断的会议记录合并为一场完整会议</value>
-  </data>
-  <data name="合并" xml:space="preserve">
-    <value>合并</value>
-  </data>
-  <data name="合并 {0} 场会议记录" xml:space="preserve">
-    <value>合并 {0} 场会议记录</value>
-  </data>
-  <data name="合并后的会议标题" xml:space="preserve">
-    <value>合并后的会议标题</value>
-  </data>
-  <data name="合并会议记录" xml:space="preserve">
-    <value>合并会议记录</value>
-  </data>
-  <data name="合并失败，请检查所选会议状态后重试。" xml:space="preserve">
-    <value>合并失败，请检查所选会议状态后重试。</value>
-  </data>
-  <data name="合并已选的 {0} 场会议…" xml:space="preserve">
-    <value>合并已选的 {0} 场会议…</value>
-  </data>
-  <data name="继续此会议" xml:space="preserve">
-    <value>继续此会议</value>
-  </data>
-  <data name="将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。" xml:space="preserve">
-    <value>将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。</value>
-  </data>
-  <data name="可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。" xml:space="preserve">
-    <value>可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。</value>
-  </data>
-  <data name="例如：&#xA;张三: 刚才断电期间确定下周三发布&#xA;李四: 我这边负责联调测试" xml:space="preserve">
-    <value>例如：
-张三: 刚才断电期间确定下周三发布
-李四: 我这边负责联调测试</value>
-  </data>
-  <data name="录制中的会议无法合并" xml:space="preserve">
-    <value>录制中的会议无法合并</value>
-  </data>
-  <data name="默认发言人" xml:space="preserve">
-    <value>默认发言人</value>
-  </data>
-  <data name="请输入要补录的内容" xml:space="preserve">
-    <value>请输入要补录的内容</value>
-  </data>
-  <data name="去配置远程 ASR" xml:space="preserve">
-    <value>去配置远程 ASR</value>
-  </data>
-  <data name="尚未配置远程 ASR，请先填写服务商与 API Key" xml:space="preserve">
-    <value>尚未配置远程 ASR，请先填写服务商与 API Key</value>
-  </data>
-  <data name="尚未配置远程 ASR，请先在上方填写服务商与 API Key" xml:space="preserve">
-    <value>尚未配置远程 ASR，请先在上方填写服务商与 API Key</value>
-  </data>
-  <data name="手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容" xml:space="preserve">
-    <value>手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容</value>
-  </data>
-  <data name="提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。" xml:space="preserve">
-    <value>提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后请点「生成纪要」重新生成完整纪要。</value>
-  </data>
-  <data name="选择并合并会议…" xml:space="preserve">
-    <value>选择并合并会议…</value>
-  </data>
-  <data name="已补录 {0} 句内容，可点击「生成纪要」更新纪要" xml:space="preserve">
-    <value>已补录 {0} 句内容，可点击「生成纪要」更新纪要</value>
-  </data>
-  <data name="已合并 {0} 场会议，可点击「生成纪要」整理完整纪要" xml:space="preserve">
-    <value>已合并 {0} 场会议，可点击「生成纪要」整理完整纪要</value>
-  </data>
-  <data name="已选 {0} 场" xml:space="preserve">
-    <value>已选 {0} 场</value>
-  </data>
-  <data name="在当前会议记录基础上继续录音与转写" xml:space="preserve">
-    <value>在当前会议记录基础上继续录音与转写</value>
-  </data>
-  <data name="自动识别每行「发言人: 内容」及行首时间" xml:space="preserve">
-    <value>自动识别每行「发言人: 内容」及行首时间</value>
-  </data>
-  <data name="自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）" xml:space="preserve">
-    <value>自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）</value>
-  </data>
   <data name="本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。" xml:space="preserve">
     <value>本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。</value>
   </data>

@@ -66,8 +66,8 @@
 
         <!-- Reading text size in the live panel (transcript and notes only). -->
         <ScaleTransform x:Key="ReadingTransform"
-                        ScaleX="{Binding Factor, Source={x:Static local:ReadingScale.LivePanel}}"
-                        ScaleY="{Binding Factor, Source={x:Static local:ReadingScale.LivePanel}}"/>
+                        ScaleX="{Binding Factor, Source={x:Static local:ReadingScale.Instance}}"
+                        ScaleY="{Binding Factor, Source={x:Static local:ReadingScale.Instance}}"/>
 
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>

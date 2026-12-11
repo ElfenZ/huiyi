@@ -1,5 +1,7 @@
 using HuiYi.Audio;
+#if WINDOWS
 using NAudio.Wave;
+#endif
 
 namespace HuiYi.Tests;
 
@@ -148,6 +150,7 @@ public sealed class DeliveImportTests : IDisposable
         Assert.Equal(saved, File.ReadAllBytes(organizationPath));
     }
 
+#if WINDOWS
     [Fact]
     public async Task RealWindowsEncoderMakesSeekableM4aThatCanBeSavedAsIs()
     {
@@ -177,6 +180,8 @@ public sealed class DeliveImportTests : IDisposable
         Assert.InRange(reader.CurrentTime.TotalSeconds, 1.9, 2.1);
         Assert.InRange(result.AudioBytes / result.AudioDuration.TotalSeconds, 5_500, 7_000);
     }
+
+#endif
 
     private string WriteBackup(string json)
     {

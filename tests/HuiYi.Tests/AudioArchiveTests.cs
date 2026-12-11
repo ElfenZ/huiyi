@@ -44,7 +44,9 @@ public sealed class AudioArchiveTests
             Assert.Equal(file, AudioArchive.FindAudioFile(dir.FullName));
             var identity = Assert.IsType<AudioArchive.Identity>(AudioArchive.Identify(dir.FullName));
             using (var clip = AudioArchive.OpenMatching(dir.FullName, identity)) Assert.NotNull(clip);
+#if WINDOWS
             using (var playback = new NAudio.Wave.AudioFileReader(identity.Path)) Assert.Equal(1, playback.TotalTime.TotalSeconds);
+#endif
             var other = Path.Combine(dir.FullName, "competing.wav");
             File.Copy(file, other);
             Assert.Null(AudioArchive.FindAudioFile(dir.FullName));
@@ -56,6 +58,7 @@ public sealed class AudioArchiveTests
         finally { dir.Delete(recursive: true); }
     }
 
+#if WINDOWS
     [Theory]
     [InlineData("  项目<周>:会/\\|?*\". ..\t  ", ".m4a", "项目周会")]
     [InlineData("\u0001\t . . ", ".wav", "audio")]
@@ -145,6 +148,8 @@ public sealed class AudioArchiveTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+#endif
 
     [Fact]
     public void MixWavsToMonoPcm16_CombinesTwoChannels_AndPruneExpiredDeletesOldAudio()

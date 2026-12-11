@@ -110,7 +110,7 @@ public sealed partial class AppModel
         Glossary = new(projectExists: Store.HasGroup);
         L.SetLanguage(Settings.UiLanguage);
         ReadingScale.Interface.Factor = Settings.ReadingScale;
-        ReadingScale.LivePanel.Factor = Settings.LivePanelReadingScale ?? Settings.ReadingScale;
+        ReadingScale.Instance.Factor = Settings.LivePanelReadingScale ?? Settings.ReadingScale;
         Routing = new MicRouting(Settings);
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
@@ -133,6 +133,9 @@ public sealed partial class AppModel
             UseGlossary = () => Settings.GlossaryOn,
             GlossaryProject = s => ProjectFor(s.Id),
             Live = () => Settings.LiveNotes,
+            Language = () => Languages.EnglishName(
+                Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
+                : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
             OnFinalNotes = ExportFinalNotesAsync,
         };
         Translator.Terms = Glossary;
@@ -233,7 +236,7 @@ public sealed partial class AppModel
         };
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
-        var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai);
+        var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new WindowsSpeakPlatform());
         meeting.SubtitleChanged += s => Ui(() =>
         {
             if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
@@ -460,20 +463,17 @@ public sealed partial class AppModel
         return fixes;
     }
 
-    /// A short message at the corner of the screen.
-    private Task ExportFinalNotesAsync(Session input) => Task.Run(() =>
+    // NotesEngine calls this on a worker while the generated notes input is still current.
+    private Task ExportFinalNotesAsync(string id)
     {
-        var failed = false;
-        Store.WithCurrentNotesInput(input, () =>
-        {
-            var id = input.Id;
-            var group = Store.GroupOf(id);
-            if (group != null && Store.GroupExportFolder(group) is { } folder && Store.Snapshot(id) is { EndedAt: not null } session)
-                failed = !SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, Settings.SpeakerDisplay);
-        });
-        if (failed) Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
-    });
+        var group = Store.GroupOf(id);
+        if (group != null && Store.GroupExportFolder(group) is { } folder && Store.Snapshot(id) is { EndedAt: not null } session
+            && !SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
+            Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+        return Task.CompletedTask;
+    }
 
+    /// A short message at the corner of the screen.
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
 
     /// A misheard word written right everywhere in one meeting: each line holding it is corrected
@@ -654,7 +654,7 @@ public sealed partial class AppModel
 
     public void SetInterfaceScale(double value)
     {
-        Settings.LivePanelReadingScale ??= ReadingScale.LivePanel.Factor;
+        Settings.LivePanelReadingScale ??= ReadingScale.Instance.Factor;
         ReadingScale.Interface.Factor = value;
         Settings.ReadingScale = ReadingScale.Interface.Factor;
         Settings.Save();
@@ -676,8 +676,8 @@ public sealed partial class AppModel
 
     public void SetLivePanelReadingScale(double value)
     {
-        ReadingScale.LivePanel.Factor = value;
-        Settings.LivePanelReadingScale = ReadingScale.LivePanel.Factor;
+        ReadingScale.Instance.Factor = value;
+        Settings.LivePanelReadingScale = ReadingScale.Instance.Factor;
         Settings.Save();
     }
 

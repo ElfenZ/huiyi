@@ -40,9 +40,11 @@ public partial class NotesWindow : Window
             ApplyCapturable();
             ApplyOpacity();
         };
-        Header.MouseLeftButtonDown += (_, e) =>
+        // Any blank spot moves the panel, not only the header: its margins, the tabs row, the strip at
+        // the bottom. Controls and the scrolling transcript / notes keep their own clicks.
+        MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+            if (e.ButtonState == MouseButtonState.Pressed && !InsideInteractive(e.OriginalSource as DependencyObject)) DragMove();
         };
         Header.SizeChanged += (_, _) => FitHeader();
         HeaderRight.SizeChanged += (_, _) => FitHeader();
@@ -569,5 +571,17 @@ public partial class NotesWindow : Window
     {
         model.KeepGoing();
         ShowEndPending(null);
+    }
+
+    private static bool InsideInteractive(DependencyObject? d)
+    {
+        while (d != null)
+        {
+            if (d is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.TextBoxBase or Slider or System.Windows.Controls.Primitives.ScrollBar
+                or ScrollViewer or ComboBox or System.Windows.Controls.Primitives.ResizeGrip) return true;
+            d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        }
+        return false;
     }
 }

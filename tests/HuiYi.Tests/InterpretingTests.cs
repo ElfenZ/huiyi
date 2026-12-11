@@ -5,6 +5,7 @@ namespace HuiYi.Tests;
 
 public class InterpretingTests
 {
+#if WINDOWS
     [Theory]
     [InlineData("CABLE Output (VB-Audio Virtual Cable)", true)]
     [InlineData("CABLE Input (VB-Audio Virtual Cable)", true)]
@@ -12,6 +13,7 @@ public class InterpretingTests
     [InlineData("Cable Modem Headset", false)]
     public void TellsTheVirtualCableFromRealMics(string name, bool cable) =>
         Assert.Equal(cable, VirtualCable.IsCable(name));
+#endif
 
     [Fact]
     public void ALiveMeetingIsMeasuredInUtc()

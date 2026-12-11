@@ -1,0 +1,47 @@
+# Builds the Mac app and platform (Swift library included) and runs the tests on macOS.
+name: mac-ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: macOS Build & Tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # The app targets .NET 8; Avalonia 12's XAML generator needs the C# compiler of SDK 10.
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build Mac solution
+        run: dotnet build HuiYi.Mac.sln -c Release
+
+      - name: Check the native library is universal
+        run: lipo -archs src/HuiYi.Platform.Mac/Native/build/libhuiyi_macaudio.dylib | grep -q "x86_64 arm64"
+
+      - name: Render every window off screen
+        run: dotnet src/HuiYi.Mac/bin/Release/net8.0/HuiYi.dll --snapshot "$RUNNER_TEMP/shots" --demo
+
+      - name: Run unit tests
+        run: dotnet test tests/HuiYi.Tests -c Release --no-build
+
+      # The release's packaging (Velopack, self-contained app, disk image), unsigned here: the release
+      # signs with the fixed certificate.
+      - name: Package (Apple silicon)
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          HUIYI_UNSIGNED=1 scripts/package-mac.sh 0.0.1 arm64
+

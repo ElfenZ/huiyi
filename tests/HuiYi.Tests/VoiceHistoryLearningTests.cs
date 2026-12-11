@@ -42,6 +42,7 @@ public sealed class VoiceHistoryLearningTests
         finally { root.Delete(recursive: true); }
     }
 
+#if WINDOWS
     [Fact]
     public async Task ExtractsSelectedShortAudioRangesAndPersistsCentroid()
     {
@@ -78,6 +79,8 @@ public sealed class VoiceHistoryLearningTests
         }
         finally { root.Delete(recursive: true); }
     }
+
+#endif
 
     [Fact]
     public void CentroidRejectsOutliersAndRequiresConsistentSpeech()

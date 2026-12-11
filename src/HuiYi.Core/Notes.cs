@@ -395,8 +395,12 @@ public sealed class NotesEngine
     public State Status { get; private set; } = State.Idle;
     public string? ShownId { get; private set; }
     public string? GeneratingId { get; private set; }
+    /// Session id of the most recent failed notes generation, cleared once another generation starts or succeeds.
+    public string? LastFailedId { get; private set; }
+    /// Human-readable error description for the most recent failure (never contains secrets or transcript text).
+    public string? LastError { get; private set; }
     public event Action? Changed;
-    public Func<Session, Task>? OnFinalNotes { get; set; }
+    public Func<string, Task>? OnFinalNotes { get; set; }
 
     /// The language notes are written in (English name).
     public Func<string> Language = () => "Simplified Chinese";
@@ -489,7 +493,13 @@ public sealed class NotesEngine
         Changed?.Invoke();
     }
 
-    public void Generate(string id) => _ = Update(id, final: true);
+    public void Generate(string id)
+    {
+        // A manual click should always retry even if an earlier outage/exhausted balance cached KeyState.Invalid.
+        if (ai.HasKey && ai.State == AiClient.KeyState.Invalid)
+            ai.Refresh();
+        _ = Update(id, final: true);
+    }
 
     public void UpdateNow()
     {
@@ -516,16 +526,24 @@ public sealed class NotesEngine
 
     public Task Update(string id, bool final)
     {
+        var queuedWhileBusy = false;
         lock (stateGate)
         {
             if (inFlight == 1)
             {
                 // Never drop the end-of-meeting pass: queue it.
-                if (final) { pendingFinal = id; GeneratingId = id; }
-                return Task.CompletedTask;
+                if (final) { pendingFinal = id; GeneratingId = id; queuedWhileBusy = true; }
             }
-            inFlight = 1;
-            idleTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            else
+            {
+                inFlight = 1;
+                idleTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+        }
+        if (queuedWhileBusy)
+        {
+            Changed?.Invoke();
+            return Task.CompletedTask;
         }
         return RunUpdateAsync(id, final);
     }
@@ -535,11 +553,33 @@ public sealed class NotesEngine
         try
         {
             var session = store.Snapshot(id);
-            if (session == null || session.Lines.Count == 0) return;
-            if (!ai.HasKey) { Status = State.NoKey; return; }
+            if (session == null || session.Lines.Count == 0)
+            {
+                if (final)
+                {
+                    Status = State.Failed;
+                    LastFailedId = id;
+                    LastError = HuiYi.Localization.L.T("这场会议还没有对话内容");
+                }
+                return;
+            }
+            if (!ai.HasKey)
+            {
+                Status = State.NoKey;
+                if (final)
+                {
+                    LastFailedId = id;
+                    LastError = HuiYi.Localization.L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。");
+                }
+                return;
+            }
             lastAttempt = DateTime.Now;
             Status = State.Updating;
-            if (final) GeneratingId = id;
+            if (final)
+            {
+                GeneratingId = id;
+                if (LastFailedId == id) { LastFailedId = null; LastError = null; }
+            }
             Changed?.Invoke();
 
             var lines = session.Lines;
@@ -607,6 +647,11 @@ public sealed class NotesEngine
             {
                 Log.Debug("notes: no usable reply, kept the previous notes");
                 Status = State.Failed;
+                if (final)
+                {
+                    LastFailedId = id;
+                    LastError = HuiYi.Localization.L.T("AI 返回内容未能解析为有效纪要，请重试或切换模型");
+                }
                 if (!final) failures++;
                 return;
             }
@@ -619,8 +664,16 @@ public sealed class NotesEngine
             if (!store.TrySetGeneratedNotes(session, next)) { Status = State.Idle; return; }
             if (id == ShownId) Notes = next;
             if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
-                await onFinalNotes(session);
+            {
+                await Task.Run(() =>
+                {
+                    Task export = Task.CompletedTask;
+                    store.WithCurrentNotesInput(session, () => export = onFinalNotes(id));
+                    return export;
+                });
+            }
             Status = State.Idle;
+            if (LastFailedId == id) { LastFailedId = null; LastError = null; }
             Log.Debug($"notes: {(final ? "final" : "live")} update {lines.Count - from} new lines → {next.Topics.Count} topics in {(int)(DateTime.Now - started).TotalSeconds} s");
         }
         catch (AiException e)
@@ -632,12 +685,22 @@ public sealed class NotesEngine
                 AiFailure.NoKey => State.NoKey,
                 _ => State.Failed,
             };
+            if (final)
+            {
+                LastFailedId = id;
+                LastError = FormatNotesError(e);
+            }
             if (!final) failures++;
             Log.Debug($"notes: update failed {e.Failure}" + (final ? "" : $" ({failures} in a row)"));
         }
         catch (Exception e)
         {
             Status = State.Failed;
+            if (final)
+            {
+                LastFailedId = id;
+                LastError = HuiYi.Localization.L.T("生成纪要时发生异常，请重试");
+            }
             if (!final) failures++;
             Log.Debug($"notes: update failed {e.GetType().Name}");
         }
@@ -673,4 +736,16 @@ public sealed class NotesEngine
             }
         }
     }
+
+    private static string FormatNotesError(AiException e) => e.Failure switch
+    {
+        AiFailure.NoKey => HuiYi.Localization.L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"),
+        AiFailure.InvalidKey => HuiYi.Localization.L.T("AI 服务的 API Key 无效或余额不足，请在「设置 › AI 服务」检查"),
+        AiFailure.Forbidden => AiClient.FormatForbiddenError(e.Detail),
+        AiFailure.RateLimited => HuiYi.Localization.L.T("请求太多，稍后再试"),
+        AiFailure.Timeout => HuiYi.Localization.L.T("AI 生成纪要超时，请检查网络或切换模型后重试"),
+        AiFailure.Network => HuiYi.Localization.L.T("无法连接 AI 服务，请检查网络或代理设置"),
+        AiFailure.Http => HuiYi.Localization.L.F("AI 服务返回错误（{0}），请检查模型配置或额度", e.Message),
+        _ => HuiYi.Localization.L.T("AI 返回内容未能解析为有效纪要，请重试或切换模型"),
+    };
 }
