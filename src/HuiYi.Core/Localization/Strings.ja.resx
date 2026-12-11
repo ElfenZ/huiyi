@@ -4970,4 +4970,22 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
   </data>
+  <data name="改名" xml:space="preserve">
+    <value>名前を変更</value>
+  </data>
+  <data name="声纹改名" xml:space="preserve">
+    <value>声紋の名前を変更</value>
+  </data>
+  <data name="请输入声纹名称。" xml:space="preserve">
+    <value>声紋の名前を入力してください。</value>
+  </data>
+  <data name="此声纹已不存在，请返回声纹库。" xml:space="preserve">
+    <value>この声紋はもうありません。声紋ライブラリに戻ってください。</value>
+  </data>
+  <data name="新会议识别此声纹时使用新名称，历史会议不变。" xml:space="preserve">
+    <value>新しい会議でこの声紋を認識すると、新しい名前が使われます。過去の会議は変わりません。</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>同じ名前の声紋があります。1 人に統合しますか？</value>
+  </data>
 </root>

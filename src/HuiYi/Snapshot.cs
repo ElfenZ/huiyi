@@ -32,6 +32,7 @@ public static class Snapshot
                 }
             });
 
+        Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);

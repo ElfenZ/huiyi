@@ -4970,4 +4970,22 @@ Bob: I will handle integration testing</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
   </data>
+  <data name="改名" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="声纹改名" xml:space="preserve">
+    <value>Rename voiceprint</value>
+  </data>
+  <data name="请输入声纹名称。" xml:space="preserve">
+    <value>Enter a voiceprint name.</value>
+  </data>
+  <data name="此声纹已不存在，请返回声纹库。" xml:space="preserve">
+    <value>This voiceprint is no longer in the library. Reopen the library.</value>
+  </data>
+  <data name="新会议识别此声纹时使用新名称，历史会议不变。" xml:space="preserve">
+    <value>New meetings use this name when the voice is recognized. Past meetings stay unchanged.</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>A voiceprint with this name already exists. Merge them into one?</value>
+  </data>
 </root>

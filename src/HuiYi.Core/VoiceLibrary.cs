@@ -12,6 +12,8 @@ public sealed class VoiceProfile
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
+public enum VoiceRenameResult { Saved, EmptyName, DuplicateName, NotFound, SaveFailed }
+
 /// Cross-meeting local voiceprint library stored in %APPDATA%/HuiYi/voice-library.json.
 /// Allows HuiYi to recognize recurring speakers automatically across meetings without keeping any audio.
 public sealed class VoiceLibrary
@@ -92,22 +94,78 @@ public sealed class VoiceLibrary
         return result;
     }
 
-    public bool Rename(string id, string newName)
+    public bool Rename(string id, string newName) => RenameWithResult(id, newName) == VoiceRenameResult.Saved;
+
+    public VoiceRenameResult RenameWithResult(string id, string newName) => RenameWithResult(id, newName, out _);
+
+    public VoiceRenameResult RenameWithResult(string id, string newName, out string? duplicateId)
     {
+        duplicateId = null;
         var clean = (newName ?? "").Trim();
-        if (clean.Length == 0) return false;
-        var changed = false;
+        if (clean.Length == 0) return VoiceRenameResult.EmptyName;
         lock (gate)
         {
             var hit = profiles.FirstOrDefault(p => p.Id == id);
-            if (hit == null) return false;
+            if (hit == null) return VoiceRenameResult.NotFound;
+            var duplicate = profiles.FirstOrDefault(p => p.Id != id && string.Equals(p.Name.Trim(), clean, StringComparison.CurrentCultureIgnoreCase));
+            if (duplicate != null)
+            {
+                duplicateId = duplicate.Id;
+                return VoiceRenameResult.DuplicateName;
+            }
+
+            if (hit.Name == clean) return VoiceRenameResult.Saved;
+
+            var previousName = hit.Name;
+            var previousUpdate = hit.UpdatedAt;
             hit.Name = clean;
             hit.UpdatedAt = DateTime.UtcNow;
-            SaveLocked();
-            changed = true;
+            if (!SaveLocked())
+            {
+                hit.Name = previousName;
+                hit.UpdatedAt = previousUpdate;
+                return VoiceRenameResult.SaveFailed;
+            }
         }
-        if (changed) Changed?.Invoke();
-        return changed;
+        Changed?.Invoke();
+        return VoiceRenameResult.Saved;
+    }
+
+    /// Combines two library entries, retaining the target's ID and name.
+    public bool Merge(string fromId, string intoId)
+    {
+        if (fromId == intoId) return false;
+        lock (gate)
+        {
+            var source = profiles.Find(p => p.Id == fromId);
+            var target = profiles.Find(p => p.Id == intoId);
+            if (source == null || target == null || source.Embedding.Length != target.Embedding.Length) return false;
+
+            var merged = Clone(target);
+            merged.Embedding = WeightedCentroid(target.Embedding, target.Samples, source.Embedding, source.Samples);
+            merged.Samples = AddSamples(source.Samples, target.Samples);
+            merged.UpdatedAt = DateTime.UtcNow;
+            var original = profiles;
+            profiles = original.Where(p => p != source).Select(p => p == target ? merged : p).ToList();
+            if (!SaveLocked())
+            {
+                profiles = original;
+                return false;
+            }
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    private static int AddSamples(int a, int b) => (int)Math.Min((long)a + b, 100);
+
+    private static float[] WeightedCentroid(float[] previous, int previousSamples, float[] incoming, int incomingSamples)
+    {
+        var a = Math.Clamp(previousSamples, 1, 10);
+        var b = Math.Clamp(incomingSamples, 1, 10);
+        var sum = new float[previous.Length];
+        for (var i = 0; i < sum.Length; i++) sum[i] = previous[i] * a + incoming[i] * b;
+        return Normalize(sum) ?? incoming;
     }
 
     public bool Remove(string id)
@@ -188,7 +246,7 @@ public sealed class VoiceLibrary
         }
     }
 
-    private void SaveLocked()
+    private bool SaveLocked()
     {
         try
         {
@@ -197,10 +255,12 @@ public sealed class VoiceLibrary
             var json = JsonSerializer.Serialize(profiles, Json.Options);
             File.WriteAllText(path + ".tmp", json);
             File.Move(path + ".tmp", path, overwrite: true);
+            return true;
         }
         catch (Exception ex)
         {
             Log.Debug($"voices: save failed ({ex.GetType().Name})");
+            return false;
         }
     }
 

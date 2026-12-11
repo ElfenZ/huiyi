@@ -256,8 +256,15 @@ public sealed class VoiceLibraryWindow : Window
                 if (Dialog.Confirm(this, L.T("移除声纹"), L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", name), L.T("移除"), danger: true))
                     model.Voices.Remove(id);
             };
-            Grid.SetColumn(del, 2);
-            grid.Children.Add(del);
+            var rename = UiText.Bind(new Button
+            {
+                Style = (Style)Application.Current.FindResource("GhostBtn"),
+                Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center,
+            }, ("Content", () => L.T("改名")));
+            rename.Click += (_, _) => new VoiceRenameWindow(model.Voices, p, this).ShowDialog();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { rename, del } };
+            Grid.SetColumn(actions, 2);
+            grid.Children.Add(actions);
 
             card.Child = grid;
             listPanel.Children.Add(card);

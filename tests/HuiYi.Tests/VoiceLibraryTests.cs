@@ -7,6 +7,30 @@ public sealed class VoiceLibraryTests
     private static string TempPath() => Path.Combine(Path.GetTempPath(), $"huiyi-voice-{Guid.NewGuid():N}.json");
 
     [Fact]
+    public void RenameDetectsDuplicateAndMergePersistsTargetWithCombinedSamples()
+    {
+        var path = TempPath();
+        try
+        {
+            var library = new VoiceLibrary(path);
+            var from = library.Enroll("源", [1, 0])!;
+            var target = library.Enroll("目标", [0, 1])!;
+            library.Enroll("目标", [0, 1]);
+            Assert.Equal(VoiceRenameResult.DuplicateName, library.RenameWithResult(from.Id, " 目标 ", out var duplicate));
+            Assert.Equal(target.Id, duplicate);
+            Assert.Equal(2, library.Count);
+            Assert.True(library.Merge(from.Id, target.Id));
+            var merged = Assert.Single(new VoiceLibrary(path).Profiles);
+            Assert.Equal(target.Id, merged.Id);
+            Assert.Equal("目标", merged.Name);
+            Assert.Equal(3, merged.Samples);
+            Assert.Equal(1f / MathF.Sqrt(5), merged.Embedding[0], 5);
+            Assert.Equal(2f / MathF.Sqrt(5), merged.Embedding[1], 5);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Enroll_And_Match_ReturnsEnrolledSpeaker_AndPersistsAcrossReload()
     {
         var path = TempPath();
