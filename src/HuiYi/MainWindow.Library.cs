@@ -200,8 +200,10 @@ public partial class MainWindow
         SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
     }
 
-    /// The same groups holding the same meetings in the same order, under the same search: the rows on
-    /// show take the new titles and counts, and true. Otherwise false, for a new tree.
+    /// The same groups under the same search: the rows already on show are kept and only the ones
+    /// that came, went or changed place are added, removed or moved (archiving or moving a meeting is
+    /// one row), and true. A changed group list or search returns false, for a new tree. Building every
+    /// row again costs seconds of layout and drops the scroll position.
     private bool UpdateMeetingTree(IReadOnlyList<SessionRow> rows, string query)
     {
         if (query != treeQuery || archiveScope != treeScope) return false;
@@ -210,21 +212,29 @@ public partial class MainWindow
         groups.AddRange(model.Store.Groups);
         if (groups.Count != treeGroups.Count) return false;
         for (var i = 0; i < groups.Count; i++)
-        {
-            var node = treeGroups[i];
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            if (node.Id != groups[i].Id || node.Title != groups[i].Name || node.Children.Count != children.Count ||
-                node.ExportFolder != model.Store.GroupExportFolder(node.Id)) return false;
-            for (var j = 0; j < children.Count; j++)
-                if (node.Children[j].Id != children[j].Id || node.Children[j].Archived != children[j].Archived) return false;
-        }
+            if (treeGroups[i].Id != groups[i].Id || treeGroups[i].Title != groups[i].Name ||
+                treeGroups[i].ExportFolder != model.Store.GroupExportFolder(groups[i].Id)) return false;
         for (var i = 0; i < groups.Count; i++)
         {
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            for (var j = 0; j < children.Count; j++)
+            var target = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
+            var current = treeGroups[i].Children;
+            var wanted = target.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            for (var j = current.Count - 1; j >= 0; j--)
+                if (!wanted.Contains(current[j].Id)) current.RemoveAt(j);
+            for (var j = 0; j < target.Count; j++)
             {
-                treeGroups[i].Children[j].Title = children[j].Title;
-                treeGroups[i].Children[j].Meta = children[j].Meta;
+                if (j >= current.Count || current[j].Id != target[j].Id)
+                {
+                    var at = -1;
+                    for (var k = j + 1; k < current.Count && at < 0; k++)
+                        if (current[k].Id == target[j].Id) at = k;
+                    if (at >= 0) current.Move(at, j);
+                    else current.Insert(j, target[j]);
+                }
+                var row = current[j];
+                row.Title = target[j].Title;
+                row.Meta = target[j].Meta;
+                row.Archived = target[j].Archived;
             }
         }
         SyncRowCheckState(treeGroups.SelectMany(g => g.Children));

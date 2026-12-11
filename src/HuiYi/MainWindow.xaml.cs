@@ -125,12 +125,22 @@ public partial class MainWindow : Window
 
     private void RefreshList()
     {
+        // Timing per step, logged when the whole refresh is slow enough to be felt.
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        var step = System.Diagnostics.Stopwatch.StartNew();
+        long todoMs = 0, rowsMs = 0, treeMs = 0;
+        void Report(string tail)
+        {
+            if (total.ElapsedMilliseconds >= 50)
+                Log.Debug($"ui: list refresh {total.ElapsedMilliseconds} ms (todo {todoMs}, rows {rowsMs}, tree {treeMs}, {tail})");
+        }
         RefreshListeningProject();
         listTimer.Stop();
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
         RefreshTodoBadge();
+        todoMs = step.ElapsedMilliseconds; step.Restart();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var rows = model.Store.All
@@ -140,11 +150,14 @@ public partial class MainWindow : Window
                 L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
                 { Archived = model.Store.IsArchived(s.Id) })
             .ToList();
+        rowsMs = step.ElapsedMilliseconds; step.Restart();
         var keep = selected;
         refreshingList = true;
         // Only counts and titles changed (a meeting running): those rows change in place. A new tree
         // would build every row again and drop the scroll position.
-        if (!UpdateMeetingTree(rows, q)) BuildMeetingTree(rows, q);
+        var rebuilt = !UpdateMeetingTree(rows, q);
+        if (rebuilt) BuildMeetingTree(rows, q);
+        treeMs = step.ElapsedMilliseconds; step.Restart();
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderLibraryEmpty(q);
         var shown = treeGroups.SelectMany(g => g.Children).ToList();
@@ -159,12 +172,14 @@ public partial class MainWindow : Window
             searchMatches.Clear();
             SearchNavigation.Visibility = Visibility.Collapsed;
             Detail.Visibility = Visibility.Collapsed;
+            Report($"{rows.Count} rows, rebuilt={rebuilt}, no detail");
             return;
         }
         // A new list drops the selection; selecting the same meeting again keeps its tab.
         row.IsSelected = true;
         refreshingList = false;
         ShowDetail(row.Id, keepTab: true);
+        Report($"{rows.Count} rows, rebuilt={rebuilt}, detail {step.ElapsedMilliseconds}");
     }
 
     private static string Minutes(Session s)
@@ -199,16 +214,24 @@ public partial class MainWindow : Window
         UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
         if (switched) lines.Clear();
         var displayMode = model.SpeakerDisplayFor(s);
+        var lap = System.Diagnostics.Stopwatch.StartNew();
+        long headMs = lap.ElapsedMilliseconds, audioMs = 0, linesMs = 0, speakersMs = 0, snapsMs = 0;
+        lap.Restart();
         if (model.Store.Snapshot(id) is { } snap)
         {
+            audioMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderAudioSection(snap);
+            audioMs += lap.ElapsedMilliseconds; lap.Restart();
             LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: currentAudioPath != null);
+            linesMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderSpeakers(snap);
+            speakersMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderSnapshots(snap);
-            RenderAudioSection(snap);
+            snapsMs = lap.ElapsedMilliseconds; lap.Restart();
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
+        var boxesMs = lap.ElapsedMilliseconds; lap.Restart();
         var generating = model.Notes.GeneratingId == id;
         var notesErr = !generating && model.Notes.LastFailedId == id ? model.Notes.LastError : null;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
@@ -221,10 +244,28 @@ public partial class MainWindow : Window
         var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode, model.GlossaryFor(id),
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
-        if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
+        if (key == notesKey && NotesHost.Content != null)
+        {
+            var keyMs = lap.ElapsedMilliseconds; lap.Restart();
+            FinishDetail(s, keepTab, switched);
+            ReportDetail(keyMs);
+            return;
+        }
         notesKey = key;
+        var keyBuiltMs = lap.ElapsedMilliseconds; lap.Restart();
         NotesHost.Content = BuildNotesContent(s, generating, notesErr, names, builtIn, displayMode);
+        var notesMs = lap.ElapsedMilliseconds; lap.Restart();
         FinishDetail(s, keepTab, switched);
+        ReportDetail(keyBuiltMs, notesMs);
+
+        // Where a slow detail went, logged when the whole step is slow enough to be felt.
+        void ReportDetail(long keyMs, long notes = 0)
+        {
+            var finish = lap.ElapsedMilliseconds;
+            var all = audioMs + linesMs + speakersMs + snapsMs + boxesMs + keyMs + notes + finish;
+            if (all >= 50)
+                Log.Debug($"ui: detail {all} ms (audio {audioMs}, lines {linesMs}, speakers {speakersMs}, snapshots {snapsMs}, boxes {boxesMs}, key {keyMs}, notes {notes}, finish {finish}; {s.Lines.Count} lines)");
+        }
     }
 
     private UIElement BuildNotesContent(Session s, bool generating, string? notesErr,

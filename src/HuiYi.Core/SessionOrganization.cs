@@ -198,13 +198,21 @@ public sealed partial class SessionStore
 
     private void ChangeOrganization(Action<Organization> change)
     {
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        long waited, saved;
         lock (gate)
         {
+            waited = total.ElapsedMilliseconds;
             var next = CopyOrganization();
             change(next);
+            var save = System.Diagnostics.Stopwatch.StartNew();
             SaveOrganization(next);
+            saved = save.ElapsedMilliseconds;
         }
+        var notify = System.Diagnostics.Stopwatch.StartNew();
         Changed?.Invoke();
+        if (total.ElapsedMilliseconds >= 50)
+            Log.Debug($"store: organization change {total.ElapsedMilliseconds} ms (lock wait {waited}, save {saved}, Changed handlers {notify.ElapsedMilliseconds})");
     }
 
     private Organization CopyOrganization() => new()
