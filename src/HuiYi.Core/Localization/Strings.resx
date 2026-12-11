@@ -4970,4 +4970,108 @@
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>逐字稿和纪要文字大小  {0:0}%</value>
   </data>
+  <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
+    <value>请在会议、同声传译和其他转录结束后重试。</value>
+  </data>
+  <data name="Qwen3-ASR 0.6B" xml:space="preserve">
+    <value>Qwen3-ASR 0.6B</value>
+  </data>
+  <data name="Qwen3-ASR 1.7B" xml:space="preserve">
+    <value>Qwen3-ASR 1.7B</value>
+  </data>
+  <data name="本机多语转录，实时只显示终稿 · 约 987 MB" xml:space="preserve">
+    <value>本机多语转录，实时只显示终稿 · 约 987 MB</value>
+  </data>
+  <data name="本机多语转录，内存占用较高 · 约 2.4 GB" xml:space="preserve">
+    <value>本机多语转录，内存占用较高 · 约 2.4 GB</value>
+  </data>
+  <data name="本机识别" xml:space="preserve">
+    <value>本机识别</value>
+  </data>
+  <data name="OpenAI 兼容" xml:space="preserve">
+    <value>OpenAI 兼容</value>
+  </data>
+  <data name="使用词库时，Soniox 也会收到适用于当前会议的词条。" xml:space="preserve">
+    <value>使用词库时，Soniox 也会收到适用于当前会议的词条。</value>
+  </data>
+  <data name="请填写云识别的模型名称。" xml:space="preserve">
+    <value>请填写云识别的模型名称。</value>
+  </data>
+  <data name="请输入有效的接口地址。" xml:space="preserve">
+    <value>请输入有效的接口地址。</value>
+  </data>
+  <data name="请填写此服务商的 API Key。" xml:space="preserve">
+    <value>请填写此服务商的 API Key。</value>
+  </data>
+  <data name="API Key 已加密保存，留空则保持不变" xml:space="preserve">
+    <value>API Key 已加密保存，留空则保持不变</value>
+  </data>
+  <data name="可留空自动检测，或填语言代码，例如 zh、en。" xml:space="preserve">
+    <value>可留空自动检测，或填语言代码，例如 zh、en。</value>
+  </data>
+  <data name="云识别暂不可用，已改用本机识别这一句。" xml:space="preserve">
+    <value>云识别暂不可用，已改用本机识别这一句。</value>
+  </data>
+  <data name="云识别暂不可用，且没有可用的本机模型。请检查设置或网络。" xml:space="preserve">
+    <value>云识别暂不可用，且没有可用的本机模型。请检查设置或网络。</value>
+  </data>
+  <data name="开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。" xml:space="preserve">
+    <value>开启词库时，ElevenLabs 会收到当前会议的相关词条，并加收 20% 的识别费用。</value>
+  </data>
+  <data name="豆包语音" xml:space="preserve">
+    <value>豆包语音</value>
+  </data>
+  <data name="开启词库时，服务商也会收到当前会议的相关词条。" xml:space="preserve">
+    <value>开启词库时，服务商也会收到当前会议的相关词条。</value>
+  </data>
+  <data name="火山引擎不支持此语言代码。" xml:space="preserve">
+    <value>火山引擎不支持此语言代码。</value>
+  </data>
+  <data name="地域" xml:space="preserve">
+    <value>地域</value>
+  </data>
+  <data name="北京" xml:space="preserve">
+    <value>北京</value>
+  </data>
+  <data name="新加坡" xml:space="preserve">
+    <value>新加坡</value>
+  </data>
+  <data name="业务空间 ID" xml:space="preserve">
+    <value>业务空间 ID</value>
+  </data>
+  <data name="请填写有效的百炼业务空间 ID。" xml:space="preserve">
+    <value>请填写有效的百炼业务空间 ID。</value>
+  </data>
+  <data name="云识别失败，请检查设置或网络。" xml:space="preserve"><value>云识别失败，请检查设置或网络。</value></data>
+  <data name="设置未保存，请重试" xml:space="preserve"><value>设置未保存，请重试</value></data>
+  <data name="已取消" xml:space="preserve"><value>已取消</value></data>
+  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>超时按单次请求计算，失败时最多再试一次。</value></data>
+  <data name="本机" xml:space="preserve"><value>本机</value></data>
+  <data name="远程" xml:space="preserve"><value>远程</value></data>
+  <data name="APP ID" xml:space="preserve"><value>APP ID</value></data>
+  <data name="Access Token / API Key" xml:space="preserve"><value>Access Token / API Key</value></data>
+  <data name="新版只填 API Key；旧版分别填 APP ID 和 Access Token。" xml:space="preserve"><value>新版只填 API Key；旧版分别填 APP ID 和 Access Token。</value></data>
+  <data name="正在保存…" xml:space="preserve"><value>正在保存…</value></data>
+  <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
+    <value>可留空自动检测，或填语言代码；多语言模式填 multi。</value>
+  </data>
+  <data name="可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。" xml:space="preserve">
+    <value>可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。</value>
+  </data>
+  <data name="支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。" xml:space="preserve">
+    <value>支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。</value>
+  </data>
+  <data name="会译按片段使用 Soniox 实时接口，请填写实时模型。" xml:space="preserve">
+    <value>会译按片段使用 Soniox 实时接口，请填写实时模型。</value>
+  </data>
+  <data name="尚无可用模型" xml:space="preserve"><value>尚无可用模型</value></data>
+  <data name="{0}（未就绪）" xml:space="preserve"><value>{0}（未就绪）</value></data>
+  <data name="请在设置的模型库下载本机模型或配置远程服务。" xml:space="preserve"><value>请在设置的模型库下载本机模型或配置远程服务。</value></data>
+  <data name="实时识别模型" xml:space="preserve"><value>实时识别模型</value></data>
+  <data name="转录模型" xml:space="preserve"><value>转录模型</value></data>
+  <data name="配置远程识别服务" xml:space="preserve"><value>配置远程识别服务</value></data>
+  <data name="这个远程服务和它的 API key 会一起删除。" xml:space="preserve"><value>这个远程服务和它的 API key 会一起删除。</value></data>
+  <data name="使用远程识别？" xml:space="preserve"><value>使用远程识别？</value></data>
+  <data name="音频和适用热词将发送至 {0}。模型：{1}。" xml:space="preserve"><value>音频和适用热词将发送至 {0}。模型：{1}。</value></data>
+  <data name="识别完成后可生成会议纪要" xml:space="preserve"><value>识别完成后可生成会议纪要</value></data>
 </root>

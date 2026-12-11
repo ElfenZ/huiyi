@@ -1,0 +1,96 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using HuiYi.Localization;
+using HuiYi.Speech;
+
+namespace HuiYi.App;
+
+internal sealed class AsrChoicePicker : ComboBox
+{
+    internal const string ModelLibraryHint = "请在设置的模型库下载本机模型或配置远程服务。";
+
+    private sealed record Option(string Choice, string Name, string Group);
+    private Option[] options = [];
+    private bool updating;
+    internal string? Choice => SelectedValue as string;
+    internal event Action<string>? Picked;
+
+    internal AsrChoicePicker()
+    {
+        MinWidth = 0;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        MaxDropDownHeight = 360;
+        SelectedValuePath = nameof(Option.Choice);
+        TextSearch.SetTextPath(this, nameof(Option.Name));
+        ItemTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceText");
+        GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceGroup") });
+        SetBinding(ToolTipProperty, new Binding("SelectedItem.Name") { Source = this });
+        SelectionChanged += (_, _) => { if (!updating && Choice is { } choice) Picked?.Invoke(choice); };
+    }
+
+    internal void SetAccessibleName(string key) =>
+        SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UiText.Value)) { Source = new UiText(() => L.T(key)) });
+
+    internal Label MakeLabel(string key)
+    {
+        SetAccessibleName(key);
+        return UiText.Bind(new Label { Target = this, Padding = new(0, 0, 0, 4) },
+            ("Content", () => L.T(key)));
+    }
+
+    internal void Refresh(AppModel model, string desired, bool explicitChoice = true, bool includeExistingRemote = false)
+    {
+        var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
+            .Concat(AsrBackends.Remote.Where(id => id != AsrBackends.OpenAi).Select(id => AppSettings.RemoteAsrChoice(id)))
+            .Concat(RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, p.Id)))
+            .Concat(includeExistingRemote ? [AppSettings.ExistingRemoteAsrChoice] : Array.Empty<string>())
+            .Where(model.IsAsrChoiceReady)
+            .Select(choice => new Option(choice, ModelNameOf(model, choice), L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
+            .ToArray();
+        updating = true;
+        try
+        {
+            if (!next.SequenceEqual(options))
+            {
+                options = next;
+                var view = new ListCollectionView(options);
+                view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Option.Group)));
+                ItemsSource = view;
+            }
+            if (options.Any(item => item.Choice == desired)) SelectedValue = desired;
+            else SelectedIndex = -1;
+
+            // This is presentation only: never insert an unavailable choice into the list.
+            var knownChoice = desired == AppSettings.ExistingRemoteAsrChoice || AppSettings.AsrChoiceLocalModel(desired) != null || AppSettings.AsrChoiceRemoteBackend(desired) != null;
+            var text = new UiText(() => knownChoice && (explicitChoice || options.Length != 0)
+                ? L.F("{0}（未就绪）", NameOf(model, desired)) : L.T("尚无可用模型"));
+            SetBinding(ToolTipProperty, new Binding(nameof(UiText.Value)) { Source = text });
+
+        }
+        finally { updating = false; }
+    }
+
+    internal static string NameOf(AppModel model, string choice)
+    {
+        if (choice == AppSettings.ExistingRemoteAsrChoice)
+            return L.T(RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider).NameKey);
+        if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return L.T(AsrModels.InfoOf(local).NameKey);
+        return AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+            ? ProviderName(backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : choice;
+    }
+
+    internal static string ModelNameOf(AppModel model, string choice) => AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+        ? RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice))) : NameOf(model, choice);
+
+    internal static string RouteName(AppModel.CloudAsrRoute route)
+    {
+        var provider = ProviderName(route.Backend, route.OpenAiSlot);
+        return provider == route.ModelLabel || string.IsNullOrWhiteSpace(route.ModelLabel) ? provider : $"{provider} · {route.ModelLabel}";
+    }
+
+    internal static string ProviderName(string backend, string? preset) => backend == AsrBackends.OpenAi
+        ? L.T(RemoteAsrPresets.Find(preset ?? RemoteAsrPresets.Custom).NameKey)
+        : AppModel.AsrBackendName(backend);
+}

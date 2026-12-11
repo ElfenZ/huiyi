@@ -11,6 +11,7 @@ public sealed class MediaImportWindow : Window
 {
     private readonly AppModel model;
     private readonly TextBox link = new();
+    private readonly AsrChoicePicker recognition = new();
     private readonly CheckBox keepAudio = new() { IsChecked = true, FontSize = 12, Foreground = Theme.Grey, Margin = new(2, 12, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Theme.Grey, FontSize = 12, Margin = new(2, 14, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 1, Height = 5, Margin = new(0, 8, 0, 0), Visibility = Visibility.Collapsed };
@@ -42,8 +43,12 @@ public sealed class MediaImportWindow : Window
         UiText.Set(heading, "Text", () => L.T("导入音视频"));
         panel.Children.Add(heading);
         var sub = new TextBlock { Style = (Style)FindResource("Helper"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 16) };
-        UiText.Set(sub, "Text", () => L.T("使用本地模型识别，完成后可生成会议纪要"));
+        UiText.Set(sub, "Text", () => L.T("识别完成后可生成会议纪要"));
         panel.Children.Add(sub);
+        panel.Children.Add(recognition.MakeLabel("转录模型"));
+        recognition.Refresh(model, model.TranscribeChoice);
+        recognition.Margin = new Thickness(0, 0, 0, 12);
+        panel.Children.Add(recognition);
 
         // The drop target: a dashed card that lights up while a file is dragged over it.
         var inside = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -149,10 +154,19 @@ public sealed class MediaImportWindow : Window
     private async Task Run(string input, bool remote)
     {
         if (cancellation != null) return;
+        if (recognition.Choice is not { } choice || !model.IsAsrChoiceReady(choice))
+        {
+            status.Visibility = Visibility.Visible;
+            UiText.Set(status, "Text", () => L.T(AsrChoicePicker.ModelLibraryHint));
+            return;
+        }
+        var route = model.CaptureMediaRecognitionRoute(choice);
+        if (route.Cloud is { } cloud && !Dialog.Confirm(this, L.T("使用远程识别？"),
+            L.F("音频和适用热词将发送至 {0}。模型：{1}。", cloud.Destination, cloud.ModelLabel), L.T("继续"))) return;
         cancellation = new();
         var token = cancellation.Token;
         var saveAudio = keepAudio.IsChecked == true;
-        file.IsEnabled = download.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = false;
+        file.IsEnabled = download.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = recognition.IsEnabled = false;
         status.Visibility = Visibility.Visible;
         drop.AllowDrop = false;
         UiText.Set(cancel, "Content", () => L.T("取消"));
@@ -164,7 +178,7 @@ public sealed class MediaImportWindow : Window
         try
         {
             UiText.Set(status, "Text", () => L.T("正在准备识别模型…"));
-            if (!await model.EnsureEngines()) throw new InvalidOperationException(L.T("请先完成识别模型下载"));
+            using var weights = model.ReserveImportWeights(route);
             token.ThrowIfCancellationRequested();
             var path = input;
             string? title = null;
@@ -179,8 +193,7 @@ public sealed class MediaImportWindow : Window
             UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
             progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await Task.Run(() => WindowsMediaImport.Recognize(path, model.Recognizer!, model.Models,
-                model.Settings.SpeakerVoices, reporter, token, tempWav));
+            var session = await model.TranscribeMedia(route, path, reporter, token, tempWav);
             if (title != null) session.Title = title;
             session.TemplateId = model.Settings.DefaultTemplateId;
             token.ThrowIfCancellationRequested();
@@ -217,7 +230,7 @@ public sealed class MediaImportWindow : Window
             try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
             if (directory != null) { try { Directory.Delete(directory, true); } catch { } }
             cancellation.Dispose(); cancellation = null;
-            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = true;
+            file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = recognition.IsEnabled = true;
             download.IsEnabled = link.Text.Trim().Length > 0;
             drop.AllowDrop = true;
             progress.IsIndeterminate = false;

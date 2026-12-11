@@ -35,22 +35,34 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
 public sealed class Recognizer : ISpeechRecognizer
 {
     public const int SampleRate = 16000;
-    private readonly OfflineRecognizer recognizer;
+    private readonly OfflineRecognizer? recognizer;
+    private readonly Qwen3AsrRecognizer? qwen;
     private readonly object gate = new();
     private readonly string? forcedLanguage;
     private bool disposed;
 
     public AsrModel Model { get; }
     public bool IsRemote => false;
-    public SpeechCapabilities Capabilities => SpeechCapabilities.RepeatedDecoding | (AsrModels.IsWhisper(Model) ? SpeechCapabilities.None : SpeechCapabilities.WordTimestamps);
+    public bool Matches(AsrModel model, string? language) => Model == model &&
+        (AsrModels.IsQwen(model) || StringComparer.OrdinalIgnoreCase.Equals(forcedLanguage, NormalizeLanguage(language)));
+
+    private static string? NormalizeLanguage(string? language) => string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+        ? null : language.Trim();
+    public SpeechCapabilities Capabilities => CapabilitiesFor(Model);
+    internal static SpeechCapabilities CapabilitiesFor(AsrModel model) => AsrModels.IsQwen(model)
+        ? Qwen3AsrRecognizer.SupportedCapabilities
+        : SpeechCapabilities.RepeatedDecoding | (AsrModels.IsWhisper(model) ? SpeechCapabilities.None : SpeechCapabilities.WordTimestamps);
     public string? ForcedLanguage => forcedLanguage;
 
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
     {
         Model = model;
-        forcedLanguage = string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : language.Trim();
+        forcedLanguage = NormalizeLanguage(language);
+        if (AsrModels.IsQwen(model))
+        {
+            qwen = new Qwen3AsrRecognizer(models, model, threads, forcedLanguage) { Hotwords = () => Hotwords?.Invoke() ?? [] };
+            return;
+        }
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
@@ -92,15 +104,25 @@ public sealed class Recognizer : ISpeechRecognizer
     /// interpreted words, the after-meeting check — comes out with its spellings.
     public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
 
+    public Func<IEnumerable<string>>? Hotwords { get; init; }
+
     public Recognized Recognize(float[] samples)
+        => Recognize(samples, CancellationToken.None, null);
+
+    public Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples, token, null);
+
+    public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
     {
+        token.ThrowIfCancellationRequested();
+        var fix = vocabulary?.Fix ?? Fix;
+        if (qwen != null) return ApplyFix(qwen.Recognize(samples, vocabulary?.Hotwords), fix);
         // Digital silence (a muted microphone, a gap filled on the PC's side) or a sliver of audio:
         // nothing to hear, and the decoder divides by zero on it.
         if (samples.Length < SampleRate / 10 || !samples.Any(v => Math.Abs(v) > 1e-5f)) return new Recognized("", "");
         lock (gate)
         {
             if (disposed) return new Recognized("", "");
-            using var stream = recognizer.CreateStream();
+            using var stream = recognizer!.CreateStream();
             stream.AcceptWaveform(SampleRate, samples);
             recognizer.Decode(stream);
             var r = stream.Result;
@@ -114,14 +136,22 @@ public sealed class Recognizer : ISpeechRecognizer
             {
                 text = HeardText.ToSimplified(text);
             }
-            IReadOnlyList<TermFix>? fixes = null;
-            if (Fix != null && text.Length > 0)
-            {
-                try { (text, fixes) = Fix(text); }
-                catch (Exception e) { Log.Debug($"glossary: fix failed {e.Message}"); }
-            }
-            return new Recognized(text, lang,
-                r.Tokens, r.Timestamps, fixes is { Count: > 0 } ? fixes : null);
+            return ApplyFix(new Recognized(text, lang, r.Tokens, r.Timestamps), fix);
+        }
+    }
+
+    private Recognized ApplyFix(Recognized result, Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? fix)
+    {
+        if (fix == null || result.Text.Length == 0) return result;
+        try
+        {
+            var (text, fixes) = fix(result.Text);
+            return result with { Text = text, Fixes = fixes.Count == 0 ? null : fixes };
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"glossary: fix failed ({e.GetType().Name})");
+            return result;
         }
     }
 
@@ -136,7 +166,8 @@ public sealed class Recognizer : ISpeechRecognizer
         {
             if (disposed) return;
             disposed = true;
-            recognizer.Dispose();
+            recognizer?.Dispose();
+            qwen?.Dispose();
         }
     }
 }

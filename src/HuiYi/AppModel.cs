@@ -19,7 +19,7 @@ public static class Brand
 
 /// Wires the engines together and owns the windows. Engines raise events on worker threads; every
 /// handler here hops to the UI thread first.
-public sealed class AppModel
+public sealed partial class AppModel
 {
     public AppSettings Settings { get; } = AppSettings.Load();
     public SessionStore Store { get; } = new();
@@ -86,16 +86,15 @@ public sealed class AppModel
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
     private ListenEngine? listenEngine;
+    private Recognizer? echoOnlyRecognizer;
     private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
     public bool IsListening => Meeting?.IsListening == true;
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
-    public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Settings.UseRemoteAsr
-        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
-        : Models.IsReady(ActiveAsrModel);
+    public AsrModel ActiveAsrModel => AppSettings.AsrChoiceLocalModel(EffectiveRealtimeChoice) ?? AsrModels.Parse(Settings.AsrModel);
+    public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice) && Models.IsVadReady;
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -164,7 +163,7 @@ public sealed class AppModel
         {
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-            if (ModelsReady) loading = Task.Run(Load);
+            if (ModelsReady) _ = EnsureRealtimeEngines();
             ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
@@ -178,50 +177,39 @@ public sealed class AppModel
     }
 
     /// Loads the active speech recognizer and builds the engines that need it.
-    private void Load()
+    private sealed record AsrEngines(ISpeechRecognizer Recognizer, Recognizer? EchoOnly,
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, AsrModel? HeldModel, CloudAsrRoute? Route) : IDisposable
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var asrModel = ActiveAsrModel;
-        var asrLang = Settings.AsrLanguage;
-        var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
-        var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
+        public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
+    }
+
+    private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
+    {
+        choice ??= route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
+        var baseline = AsrModels.Parse(Settings.AsrModel);
+        var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
+        var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
+        var upstream = choice == AppSettings.ExistingRemoteAsrChoice;
         ISpeechRecognizer rec;
-        TimeSpan? partialEvery;
-        float maxSpeech;
-        if (useRemote)
+        Recognizer? local;
+        if (upstream)
         {
-            rec = new RemoteAsrRecognizer(
-                Settings.RemoteAsr,
-                localFallbackFactory: () => Models.IsReady(asrModel)
-                    ? new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
-                    : null,
-                onRemoteFailure: Say)
-            {
-                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
-            };
-            // Remote HTTP ASR runs once per completed sentence (or ~10 s acoustic energy valley) to avoid
-            // 0.6 s draft request storms while keeping latency ~0.5-1.2 s and local CPU near zero.
-            partialEvery = TimeSpan.Zero;
-            maxSpeech = 10f;
+            local = LoadLocalAsrFallback(asrModel, asrLang);
+            rec = new RemoteAsrRecognizer(Settings.RemoteAsr, localFallbackFactory: Settings.RemoteAsr.FallbackToLocal && local != null
+                ? () => LoadLocal(asrModel, asrLang) : null, onRemoteFailure: Say);
         }
-        else
+        else (rec, local) = LoadRecognizer(asrModel, asrLang, route);
+        rec.Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []);
+        // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
+        // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
+        // and pace live drafts by model speed (backlog guard skips drafts if behind).
+        var partialEvery = asrModel switch
         {
-            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
-            {
-                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
-            };
-            // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
-            // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
-            // and pace live drafts by model speed (backlog guard skips drafts if behind).
-            partialEvery = asrModel switch
-            {
-                AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
-                AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
-                _ => (TimeSpan?)null,
-            };
-            maxSpeech = 12f;
-        }
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: maxSpeech);
+            AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
+            AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
+            _ => (TimeSpan?)null,
+        };
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: rec.IsRemote ? 10f : 12f, echoRecognizer: local);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -249,26 +237,32 @@ public sealed class AppModel
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new WindowsSpeakPlatform());
         meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-        meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+        meeting.StateChanged += () => Ui(() => { StateChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
-        meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
+        meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, local == null ? null : local.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
-        speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
+        speak.StateChanged += () => Ui(() => { SpeakChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        listenEngine = listen;
-        Recognizer = rec;
-        Meeting = meeting;
-        Speak = speak;
-        Log.Debug(useRemote
-            ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
-            : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
+        return new(rec, upstream || route is { AutoFallback: false } ? local : null, listen, meeting, speak, choice, local?.Model, route);
+    }
+
+    private void InstallEngines(AsrEngines engines)
+    {
+        loadedRealtimeChoice = engines.Choice;
+        loadedCloudAsrRoute = engines.Route is { } route ? route with { ConfirmedKey = null } : null;
+        loadedLocalModel = engines.HeldModel;
+        listenEngine = engines.Listen;
+        echoOnlyRecognizer = engines.EchoOnly;
+        Recognizer = engines.Recognizer;
+        Meeting = engines.Meeting;
+        Speak = engines.Speak;
     }
 
     private void UnloadEngines()
@@ -276,27 +270,33 @@ public sealed class AppModel
         var oldRec = Recognizer;
         var oldListen = listenEngine;
         var oldPrints = voiceprints;
+        var oldEcho = echoOnlyRecognizer;
+        loadedRealtimeChoice = null;
+        loadedCloudAsrRoute = null;
+        loadedLocalModel = null;
+        echoOnlyRecognizer = null;
         Recognizer = null;
         listenEngine = null;
         voiceprints = null;
         Meeting = null;
         Speak = null;
-        loading = null;
         try { oldListen?.Dispose(); } catch { }
         try { oldRec?.Dispose(); } catch { }
         try { oldPrints?.Dispose(); } catch { }
+        try { oldEcho?.Dispose(); } catch { }
     }
 
     /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
     public async Task<bool> ApplyRemoteAsrSettings(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
     {
-        if (IsListening) return false;
+        if (AsrBusy) return false;
         if (apiKeyTouched)
         {
             if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
-            else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
+            else if (!AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim())) return false;
         }
         Settings.UseRemoteAsr = useRemote;
+        Settings.AsrRealtimeChoice = useRemote ? AppSettings.ExistingRemoteAsrChoice : AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel));
         Settings.RemoteAsr = config.Clone();
         Settings.Save();
 
@@ -332,51 +332,30 @@ public sealed class AppModel
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
+        if (AsrBusy) return false;
+        Settings.AsrTranscribeChoice ??= Settings.OnboardingDone ? TranscribeChoice : AppSettings.LocalAsrChoice(nextModel);
+        Settings.AsrRealtimeChoice = AppSettings.LocalAsrChoice(nextModel);
         Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
-        if (loading != null)
-        {
-            try { await loading; } catch { }
-        }
-        UnloadEngines();
-        StateChanged?.Invoke();
-        if (Models.IsReady(nextModel))
-        {
-            var ok = await EnsureEngines();
-            StateChanged?.Invoke();
-            return ok;
-        }
-        return true;
+        return await ReloadAsr();
     }
 
     /// Deletes a non-active ASR model's files to free disk space.
     public bool DeleteAsrModel(AsrModel target)
     {
-        if (IsListening || target == ActiveAsrModel) return false;
-        Models.DeleteAsr(target);
+        lock (transcribeGate)
+        {
+            if (!CanDeleteAsrModel(target)) return false;
+            Models.DeleteAsr(target);
+        }
         StateChanged?.Invoke();
         return true;
     }
 
     /// Makes sure the engines exist: false when the models still need downloading.
-    public async Task<bool> EnsureEngines()
-    {
-        if (Meeting != null) return true;
-        if (!ModelsReady) return false;
-        loading ??= Task.Run(Load);
-        try { await loading; }
-        catch (Exception e)
-        {
-            loading = null;
-            Log.Debug($"app: recognizer failed {e.Message}");
-            Toast?.Invoke(L.T("识别模型加载失败：") + e.Message);
-            return false;
-        }
-        return Meeting != null;
-    }
+    public Task<bool> EnsureEngines() => separateTranscriber ? Task.FromResult(false) : EnsureRealtimeEngines();
 
     /// Developer switch (--feed): listen to this audio file instead of the PC, at real speed.
     public string? FeedFile { get; set; }
@@ -384,10 +363,10 @@ public sealed class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? resumeSessionId = null)
+    public async Task<bool> StartListening(string? resumeSessionId = null, string? choice = null)
     {
         if (IsListening) return true;
-        if (!await EnsureEngines()) return false;
+        if (separateTranscriber || !await EnsureRealtimeEngines(choice)) return false;
         IAudioSource source;
         if (FeedFile != null)
             source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
@@ -408,7 +387,16 @@ public sealed class AppModel
                 muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
                 mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
-        Meeting!.Start(source, resumeSessionId);
+        lock (transcribeGate)
+        {
+            if (IsListening) { source.Dispose(); return true; }
+            if (separateTranscriber || loading != null || loadedRealtimeChoice != (choice ?? RealtimeChoice))
+            {
+                source.Dispose();
+                return false;
+            }
+            Meeting!.Start(source, resumeSessionId);
+        }
         StateChanged?.Invoke();
         return true;
     }

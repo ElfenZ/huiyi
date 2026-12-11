@@ -8,6 +8,8 @@ public enum AsrModel
     SenseVoice,
     WhisperBase,
     WhisperSmall,
+    Qwen3Asr06B,
+    Qwen3Asr17B,
 }
 
 public sealed record AsrModelInfo(AsrModel Model, string Id, string NameKey, string DescKey, long EngineBytes, bool IsMultilingual);
@@ -19,12 +21,16 @@ public static class AsrModels
         new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB", 239_549_735, false),
         new(AsrModel.WhisperBase, "whisper-base", "Whisper Base（多语轻量）", "适合俄/德/法等小语种 · 轻量较快（手机推荐）· 约 160 MB", 160_609_290, true),
         new(AsrModel.WhisperSmall, "whisper-small", "Whisper Small（多语高精度）", "适合俄/德/法等小语种 · 精度更高（电脑推荐）· 约 375 MB", 375_485_327, true),
+        new(AsrModel.Qwen3Asr06B, "qwen3-asr-0.6b", "Qwen3-ASR 0.6B", "本机多语转录，实时只显示终稿 · 约 987 MB", 987_015_347, true),
+        new(AsrModel.Qwen3Asr17B, "qwen3-asr-1.7b", "Qwen3-ASR 1.7B", "本机多语转录，内存占用较高 · 约 2.4 GB", 2_404_222_421, true),
     ];
 
     public static AsrModel Parse(string? id) => id?.Trim().ToLowerInvariant() switch
     {
         "whisper-base" or "whisper_base" or "whisperbase" => AsrModel.WhisperBase,
         "whisper-small" or "whisper_small" or "whispersmall" => AsrModel.WhisperSmall,
+        "qwen3-asr-0.6b" => AsrModel.Qwen3Asr06B,
+        "qwen3-asr-1.7b" => AsrModel.Qwen3Asr17B,
         _ => AsrModel.SenseVoice,
     };
 
@@ -32,9 +38,12 @@ public static class AsrModels
     {
         AsrModel.WhisperBase => "whisper-base",
         AsrModel.WhisperSmall => "whisper-small",
+        AsrModel.Qwen3Asr06B => "qwen3-asr-0.6b",
+        AsrModel.Qwen3Asr17B => "qwen3-asr-1.7b",
         _ => "sensevoice",
     };
 
+    public static bool IsQwen(AsrModel model) => model is AsrModel.Qwen3Asr06B or AsrModel.Qwen3Asr17B;
     public static bool IsWhisper(AsrModel model) => model is AsrModel.WhisperBase or AsrModel.WhisperSmall;
     public static AsrModelInfo InfoOf(AsrModel model) => All.First(m => m.Model == model);
 }
@@ -43,7 +52,7 @@ public static class AsrModels
 /// optional Whisper multilingual models (99 languages, MIT), Silero VAD (MIT), and CAM++ voiceprints.
 /// Downloaded on first use, never bundled, each checked against a pinned SHA-256 before use.
 /// Hugging Face first, then its mirror for networks that can't reach it.
-public sealed class ModelStore
+public sealed partial class ModelStore
 {
     /// `Also`: the same model as published again upstream (re-exported, same weights), any of which
     /// is accepted: the hosts serve only the latest, so pinning one alone fails every new install.
@@ -149,15 +158,13 @@ public sealed class ModelStore
     {
         AsrModel.WhisperBase => WhisperBaseFiles,
         AsrModel.WhisperSmall => WhisperSmallFiles,
+        AsrModel.Qwen3Asr06B => Qwen06BFiles,
+        AsrModel.Qwen3Asr17B => Qwen17BFiles,
         _ => Files.Where(f => f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal)).ToArray(),
     };
 
-    public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model switch
-    {
-        AsrModel.WhisperBase => [.. WhisperBaseFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
-        AsrModel.WhisperSmall => [.. WhisperSmallFiles, .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))],
-        _ => Files,
-    };
+    public static IReadOnlyList<ModelFile> FilesFor(AsrModel model) => model == AsrModel.SenseVoice ? Files :
+        [.. AsrFilesOf(model), .. Files.Where(f => !f.RelativePath.StartsWith("sense-voice/", StringComparison.Ordinal))];
 
     public long TotalBytes => Files.Sum(f => f.Size);
     public long TotalBytesFor(AsrModel model) => FilesFor(model).Sum(f => f.Size);
@@ -177,12 +184,15 @@ public sealed class ModelStore
 
     /// Present with the right size; the hash is checked once after download and remembered.
     public bool Ready => IsReady(AsrModel.SenseVoice);
-    public bool IsVadReady => Files.First(f => f.RelativePath == "silero_vad.onnx") is var vad
-        && new FileInfo(PathOf(vad.RelativePath)) is { Exists: true } info
-        && vad.Fits(info.Length)
-        && File.Exists(PathOf(vad.RelativePath) + ".ok");
-    public bool IsReady(AsrModel model) => FilesFor(model).All(f => new FileInfo(PathOf(f.RelativePath)) is { Exists: true } i && f.Fits(i.Length)
-                                                                    && File.Exists(PathOf(f.RelativePath) + ".ok"));
+    public bool IsAsrReady(AsrModel model) => AsrFilesOf(model).All(Verified);
+    public bool IsVadReady => Verified(Files.First(f => f.RelativePath == "silero_vad.onnx"));
+    public bool IsSpeakerReady => Verified(Files.First(f => f.RelativePath == SpeakerFile));
+    private bool Verified(ModelFile file)
+    {
+        var path = PathOf(file.RelativePath);
+        return new FileInfo(path) is { Exists: true } info && file.Fits(info.Length) && File.Exists(path + ".ok");
+    }
+    public bool IsReady(AsrModel model) => FilesFor(model).All(Verified);
 
     /// Ensures only the lightweight (~1.8 MB) Silero VAD model is present, for remote ASR mode without local ASR weights.
     public Task EnsureVadAsync(IProgress<(long Done, long Total)>? progress = null, CancellationToken ct = default)
@@ -212,9 +222,9 @@ public sealed class ModelStore
 
     /// Downloads all required files for the chosen ASR model (including shared VAD & voiceprint models).
     public Task Download(AsrModel model, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool? preferChinaMirror = null) =>
-        DownloadFilesAsync(FilesFor(model), progress, ct, preferChinaMirror ?? PreferChinaMirror);
+        DownloadFilesAsync(FilesFor(model), progress, ct, preferChinaMirror ?? PreferChinaMirror, AsrModels.IsQwen(model));
 
-    private async Task DownloadFilesAsync(IReadOnlyList<ModelFile> files, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool mirror)
+    private async Task DownloadFilesAsync(IReadOnlyList<ModelFile> files, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool mirror, bool allowQwenResume = false)
     {
         var totalBytes = files.Sum(f => f.Size);
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -222,66 +232,74 @@ public sealed class ModelStore
         long doneBefore = 0;
         foreach (var f in files)
         {
-            var target = PathOf(f.RelativePath);
-            if (new FileInfo(target) is { Exists: true } info && f.Fits(info.Length) && File.Exists(target + ".ok"))
-            {
-                doneBefore += f.Size;
-                progress?.Report((doneBefore, totalBytes));
-                continue;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            // A file already there (put by hand, or from before) only needs its hash checked.
-            if (File.Exists(target) && new FileInfo(target).Length is var have && f.Fits(have)
-                && await Sha256Of(target, ct) is var haveHash && f.Matches(have, haveHash))
-            {
-                await File.WriteAllTextAsync(target + ".ok", haveHash, ct);
-                doneBefore += f.Size;
-                progress?.Report((doneBefore, totalBytes));
-                continue;
-            }
-            Exception? last = null;
-            var ok = false;
-            foreach (var url in OrderUrls(f.Urls, mirror))
-            {
-                try
-                {
-                    var part = target + ".part";
-                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    headerCts.CancelAfter(TimeSpan.FromSeconds(15));
-                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token))
-                    {
-                        resp.EnsureSuccessStatusCode();
-                        await using var src = await resp.Content.ReadAsStreamAsync(ct);
-                        await using var dst = File.Create(part);
-                        var buffer = new byte[1 << 16];
-                        long got = 0;
-                        int n;
-                        while ((n = await src.ReadAsync(buffer, ct)) > 0)
-                        {
-                            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                            got += n;
-                            progress?.Report((doneBefore + got, totalBytes));
-                        }
-                    }
-                    var hash = await Sha256Of(part, ct);
-                    var length = new FileInfo(part).Length;
-                    if (!f.Matches(length, hash)) throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
-                    File.Move(part, target, true);
-                    await File.WriteAllTextAsync(target + ".ok", hash, ct);
-                    ok = true;
-                    Log.Debug($"models: {f.RelativePath} downloaded from {new Uri(url).Host}");
-                    break;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception e)
-                {
-                    last = e;
-                    Log.Debug($"models: {f.RelativePath} from {new Uri(url).Host} failed: {e.Message}");
-                }
-            }
-            if (!ok) throw new IOException(L.F("下载 {0} 失败", f.RelativePath), last);
+            await EnsureVerifiedFileAsync(http, f with { Urls = OrderUrls(f.Urls, mirror).ToArray() }, PathOf(f.RelativePath),
+                got => progress?.Report((doneBefore + got, totalBytes)), ct,
+                resume: allowQwenResume && f.Size > QwenDownloadChunk, bustRangeCache: allowQwenResume);
             doneBefore += f.Size;
         }
+    }
+
+    /// Download to a resumable staging file and verify the pinned length and SHA-256 before publishing.
+    public static async Task EnsureVerifiedFileAsync(HttpClient http, ModelFile f, string target,
+        Action<long>? progress, CancellationToken ct, bool resume = true, bool bustRangeCache = false)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (new FileInfo(target) is { Exists: true } info && f.Fits(info.Length))
+        {
+            if (File.Exists(target + ".ok") || f.Matches(info.Length, await Sha256Of(target, ct)))
+            {
+                if (!File.Exists(target + ".ok")) await File.WriteAllTextAsync(target + ".ok", f.Sha256, ct);
+                progress?.Invoke(f.Size);
+                return;
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Exception? last = null;
+        foreach (var url in f.Urls)
+        {
+            var part = target + ".part";
+            try
+            {
+                if (resume)
+                    await DownloadRanges(http, url, part, f.Size, got => progress?.Invoke(got), ct, bustRangeCache);
+                else
+                {
+                    using var resp = await GetModelResponse(http, url, null, ct);
+                    resp.EnsureSuccessStatusCode();
+                    await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                    await using var dst = File.Create(part);
+                    var buffer = new byte[1 << 16];
+                    long got = 0;
+                    int n;
+                    while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                        got += n;
+                        progress?.Invoke(got);
+                    }
+                }
+                var hash = await Sha256Of(part, ct);
+                var length = new FileInfo(part).Length;
+                if (!f.Matches(length, hash))
+                {
+                    File.Delete(part);
+                    throw new InvalidDataException($"checksum mismatch for {f.RelativePath}: {length} bytes, {hash}");
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(part, target, true);
+                await File.WriteAllTextAsync(target + ".ok", hash, ct);
+                progress?.Invoke(f.Size);
+                Log.Debug($"download: {f.RelativePath} downloaded from {new Uri(url).Host}");
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception e)
+            {
+                last = e;
+                Log.Debug($"download: {f.RelativePath} from {new Uri(url).Host} failed ({e.GetType().Name})");
+            }
+        }
+        throw new IOException(L.F("下载 {0} 失败", f.RelativePath), last);
     }
 
     private static async Task<string> Sha256Of(string file, CancellationToken ct)
