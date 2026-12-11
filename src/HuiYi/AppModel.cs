@@ -336,8 +336,19 @@ public sealed partial class AppModel
         string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null)
     {
         if (IsListening) return true;
-        if (choice != null && !IsAsrChoiceReady(choice)) return false;
-        if (!await EnsureRealtimeEngines(choice)) return false;
+        Log.Debug($"listen: start requested (model {choice ?? "default"}, {(resumeSessionId == null ? "new" : "resume")})");
+        if (choice != null && !IsAsrChoiceReady(choice))
+        {
+            Log.Debug($"listen: start refused, model {choice} is not ready");
+            Toast?.Invoke(StartBlockedMessage(choice));
+            return false;
+        }
+        if (!await EnsureRealtimeEngines(choice))
+        {
+            Log.Debug("listen: start refused, the recognizer is not available (see the asr: line above)");
+            Toast?.Invoke(StartBlockedMessage(choice));
+            return false;
+        }
         if (IsListening) return true;
         var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, project, confirmRefinement);
         if (IsListening) return true;
@@ -385,6 +396,16 @@ public sealed partial class AppModel
     }
 
     private SwitchableSource? micSwitch;
+
+    /// Why a start was refused, in words the user can act on (the details go to the debug log).
+    private string StartBlockedMessage(string? choice)
+    {
+        if (Meeting?.IsRedoing == true) return L.T("正在后台校对上一场会议的发言人，校对完成后才能开始新会议。");
+        if (applyingWindowsAsr || Volatile.Read(ref transcribing) != 0) return L.T("请等本机转录完成后再开始会议或同声传译。");
+        return IsAsrChoiceReady(choice ?? RealtimeChoice) && Models.IsVadReady
+            ? L.T("识别引擎没能启动，请检查设置里的语音识别配置。")
+            : L.T("请先完成识别模型下载");
+    }
 
     /// The microphone button (panel and subtitles): heard or not, now and for the next meetings.
     public void SetMic(bool on)

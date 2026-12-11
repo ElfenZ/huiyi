@@ -5693,4 +5693,10 @@ Bob: I will handle integration testing</value>
   <data name="已恢复 {0} 场会议" xml:space="preserve">
     <value>Restored {0} meetings</value>
   </data>
+  <data name="正在后台校对上一场会议的发言人，校对完成后才能开始新会议。" xml:space="preserve">
+    <value>Speakers from the previous meeting are still being checked in the background. You can start a new meeting once that finishes.</value>
+  </data>
+  <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
+    <value>The recognizer could not start. Check the speech recognition settings.</value>
+  </data>
 </root>

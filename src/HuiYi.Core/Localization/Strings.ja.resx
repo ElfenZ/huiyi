@@ -5693,4 +5693,10 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="已恢复 {0} 场会议" xml:space="preserve">
     <value>{0} 件の会議を復元しました</value>
   </data>
+  <data name="正在后台校对上一场会议的发言人，校对完成后才能开始新会议。" xml:space="preserve">
+    <value>前の会議の発言者をバックグラウンドで確認しています。完了すると新しい会議を開始できます。</value>
+  </data>
+  <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
+    <value>音声認識エンジンを起動できませんでした。設定の音声認識を確認してください。</value>
+  </data>
 </root>

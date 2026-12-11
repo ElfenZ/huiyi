@@ -5693,4 +5693,10 @@
   <data name="已恢复 {0} 场会议" xml:space="preserve">
     <value>已還原 {0} 場會議</value>
   </data>
+  <data name="正在后台校对上一场会议的发言人，校对完成后才能开始新会议。" xml:space="preserve">
+    <value>正在背景校對上一場會議的發言人，校對完成後才能開始新會議。</value>
+  </data>
+  <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
+    <value>辨識引擎沒能啟動，請檢查設定裡的語音辨識設定。</value>
+  </data>
 </root>

@@ -65,6 +65,7 @@ public partial class App : Application
             : data != null ? @"Local\HuiYi.data." + Paths.Roaming.ToLowerInvariant().Replace('\\', '_').Replace(':', '_') : @"Local\HuiYi.single", out var first);
         if (!first)
         {
+            Log.Debug("app: another copy is already running, asked it to show its window");
             // Already running (the desktop shortcut double-clicked again): ask that one to show the
             // meeting records, and leave quietly.
             if (!snapshot && !e.Args.Contains("--background") && EventWaitHandle.TryOpenExisting(OpenSignal, out var signal))

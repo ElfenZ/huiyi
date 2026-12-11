@@ -88,11 +88,25 @@ public sealed partial class AppModel
         return true;
     }
 
+    private string? lastRefreshSkip;
+
     private void RefreshRealtimeWhenIdle()
     {
-        if (AsrBusy || loadingRealtimeChoice != null || loading is { IsCompleted: false } || (loadedRealtimeChoice == RealtimeChoice && !refreshRealtime)) return;
+        if (loadedRealtimeChoice == RealtimeChoice && !refreshRealtime) return;
+        if (AsrBusy || loadingRealtimeChoice != null || loading is { IsCompleted: false })
+        {
+            // A model change that does nothing must leave a trace; said once per reason, not per state change.
+            var why = $"{RealtimeChoice}: {BusyReason()}, loading={loadingRealtimeChoice ?? "-"}";
+            if (why != lastRefreshSkip) Log.Debug($"asr: model change waits, recognizer busy ({why})");
+            lastRefreshSkip = why;
+            return;
+        }
+        lastRefreshSkip = null;
         _ = EnsureRealtimeEngines();
     }
+
+    private string BusyReason() =>
+        $"listening={IsListening}, redoing={Meeting?.IsRedoing == true}, transcribing={Volatile.Read(ref transcribing) != 0}, applying={applyingWindowsAsr}, live={LiveAsrBusy}";
 
     private async Task<bool> EnsureRealtimeEngines(string? requested = null)
     {
@@ -104,11 +118,20 @@ public sealed partial class AppModel
             lock (transcribeGate)
             {
                 choice = requested ?? RealtimeChoice;
-                if (loading is { } pending) { attempt = pending; owner = false; }
+                if (loading is { } pending)
+                {
+                    Log.Debug($"asr: waiting for the recognizer load already running ({loadingRealtimeChoice ?? "-"})");
+                    attempt = pending;
+                    owner = false;
+                }
                 else
                 {
                     if (Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy)) return true;
-                    if (AsrBusy || !IsAsrChoiceReady(choice) || !Models.IsVadReady) return false;
+                    if (AsrBusy || !IsAsrChoiceReady(choice) || !Models.IsVadReady)
+                    {
+                        Log.Debug($"asr: recognizer not loaded for {choice}: busy={AsrBusy} ({BusyReason()}), ready={IsAsrChoiceReady(choice)}, vad={Models.IsVadReady}");
+                        return false;
+                    }
                     refreshRealtime = false;
                     loadingRealtimeChoice = choice;
                     attempt = loading = LoadRealtimeEngines(choice);
@@ -128,6 +151,12 @@ public sealed partial class AppModel
     {
         // Keep publication on the dispatcher and yield until the shared task has been recorded.
         await Task.Yield();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Log.Debug($"asr: loading recognizer {choice}");
+        // A load that never returns blocks every later start and model change: say so while it hangs.
+        var stalled = new CancellationTokenSource();
+        _ = Task.Delay(TimeSpan.FromSeconds(20), stalled.Token).ContinueWith(
+            t => { if (!t.IsCanceled) Log.Debug($"asr: recognizer {choice} still loading after 20 s"); }, TaskScheduler.Default);
         try
         {
             var backend = AppSettings.AsrChoiceRemoteBackend(choice);
@@ -138,9 +167,17 @@ public sealed partial class AppModel
                 UnloadEngines();
                 InstallEngines(candidate);
             }
+            Log.Debug($"asr: recognizer {choice} loaded in {watch.ElapsedMilliseconds} ms");
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"asr: recognizer {choice} failed to load after {watch.ElapsedMilliseconds} ms ({e.GetType().Name})");
+            throw;
         }
         finally
         {
+            stalled.Cancel();
+            stalled.Dispose();
             lock (transcribeGate)
             {
                 loading = null;
