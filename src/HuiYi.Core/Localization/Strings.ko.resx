@@ -4970,4 +4970,43 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>전사문 및 회의록 글자 크기  {0:0}%</value>
   </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>녹음 다른 이름으로 저장…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>로컬 녹음 파일이 더 이상 없습니다.</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>녹음을 저장할 수 없습니다</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>녹음 파일의 {0} 확장자를 유지하세요.</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>회의 폴더 외부에 저장하세요.</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>저장 위치에 쓰기 권한과 충분한 디스크 공간이 있는지 확인하세요.</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>녹음을 다른 이름으로 저장하고 회의 삭제</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>녹음도 함께 삭제</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>받아쓰기와 회의록이 삭제됩니다. 이 회의에는 로컬 녹음 파일이 {0}개 있습니다. 먼저 복사본을 저장하거나 회의와 함께 삭제할 수 있습니다.</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>로컬 녹음이 변경되었습니다. 삭제 내용을 다시 확인하세요.</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>녹음 다른 이름으로 저장 ({0}/{1})</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>녹음마다 다른 파일을 선택하고 회의 폴더 밖에 저장하세요.</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>회의와 로컬 녹음은 삭제되지 않았습니다. 저장 위치에 쓸 수 있는지, 여유 공간이 충분한지 확인하세요.</value>
+  </data>
 </root>

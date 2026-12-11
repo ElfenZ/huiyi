@@ -32,6 +32,7 @@ public static class Snapshot
                 }
             });
 
+        if (latest != null) SaveRecordingActions(model, latest, folder);
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);
@@ -183,6 +184,37 @@ public static class Snapshot
             true));
         Save(subs, folder, "subtitle-long");
         await Task.Delay(100);
+    }
+
+    private static void SaveRecordingActions(AppModel model, Session session, string folder)
+    {
+        var recordings = AudioArchive.FindAudioFiles(model.Store.SessionFolder(session.Id)).ToArray();
+        var created = recordings.Length == 0 ? Path.Combine(model.Store.SessionFolder(session.Id), "audio.wav") : null;
+        if (created != null)
+        {
+            using var wav = new HuiYi.Audio.Pcm16WavWriter(created);
+            wav.Write(new float[16_000]);
+        }
+        try
+        {
+            var main = new MainWindow(model);
+            var menu = new System.Windows.Controls.ContextMenu();
+            main.AddRecordingExport(menu, session.Id);
+            if (menu.Items.Count != 2) throw new InvalidOperationException("Recording export was unavailable.");
+            var items = new System.Windows.Controls.StackPanel();
+            while (menu.Items.Count > 0)
+            {
+                var item = (UIElement)menu.Items[0];
+                menu.Items.RemoveAt(0);
+                items.Children.Add(item);
+            }
+            Save(new Window { SizeToContent = SizeToContent.WidthAndHeight, Background = Brushes.White, Content = items }, folder, "export-recording");
+            main.Close();
+            Save(Dialog.MeetingDeletion(HuiYi.Localization.L.F("删除「{0}」？", session.DisplayTitle),
+                HuiYi.Localization.L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。",
+                    Math.Max(1, recordings.Length))), folder, "delete-with-recording");
+        }
+        finally { if (created != null) File.Delete(created); }
     }
 
     private static void Prepare(Window w)

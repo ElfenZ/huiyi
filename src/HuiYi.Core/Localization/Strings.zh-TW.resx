@@ -4970,4 +4970,43 @@
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>逐字稿和紀要文字大小  {0:0}%</value>
   </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>另存錄音…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>本機錄音已不存在。</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>無法另存錄音</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>請保留錄音的 {0} 副檔名。</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>請選擇會議目錄以外的儲存位置。</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>請檢查儲存位置是否可寫入，以及磁碟空間是否足夠。</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>另存錄音並刪除會議</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>連同錄音一起刪除</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>逐字稿和會議摘要將被刪除。這場會議有 {0} 個本機錄音檔，可先另存，或連同會議一起刪除。</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>本機錄音已有變動，請重新確認刪除。</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>另存錄音（{0}/{1}）</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>請為每份錄音選擇不同檔案，並儲存到會議資料夾以外。</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>會議和本機錄音均未刪除。請檢查儲存位置是否可寫入，以及磁碟空間是否足夠。</value>
+  </data>
 </root>

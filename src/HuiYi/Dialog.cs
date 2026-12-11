@@ -12,6 +12,7 @@ namespace HuiYi.App;
 public sealed class Dialog : Window
 {
     private bool confirmed;
+    private bool alternateChosen;
 
     /// Asks a yes/no question over `owner`. `danger`: the action can't be undone (red button).
     public static bool Confirm(Window? owner, string title, string message, string confirm = "确定", bool danger = false)
@@ -22,7 +23,18 @@ public sealed class Dialog : Window
         return d.confirmed;
     }
 
-    private Dialog(string title, string message, string confirm, bool danger)
+    internal static bool? ConfirmMeetingDeletion(Window owner, string title, string message)
+    {
+        var dialog = MeetingDeletion(title, message);
+        dialog.Owner = owner;
+        dialog.ShowDialog();
+        return dialog.confirmed ? true : dialog.alternateChosen ? false : null;
+    }
+
+    internal static Dialog MeetingDeletion(string title, string message) => new(title, message,
+        L.T("另存录音并删除会议"), danger: true, alternate: L.T("连录音一起删除"));
+
+    private Dialog(string title, string message, string confirm, bool danger, string? alternate = null)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -47,7 +59,7 @@ public sealed class Dialog : Window
             },
         };
 
-        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), Width = 300 };
+        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), Width = alternate == null ? 300 : 490 };
         text.Children.Add(new TextBlock
         {
             Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
@@ -66,17 +78,27 @@ public sealed class Dialog : Window
 
         var ok = new Button
         {
-            Content = confirm, Style = (Style)Application.Current.FindResource(danger ? "DangerBtn" : "PrimaryBtn"),
-            Padding = new Thickness(18, 6, 18, 6), IsDefault = true,
+            Content = confirm, Style = (Style)Application.Current.FindResource(danger && alternate == null ? "DangerBtn" : "PrimaryBtn"),
+            Padding = new Thickness(18, 6, 18, 6), IsDefault = alternate == null,
         };
         ok.Click += (_, _) => { confirmed = true; Close(); };
         var cancel = UiText.Bind(new Button
         {
             Content = L.T("取消"), Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(18, 6, 18, 6),
-            Margin = new Thickness(0, 0, 8, 0), IsCancel = true,
+            Margin = new Thickness(0, 0, 8, 0), IsCancel = true, IsDefault = alternate != null,
         }, ("Content", () => L.T("取消")));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
         buttons.Children.Add(cancel);
+        if (alternate != null)
+        {
+            var discard = new Button
+            {
+                Content = alternate, Style = (Style)Application.Current.FindResource("DangerBtn"),
+                Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0),
+            };
+            discard.Click += (_, _) => { alternateChosen = true; Close(); };
+            buttons.Children.Add(discard);
+        }
         buttons.Children.Add(ok);
 
         var body = new StackPanel();
@@ -91,7 +113,7 @@ public sealed class Dialog : Window
         };
         // Drag it by the card, like any window.
         MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        Loaded += (_, _) => ok.Focus();
+        Loaded += (_, _) => (alternate == null ? ok : cancel).Focus();
     }
 
     /// Developer snapshot: the box as it would open.

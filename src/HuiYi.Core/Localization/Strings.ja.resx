@@ -4970,4 +4970,43 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
   </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>録音を別名で保存…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>ローカルの録音が見つかりません。</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>録音を保存できませんでした</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>録音の拡張子 {0} を変更しないでください。</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>会議フォルダーの外に保存してください。</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>保存先に書き込めることと、空き容量が十分であることを確認してください。</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>録音を別名で保存して会議を削除</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>録音も削除</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>文字起こしと議事録は削除されます。この会議にはローカル録音ファイルが {0} 件あります。別名で保存するか、会議と一緒に削除できます。</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>ローカル録音が変更されました。削除内容を再確認してください。</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>録音を別名で保存（{0}/{1}）</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>録音ごとに異なるファイルを選び、会議フォルダーの外に保存してください。</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>会議とローカル録音は削除していません。保存先に書き込めるか、空き容量が十分かを確認してください。</value>
+  </data>
 </root>

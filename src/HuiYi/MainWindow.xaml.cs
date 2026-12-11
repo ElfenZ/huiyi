@@ -870,6 +870,7 @@ public partial class MainWindow : Window
             item.Click += (_, _) => ExportTo(fmt);
             menu.Items.Add(item);
         }
+        AddRecordingExport(menu, selected);
         button.ContextMenu = menu;
         menu.IsOpen = true;
     }
@@ -920,15 +921,6 @@ public partial class MainWindow : Window
             Dialog.Confirm(this, L.T("导出失败"), L.T("请检查文件是否正被占用，以及保存位置是否可写。"), L.T("确定"));
         }
         finally { if (File.Exists(temporary)) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
-    }
-
-    private void DeleteSession(string id)
-    {
-        if (id == model.Store.LiveId || model.Store.Get(id) is not { } session) return;
-        if (!Dialog.Confirm(this, L.F("删除「{0}」？", session.DisplayTitle), L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), L.T("删除"), danger: true)) return;
-        LibraryAction(() => model.Store.Delete(id));
-        if (selected == id && model.Store.Get(id) == null) selected = null;
-        RefreshList();
     }
 
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)

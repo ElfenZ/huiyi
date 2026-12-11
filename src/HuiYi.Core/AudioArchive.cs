@@ -7,20 +7,24 @@ public static class AudioArchive
     private static readonly string[] Candidates = ["audio.m4a", "audio.opus", "audio.wav"];
 
     /// Returns the local archived audio file path inside `sessionFolder`, or null if none exists.
-    public static string? FindAudioFile(string sessionFolder)
+    public static string? FindAudioFile(string sessionFolder) => FindAudioFiles(sessionFolder).FirstOrDefault();
+
+    /// All recognized local recordings, in playback preference order.
+    public static IEnumerable<string> FindAudioFiles(string sessionFolder)
     {
-        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) return null;
+        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) yield break;
         foreach (var name in Candidates)
         {
+            string? found = null;
             try
             {
                 var file = new FileInfo(Path.Combine(sessionFolder, name));
-                if (file.Exists && file.Length > 44) return file.FullName;
+                if (file.Exists && file.Length > 44) found = file.FullName;
             }
             catch (IOException) { } // The recording may have been removed since the folder was opened.
             catch (UnauthorizedAccessException) { }
+            if (found != null) yield return found;
         }
-        return null;
     }
 
     /// Removes any locally archived audio files from `sessionFolder`.

@@ -4970,4 +4970,43 @@ Bob: I will handle integration testing</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
   </data>
+  <data name="另存录音…" xml:space="preserve">
+    <value>Save Recording As…</value>
+  </data>
+  <data name="本地录音已不存在。" xml:space="preserve">
+    <value>The local recording is no longer available.</value>
+  </data>
+  <data name="无法另存录音" xml:space="preserve">
+    <value>Could not save recordings</value>
+  </data>
+  <data name="请保留录音的 {0} 扩展名。" xml:space="preserve">
+    <value>Keep the recording’s {0} extension.</value>
+  </data>
+  <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
+    <value>Choose a location outside the meeting folder.</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>Check that the save location is writable and has enough disk space.</value>
+  </data>
+  <data name="另存录音并删除会议" xml:space="preserve">
+    <value>Save recordings and delete meeting</value>
+  </data>
+  <data name="连录音一起删除" xml:space="preserve">
+    <value>Delete with recordings</value>
+  </data>
+  <data name="逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。" xml:space="preserve">
+    <value>The transcript and notes will be deleted. Local recordings: {0}. Save copies first or delete them with the meeting.</value>
+  </data>
+  <data name="本地录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>The local recordings have changed. Review and confirm the deletion again.</value>
+  </data>
+  <data name="另存录音（{0}/{1}）" xml:space="preserve">
+    <value>Save recording ({0}/{1})</value>
+  </data>
+  <data name="请为每份录音选择不同的文件，并保存到会议目录之外。" xml:space="preserve">
+    <value>Choose a different file for each recording and save it outside the meeting folder.</value>
+  </data>
+  <data name="未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>The meeting and its local recordings have not been deleted. Check that the destination is writable and has enough free space.</value>
+  </data>
 </root>
