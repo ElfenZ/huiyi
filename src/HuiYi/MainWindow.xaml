@@ -1,4 +1,4 @@
-<Window x:Class="HuiYi.App.MainWindow"
+<Window x:Class="HuiYi.App.MainWindow" PreviewKeyDown="MeetingSelection_PreviewKeyDown"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HuiYi.App"
@@ -114,6 +114,7 @@
                     </DockPanel>
                 </Border>
                 <TreeView x:Name="SessionList" BorderThickness="0" Background="Transparent" SelectedItemChanged="Session_Selected"
+                          PreviewMouseLeftButtonDown="SessionList_PreviewMouseLeftButtonDown"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <TreeView.Resources>
                         <Style TargetType="TreeViewItem">
@@ -148,6 +149,8 @@
                                             <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="expander" Property="Visibility" Value="Visible"/></DataTrigger>
                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#F5F6FA"/></Trigger>
                                             <Trigger Property="IsSelected" Value="True"><Setter TargetName="surface" Property="Background" Value="#ECEEFC"/></Trigger>
+                                            <DataTrigger Binding="{Binding IsBatchSelecting}" Value="True"><Setter TargetName="surface" Property="Background" Value="Transparent"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding IsMultiSelected}" Value="True"><Setter TargetName="surface" Property="Background" Value="#ECEEFC"/></DataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>

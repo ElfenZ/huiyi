@@ -2,6 +2,9 @@ using HuiYi.Localization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace HuiYi.App;
 
@@ -14,12 +17,87 @@ public partial class MainWindow
     private int treeScope;
     private bool mergeMode;
     private readonly HashSet<string> mergeCheckedIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> multiIds = new(StringComparer.Ordinal);
+    private string? anchorId;
+
+    private void ClearMultiSelection()
+    {
+        if (multiIds.Count == 0 && anchorId == null) return;
+        multiIds.Clear();
+        anchorId = null;
+        foreach (var row in treeGroups.SelectMany(g => g.Children))
+        {
+            row.IsMultiSelected = false;
+            row.IsBatchSelecting = false;
+        }
+    }
+
+    private void SessionList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        for (var node = e.OriginalSource as DependencyObject; node != null && node != SessionList;
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+        {
+            if (node is ButtonBase) return;
+            if (node is not TreeViewItem item) continue;
+            if (item.DataContext is SessionRow row)
+                e.Handled = ApplyMeetingSelection(row, Keyboard.Modifiers);
+            return;
+        }
+    }
+
+    private void MeetingSelection_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || anchorId == null) return;
+        ClearMultiSelection();
+        e.Handled = true;
+    }
+
+    internal bool ApplyMeetingSelection(SessionRow row, ModifierKeys modifiers)
+    {
+        if (mergeMode) return false;
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0)
+        {
+            ClearMultiSelection();
+            return false;
+        }
+        var live = model.Store.LiveId;
+        if (row.Id == live) return true;
+        if (modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            var visible = treeGroups.Where(group => group.IsExpanded).SelectMany(group => group.Children).ToList();
+            var end = visible.FindIndex(r => r.Id == row.Id);
+            if (end < 0) return true;
+            var start = visible.FindIndex(r => r.Id == anchorId);
+            if (start < 0) start = visible.FindIndex(r => r.Id == selected);
+            if (start < 0) start = end;
+            anchorId = visible[start].Id;
+            multiIds.Clear();
+            for (var i = Math.Min(start, end); i <= Math.Max(start, end); i++)
+                if (visible[i].Id != live) multiIds.Add(visible[i].Id);
+        }
+        else
+        {
+            if (anchorId == null && selected is { } current && current != live) multiIds.Add(current);
+            if (!multiIds.Add(row.Id)) multiIds.Remove(row.Id);
+            anchorId = row.Id;
+        }
+        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+        return true;
+    }
 
     private void SyncRowCheckState(IEnumerable<SessionRow> rows)
     {
         var live = model.Store.LiveId;
+        if (multiIds.Count > 0 || anchorId != null)
+        {
+            var eligible = rows.Where(row => row.Id != live).Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+            multiIds.IntersectWith(eligible);
+            if (anchorId != null && !eligible.Contains(anchorId)) anchorId = null;
+        }
         foreach (var row in rows)
         {
+            row.IsBatchSelecting = !mergeMode && anchorId != null;
+            row.IsMultiSelected = !mergeMode && multiIds.Contains(row.Id);
             var canCheck = mergeMode && row.Id != live;
             row.CheckVisibility = canCheck ? Visibility.Visible : Visibility.Collapsed;
             row.IsChecked = canCheck && mergeCheckedIds.Contains(row.Id);
@@ -41,6 +119,7 @@ public partial class MainWindow
 
     private void SetMergeMode(bool enabled, string? precheckId = null)
     {
+        ClearMultiSelection();
         mergeMode = enabled;
         mergeCheckedIds.Clear();
         if (enabled && !string.IsNullOrEmpty(precheckId) && precheckId != model.Store.LiveId)
@@ -178,6 +257,7 @@ public partial class MainWindow
     private void LibraryScope_Checked(object sender, RoutedEventArgs e)
     {
         if (SessionList == null || sender is not RadioButton { Tag: string value }) return;
+        ClearMultiSelection();
         archiveScope = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         searchTimer.Stop();
         RefreshList();
@@ -211,12 +291,13 @@ public partial class MainWindow
 
     private void NewGroup_Click(object sender, RoutedEventArgs e) => OpenNewGroup(null);
 
-    private void OpenNewGroup(string? meetingId)
+    private void OpenNewGroup(string? meetingId, Action<string>? onCreated = null)
     {
         var dialog = new GroupNameWindow(model.Store, meetingId) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Created == null) return;
         if (meetingId == null) expandedGroups[dialog.Created.Id] = true;
         RefreshList();
+        onCreated?.Invoke(dialog.Created.Id);
     }
 
     private void TreeMenu_Click(object sender, RoutedEventArgs e)
@@ -228,7 +309,7 @@ public partial class MainWindow
 
     private void TreeMenu_Opening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is not TreeViewItem item) return;
+        if (e.Handled || sender is not TreeViewItem item) return;
         e.Handled = true;
         OpenTreeMenu(item, item);
     }
@@ -237,18 +318,69 @@ public partial class MainWindow
     {
         if (item.ContextMenu is not { } menu) return;
         menu.Items.Clear();
-        if (item.DataContext is SessionRow row)
-        {
-            if (model.Store.Get(row.Id) is not { } session) return;
-            row.IsSelected = true;
-            ShowDetail(row.Id, keepTab: false);
-            PopulateMeetingMenu(menu, session);
-        }
-        else if (item.DataContext is SessionGroupNode group) PopulateGroupMenu(menu, group);
-        else return;
+        if (!PopulateTreeMenu(menu, item.DataContext)) return;
         menu.PlacementTarget = target;
         menu.IsOpen = true;
     }
+
+    internal bool PopulateTreeMenu(ContextMenu menu, object node)
+    {
+        if (multiIds.Count > 0) SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+        if (node is SessionRow row && multiIds.Count >= 2 && multiIds.Contains(row.Id))
+        {
+            PopulateBatchMenu(menu, multiIds.ToArray());
+        }
+        else
+        {
+            ClearMultiSelection();
+            if (node is SessionRow single && model.Store.Get(single.Id) is { } session)
+            {
+                single.IsSelected = true;
+                ShowDetail(single.Id, keepTab: false);
+                PopulateMeetingMenu(menu, session);
+            }
+            else if (node is SessionGroupNode group) PopulateGroupMenu(menu, group);
+            else return false;
+        }
+        return true;
+    }
+
+    private void PopulateBatchMenu(ContextMenu menu, string[] ids)
+    {
+        menu.Items.Add(UiText.Bind(new MenuItem { IsEnabled = false }, ("Header", () => L.F("已选 {0} 场", ids.Length))));
+        var move = UiText.Bind(new MenuItem(), ("Header", () => L.T("移动到分组")));
+        var create = UiText.Bind(new MenuItem(), ("Header", () => "＋ " + L.T("新建分组")));
+        create.Click += (_, _) => { menu.IsOpen = false; OpenNewGroup(null, group => BatchMove(ids, group)); };
+        move.Items.Add(create);
+        move.Items.Add(new Separator());
+        void AddGroup(string? id, MenuItem item)
+        {
+            item.Click += (_, _) => BatchMove(ids, id);
+            move.Items.Add(item);
+        }
+        AddGroup(null, UiText.Bind(new MenuItem(), ("Header", () => L.T("未分组"))));
+        foreach (var group in model.Store.Groups)
+            AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = group.Name,
+                MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = group.Name, MaxWidth = 300 });
+        menu.Items.Add(move);
+        var archive = !ids.All(model.Store.IsArchived);
+        var archiveItem = UiText.Bind(new MenuItem(), ("Header", () => archive ? L.T("归档") : L.T("恢复")));
+        archiveItem.Click += (_, _) => RunBatch(ids, eligible => model.Store.SetArchived(eligible, archive),
+            archive ? "已归档 {0} 场会议" : "已恢复 {0} 场会议");
+        menu.Items.Add(archiveItem);
+    }
+
+    private void BatchMove(string[] ids, string? group) =>
+        RunBatch(ids, eligible => model.Store.MoveToGroup(eligible, group), "已移动 {0} 场会议");
+
+    private void RunBatch(string[] ids, Action<string[]> action, string feedback) => LibraryAction(() =>
+    {
+        var eligible = ids.Where(id => id != model.Store.LiveId).ToArray();
+        if (eligible.Length == 0) return;
+        action(eligible);
+        RefreshList();
+        model.Say(L.F(feedback, eligible.Length));
+    });
 
     private void PopulateGroupMenu(ContextMenu menu, SessionGroupNode node)
     {

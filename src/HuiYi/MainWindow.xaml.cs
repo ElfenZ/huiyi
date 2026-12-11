@@ -463,6 +463,7 @@ public partial class MainWindow : Window
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
+        ClearMultiSelection();
         searchTimer.Stop();
         if (SearchBox.Text.Trim().Length == 0) RefreshList();
         else searchTimer.Start();

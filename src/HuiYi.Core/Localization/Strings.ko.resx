@@ -4970,4 +4970,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>전사문 및 회의록 글자 크기  {0:0}%</value>
   </data>
+  <data name="已移动 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 이동했습니다</value>
+  </data>
+  <data name="已归档 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 보관했습니다</value>
+  </data>
+  <data name="已恢复 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 복원했습니다</value>
+  </data>
 </root>

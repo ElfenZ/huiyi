@@ -13,6 +13,47 @@ public sealed class SessionOrganizationTests : IDisposable
     }
 
     [Fact]
+    public void BatchMovesArchivesAndRestoresTogether()
+    {
+        var store = Open();
+        string[] ids = [Meeting(store), Meeting(store)];
+        var group = store.CreateGroup("Batch");
+        var changes = 0;
+        store.Changed += () => changes++;
+        store.MoveToGroup(ids, group.Id);
+        store.SetArchived(ids, true);
+        Assert.Equal(2, changes);
+        var loaded = Open();
+        Assert.All(ids, id =>
+        {
+            Assert.Equal(group.Id, loaded.GroupOf(id));
+            Assert.True(loaded.IsArchived(id));
+        });
+        store.SetArchived(ids, false);
+        loaded = Open();
+        Assert.All(ids, id => Assert.False(loaded.IsArchived(id)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InvalidBatchRollsBackBothOperations(bool live)
+    {
+        var store = Open();
+        var completed = Meeting(store);
+        var group = store.CreateGroup("Batch");
+        string[] ids = [completed, live ? store.Begin().Id : "unknown"];
+        var path = Path.Combine(root, "organization.json");
+        var before = File.ReadAllText(path);
+        var exception = live ? typeof(InvalidOperationException) : typeof(ArgumentException);
+        Assert.Throws(exception, () => store.MoveToGroup(ids, group.Id));
+        Assert.Throws(exception, () => store.SetArchived(ids, true));
+        Assert.Null(store.GroupOf(completed));
+        Assert.False(store.IsArchived(completed));
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void FolderCaseDifferencesPreserveOrganizationOnWindows()
     {
         var folder = Path.Combine(root, "meeting-a");

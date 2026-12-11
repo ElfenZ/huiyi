@@ -4970,4 +4970,13 @@ Bob: I will handle integration testing</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
   </data>
+  <data name="已移动 {0} 场会议" xml:space="preserve">
+    <value>Moved {0} meetings</value>
+  </data>
+  <data name="已归档 {0} 场会议" xml:space="preserve">
+    <value>Archived {0} meetings</value>
+  </data>
+  <data name="已恢复 {0} 场会议" xml:space="preserve">
+    <value>Restored {0} meetings</value>
+  </data>
 </root>

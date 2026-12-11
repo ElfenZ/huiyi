@@ -4970,4 +4970,13 @@
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>逐字稿和纪要文字大小  {0:0}%</value>
   </data>
+  <data name="已移动 {0} 场会议" xml:space="preserve">
+    <value>已移动 {0} 场会议</value>
+  </data>
+  <data name="已归档 {0} 场会议" xml:space="preserve">
+    <value>已归档 {0} 场会议</value>
+  </data>
+  <data name="已恢复 {0} 场会议" xml:space="preserve">
+    <value>已恢复 {0} 场会议</value>
+  </data>
 </root>
