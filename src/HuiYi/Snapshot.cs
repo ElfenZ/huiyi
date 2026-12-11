@@ -32,6 +32,7 @@ public static class Snapshot
                 }
             });
 
+        if (latest != null) SaveAsrScenes(model, latest, folder);
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);
@@ -183,6 +184,61 @@ public static class Snapshot
             true));
         Save(subs, folder, "subtitle-long");
         await Task.Delay(100);
+    }
+
+    private static void SaveAsrScenes(AppModel model, Session session, string folder)
+    {
+        using var fixture = new SnapshotAsrSettings(model.Settings);
+        var cloud = new AppModel.CloudAsrRoute(Speech.AsrBackends.OpenAi, "auto", "example-model", "http://127.0.0.1:8000/v1")
+            { PresetId = Speech.RemoteAsrPresets.Custom };
+        if (!model.TrySaveAsrProvider(cloud, null) || !model.TrySetTranscribeChoice(AppSettings.RemoteAsrChoice(cloud.Backend, cloud.OpenAiSlot)))
+            throw new InvalidOperationException("Could not prepare the demonstration transcription route.");
+        model.Settings.RefineWithRemoteAsr = true;
+        var prompts = 0;
+        string? authorization = null;
+        bool Decline(string message) { prompts++; authorization = message; return false; }
+        var noUpload = model.CaptureMeetingRefinement(AppSettings.LocalAsrChoice(Speech.AsrModel.SenseVoice), session.Id, Decline);
+        if (noUpload != null || prompts != 1 || authorization == null || !authorization.Contains(cloud.Model) || !authorization.Contains(cloud.Address))
+            throw new InvalidOperationException("Declining refinement did not block upload or omitted destination details.");
+        Save(Dialog.ForSnapshot(HuiYi.Localization.L.T("启用本场云端精修？"), authorization, HuiYi.Localization.L.T("允许精修"), false), folder, "asr-refinement-consent");
+        var settings = new SettingsWindow(model);
+        Prepare(settings);
+        settings.AsrScenesHost.BringIntoView();
+        Save(settings, folder, "asr-scene-settings", keepOpen: true);
+        var provider = settings.AsrScenesHost.Children.OfType<System.Windows.Controls.Expander>().Single();
+        provider.IsExpanded = true;
+        provider.BringIntoView();
+        Save(settings, folder, "asr-provider-settings");
+        Save(new MediaImportWindow(model), folder, "asr-import-model");
+
+        var original = model.Store.PreviewTranscript(session.Id);
+        if (original == null) return;
+        var sessionFolder = model.Store.SessionFolder(session.Id);
+        var recording = AudioArchive.FindAudioFile(sessionFolder) == null ? Path.Combine(sessionFolder, "audio.wav") : null;
+        if (recording != null)
+        {
+            using var wav = new HuiYi.Audio.Pcm16WavWriter(recording);
+            wav.Write(new float[16_000]);
+        }
+        try { Save(new RecordingTranscriptWindow(model, original), folder, "asr-retranscribe"); }
+        finally { if (recording != null) File.Delete(recording); }
+    }
+
+    private sealed class SnapshotAsrSettings(AppSettings settings) : IDisposable
+    {
+        private readonly bool refine = settings.RefineWithRemoteAsr;
+        private readonly string? transcribe = settings.AsrTranscribeChoice;
+        private readonly string? preset = settings.WindowsOpenAiPreset;
+        private readonly Dictionary<string, AppSettings.OpenAiAsrSlot>? slots = settings.WindowsOpenAiSlots;
+        private readonly Dictionary<string, int>? timeouts = settings.WindowsAsrTimeouts;
+        public void Dispose()
+        {
+            settings.RefineWithRemoteAsr = refine;
+            settings.AsrTranscribeChoice = transcribe;
+            settings.WindowsOpenAiPreset = preset;
+            settings.WindowsOpenAiSlots = slots;
+            settings.WindowsAsrTimeouts = timeouts;
+        }
     }
 
     private static void Prepare(Window w)

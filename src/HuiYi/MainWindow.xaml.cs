@@ -196,7 +196,7 @@ public partial class MainWindow : Window
         ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         InsertLinesBtn.IsEnabled = s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
-        var names = SpeakerLabels.Names(s);
+        var names = SpeakerLabels.NamesForNotes(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
         var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
@@ -208,7 +208,7 @@ public partial class MainWindow : Window
     }
 
     private UIElement BuildNotesContent(Session s, bool generating, string? notesErr,
-        Dictionary<int, string> names, bool builtIn, SpeakerDisplayMode displayMode)
+        IReadOnlyDictionary<int, string> names, bool builtIn, SpeakerDisplayMode displayMode)
     {
         if (s.Notes is { IsEmpty: false } n)
         {
@@ -455,6 +455,7 @@ public partial class MainWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
+        if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
         if (NotesScroll == null) return;
         var notes = TabNotes.IsChecked == true;
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
@@ -1178,7 +1179,9 @@ public partial class MainWindow : Window
         }
         currentAudioPath = path;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
-        AudioFileActions.Visibility = AudioReplayBar.Visibility;
+        AudioFileActions.Visibility = path != null || selected != null && model.Store.CanRestoreTranscript(selected)
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
         foreach (var line in lines) line.CanReplay = path != null;
         AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)

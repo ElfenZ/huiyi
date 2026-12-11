@@ -695,6 +695,9 @@ public static class SpeakerLabels
     /// The notes as they should read now. The AI writes them with the labels of the moment ("发言人1" or
     /// a known name), and switching speaker names or display mode updates them everywhere without rewriting
     /// the stored notes. Returns a copy; the stored notes are left alone.
+    public static IReadOnlyDictionary<int, string> NamesForNotes(Session session) => session.LocalTranscript is { NotesStale: true } state
+        ? state.NotesNames ?? new Dictionary<int, string>() : Names(session);
+
     public static MeetingNotes WithNames(MeetingNotes notes, IReadOnlyDictionary<int, string> names) =>
         FormatNotes(notes, names, SpeakerDisplayMode.Name);
 
@@ -1006,20 +1009,14 @@ public sealed class SpeakerNamer(AiClient ai, SessionStore store)
         {
             try
             {
-                var snapshot = new Session { Id = s.Id, Lines = store.LinesOf(id), VoiceNames = s.VoiceNames, VoiceGuesses = s.VoiceGuesses };
+                if (store.Snapshot(id) is not { } snapshot) return;
                 if (SpeakerNameGuess.Content(snapshot) is not { } content) return;
                 // No max_tokens cap and generous timeout so speaker name extraction never silently drops.
                 var reply = await ai.Chat(content, SpeakerNameGuess.BuildInstruction(kw), AiClient.Priority.Notes,
                     json: true, timeout: TimeSpan.FromSeconds(60));
                 var (found, refuted) = SpeakerNameGuess.Read(reply, snapshot, kw);
                 if (found.Count == 0 && refuted.Count == 0) return;
-                store.Mutate(id, x =>
-                {
-                    x.VoiceGuesses ??= new();
-                    foreach (var (v, name) in refuted)
-                        if (x.VoiceGuesses.TryGetValue(v.ToString(), out var g) && g.Name == name) x.VoiceGuesses.Remove(v.ToString());
-                    foreach (var (v, g) in found) SpeakerNameGuess.Put(x, v, g);
-                });
+                if (!store.TrySetSpeakerGuesses(snapshot, found, refuted)) return;
                 Log.Debug($"speakers: {found.Count} names guessed");
                 Guessed?.Invoke(id);
             }

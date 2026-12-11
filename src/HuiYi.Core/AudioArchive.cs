@@ -23,6 +23,48 @@ public static class AudioArchive
         return null;
     }
 
+    public sealed record Identity(string Path, long Length, DateTime Written, DateTime Created);
+
+    public static Identity? Identify(string sessionFolder)
+    {
+        var path = FindReadableAudioFile(sessionFolder);
+        if (path == null) return null;
+        try
+        {
+            var file = new FileInfo(path);
+            return new(path, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// Keep the checked archive open for a decode or commit; Windows disallows writes and replacement while held.
+    public static FileStream? OpenMatching(string sessionFolder, Identity expected)
+    {
+        try
+        {
+            var lease = File.Open(expected.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (Identify(sessionFolder) == expected) return lease;
+            lease.Dispose();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// Check open access, not just metadata. The decoder still validates the audio format.
+    private static string? FindReadableAudioFile(string sessionFolder)
+    {
+        if (FindAudioFile(sessionFolder) is { } path)
+        {
+            try
+            {
+                using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                if (stream.Length > 44 && stream.ReadByte() >= 0) return path;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
+    }
+
     /// Removes any locally archived audio files from `sessionFolder`.
     public static bool DeleteAudioFiles(string sessionFolder)
     {

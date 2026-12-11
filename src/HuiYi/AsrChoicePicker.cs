@@ -11,7 +11,11 @@ internal sealed class AsrChoicePicker : ComboBox
 {
     internal const string ModelLibraryHint = "请在设置的模型库下载本机模型或配置远程服务。";
 
-    private sealed record Option(string Choice, string Name, string Group);
+    private sealed record Option(string Choice, string Name)
+    {
+        // The app's ComboBox template renders the selected item directly.
+        public override string ToString() => Name;
+    }
     private Option[] options = [];
     private bool updating;
     internal string? Choice => SelectedValue as string;
@@ -24,8 +28,8 @@ internal sealed class AsrChoicePicker : ComboBox
         MaxDropDownHeight = 360;
         SelectedValuePath = nameof(Option.Choice);
         TextSearch.SetTextPath(this, nameof(Option.Name));
-        ItemTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceText");
-        GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)Application.Current.FindResource("AsrChoiceGroup") });
+        Style = (Style)Application.Current.FindResource(typeof(ComboBox));
+        DisplayMemberPath = nameof(Option.Name);
         SetBinding(ToolTipProperty, new Binding("SelectedItem.Name") { Source = this });
         SelectionChanged += (_, _) => { if (!updating && Choice is { } choice) Picked?.Invoke(choice); };
     }
@@ -47,7 +51,7 @@ internal sealed class AsrChoicePicker : ComboBox
             .Concat(RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, p.Id)))
             .Concat(includeExistingRemote ? [AppSettings.ExistingRemoteAsrChoice] : Array.Empty<string>())
             .Where(model.IsAsrChoiceReady)
-            .Select(choice => new Option(choice, ModelNameOf(model, choice), L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
+            .Select(choice => new Option(choice, ModelNameOf(model, choice)))
             .ToArray();
         updating = true;
         try
@@ -55,12 +59,15 @@ internal sealed class AsrChoicePicker : ComboBox
             if (!next.SequenceEqual(options))
             {
                 options = next;
-                var view = new ListCollectionView(options);
-                view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Option.Group)));
-                ItemsSource = view;
+                ItemsSource = options;
             }
-            if (options.Any(item => item.Choice == desired)) SelectedValue = desired;
-            else SelectedIndex = -1;
+            if (options.Any(item => item.Choice == desired))
+            {
+                SelectedValue = desired;
+                SetBinding(ToolTipProperty, new Binding("SelectedItem.Name") { Source = this });
+                return;
+            }
+            SelectedIndex = -1;
 
             // This is presentation only: never insert an unavailable choice into the list.
             var knownChoice = desired == AppSettings.ExistingRemoteAsrChoice || AppSettings.AsrChoiceLocalModel(desired) != null || AppSettings.AsrChoiceRemoteBackend(desired) != null;

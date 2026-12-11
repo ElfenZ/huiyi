@@ -1694,17 +1694,19 @@ public partial class SettingsWindow : Window
     private void UpdateLocalRemoteRefineHint()
     {
         var on = model.Settings.RefineWithRemoteAsr;
-        var configured = model.Settings.RemoteAsr.IsConfigured();
+        var transcribe = model.TranscribeChoice;
+        var target = AppSettings.AsrChoiceRemoteBackend(transcribe) != null && model.IsAsrChoiceReady(transcribe)
+            ? AsrChoicePicker.ModelNameOf(model, transcribe)
+            : model.Settings.RemoteAsr.IsConfigured() ? L.T(RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider).NameKey) : null;
         if (!on)
         {
             LocalRemoteRefineWarnRow.Visibility = Visibility.Collapsed;
             return;
         }
         LocalRemoteRefineWarnRow.Visibility = Visibility.Visible;
-        if (configured)
+        if (target != null)
         {
-            var preset = RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider);
-            UiText.Set(LocalRemoteRefineHint, "Text", () => L.F("✓ 将在后台使用 {0} 进行精修复核", L.T(preset.NameKey)));
+            UiText.Set(LocalRemoteRefineHint, "Text", () => L.F("确认后使用 {0} 精修本场会议。", target));
             LocalRemoteRefineHint.Foreground = Theme.OnAir;
         }
         else

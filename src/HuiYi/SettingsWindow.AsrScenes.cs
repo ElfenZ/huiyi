@@ -75,5 +75,6 @@ public partial class SettingsWindow
         realtimeAsr.Refresh(model, model.RealtimeChoice, includeExistingRemote: true);
         transcribeAsr.Refresh(model, model.TranscribeChoice);
         realtimeAsr.IsEnabled = !model.AsrBusy;
+        UpdateLocalRemoteRefineHint();
     }
 }

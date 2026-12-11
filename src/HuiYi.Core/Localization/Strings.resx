@@ -5074,4 +5074,89 @@
   <data name="使用远程识别？" xml:space="preserve"><value>使用远程识别？</value></data>
   <data name="音频和适用热词将发送至 {0}。模型：{1}。" xml:space="preserve"><value>音频和适用热词将发送至 {0}。模型：{1}。</value></data>
   <data name="识别完成后可生成会议纪要" xml:space="preserve"><value>识别完成后可生成会议纪要</value></data>
+  <data name="重新转录" xml:space="preserve">
+    <value>重新转录</value>
+  </data>
+  <data name="发送音频进行云识别？" xml:space="preserve"><value>发送音频进行云识别？</value></data>
+  <data name="发送并识别" xml:space="preserve"><value>发送并识别</value></data>
+  <data name="重新转录录音" xml:space="preserve">
+    <value>重新转录录音</value>
+  </data>
+  <data name="恢复旧稿" xml:space="preserve">
+    <value>恢复旧稿</value>
+  </data>
+  <data name="改用本机重试" xml:space="preserve">
+    <value>改用本机重试</value>
+  </data>
+  <data name="开始转录" xml:space="preserve">
+    <value>开始转录</value>
+  </data>
+  <data name="采用新稿" xml:space="preserve">
+    <value>采用新稿</value>
+  </data>
+  <data name="当前逐字稿" xml:space="preserve">
+    <value>当前逐字稿</value>
+  </data>
+  <data name="新稿预览" xml:space="preserve">
+    <value>新稿预览</value>
+  </data>
+  <data name="没有可读取的本机录音，无法重新转录。" xml:space="preserve">
+    <value>没有可读取的本机录音，无法重新转录。</value>
+  </data>
+  <data name="新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。" xml:space="preserve">
+    <value>新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。</value>
+  </data>
+  <data name="云端 · {0} · {1}" xml:space="preserve">
+    <value>云端 · {0} · {1}</value>
+  </data>
+  <data name="本机 · {0}。音频不会上传。" xml:space="preserve">
+    <value>本机 · {0}。音频不会上传。</value>
+  </data>
+  <data name="云同步开启或正在同步：可以预览，不能采用或恢复。" xml:space="preserve">
+    <value>云同步开启或正在同步：可以预览，不能采用或恢复。</value>
+  </data>
+  <data name="采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。" xml:space="preserve">
+    <value>采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。</value>
+  </data>
+  <data name="录音和此服务支持的热词将发送到 {0}。识别模型：{1}。" xml:space="preserve">
+    <value>录音和此服务支持的热词将发送到 {0}。识别模型：{1}。</value>
+  </data>
+  <data name="正在转录录音…" xml:space="preserve">
+    <value>正在转录录音…</value>
+  </data>
+  <data name="请核对新稿。采用前不会改变当前逐字稿。" xml:space="preserve">
+    <value>请核对新稿。采用前不会改变当前逐字稿。</value>
+  </data>
+  <data name="已取消转录，原稿未更改。" xml:space="preserve">
+    <value>已取消转录，原稿未更改。</value>
+  </data>
+  <data name="无法识别这份录音，原稿未更改。" xml:space="preserve">
+    <value>无法识别这份录音，原稿未更改。</value>
+  </data>
+  <data name="恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。" xml:space="preserve">
+    <value>恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。</value>
+  </data>
+  <data name="用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。" xml:space="preserve">
+    <value>用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。</value>
+  </data>
+  <data name="这场会议的逐字稿已变化，请重新打开后再试。" xml:space="preserve">
+    <value>这场会议的逐字稿已变化，请重新打开后再试。</value>
+  </data>
+  <data name="未能保存逐字稿，当前稿件未更改。请重试。" xml:space="preserve">
+    <value>未能保存逐字稿，当前稿件未更改。请重试。</value>
+  </data>
+  <data name="本机录音已更换或移除，请重新打开后再试。" xml:space="preserve">
+    <value>本机录音已更换或移除，请重新打开后再试。</value>
+  </data>
+  <data name="这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。" xml:space="preserve">
+    <value>这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。</value>
+  </data>
+  <data name="识别模型" xml:space="preserve"><value>识别模型</value></data>
+  <data name="请选择一个已就绪的识别模型。" xml:space="preserve"><value>请选择一个已就绪的识别模型。</value></data>
+  <data name="本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。" xml:space="preserve">
+    <value>本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。</value>
+  </data>
+  <data name="启用本场云端精修？" xml:space="preserve"><value>启用本场云端精修？</value></data>
+  <data name="允许精修" xml:space="preserve"><value>允许精修</value></data>
+  <data name="确认后使用 {0} 精修本场会议。" xml:space="preserve"><value>确认后使用 {0} 精修本场会议。</value></data>
 </root>

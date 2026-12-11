@@ -243,7 +243,6 @@ public sealed partial class AppModel
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, local == null ? null : local.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
-        meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
@@ -363,10 +362,14 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? resumeSessionId = null, string? choice = null)
+    public async Task<bool> StartListening(string? resumeSessionId = null, string? choice = null,
+        Func<string, bool>? confirmRefinement = null)
     {
         if (IsListening) return true;
         if (separateTranscriber || !await EnsureRealtimeEngines(choice)) return false;
+        confirmRefinement ??= message => Dialog.Confirm(Application.Current.MainWindow,
+            L.T("启用本场云端精修？"), message, L.T("允许精修"), defaultCancel: true);
+        var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, confirmRefinement);
         IAudioSource source;
         if (FeedFile != null)
             source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
@@ -395,7 +398,8 @@ public sealed partial class AppModel
                 source.Dispose();
                 return false;
             }
-            Meeting!.Start(source, resumeSessionId);
+            Meeting!.Start(source, resumeSessionId, refinement,
+                () => Vocabulary(GlossaryTemplate(Meeting.SessionId), loadedCloudAsrRoute?.Language ?? Settings.AsrLanguage));
         }
         StateChanged?.Invoke();
         return true;
@@ -476,26 +480,13 @@ public sealed partial class AppModel
         return fixes;
     }
 
-    private Task<Recognized?> RefineLineAsync(float[] samples, CancellationToken ct)
-    {
-        if (Settings.UseRemoteAsr || !Settings.RefineWithRemoteAsr || !Settings.RemoteAsr.IsConfigured())
-            return Task.FromResult<Recognized?>(null);
-        Func<string, (string Text, IReadOnlyList<TermFix>? Fixes)>? fix = Settings.GlossaryOn
-            ? text => Glossary.FixWithDetails(text)
-            : null;
-        return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
-    }
-
     private Task ExportFinalNotesAsync(string id)
     {
         var group = Store.GroupOf(id);
-        if (group == null || Store.GroupExportFolder(group) is not { } folder || Store.Snapshot(id) is not { EndedAt: not null } session)
-            return Task.CompletedTask;
-        return Task.Run(() =>
-        {
-            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
-                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
-        });
+        if (group != null && Store.GroupExportFolder(group) is { } folder && Store.Snapshot(id) is { EndedAt: not null } session
+            && !SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
+            Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+        return Task.CompletedTask;
     }
 
     /// A short message at the corner of the screen.

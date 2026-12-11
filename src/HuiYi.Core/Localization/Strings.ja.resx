@@ -5074,4 +5074,89 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="使用远程识别？" xml:space="preserve"><value>リモート認識を使用しますか？</value></data>
   <data name="音频和适用热词将发送至 {0}。模型：{1}。" xml:space="preserve"><value>音声と対象のキーワードを {0} に送信します。モデル：{1}。</value></data>
   <data name="识别完成后可生成会议纪要" xml:space="preserve"><value>文字起こし後に議事録を生成できます</value></data>
+  <data name="重新转录" xml:space="preserve">
+    <value>再文字起こし</value>
+  </data>
+  <data name="发送音频进行云识别？" xml:space="preserve"><value>クラウド認識に音声を送信しますか？</value></data>
+  <data name="发送并识别" xml:space="preserve"><value>送信して認識</value></data>
+  <data name="重新转录录音" xml:space="preserve">
+    <value>録音を再文字起こし</value>
+  </data>
+  <data name="恢复旧稿" xml:space="preserve">
+    <value>前の文字起こしを復元</value>
+  </data>
+  <data name="改用本机重试" xml:space="preserve">
+    <value>この PC で再試行</value>
+  </data>
+  <data name="开始转录" xml:space="preserve">
+    <value>文字起こしを開始</value>
+  </data>
+  <data name="采用新稿" xml:space="preserve">
+    <value>新しい文字起こしを採用</value>
+  </data>
+  <data name="当前逐字稿" xml:space="preserve">
+    <value>現在の文字起こし</value>
+  </data>
+  <data name="新稿预览" xml:space="preserve">
+    <value>新しい文字起こしのプレビュー</value>
+  </data>
+  <data name="没有可读取的本机录音，无法重新转录。" xml:space="preserve">
+    <value>この PC に読み取れる録音がないため、文字起こしできません。</value>
+  </data>
+  <data name="新稿不会沿用旧译文、星标或发言人编号与姓名。混合录音无法恢复原来的音轨归属。" xml:space="preserve">
+    <value>以前の訳、スター、話者の番号と名前は引き継がれません。混合済みの録音から元のチャンネルは復元できません。</value>
+  </data>
+  <data name="云端 · {0} · {1}" xml:space="preserve">
+    <value>クラウド · {0} · {1}</value>
+  </data>
+  <data name="本机 · {0}。音频不会上传。" xml:space="preserve">
+    <value>この PC · {0}。音声はアップロードされません。</value>
+  </data>
+  <data name="云同步开启或正在同步：可以预览，不能采用或恢复。" xml:space="preserve">
+    <value>クラウド同期が有効か実行中です。プレビューのみ可能です。</value>
+  </data>
+  <data name="采用或恢复只修改本机。重新开启云同步时，其他设备的稿件可能与本机冲突。" xml:space="preserve">
+    <value>変更はこの PC にのみ保存されます。クラウド同期を再開すると他の端末の文字起こしと競合することがあります。</value>
+  </data>
+  <data name="录音和此服务支持的热词将发送到 {0}。识别模型：{1}。" xml:space="preserve">
+    <value>録音とサービスが対応する単語ヒントを {0} に送信します。モデル：{1}。</value>
+  </data>
+  <data name="正在转录录音…" xml:space="preserve">
+    <value>録音を文字起こし中…</value>
+  </data>
+  <data name="请核对新稿。采用前不会改变当前逐字稿。" xml:space="preserve">
+    <value>新しい文字起こしを確認してください。採用するまで現在の内容は変わりません。</value>
+  </data>
+  <data name="已取消转录，原稿未更改。" xml:space="preserve">
+    <value>文字起こしを中止しました。現在の内容は変わっていません。</value>
+  </data>
+  <data name="无法识别这份录音，原稿未更改。" xml:space="preserve">
+    <value>録音を文字起こしできませんでした。現在の内容は変わっていません。</value>
+  </data>
+  <data name="恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。" xml:space="preserve">
+    <value>保存した文字起こしと話者情報を復元しますか？現在の文字起こしは置き換わります。</value>
+  </data>
+  <data name="用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。" xml:space="preserve">
+    <value>この会議の文字起こしを置き換えますか？現在の内容は保存されます。議事録は自動で再作成されません。</value>
+  </data>
+  <data name="这场会议的逐字稿已变化，请重新打开后再试。" xml:space="preserve">
+    <value>会議の文字起こしが変わりました。このウィンドウを開き直してください。</value>
+  </data>
+  <data name="未能保存逐字稿，当前稿件未更改。请重试。" xml:space="preserve">
+    <value>文字起こしを保存できませんでした。現在の内容は変わっていません。もう一度お試しください。</value>
+  </data>
+  <data name="本机录音已更换或移除，请重新打开后再试。" xml:space="preserve">
+    <value>録音が置き換えられたか削除されました。このウィンドウを開き直してください。</value>
+  </data>
+  <data name="这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。" xml:space="preserve">
+    <value>この議事録は以前の文字起こしに基づいています。現在の内容で作り直せます。</value>
+  </data>
+  <data name="识别模型" xml:space="preserve"><value>認識モデル</value></data>
+  <data name="请选择一个已就绪的识别模型。" xml:space="preserve"><value>使用できる認識モデルを選んでください。</value></data>
+  <data name="本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。" xml:space="preserve">
+    <value>この会議で端末が認識した音声区間とサービスが対応する用語を {0} に送信します。モデル: {1}。キャンセルすると端末でのリアルタイム認識のみを使用します。</value>
+  </data>
+  <data name="启用本场云端精修？" xml:space="preserve"><value>今回の会議でクラウド補正を有効にしますか？</value></data>
+  <data name="允许精修" xml:space="preserve"><value>補正を許可</value></data>
+  <data name="确认后使用 {0} 精修本场会议。" xml:space="preserve"><value>確認後、{0} で今回の会議を補正します。</value></data>
 </root>

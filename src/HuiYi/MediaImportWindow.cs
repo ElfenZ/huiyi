@@ -162,7 +162,7 @@ public sealed class MediaImportWindow : Window
         }
         var route = model.CaptureMediaRecognitionRoute(choice);
         if (route.Cloud is { } cloud && !Dialog.Confirm(this, L.T("使用远程识别？"),
-            L.F("音频和适用热词将发送至 {0}。模型：{1}。", cloud.Destination, cloud.ModelLabel), L.T("继续"))) return;
+            L.F("音频和适用热词将发送至 {0}。模型：{1}。", cloud.Destination, cloud.ModelLabel), L.T("继续"), defaultCancel: true)) return;
         cancellation = new();
         var token = cancellation.Token;
         var saveAudio = keepAudio.IsChecked == true;
