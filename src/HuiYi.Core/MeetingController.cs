@@ -487,6 +487,9 @@ public sealed class MeetingController
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var said = watch.Elapsed;
             var paused = TimeSpan.Zero;
+            // Native model threads ignore .NET thread priority, so the check rests as long as it just
+            // worked (about half the CPU on average): the PC stays smooth for whatever is in front.
+            var restFrom = watch.Elapsed;
             void Step(int done, int total)
             {
                 // A new meeting is being heard: it needs the recognizer; carry on once it ends.
@@ -497,6 +500,13 @@ public sealed class MeetingController
                     while (IsListening) Thread.Sleep(1000);
                     paused += watch.Elapsed - at;
                 }
+                else
+                {
+                    var worked = watch.Elapsed - restFrom;
+                    if (worked > TimeSpan.FromMilliseconds(20))
+                        Thread.Sleep((int)Math.Min(worked.TotalMilliseconds, 1500));
+                }
+                restFrom = watch.Elapsed;
                 if (watch.Elapsed - said < TimeSpan.FromSeconds(60)) return;
                 said = watch.Elapsed;
                 Log.Debug($"redo: {done}/{total} steps, {watch.Elapsed.TotalSeconds:F0} s");
