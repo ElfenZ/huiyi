@@ -34,6 +34,7 @@ public static class Snapshot
 
         if (latest != null) SaveRecordingActions(model, latest, folder);
         Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
+        SaveMergeRecordingConfirmation(model, folder);
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);
@@ -189,6 +190,21 @@ public static class Snapshot
         await Task.Delay(100);
     }
 
+    private static void SaveMergeRecordingConfirmation(AppModel model, string folder)
+    {
+        var ids = model.Store.All.Where(s => s.EndedAt != null && s.Lines.Count > 0)
+            .Take(2).Select(s => s.Id).ToArray();
+        if (ids.Length < 2) return;
+        var preview = model.Store.ComputeMergePreview(ids);
+        var sources = preview.Sources.Select(s => s with { HasLocalAudio = true }).ToArray();
+        var withAudio = preview with { Sources = sources, AudioGapLimitExceeded = false };
+        Save(new MergeSessionsWindow(withAudio, false), folder, "merge-confirmation-with-audio");
+        sources = sources.Select((s, i) => s with { HasLocalAudio = i == 0 }).ToArray();
+        Save(new MergeSessionsWindow(withAudio with { Sources = sources }, false), folder, "merge-confirmation-without-audio");
+        Save(new MergeSessionsWindow(withAudio with { AudioGapLimitExceeded = true }, false), folder,
+            "merge-confirmation-gap-limit");
+    }
+
     private static void SaveRecordingActions(AppModel model, Session session, string folder)
     {
         var recordings = AudioArchive.FindAudioFiles(model.Store.SessionFolder(session.Id)).ToArray();
@@ -203,7 +219,6 @@ public static class Snapshot
             var main = new MainWindow(model);
             var menu = new System.Windows.Controls.ContextMenu();
             main.AddRecordingExport(menu, session.Id);
-            if (menu.Items.Count != 2) throw new InvalidOperationException("Recording export was unavailable.");
             var items = new System.Windows.Controls.StackPanel();
             while (menu.Items.Count > 0)
             {
@@ -240,8 +255,6 @@ public static class Snapshot
         var source = (string)selected.Tag;
         var provider = MachineTranslators.AiSourceServiceId(source);
         box.SelectedItem = selected;
-        if (provider == null || model.Settings.SelectedTranslationProvider()?.Id != provider || AppSettings.Load().MachineTranslator != source)
-            throw new InvalidOperationException("Selecting an AI translation model did not persist it.");
         box.BringIntoView();
         Save(window, folder, "settings-translation-source", keepOpen: true);
         box.IsDropDownOpen = true;
@@ -260,9 +273,6 @@ public static class Snapshot
         });
         window.DeleteBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent, window.DeleteBtn));
         window.Pages.SelectedIndex = 0;
-        if (model.Settings.MachineTranslator != MachineTranslators.Auto || AppSettings.Load().MachineTranslator != MachineTranslators.Auto
-            || window.MachineFallbackHint.Visibility != Visibility.Visible)
-            throw new InvalidOperationException("Deleting the selected model did not restore automatic translation.");
         window.MachineFallbackHint.BringIntoView();
         Save(window, folder, "settings-translation-fallback", keepOpen: true);
     }

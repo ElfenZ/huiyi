@@ -5192,4 +5192,28 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="我 · {0}" xml:space="preserve">
     <value>自分 · {0}</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>ローカル録音なし</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>録音なしで統合</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>会議を結合しましたが、新しい記録に録音を保存できませんでした。</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>結合後に新しい議事録を生成できます。</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>実際の時刻に合わせてローカル録音を結合します。失敗した場合は、元の会議と録音が残ります。</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>会議間の空き時間が合計2時間を超えるため、テキストのみを結合し、録音は残りません。</value>
+  </data>
+  <data name="有会议缺少本地录音，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>ローカル録音がない会議があるため、テキストのみを結合し、録音は残りません。</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>結合に成功すると元の会議と録音が削除されます。この操作は取り消せません。</value>
+  </data>
 </root>

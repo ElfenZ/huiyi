@@ -26,7 +26,7 @@ public sealed class MergeSessionsWindow : Window
         return w.result;
     }
 
-    private MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
+    internal MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -42,11 +42,18 @@ public sealed class MergeSessionsWindow : Window
         var muted = new SolidColorBrush(Color.FromRgb(0x64, 0x6B, 0x80));
 
         var body = new StackPanel { Width = 492 };
+        var missingAudio = preview.Sources.Any(src => !src.HasLocalAudio);
+        var omitAudio = missingAudio || preview.AudioGapLimitExceeded;
+        var audioWarning = L.T("将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。");
+        if (preview.AudioGapLimitExceeded)
+            audioWarning = L.T("会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。");
+        else if (missingAudio)
+            audioWarning = L.T("有会议缺少本地录音，本次只合并文字，不保留录音。");
 
         body.Children.Add(new TextBlock
         {
             Text = L.F("合并 {0} 场会议记录", preview.Sources.Count),
-            FontSize = 16,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = ink,
         });
@@ -54,7 +61,7 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = L.F("将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。", preview.TotalLines),
-            FontSize = 12,
+            FontSize = DesktopType.Supporting,
             Foreground = muted,
             Margin = new Thickness(0, 4, 0, 12),
             TextWrapping = TextWrapping.Wrap,
@@ -79,17 +86,19 @@ public sealed class MergeSessionsWindow : Window
             var meta = new TextBlock
             {
                 Text = $"{local:MM-dd HH:mm} · {L.F("{0} 句", src.LineCount)}",
-                FontSize = 11.5,
+                FontSize = DesktopType.Caption,
                 Foreground = muted,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
             };
+            if (!src.HasLocalAudio)
+                UiText.Set(meta, "Text", () => $"{local:MM-dd HH:mm} · {L.F("{0} 句", src.LineCount)} · {L.T("无本地录音")}");
             DockPanel.SetDock(meta, Dock.Right);
             row.Children.Add(meta);
             row.Children.Add(new TextBlock
             {
                 Text = $"{i + 1}. {src.Title}",
-                FontSize = 12.5,
+                FontSize = DesktopType.Body,
                 Foreground = ink,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -109,7 +118,7 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = L.T("合并后的会议标题"),
-            FontSize = 12,
+            FontSize = DesktopType.Supporting,
             FontWeight = FontWeights.SemiBold,
             Foreground = muted,
             Margin = new Thickness(0, 0, 0, 6),
@@ -124,15 +133,19 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(titleBox);
 
         // Speaker anti-collision summary
-        var spNote = preview.TotalSpeakers == 0
-            ? L.T("发言人处理：当前记录未包含多发言人标签。")
-            : preview.MatchedSpeakerCount > 0
-                ? L.F("发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。", preview.TotalSpeakers, preview.MatchedSpeakerCount)
-                : L.F("发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。", preview.TotalSpeakers);
+        string spNote;
+        if (preview.TotalSpeakers == 0)
+            spNote = L.T("发言人处理：当前记录未包含多发言人标签。");
+        else if (preview.MatchedSpeakerCount > 0)
+            spNote = L.F("发言人对齐：共 {0} 位发言人，其中 {1} 位已按姓名或声纹自动合并；其余未匹配发言人将各自保留独立编号，防止串号。",
+                preview.TotalSpeakers, preview.MatchedSpeakerCount);
+        else
+            spNote = L.F("发言人防串号：共 {0} 位发言人，不同片段中未命名的发言人将自动错开编号，合并后可在「发言人」面板中随时改名合并。",
+                preview.TotalSpeakers);
         body.Children.Add(new TextBlock
         {
             Text = spNote,
-            FontSize = 12,
+            FontSize = DesktopType.Supporting,
             Foreground = muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
@@ -146,7 +159,7 @@ public sealed class MergeSessionsWindow : Window
                 : L.T("合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）"),
             IsChecked = hasAiKey,
             IsEnabled = hasAiKey,
-            FontSize = 12.5,
+            FontSize = DesktopType.Body,
             Foreground = hasAiKey ? ink : muted,
             Margin = new Thickness(0, 0, 0, 12),
         };
@@ -163,8 +176,9 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 16),
             Child = new TextBlock
             {
-                Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。"),
-                FontSize = 12,
+                Text = audioWarning + "\n" + L.T("合并成功后将删除原会议和录音，无法撤销。")
+                    + "\n" + L.T("合并后可重新生成完整纪要。"),
+                FontSize = DesktopType.Supporting,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xB5, 0x47, 0x08)),
                 TextWrapping = TextWrapping.Wrap,
             },
@@ -182,7 +196,7 @@ public sealed class MergeSessionsWindow : Window
         cancelBtn.Click += (_, _) => Close();
         var confirmBtn = new Button
         {
-            Content = L.T("确认合并"),
+            Content = omitAudio ? L.T("仍然合并（不带录音）") : L.T("确认合并"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(18, 6, 18, 6),
         };

@@ -61,6 +61,8 @@ Most AI meeting assistants join your calls as an awkward bot, lock basic feature
 
 ---
 
+On Windows, meeting merges keep the original timeline and fill gaps with silence. If AAC encoding is unavailable, the merged recording is saved as WAV. If stitching fails, the original meetings and recordings are kept. If a recording is missing or the gaps total more than two hours, the confirmation dialog warns that only text will be merged. A successful merge deletes the original meetings and recordings; the merged recording inherits the last source recording’s modification time.
+
 ## Screenshots
 
 ### macOS Native Desktop (Apple Silicon &amp; Intel)

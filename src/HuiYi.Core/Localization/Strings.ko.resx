@@ -5192,4 +5192,28 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="我 · {0}" xml:space="preserve">
     <value>나 · {0}</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>로컬 녹음 없음</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>녹음 없이 병합</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>회의를 병합했지만 새 기록에 녹음을 남기지 못했습니다.</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>병합 후 새 회의록을 생성할 수 있습니다.</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>실제 시간에 맞춰 로컬 녹음을 연결합니다. 실패하면 원래 회의와 녹음이 유지됩니다.</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>회의 사이의 공백이 총 2시간을 초과하여 텍스트만 병합하고 녹음은 보존하지 않습니다.</value>
+  </data>
+  <data name="有会议缺少本地录音，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>로컬 녹음이 없는 회의가 있어 텍스트만 병합하고 녹음은 보존하지 않습니다.</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>병합이 성공하면 원래 회의와 녹음이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</value>
+  </data>
 </root>
