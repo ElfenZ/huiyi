@@ -140,6 +140,7 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
 
     public AsrModel Model => AsrModel.SenseVoice;
     public bool IsRemote => true;
+    public SpeechCapabilities Capabilities => SpeechCapabilities.Metered;
     public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
 
     public RemoteAsrRecognizer(
@@ -158,7 +159,7 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         var ver = typeof(RemoteAsrRecognizer).Assembly.GetName().Version?.ToString(3) ?? "0.6.0";
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"HuiYi/{ver}");
         return client;
@@ -250,17 +251,21 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
         };
     }
 
-    public Recognized Recognize(float[] samples)
+    public Recognized Recognize(float[] samples) => Recognize(samples, CancellationToken.None);
+
+    public Recognized Recognize(float[] samples, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (disposed || samples.Length < Recognizer.SampleRate / 10 || !samples.Any(v => Math.Abs(v) > 1e-5f))
             return new Recognized("", "");
 
         try
         {
-            return RecognizeRemoteAsync(samples, CancellationToken.None).GetAwaiter().GetResult();
+            return RecognizeRemoteAsync(samples, token).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
+            token.ThrowIfCancellationRequested();
             Log.Debug($"remote-asr: transcribe failed ({ex.GetType().Name})");
             if (settings.FallbackToLocal && TryRecognizeFallback(samples, out var localResult))
             {
@@ -282,13 +287,15 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
         HttpClient? http = null,
         CancellationToken ct = default)
     {
-        if (config == null || !config.IsConfigured() || samples == null || samples.Length < Recognizer.SampleRate / 4)
+        if (config == null || !config.HasValidEndpoint() || samples == null || samples.Length < Recognizer.SampleRate / 4)
             return null;
         if (!samples.Any(v => Math.Abs(v) > 1e-5f)) return null;
 
         var endpoint = ResolveEndpoint(config.BaseUrl, config.Protocol);
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out _)) return null;
 
+        var key = (keyReader ?? (() => AIKey.Read(RemoteAsrSettings.KeyId)))();
+        if (RemoteAsrPresets.Find(config.Provider).RequiresKey && string.IsNullOrWhiteSpace(key)) return null;
         try
         {
             var wavBytes = EncodePcm16Wav(samples);
@@ -298,7 +305,7 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
                 config.Protocol,
                 config.Model,
                 config.Language,
-                (keyReader ?? (() => AIKey.Read(RemoteAsrSettings.KeyId)))(),
+                key,
                 wavBytes,
                 TimeSpan.FromSeconds(config.EffectiveTimeoutSeconds()),
                 ct).ConfigureAwait(false);
@@ -407,6 +414,11 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
 
         return ParseTranscriptionResponse(body);
     }
+
+    internal static Task<(string Text, string? Language)> TranscribeDeepSeek(
+        Uri endpoint, string key, float[] samples, CancellationToken token) =>
+        SendMultipartAsync(SharedHttp, endpoint.AbsoluteUri, RemoteAsrProtocols.DeepSeek, null, null,
+            key, EncodePcm16Wav(samples), Timeout.InfiniteTimeSpan, token);
 
     internal static (string Text, string? Language) ParseTranscriptionResponse(string body)
     {
@@ -575,9 +587,45 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
         try { toDispose?.Dispose(); } catch { }
     }
 
-    private sealed class RemoteAsrHttpException(HttpStatusCode statusCode, string? detail)
+    internal sealed class RemoteAsrHttpException(HttpStatusCode statusCode, string? detail)
         : HttpRequestException($"HTTP {(int)statusCode}", null, statusCode)
     {
         public string? Detail { get; } = detail;
+    }
+}
+
+/// Windows uses the same task-scoped cancellation, glossary and failure policy as its other cloud routes.
+public sealed class DeepSeekSpeechRecognizer : CloudSpeechRecognizer
+{
+    public const string KeyId = "asr-deepseek";
+    public static readonly Uri Endpoint = new("https://api.deepseek.com/v1/tools/asr");
+    private readonly string key;
+    private readonly string? language;
+
+    public DeepSeekSpeechRecognizer(string key, string? language, ISpeechRecognizer? fallback = null,
+        Action<bool>? failed = null, TimeSpan? timeout = null)
+        : base("deepseek", fallback, failed, timeout ?? TimeSpan.FromSeconds(15))
+    {
+        this.key = key;
+        this.language = language;
+    }
+
+    public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered;
+
+    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
+    {
+        if (string.IsNullOrWhiteSpace(key)) throw new CloudRequestException("missing_configuration", retryable: false);
+        (string raw, string? hint) result;
+        try { result = await RemoteAsrRecognizer.TranscribeDeepSeek(Endpoint, key, samples, token).ConfigureAwait(false); }
+        catch (HttpRequestException e) when (e.StatusCode is { } status)
+        {
+            throw new CloudRequestException("http_error", (int)status, CloudRequestException.TransientStatus((int)status));
+        }
+        var (raw, hint) = result;
+        var text = RemoteAsrRecognizer.CleanRemoteText(raw);
+        var lang = Languages.FromRecognizer(RemoteAsrRecognizer.NormalizeLanguageHint(hint ?? language), text, multilingual: true);
+        if (lang == "zh-CN" && !string.Equals(language, "zh-TW", StringComparison.OrdinalIgnoreCase))
+            text = HeardText.ToSimplified(text);
+        return new(text, lang);
     }
 }

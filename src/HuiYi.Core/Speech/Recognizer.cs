@@ -29,15 +29,6 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
     }
 }
 
-/// Common speech-to-text contract implemented by on-device `Recognizer` and cloud `RemoteAsrRecognizer`.
-public interface ISpeechRecognizer : IDisposable
-{
-    AsrModel Model { get; }
-    bool IsRemote { get; }
-    Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
-    Recognized Recognize(float[] samples);
-}
-
 /// Offline speech recognition through sherpa-onnx: SenseVoice by default (fast non-autoregressive,
 /// zh/en/ja/ko/yue), or Whisper Small (99 languages, autoregressive 30 s window). Thread-safe (one
 /// decode at a time); listening and speak-back share it.
@@ -51,6 +42,7 @@ public sealed class Recognizer : ISpeechRecognizer
 
     public AsrModel Model { get; }
     public bool IsRemote => false;
+    public SpeechCapabilities Capabilities => SpeechCapabilities.RepeatedDecoding | (AsrModels.IsWhisper(Model) ? SpeechCapabilities.None : SpeechCapabilities.WordTimestamps);
     public string? ForcedLanguage => forcedLanguage;
 
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
