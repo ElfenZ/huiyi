@@ -4970,4 +4970,22 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>ローカル録音なし</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>録音なしで統合</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>会議を結合しましたが、新しい記録に録音を保存できませんでした。</value>
+  </data>
+  <data name="有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>ローカル録音がない会議があります。続行すると文字起こしだけを結合し、元の会議と録音を削除します。元に戻せません。</value>
+  </data>
+  <data name="将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>ローカル録音の結合を試みます。失敗した場合は文字起こしだけを結合します。元の会議と録音は削除され、元に戻せません。</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>結合後に新しい議事録を生成できます。</value>
+  </data>
 </root>

@@ -4970,4 +4970,22 @@
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>逐字稿和纪要文字大小  {0:0}%</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>无本地录音</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>仍然合并（不带录音）</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>会议已合并，但新记录未能保留录音。</value>
+  </data>
+  <data name="有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。</value>
+  </data>
+  <data name="将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>合并后可重新生成完整纪要。</value>
+  </data>
 </root>

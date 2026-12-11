@@ -4970,4 +4970,22 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>전사문 및 회의록 글자 크기  {0:0}%</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>로컬 녹음 없음</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>녹음 없이 병합</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>회의를 병합했지만 새 기록에 녹음을 남기지 못했습니다.</value>
+  </data>
+  <data name="有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>로컬 녹음이 없는 회의가 있습니다. 계속하면 전사문만 병합하며 원본 회의와 녹음은 삭제됩니다. 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>로컬 녹음 연결을 시도합니다. 실패하면 전사문만 병합합니다. 원본 회의와 녹음은 삭제되며 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>병합 후 새 회의록을 생성할 수 있습니다.</value>
+  </data>
 </root>

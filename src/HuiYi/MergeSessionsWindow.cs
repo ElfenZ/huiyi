@@ -26,7 +26,7 @@ public sealed class MergeSessionsWindow : Window
         return w.result;
     }
 
-    private MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
+    internal MergeSessionsWindow(SessionMergePreview preview, bool hasAiKey)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -42,6 +42,7 @@ public sealed class MergeSessionsWindow : Window
         var muted = new SolidColorBrush(Color.FromRgb(0x64, 0x6B, 0x80));
 
         var body = new StackPanel { Width = 492 };
+        var missingAudio = preview.Sources.Any(src => !src.HasLocalAudio);
 
         body.Children.Add(new TextBlock
         {
@@ -84,6 +85,8 @@ public sealed class MergeSessionsWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
             };
+            if (!src.HasLocalAudio)
+                UiText.Set(meta, "Text", () => $"{local:MM-dd HH:mm} · {L.F("{0} 句", src.LineCount)} · {L.T("无本地录音")}");
             DockPanel.SetDock(meta, Dock.Right);
             row.Children.Add(meta);
             row.Children.Add(new TextBlock
@@ -163,7 +166,10 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 16),
             Child = new TextBlock
             {
-                Text = L.T("提示：合并后原有多条片段将被删除且不可撤销；原局部纪要会清空，合并完成后可重新生成完整纪要。"),
+                Text = L.T(missingAudio
+                    ? "有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。"
+                    : "将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。")
+                    + "\n" + L.T("合并后可重新生成完整纪要。"),
                 FontSize = 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xB5, 0x47, 0x08)),
                 TextWrapping = TextWrapping.Wrap,
@@ -182,7 +188,7 @@ public sealed class MergeSessionsWindow : Window
         cancelBtn.Click += (_, _) => Close();
         var confirmBtn = new Button
         {
-            Content = L.T("确认合并"),
+            Content = L.T(missingAudio ? "仍然合并（不带录音）" : "确认合并"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(18, 6, 18, 6),
         };

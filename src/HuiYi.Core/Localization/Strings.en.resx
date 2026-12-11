@@ -4970,4 +4970,22 @@ Bob: I will handle integration testing</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>No local recording</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>Merge without audio</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>The meetings were merged, but the new record has no recording.</value>
+  </data>
+  <data name="有会议缺少本地录音。继续只合并逐字稿，原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>Some meetings have no local recording. Only transcripts will be merged. The original meetings and recordings will be deleted, and this cannot be undone.</value>
+  </data>
+  <data name="将尝试拼接本地录音。拼接失败时仍会合并逐字稿。原会议和录音将删除，无法撤销。" xml:space="preserve">
+    <value>Local recordings will be joined if possible. If joining fails, only transcripts will be merged. The original meetings and recordings will be deleted, and this cannot be undone.</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>You can generate new notes after merging.</value>
+  </data>
 </root>

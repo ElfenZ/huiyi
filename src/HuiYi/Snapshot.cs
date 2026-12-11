@@ -32,6 +32,7 @@ public static class Snapshot
                 }
             });
 
+        SaveMergeRecordingConfirmation(model, folder);
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);
@@ -183,6 +184,27 @@ public static class Snapshot
             true));
         Save(subs, folder, "subtitle-long");
         await Task.Delay(100);
+    }
+
+    private static void SaveMergeRecordingConfirmation(AppModel model, string folder)
+    {
+        var ids = model.Store.All.Where(s => s.EndedAt != null && s.Lines.Count > 0).Take(2).Select(s => s.Id).ToArray();
+        if (ids.Length < 2) return;
+        var before = model.Store.ComputeMergePreview(ids);
+        Save(new MergeSessionsWindow(before, false), folder, "merge-confirmation-without-audio");
+        var created = new List<string>();
+        try
+        {
+            foreach (var source in before.Sources.Where(s => !s.HasLocalAudio))
+            {
+                var path = Path.Combine(model.Store.SessionFolder(source.Id), "audio.wav");
+                using var wav = new HuiYi.Audio.Pcm16WavWriter(path);
+                wav.Write(new float[16_000]);
+                created.Add(path);
+            }
+            Save(new MergeSessionsWindow(model.Store.ComputeMergePreview(ids), false), folder, "merge-confirmation-with-audio");
+        }
+        finally { foreach (var path in created) File.Delete(path); }
     }
 
     private static void Prepare(Window w)

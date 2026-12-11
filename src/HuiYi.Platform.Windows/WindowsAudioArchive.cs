@@ -44,6 +44,71 @@ public static class WindowsAudioArchive
         }
     }
 
+    private static WaveStream OpenRecording(string path) => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+        ? new WaveFileReader(path) : new MediaFoundationReader(path);
+
+    /// Stitch decoded PCM one source at a time; encode once with the existing AAC archive path.
+    public sealed class MeetingMerger : IMeetingAudioMerger
+    {
+        public const int MaximumFullGapSeconds = 600, ShortGapSeconds = 2;
+
+        public MergedAudioTimeline Merge(IReadOnlyList<MeetingAudioPart> parts, string stagedM4aPath)
+        {
+            EnsureMediaFoundation();
+            const int rate = 16_000;
+            var format = new WaveFormat(rate, 16, 1);
+            var pcm = Path.ChangeExtension(stagedM4aPath, ".pcm.wav");
+            var offsets = new List<double>(parts.Count);
+            var samples = new byte[rate * format.BlockAlign];
+            var silence = new byte[samples.Length];
+            long positionFrames = 0, skippedFrames = 0;
+            try
+            {
+                using (var writer = new WaveFileWriter(pcm, format))
+                {
+                    foreach (var part in parts)
+                    {
+                        var gap = Math.Max(0L, (long)Math.Round(part.WallOffsetSeconds * rate) - skippedFrames - positionFrames);
+                        if (gap > MaximumFullGapSeconds * rate)
+                        {
+                            skippedFrames += gap - ShortGapSeconds * rate;
+                            gap = ShortGapSeconds * rate;
+                        }
+                        positionFrames += gap;
+                        while (gap > 0)
+                        {
+                            var frames = (int)Math.Min(gap, rate);
+                            writer.Write(silence, 0, frames * format.BlockAlign);
+                            gap -= frames;
+                        }
+                        offsets.Add(positionFrames / (double)rate);
+                        using var input = OpenRecording(part.Path);
+                        using var converted = new MediaFoundationResampler(input, format);
+                        long segmentFrames = 0;
+                        int read;
+                        while ((read = converted.Read(samples, 0, samples.Length)) > 0)
+                        {
+                            if (read % format.BlockAlign != 0) throw new InvalidDataException("Incomplete PCM frame");
+                            writer.Write(samples, 0, read);
+                            segmentFrames += read / format.BlockAlign;
+                        }
+                        if (segmentFrames == 0) throw new InvalidDataException("Missing audio track");
+                        positionFrames += segmentFrames;
+                    }
+                }
+                using var mixed = new WaveFileReader(pcm);
+                MediaFoundationEncoder.EncodeToAac(mixed, stagedM4aPath, desiredBitRate: 48_000);
+                using var encoded = new MediaFoundationReader(stagedM4aPath);
+                if (encoded.TotalTime <= TimeSpan.Zero) throw new InvalidDataException("Missing merged audio");
+                return new(offsets, positionFrames / (double)rate);
+            }
+            finally
+            {
+                if (File.Exists(pcm)) File.Delete(pcm);
+            }
+        }
+    }
+
     private static void EnsureMediaFoundation()
     {
         lock (MfGate)
