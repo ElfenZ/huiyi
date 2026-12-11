@@ -106,8 +106,8 @@ public sealed class AiException(AiFailure failure, int code = 0, string? detail 
     public string? Detail { get; } = detail;
 }
 
-/// The AI service in use (see `AiProvider`): any OpenAI-compatible chat completions API. One shared
-/// instance: request starts go through one gate in priority order (speak-back, translation, notes),
+/// The AI service in use (see `AiProvider`): any OpenAI-compatible chat completions API. Related clients share
+/// one start gate in priority order (speak-back, translation, notes),
 /// spaced as the platform needs (Ling allows ~2 a second). Deep thinking is turned off where the
 /// platform has it, and the content goes in the system message with a fixed user instruction, which
 /// keeps models translating and summarising instead of answering what was said.
@@ -121,6 +121,9 @@ public sealed class AiClient
     public static string DefaultUserAgent { get; } = BuildDefaultUserAgent();
     private static readonly HttpClient SharedHttp = CreateDefaultHttpClient();
     private readonly HttpClient http;
+    private readonly StartGate startGate;
+    private readonly object checkGate = new();
+    private int checkVersion;
 
     internal static HttpClient CreateDefaultHttpClient(HttpMessageHandler? handler = null)
     {
@@ -183,58 +186,86 @@ public sealed class AiClient
 
     public AiClient() : this(null) { }
 
-    internal AiClient(HttpClient? httpClient)
+    internal AiClient(HttpClient? httpClient) : this(httpClient, new StartGate()) { }
+
+    private AiClient(HttpClient? httpClient, StartGate startGate)
     {
         http = httpClient ?? SharedHttp;
+        this.startGate = startGate;
         Refresh();
+    }
+
+    /// Share request scheduling, but keep the service and its validation status separate.
+    public AiClient CreateSibling(Func<AiProvider?> provider)
+    {
+        var sibling = new AiClient(http, startGate) { Provider = provider };
+        sibling.Refresh();
+        return sibling;
     }
 
     /// The service or its key changed: start over from "not checked".
     public void Refresh()
     {
-        State = !HasKey ? KeyState.None : KeyState.Unchecked;
-        CheckError = null;
+        lock (checkGate)
+        {
+            checkVersion++;
+            State = !HasKey ? KeyState.None : KeyState.Unchecked;
+            CheckError = null;
+            CheckSeconds = 0;
+        }
         Changed?.Invoke();
     }
 
-    private void SetState(KeyState s)
+    private void SetState(KeyState state, int version, string? error = null, double seconds = 0)
     {
-        State = s;
+        lock (checkGate)
+        {
+            if (version != checkVersion) return;
+            State = state;
+            CheckError = error;
+            CheckSeconds = seconds;
+        }
         Changed?.Invoke();
     }
 
     /// Checks the service with the cheapest possible request to its model.
     public async Task Check()
     {
-        if (Current is not { } p || !HasKey) { SetState(KeyState.None); return; }
-        SetState(KeyState.Checking);
+        int version;
+        AiProvider? p;
+        lock (checkGate)
+        {
+            version = ++checkVersion;
+            p = HasKey ? Current : null;
+        }
+        if (p == null) { SetState(KeyState.None, version); return; }
+        SetState(KeyState.Checking, version);
         var started = DateTime.Now;
         var body = Body(p, new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "hi" }));
+        await Acquire(Priority.Notes, p.Info.Spacing, default);
         try
         {
-            await Post(p, "chat/completions", body, TimeSpan.FromSeconds(20));
-            CheckSeconds = (DateTime.Now - started).TotalSeconds;
-            CheckError = null;
-            SetState(KeyState.Ok);
+            if (version != Volatile.Read(ref checkVersion)) return;
+            await Post(p, "chat/completions", body, TimeSpan.FromSeconds(20), stateVersion: version);
+            SetState(KeyState.Ok, version, seconds: (DateTime.Now - started).TotalSeconds);
         }
-        catch (AiException e) when (e.Failure == AiFailure.InvalidKey) { CheckError = null; SetState(KeyState.Invalid); }
+        catch (AiException e) when (e.Failure == AiFailure.InvalidKey) { SetState(KeyState.Invalid, version); }
         catch (AiException e) when (e.Failure == AiFailure.Forbidden)
         {
-            CheckError = FormatForbiddenError(e.Detail);
-            SetState(KeyState.Unreachable);
+            SetState(KeyState.Unreachable, version, FormatForbiddenError(e.Detail));
         }
-        catch (AiException e) when (e.Failure == AiFailure.RateLimited) { SetState(KeyState.Ok); }
+        catch (AiException e) when (e.Failure == AiFailure.RateLimited) { SetState(KeyState.Ok, version); }
         catch (AiException e) when (e.Failure == AiFailure.Http)
         {
             // Often a wrong model name (404/400): say so rather than "unreachable".
-            CheckError = e.Message.Contains("404") || e.Message.Contains("400") ? "模型名可能不对，请检查或获取模型列表" : $"服务返回错误（{e.Message[4..]}）";
-            SetState(KeyState.Unreachable);
+            SetState(KeyState.Unreachable, version, e.Message.Contains("404") || e.Message.Contains("400")
+                ? "模型名可能不对，请检查或获取模型列表" : $"服务返回错误（{e.Message[4..]}）");
         }
         catch
         {
-            CheckError = "连不上这个服务，请检查 Base URL、网络或代理";
-            SetState(KeyState.Unreachable);
+            SetState(KeyState.Unreachable, version, "连不上这个服务，请检查 Base URL、网络或代理");
         }
+        finally { Release(); }
         Log.Debug($"ai: check {p.Preset} → {State}");
     }
 
@@ -344,6 +375,7 @@ public sealed class AiClient
         var body = Body(p, new JsonArray(
             new JsonObject { ["role"] = "system", ["content"] = content },
             new JsonObject { ["role"] = "user", ["content"] = instruction }), json, temperature);
+        var version = Volatile.Read(ref checkVersion);
         var attempts = priority == Priority.Notes ? 4 : 1;
         var delay = 1.0;
         for (var attempt = 1; attempt <= attempts; attempt++)
@@ -355,7 +387,7 @@ public sealed class AiClient
                 Log.Debug($"ai: {priority} waited {(started - queued).TotalSeconds:F0} s for a free slot ({Queued} still queued)");
             try
             {
-                var root = await Post(p, "chat/completions", body, timeout ?? TimeSpan.FromSeconds(30), ct);
+                var root = await Post(p, "chat/completions", body, timeout ?? TimeSpan.FromSeconds(30), ct, version);
                 var choice = root["choices"]?[0];
                 var text = choice?["message"]?["content"]?.GetValue<string>() ?? throw new AiException(AiFailure.Parse);
                 var finish = choice?["finish_reason"]?.GetValue<string>();
@@ -416,10 +448,11 @@ public sealed class AiClient
             new JsonObject { ["role"] = "system", ["content"] = "You extract concise factual information from meeting screen captures." },
             new JsonObject { ["role"] = "user", ["content"] = userContent }), json: false, temperature: 0.1);
 
+        var version = Volatile.Read(ref checkVersion);
         await Acquire(Priority.Notes, p.Info.Spacing, ct);
         try
         {
-            var root = await Post(p, "chat/completions", body, timeout ?? TimeSpan.FromSeconds(35), ct);
+            var root = await Post(p, "chat/completions", body, timeout ?? TimeSpan.FromSeconds(35), ct, version);
             var text = root["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(text)) return null;
             var cleaned = StripThinking(text).Trim();
@@ -450,6 +483,7 @@ public sealed class AiClient
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         if (Current is not { Info.HasMingVoices: true } p || AIKey.Read(p.Id) is not { } key) throw new AiException(AiFailure.NoKey);
+        var version = Volatile.Read(ref checkVersion);
         await Acquire(Priority.Speak, p.Info.Spacing, ct);
         try
         {
@@ -469,7 +503,7 @@ public sealed class AiClient
         {
             case HttpStatusCode.OK: break;
             case HttpStatusCode.Unauthorized:
-                SetState(KeyState.Invalid);
+                SetState(KeyState.Invalid, version);
                 throw new AiException(AiFailure.InvalidKey, 401);
             case HttpStatusCode.Forbidden:
                 Log.Debug("ai: speech HTTP 403");
@@ -537,8 +571,9 @@ public sealed class AiClient
         finally { Release(); }
     }
 
-    private async Task<JsonNode> Post(AiProvider p, string path, JsonObject body, TimeSpan timeout, CancellationToken ct = default)
+    private async Task<JsonNode> Post(AiProvider p, string path, JsonObject body, TimeSpan timeout, CancellationToken ct = default, int? stateVersion = null)
     {
+        var version = stateVersion ?? Volatile.Read(ref checkVersion);
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseOf(p), path));
         if (AIKey.Read(p.Id) is { } key) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
@@ -564,7 +599,7 @@ public sealed class AiClient
             {
                 case HttpStatusCode.OK: break;
                 case HttpStatusCode.Unauthorized:
-                    if (State != KeyState.Invalid) SetState(KeyState.Invalid);
+                    if (State != KeyState.Invalid && ReferenceEquals(p, Current)) SetState(KeyState.Invalid, version);
                     throw new AiException(AiFailure.InvalidKey, 401);
                 case HttpStatusCode.Forbidden:
                     Log.Debug("ai: HTTP 403");
@@ -585,82 +620,101 @@ public sealed class AiClient
     // most urgent waiting one first. A local model answers one request at a time: sent everything at
     // once it queues them itself, out of our sight, and the ones at the back time out.
     public const int MaxInFlight = 3;
-    private readonly object gate = new();
-    private DateTime lastStart = DateTime.MinValue;
-    private readonly List<(Priority P, long Seq, TaskCompletionSource Tcs)> waiting = [];
-    private long seq;
-    private bool pumping;
-    private int inFlight;
-    private TimeSpan spacing = TimeSpan.FromSeconds(0.25);
+    public int Queued => startGate.Queued;
+    private Task Acquire(Priority priority, double spacing, CancellationToken ct) => startGate.Acquire(priority, spacing, ct);
+    private void Release() => startGate.Release();
 
-    /// Requests waiting for a free slot.
-    public int Queued
+    private sealed class StartGate
     {
-        get { lock (gate) return waiting.Count; }
-    }
+        private readonly object gate = new();
+        private DateTime lastStart = DateTime.MinValue;
+        private readonly List<(Priority P, long Seq, TimeSpan Spacing, TaskCompletionSource Tcs)> waiting = [];
+        private long seq;
+        private bool pumping;
+        private int inFlight;
+        private TimeSpan lastSpacing;
 
-    private Task Acquire(Priority p, double seconds, CancellationToken ct)
-    {
-        lock (gate)
+        /// Requests waiting for a free slot.
+        public int Queued
         {
-            spacing = TimeSpan.FromSeconds(seconds);
-            if (waiting.Count == 0 && HasRoom(p) && DateTime.Now - lastStart >= spacing)
-            {
-                lastStart = DateTime.Now;
-                inFlight++;
-                return Task.CompletedTask;
-            }
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var entry = (p, ++seq, tcs);
-            waiting.Add(entry);
-            Pump();
-            // Given up while waiting: leave the queue (a slot handed to it meanwhile goes back).
-            ct.Register(() =>
-            {
-                lock (gate)
-                {
-                    if (waiting.Remove(entry)) tcs.TrySetCanceled(ct);
-                }
-            });
-            return tcs.Task;
+            get { lock (gate) return waiting.Count; }
         }
-    }
 
-    /// Speak-back (someone waiting to talk) gets one slot more than the rest, so it never waits
-    /// behind a notes update that can take a minute and a half.
-    private bool HasRoom(Priority p) => inFlight < MaxInFlight + (p == Priority.Speak ? 1 : 0);
-
-    private (Priority P, long Seq, TaskCompletionSource Tcs) Next() => waiting.OrderBy(w => w.P).ThenBy(w => w.Seq).First();
-
-    /// A request is done (answered, failed or given up): its slot goes to the next one waiting.
-    private void Release()
-    {
-        lock (gate)
-        {
-            inFlight = Math.Max(0, inFlight - 1);
-            Pump();
-        }
-    }
-
-    private void Pump()
-    {
-        if (pumping || waiting.Count == 0 || !HasRoom(Next().P)) return;
-        pumping = true;
-        var wait = spacing - (DateTime.Now - lastStart);
-        if (wait < TimeSpan.Zero) wait = TimeSpan.Zero;
-        _ = Task.Delay(wait).ContinueWith(_ =>
+        public Task Acquire(Priority p, double seconds, CancellationToken ct)
         {
             lock (gate)
             {
-                pumping = false;
-                if (waiting.Count == 0 || !HasRoom(Next().P)) return;
-                var next = Next();
-                waiting.Remove(next);
-                lastStart = DateTime.Now;
-                inFlight++;
-                next.Tcs.TrySetResult();
+                var spacing = TimeSpan.FromSeconds(seconds);
+                if (waiting.Count == 0 && HasRoom(p) && DelayFor(spacing) <= TimeSpan.Zero)
+                {
+                    lastStart = DateTime.Now;
+                    lastSpacing = spacing;
+                    inFlight++;
+                    return Task.CompletedTask;
+                }
+                var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var entry = (p, ++seq, spacing, tcs);
+                waiting.Add(entry);
+                Pump();
+                // Given up while waiting: leave the queue (a slot handed to it meanwhile goes back).
+                ct.Register(() =>
+                {
+                    lock (gate)
+                    {
+                        if (waiting.Remove(entry)) tcs.TrySetCanceled(ct);
+                    }
+                });
+                return tcs.Task;
+            }
+        }
+
+        /// Speak-back (someone waiting to talk) gets one slot more than the rest, so it never waits
+        /// behind a notes update that can take a minute and a half.
+        private bool HasRoom(Priority p) => inFlight < MaxInFlight + (p == Priority.Speak ? 1 : 0);
+
+        private (Priority P, long Seq, TimeSpan Spacing, TaskCompletionSource Tcs) Next() =>
+            waiting.OrderBy(w => w.P).ThenBy(w => w.Seq).First();
+
+        private TimeSpan DelayFor(TimeSpan spacing) =>
+            (spacing > lastSpacing ? spacing : lastSpacing) - (DateTime.Now - lastStart);
+
+        /// A request is done (answered, failed or given up): its slot goes to the next one waiting.
+        public void Release()
+        {
+            lock (gate)
+            {
+                inFlight = Math.Max(0, inFlight - 1);
                 Pump();
             }
-        });
+        }
+
+        private void Pump()
+        {
+            if (pumping || waiting.Count == 0 || !HasRoom(Next().P)) return;
+            pumping = true;
+            var wait = DelayFor(Next().Spacing);
+            if (wait < TimeSpan.Zero) wait = TimeSpan.Zero;
+            _ = Task.Delay(wait).ContinueWith(_ =>
+            {
+                lock (gate)
+                {
+                    pumping = false;
+                    if (waiting.Count == 0 || !HasRoom(Next().P)) return;
+                    var next = Next();
+                    // A higher-priority request may have arrived with a longer platform interval.
+                    if (DelayFor(next.Spacing) > TimeSpan.Zero)
+                    {
+                        Pump();
+                        return;
+                    }
+                    waiting.Remove(next);
+                    lastStart = DateTime.Now;
+                    lastSpacing = next.Spacing;
+                    inFlight++;
+                    next.Tcs.TrySetResult();
+                    Pump();
+                }
+            });
+        }
     }
 }

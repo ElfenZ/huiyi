@@ -18,6 +18,16 @@ public sealed class AppSettings
     public AiProvider? ActiveProvider() =>
         Providers.FirstOrDefault(p => p.Id == ActiveProviderId) ?? Providers.FirstOrDefault();
 
+    public AiProvider? SelectedTranslationProvider() => MachineTranslators.AiSourceServiceId(MachineTranslator) is { } id
+        ? Providers.FirstOrDefault(p => p.Id == id) : null;
+
+    public bool ResetMissingTranslationService()
+    {
+        if (MachineTranslators.AiSourceServiceId(MachineTranslator) == null || SelectedTranslationProvider() != null) return false;
+        MachineTranslator = MachineTranslators.Auto;
+        return true;
+    }
+
     /// "auto" follows the system languages; otherwise a target code ("zh-CN", "en"…).
     public string Target { get; set; } = "auto";
     public DisplayMode Display { get; set; } = DisplayMode.Notes;

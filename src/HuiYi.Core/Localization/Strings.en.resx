@@ -4970,4 +4970,13 @@ Bob: I will handle integration testing</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>Transcript and notes text size  {0:0}%</value>
   </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>The selected AI service was removed. Translation source switched to Auto.</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>The translation source will switch to Auto.</value>
+  </data>
 </root>

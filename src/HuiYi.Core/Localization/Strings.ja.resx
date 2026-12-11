@@ -4970,4 +4970,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>文字起こしと議事録の文字サイズ  {0:0}%</value>
   </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>自動では無料の翻訳サービスを切り替えます。AI を選ぶと、字幕、確定文、通訳音声にそのモデルを優先します。</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>選択した AI サービスが削除されたため、翻訳元を自動に切り替えました。</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>削除すると翻訳元は自動に切り替わります。</value>
+  </data>
 </root>

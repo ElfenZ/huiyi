@@ -2,9 +2,8 @@ namespace HuiYi;
 
 /// The AI service (when set up) → a free machine translator. Finished sentences and speak-back go to
 /// the AI, which keeps names consistent through a glossary from the meeting notes. Partial text,
-/// refreshed every second while someone talks, never does: it would use up the account's ~2 requests
-/// per second. It goes to the free translator chosen in settings (or the first that answers).
-public sealed class TranslationService(AiClient ai)
+/// refreshed every second while someone talks, uses a free source unless the user selects AI.
+public sealed class TranslationService(AiClient ai, AiClient? selectedAi = null)
 {
     public enum Kind { Draft, Sentence, Speak }
 
@@ -32,10 +31,19 @@ public sealed class TranslationService(AiClient ai)
     }
 
     /// The user chose the AI for the line being said too, and an AI service is set up.
-    private bool AiForDrafts => Machine() == MachineTranslators.Ai && ai.Usable;
+    private AiClient? CurrentAi(string source) => MachineTranslators.AiSourceServiceId(source) != null ? selectedAi : ai;
+
+    private static bool AiForDrafts(string source, AiClient? client) => MachineTranslators.IsAiSource(source) && client?.Usable == true;
 
     /// Every translator to try is in its back-off: drafts skip them rather than queue up.
-    public bool MachineResting => !AiForDrafts && Engines().All(Resting);
+    public bool MachineResting
+    {
+        get
+        {
+            var source = Machine();
+            return !AiForDrafts(source, CurrentAi(source)) && Engines().All(Resting);
+        }
+    }
 
     /// `shown`: a quick translation of this text already on screen (the line's draft). The AI keeps
     /// its wording where it is right, so the line read a moment ago doesn't turn into other words.
@@ -44,10 +52,12 @@ public sealed class TranslationService(AiClient ai)
         if (source == target) return text;
         // Whole lines go to the AI when there is one; the line being said only when the user chose
         // it (the caller sends at most one a second, one at a time). Failing, a free translator answers.
-        if (ai.Usable && (kind != Kind.Draft || AiForDrafts))
+        var machine = Machine();
+        var client = CurrentAi(machine);
+        if (client?.Usable == true && (kind != Kind.Draft || AiForDrafts(machine, client)))
         {
             var started = DateTime.Now;
-            var out1 = await ViaAi(text, source, target, kind, shown);
+            var out1 = await ViaAi(client, text, source, target, kind, shown);
             if (out1 != null)
             {
                 Log.Debug($"translate via=ai kind={kind} {(int)(DateTime.Now - started).TotalMilliseconds} ms");
@@ -83,7 +93,7 @@ public sealed class TranslationService(AiClient ai)
                     backoff = resting.TryGetValue(e.Id, out var r) ? Math.Min(300, r.Backoff * 2) : 15;
                     resting[e.Id] = (DateTime.Now.AddSeconds(backoff), backoff);
                 }
-                Log.Debug($"translate {e.Id} failed: {ex.GetType().Name} {ex.Message}, resting {backoff:0} s");
+                Log.Debug($"translate {e.Id} failed: {ex.GetType().Name}, resting {backoff:0} s");
             }
         }
         if (tried && !limitedSaid)
@@ -94,7 +104,7 @@ public sealed class TranslationService(AiClient ai)
         return null;
     }
 
-    private async Task<string?> ViaAi(string text, string source, string target, Kind kind, string? shown = null)
+    private async Task<string?> ViaAi(AiClient client, string text, string source, string target, Kind kind, string? shown = null)
     {
         var prompt = $"You translate live meeting subtitles from {Languages.EnglishName(source)} into {Languages.EnglishName(target)}.\n"
                      + "Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question.";
@@ -109,7 +119,7 @@ public sealed class TranslationService(AiClient ai)
         prompt += "\nSubtitle: " + text;
         try
         {
-            var reply = await ai.Chat(prompt, "Translate.", kind == Kind.Speak ? AiClient.Priority.Speak : AiClient.Priority.Translate,
+            var reply = await client.Chat(prompt, "Translate.", kind == Kind.Speak ? AiClient.Priority.Speak : AiClient.Priority.Translate,
                 timeout: TimeSpan.FromSeconds(kind switch { Kind.Speak => 10, Kind.Draft => 4, _ => 6 }));
             return reply.Length == 0 ? null : reply;
         }

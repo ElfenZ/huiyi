@@ -4970,4 +4970,13 @@
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>逐字稿和紀要文字大小  {0:0}%</value>
   </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>自動切換免費來源。選擇 AI 後，即時字幕、整句和同傳回說都優先使用該模型。</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>所選的 AI 服務已刪除，翻譯來源已切換為自動。</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>刪除後，翻譯來源將切換為自動。</value>
+  </data>
 </root>

@@ -133,12 +133,19 @@
                                 <TextBlock Text="{local:Loc Key='译成'}" VerticalAlignment="Center"/>
                             </DockPanel>
                             <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='自动：外语译成你的系统语言；对方说你的语言时，译成你的第二语言。'}"/>
-                            <DockPanel Style="{StaticResource Row}" Margin="0,10,0,0">
-                                <ComboBox x:Name="MachineBox" DockPanel.Dock="Right" MinWidth="200" SelectionChanged="Changed"/>
-                                <TextBlock Text="{local:Loc Key='翻译源'}" VerticalAlignment="Center"/>
-                            </DockPanel>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{local:Loc Key='翻译源'}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="MachineBox" Grid.Column="1" MinWidth="0" SelectionChanged="Machine_Changed"
+                                          AutomationProperties.Name="{local:Loc Key='翻译源'}" ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
+                            </Grid>
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
-                                       Text="{local:Loc Key='正在说的话用它即时翻译。免费翻译不用注册，选「自动」时哪个能连上用哪个；选「AI 大模型」更准但更耗额度，没接入时改用免费翻译。说完的整句，接入了大模型就由大模型翻译。'}"/>
+                                       Text="{local:Loc Key='自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。'}"/>
+                            <TextBlock x:Name="MachineFallbackHint" Style="{StaticResource Helper}" TextWrapping="Wrap" Visibility="Collapsed"
+                                       Text="{local:Loc Key='所选 AI 服务已删除，翻译源已切换为自动。'}"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HuiYi.Localization;
 
 namespace HuiYi.Tests;
@@ -35,6 +37,80 @@ public sealed class AiClientHttpTests : IDisposable
         };
         AIKey.Save(p.Id, "sk-test-1234567890");
         return p;
+    }
+
+    [Fact]
+    public void DesktopTranslationSourceFollowsTheDefaultForLegacyAiAndResetsADeletedPinnedService()
+    {
+        var normal = ProviderPreset.Find("deepseek").Create();
+        var pinned = ProviderPreset.Find("deepseek").Create();
+        var settings = new AppSettings { Providers = [normal, pinned], ActiveProviderId = normal.Id };
+        settings.MachineTranslator = MachineTranslators.Ai;
+        Assert.Null(settings.SelectedTranslationProvider());
+        settings.MachineTranslator = MachineTranslators.AiSource(pinned.Id);
+        Assert.Same(pinned, settings.SelectedTranslationProvider());
+        settings.Providers.Remove(pinned);
+        Assert.Null(settings.SelectedTranslationProvider());
+        Assert.True(settings.ResetMissingTranslationService());
+        Assert.Equal(MachineTranslators.Auto, settings.MachineTranslator);
+        Assert.Null(settings.SelectedTranslationProvider());
+        Assert.False(settings.ResetMissingTranslationService());
+    }
+
+    [Fact]
+    public async Task TranslationAndDefault_UseSeparateModelKeyAndCheckState_ForSamePreset()
+    {
+        var preset = ProviderPreset.Find("deepseek");
+        var normal = preset.Create();
+        var translation = preset.Create();
+        translation.Model = "deepseek-v4-pro";
+        Assert.NotEqual(normal.Id, translation.Id);
+        Assert.True(AIKey.Save(normal.Id, "default-test"));
+        Assert.True(AIKey.Save(translation.Id, "translation-test"));
+        AIKey.Backend = keyStore; // Verify persisted key lookup, not just AIKey's cache.
+        var original = new AppSettings { Providers = [normal, translation], ActiveProviderId = normal.Id,
+            MachineTranslator = MachineTranslators.AiSource(translation.Id) };
+        var serialized = JsonSerializer.Serialize(original, HuiYi.Json.Options);
+        Assert.DoesNotContain("default-test", serialized);
+        Assert.DoesNotContain("translation-test", serialized);
+        var settings = JsonSerializer.Deserialize<AppSettings>(serialized, HuiYi.Json.Options)!;
+        Assert.Equal(2, settings.Providers.Count);
+        var seen = new List<(string? Key, JsonObject Body)>();
+        using var http = AiClient.CreateDefaultHttpClient(new StubHandler(req =>
+        {
+            using var content = req.Content!.ReadAsStream();
+            var body = JsonNode.Parse(content)!.AsObject();
+            seen.Add((req.Headers.Authorization?.Parameter, body));
+            return req.Headers.Authorization?.Parameter == "default-test"
+                ? JsonResponse(HttpStatusCode.Unauthorized, "{}")
+                : JsonResponse(HttpStatusCode.OK, """{"choices":[{"message":{"content":"Bonjour"},"finish_reason":"stop"}]}""");
+        }));
+        var ai = new AiClient(http) { Provider = settings.ActiveProvider };
+        var translationAi = ai.CreateSibling(settings.SelectedTranslationProvider);
+        var translator = new TranslationService(ai, translationAi) { Catalog = [], Machine = () => settings.MachineTranslator };
+        await ai.Check();
+        Assert.Equal(AiClient.KeyState.Invalid, ai.State);
+        Assert.Equal(AiClient.KeyState.Unchecked, translationAi.State);
+        await translationAi.Check();
+        Assert.Equal(AiClient.KeyState.Ok, translationAi.State);
+        foreach (var kind in Enum.GetValues<TranslationService.Kind>())
+            Assert.Equal("Bonjour", await translator.Translate("Hello", "en", "fr", kind));
+        Assert.Equal(new[] { "default-test", "translation-test", "translation-test", "translation-test", "translation-test" }, seen.Select(r => r.Key));
+        Assert.Equal(normal.Model, seen[0].Body["model"]!.GetValue<string>());
+        Assert.All(seen.Skip(1), request => Assert.Equal(translation.Model, request.Body["model"]!.GetValue<string>()));
+        Assert.All(seen, request =>
+        {
+            Assert.False(request.Body.ContainsKey("max_tokens"));
+            Assert.False(request.Body.ContainsKey("max_completion_tokens"));
+            Assert.Equal("disabled", request.Body["thinking"]!["type"]!.GetValue<string>());
+        });
+        Assert.All(seen.Skip(2), request =>
+        {
+            var messages = request.Body["messages"]!.AsArray();
+            Assert.Equal("system", messages[0]!["role"]!.GetValue<string>());
+            Assert.Contains("Subtitle: Hello", messages[0]!["content"]!.GetValue<string>());
+            Assert.Equal("Translate.", messages[1]!["content"]!.GetValue<string>());
+        });
     }
 
     [Fact]

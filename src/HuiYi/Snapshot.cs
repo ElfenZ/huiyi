@@ -54,6 +54,7 @@ public static class Snapshot
         }
         var settings = new SettingsWindow(model);
         Save(settings, folder, "settings", keepOpen: true);
+        SaveTranslationSource(model, settings, folder);
         settings.Pages.SelectedIndex = 4;
         Save(settings, folder, "settings-sync", keepOpen: true);
         settings.Pages.SelectedIndex = 5;
@@ -183,6 +184,49 @@ public static class Snapshot
             true));
         Save(subs, folder, "subtitle-long");
         await Task.Delay(100);
+    }
+
+    private static void SaveTranslationSource(AppModel model, SettingsWindow window, string folder)
+    {
+        var box = window.MachineBox;
+        var selected = box.Items.OfType<System.Windows.Controls.ComboBoxItem>().Last();
+        var source = (string)selected.Tag;
+        var provider = MachineTranslators.AiSourceServiceId(source);
+        box.SelectedItem = selected;
+        if (provider == null || model.Settings.SelectedTranslationProvider()?.Id != provider || AppSettings.Load().MachineTranslator != source)
+            throw new InvalidOperationException("Selecting an AI translation model did not persist it.");
+        box.BringIntoView();
+        Save(window, folder, "settings-translation-source", keepOpen: true);
+        box.IsDropDownOpen = true;
+        window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (box.Template.FindName("PART_Popup", box) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement list })
+            SaveElement(list, folder, "dropdown-translation-source", Brushes.White);
+        box.IsDropDownOpen = false;
+
+        window.Pages.SelectedIndex = 1;
+        window.ActiveBox.SelectedItem = window.ActiveBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Single(item => Equals(item.Tag, provider));
+        window.Dispatcher.BeginInvoke(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<Dialog>().Single(w => w.Owner == window);
+            var button = LogicalChildren(dialog).OfType<System.Windows.Controls.Button>().Single(b => Equals(b.Content, HuiYi.Localization.L.T("删除")));
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent, button));
+        });
+        window.DeleteBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent, window.DeleteBtn));
+        window.Pages.SelectedIndex = 0;
+        if (model.Settings.MachineTranslator != MachineTranslators.Auto || AppSettings.Load().MachineTranslator != MachineTranslators.Auto
+            || window.MachineFallbackHint.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Deleting the selected model did not restore automatic translation.");
+        window.MachineFallbackHint.BringIntoView();
+        Save(window, folder, "settings-translation-fallback", keepOpen: true);
+    }
+
+    private static IEnumerable<DependencyObject> LogicalChildren(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var descendant in LogicalChildren(child)) yield return descendant;
+        }
     }
 
     private static void Prepare(Window w)

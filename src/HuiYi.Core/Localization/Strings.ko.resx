@@ -4970,4 +4970,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="逐字稿和纪要文字大小  {0:0}%" xml:space="preserve">
     <value>전사문 및 회의록 글자 크기  {0:0}%</value>
   </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>자동은 무료 번역 서비스를 전환합니다. AI를 고르면 실시간 자막, 완성된 문장, 음성 통역에 해당 모델을 우선 사용합니다.</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>선택한 AI 서비스가 삭제되어 번역 소스를 자동으로 전환했습니다.</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>삭제하면 번역 소스가 자동으로 전환됩니다.</value>
+  </data>
 </root>
