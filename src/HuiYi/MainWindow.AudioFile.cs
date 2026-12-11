@@ -12,16 +12,6 @@ public partial class MainWindow
     private const string SaveRecordingLabel = "另存录音…";
     private const string MissingRecordingMessage = "本地录音已不存在。";
 
-    private void OpenRecording_Click(object sender, RoutedEventArgs e)
-    {
-        if (selected is { } id) LaunchRecording(id, reveal: false);
-    }
-
-    private void RevealRecording_Click(object sender, RoutedEventArgs e)
-    {
-        if (selected is { } id) LaunchRecording(id, reveal: true);
-    }
-
     private void LaunchRecording(string id, bool reveal)
     {
         // The file may have been moved or removed since this meeting was displayed.

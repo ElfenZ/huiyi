@@ -26,6 +26,7 @@ public static partial class Snapshot
         if (demo)
         {
             await VerifyMeetingMergeUi(model, folder);
+            VerifyMeetingMultiSelection(model, folder);
             VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
             VerifyVoiceHistory(Path.Combine(folder, "voice-history-acceptance"));
             VerifyMeetingVoice(Path.Combine(folder, "meeting-voice-acceptance"));
@@ -81,7 +82,7 @@ public static partial class Snapshot
                 SaveDropDown(main.SpeakerDisplayBox, folder, "dropdown-record-speakers-default-anonymous", zoomFactor);
                 model.Settings.SpeakerDisplay = defaultSpeakerDisplay;
 
-                SyncCheck(main.AudioFileActions.Visibility == Visibility.Collapsed && main.AudioFileMissing.Visibility == Visibility.Visible,
+                SyncCheck(!main.AudioReplayBar.IsVisible && !main.RecordingTranscriptButton.IsVisible && main.AudioFileMissing.IsVisible,
                     "The meeting without audio did not show just the missing recording note.");
                 Save(main, folder, "record-audio-missing", keepOpen: true);
 
@@ -93,8 +94,8 @@ public static partial class Snapshot
                 // Opening a playback view can hold the WAV; render it after the export checks move the file.
                 var recorded = new MainWindow(model) { Width = main.Width };
                 recorded.ShowTab(notes: false);
-                SyncCheck(recorded.AudioFileActions.Visibility == Visibility.Visible && recorded.AudioFileMissing.Visibility == Visibility.Collapsed,
-                    "The meeting with audio did not show just the recording actions.");
+                SyncCheck(recorded.AudioReplayBar.Visibility == Visibility.Visible && recorded.AudioFileMissing.Visibility == Visibility.Collapsed,
+                    "The meeting with audio did not show the playback bar or incorrectly showed the missing recording note.");
                 Save(recorded, folder, "record-audio-available");
                 if (model.IsAsrChoiceReady(model.TranscribeChoice))
                     await VerifyRecordingTranscript(model, main, latest.Id, folder);
@@ -652,7 +653,11 @@ public static partial class Snapshot
         try
         {
             L.SetLanguage("zh-CN");
-            Check(main.RecordingTranscriptButton.IsVisible && main.RecordingTranscriptButton.IsEnabled, "entry unavailable on the transcript tab");
+            main.ShowTab(notes: true);
+            Check(!main.RecordingTranscriptButton.IsVisible, "entry shown on the notes tab");
+            main.ShowTab(notes: false);
+            Check(main.AudioReplayBar.IsAncestorOf(main.RecordingTranscriptButton) && main.RecordingTranscriptButton.IsVisible
+                && main.RecordingTranscriptButton.IsEnabled, "entry unavailable in the transcript playback bar");
             var archived = AudioArchive.Identify(model.Store.SessionFolder(id))!;
             var missing = model.Store.Import(new Session { Id = "snapshot-no-audio", Title = "演示：没有录音", StartedAt = DateTime.UtcNow.AddHours(-2), EndedAt = DateTime.UtcNow.AddHours(-1), Lines = [new() { Id = "fixture", Src = "演示用逐字稿" }] });
             Save(main.OpenRecordingTranscript(missing, show: false)!, folder, "retranscribe-missing-zh");

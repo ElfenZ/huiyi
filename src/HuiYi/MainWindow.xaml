@@ -1,4 +1,4 @@
-<Window x:Class="HuiYi.App.MainWindow"
+<Window x:Class="HuiYi.App.MainWindow" PreviewKeyDown="MeetingSelection_PreviewKeyDown"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HuiYi.App"
@@ -195,6 +195,7 @@
                     </DockPanel>
                 </Border>
                 <TreeView x:Name="SessionList" BorderThickness="0" Background="Transparent" SelectedItemChanged="Session_Selected"
+                          PreviewMouseLeftButtonDown="SessionList_PreviewMouseLeftButtonDown"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <TreeView.Resources>
                         <Style TargetType="TreeViewItem">
@@ -229,6 +230,7 @@
                                             <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="expander" Property="Visibility" Value="Visible"/></DataTrigger>
                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource Ground}"/></Trigger>
                                             <Trigger Property="IsSelected" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource PrimarySoft}"/></Trigger>
+                                            <DataTrigger Binding="{Binding IsMultiSelected}" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource PrimarySoft}"/></DataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
@@ -342,10 +344,6 @@
                             </Button>
                         </Border>
                     </Grid>
-                    <WrapPanel x:Name="AudioFileActions" Visibility="Collapsed" Margin="0,0,0,8">
-                        <Button Content="{local:Loc Key='打开录音文件'}" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="OpenRecording_Click"/>
-                        <Button Content="{local:Loc Key='在文件夹中显示'}" Style="{StaticResource GhostBtn}" Click="RevealRecording_Click"/>
-                    </WrapPanel>
                     <TextBlock x:Name="AudioFileMissing" Visibility="Collapsed" Style="{StaticResource DesktopHelper}" Margin="0,0,0,10"
                                Text="{local:Loc Key='本场会议未保留本地录音，可在「设置 › 会议」开启录音回听'}"/>
                     <Grid x:Name="HeaderToolbar" Margin="0,0,0,12" SizeChanged="HeaderToolbar_SizeChanged">
@@ -363,15 +361,13 @@
                                 <RadioButton x:Name="TabLines" FontSize="{x:Static local:DesktopType.Label}" Content="{local:Loc Key='逐字稿'}" GroupName="d" Style="{StaticResource Seg}" Checked="Tab_Checked"/>
                             </StackPanel>
                         </Border>
-                        <UniformGrid x:Name="NotesTools" Grid.Column="1" Columns="4" Margin="8,0,-4,0">
+                        <UniformGrid x:Name="NotesTools" Grid.Column="1" Columns="3" Margin="8,0,-4,0">
                             <ComboBox x:Name="SpeakerDisplayBox" MinWidth="0" Margin="4,0,4,4" Style="{StaticResource DesktopPhraseComboBox}"
                                       AutomationProperties.Name="{local:Loc Key='发言人显示'}" ToolTip="{local:Loc Key='这场会议的发言人显示方式（仅编号可用于匿名纪要）'}"
                                       SelectionChanged="SpeakerDisplay_Changed"/>
                             <ComboBox x:Name="TemplateBox" MinWidth="0" Margin="4,0,4,4" Style="{StaticResource DesktopPhraseComboBox}" MaxDropDownHeight="420"
                                       AutomationProperties.Name="{local:Loc Key='模板'}" ToolTip="{local:Loc Key='这场会议的纪要模板：换了就按新模板重新整理'}"
                                       SelectionChanged="Template_Changed"/>
-                            <Button x:Name="RecordingTranscriptButton" IsEnabled="False" Margin="4,0,4,4" Padding="6,4"
-                                    Content="{local:Loc Key='重新转录'}" ToolTip="{local:Loc Key='重新转录录音'}" Style="{StaticResource GhostBtn}" Click="RecordingTranscript_Click"/>
                             <Button x:Name="NotesBtn" Content="{local:Loc Key='生成纪要'}" Style="{StaticResource PrimaryBtn}" Padding="6,4"
                                     Click="Generate_Click" Margin="4,0,4,4"/>
                         </UniformGrid>
@@ -451,12 +447,17 @@
                                 </DockPanel>
                             </Border>
                             <Border x:Name="AudioReplayBar" DockPanel.Dock="Bottom" Background="{DynamicResource InputBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
-                                    Padding="16,10" Visibility="Collapsed">
+                                    Padding="16,10" Visibility="Collapsed" SizeChanged="AudioReplayBar_SizeChanged">
                                 <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Button x:Name="AudioPlayBtn" Content="▶" Style="{StaticResource PrimaryBtn}" Padding="11,4" FontSize="12"
@@ -465,7 +466,8 @@
                                                VerticalAlignment="Center" Margin="12,0,12,0"/>
                                     <Slider x:Name="AudioSlider" Grid.Column="2" Minimum="0" Maximum="100" VerticalAlignment="Center"
                                             PreviewMouseLeftButtonDown="AudioSlider_Down" PreviewMouseLeftButtonUp="AudioSlider_Up" ValueChanged="AudioSlider_ValueChanged"/>
-                                    <Button Grid.Column="3" Content="{local:Loc Key='删除录音'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Padding="8,3"
+                                    <Button x:Name="RecordingTranscriptButton" Grid.Column="3" IsEnabled="False" Content="{local:Loc Key='重新转录'}" ToolTip="{local:Loc Key='重新转录录音'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center" Click="RecordingTranscript_Click"/>
+                                    <Button x:Name="AudioDeleteBtn" Grid.Column="4" Content="{local:Loc Key='删除录音'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Padding="8,3"
                                             Margin="10,0,0,0" VerticalAlignment="Center" Click="AudioDelete_Click" ToolTip="{local:Loc Key='删除本场本地录音文件以释放空间'}"/>
                                 </Grid>
                             </Border>

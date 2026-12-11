@@ -22,7 +22,7 @@ public static partial class Snapshot
         var project = model.Store.CreateGroup(title);
         var id = model.Store.Import(new Session
         {
-            Id = "snapshot-records-layout", Title = title, StartedAt = DateTime.UtcNow.AddDays(-2), EndedAt = DateTime.UtcNow.AddDays(-2).AddHours(1),
+            Id = "snapshot-records-layout", Title = title, StartedAt = DateTime.UtcNow.AddMinutes(-2), EndedAt = DateTime.UtcNow.AddMinutes(-1),
             Lines = [new() { Id = "fixture", Src = title }],
             Notes = new() { Todos = Enumerable.Range(1, 120).Select(i => new NoteItem { Text = $"Fixture task {i}" }).ToList() },
         });
@@ -32,6 +32,8 @@ public static partial class Snapshot
         }
         try
         {
+            using (var wav = new HuiYi.Audio.Pcm16WavWriter(Path.Combine(model.Store.SessionFolder(id), "audio.wav")))
+                wav.Write(new float[16000]);
             model.Settings.RecordsSidebarWidth = 290;
             var main = new MainWindow(model);
             try
@@ -41,6 +43,8 @@ public static partial class Snapshot
                 ReadingScale.Interface.Factor = 1;
                 main.Width = 1230;
                 Prepare(main);
+                var fixtureRow = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(group => group.Children).Single(row => row.Id == id);
+                main.PopulateTreeMenu(new ContextMenu(), fixtureRow);
                 var splitter = main.SidebarSplitter;
                 double Width() => main.SidebarColumn.ActualWidth;
                 void Arrow(Key key)
@@ -59,7 +63,7 @@ public static partial class Snapshot
                     splitter.RaiseEvent(new DragCompletedEventArgs(delta, 0, canceled) { RoutedEvent = Thumb.DragCompletedEvent });
                     main.UpdateLayout();
                 }
-                void CheckTools(int columns)
+                void CheckTools()
                 {
                     var options = new FrameworkElement[] { main.ListenProjectBox, main.ListenModelHost };
                     for (var i = 0; i < main.SidebarActions.Children.Count; i++)
@@ -77,12 +81,17 @@ public static partial class Snapshot
                         main.UpdateLayout();
                         var tools = main.NotesTools.Children.OfType<FrameworkElement>().ToArray();
                         var positions = tools.Select(tool => tool.TranslatePoint(new Point(), main.NotesTools)).ToArray();
-                        Check(main.NotesTools.Columns == columns && tools.Length == 4
+                        var columns = main.HeaderToolbar.ActualWidth < 480 ? 2 : 3;
+                        Check(main.NotesTools.Columns == columns && tools.Length == 3
                             && tools.All(tool => Math.Abs(tool.ActualWidth - tools[0].ActualWidth) < 1)
-                            && positions.Select(p => Math.Round(p.Y)).Distinct().Count() == 4 / columns
-                            && tools.Zip(positions).All(p => p.Second.X >= 0 && p.Second.X + p.First.ActualWidth <= main.NotesTools.ActualWidth + 1)
-                            && main.RecordingTranscriptButton.IsVisible && main.RecordingTranscriptButton.IsEnabled,
-                            $"The {(notes ? "notes" : "transcript")} toolbar did not fit in {columns} equal columns.");
+                            && positions.Select(p => Math.Round(p.Y)).Distinct().Count() == (columns == 2 ? 2 : 1)
+                            && tools.Zip(positions).All(p => p.Second.X >= 0 && p.Second.X + p.First.ActualWidth <= main.NotesTools.ActualWidth + 1),
+                            "The toolbar did not fit in three equal columns.");
+                        var retranscribe = main.RecordingTranscriptButton;
+                        Check(main.AudioReplayBar.IsAncestorOf(retranscribe) && retranscribe.IsVisible == !notes
+                            && (notes || (retranscribe.IsEnabled && main.AudioSlider.ActualWidth >= 80 && main.AudioDeleteBtn.IsVisible)),
+                            $"Retranscribe playback layout: notes={notes}, visible={retranscribe.IsVisible}, enabled={retranscribe.IsEnabled}, "
+                            + $"bar={main.AudioReplayBar.Visibility}, slider={main.AudioSlider.ActualWidth:F0}, meeting={main.TitleBox.Text}.");
                     }
                 }
                 Check(Width() == 290, $"Default sidebar width: {Width()}.");
@@ -107,13 +116,13 @@ public static partial class Snapshot
                 Check(main.TodoBadgeText.Text == "99+" && main.TodoButton.IsVisible, "The synthetic pending count did not reach the sidebar.");
                 var count = TodoCenter.Collect(model.Store).Count(t => !t.Done);
                 Check(AutomationProperties.GetName(main.TodoButton).Contains(L.F("{0} 项待完成", count)), "The accessible pending count was lost.");
-                CheckTools(columns: 2);
+                CheckTools();
                 Save(main, folder, "records-layout-narrow", keepOpen: true);
                 main.ShowTab(notes: false);
                 Save(main, folder, "records-layout-narrow-transcript", keepOpen: true);
                 main.Width = Math.Max(main.MinWidth + 440, 1320 * Math.Max(1, zoom));
                 main.UpdateLayout();
-                CheckTools(columns: 4);
+                CheckTools();
                 Save(main, folder, "records-layout-wide", keepOpen: true);
                 main.ShowTab(notes: false);
                 Save(main, folder, "records-layout-wide-transcript", keepOpen: true);
@@ -187,7 +196,7 @@ public static partial class Snapshot
             }
             finally { dialog.Close(); }
             File.WriteAllText(Path.Combine(folder, "records-layout-verification.txt"),
-                $"PASS ({L.Language}, {zoom:P0}): routed keyboard and native splitter drag; canceled drag; disk width; shrink clamp; restoration on widening and reopen; aligned sidebar rows; equal-width 2/4-column tools on both detail tabs; 120+ pending task badge and accessible full count; full project tooltip; long title and explanation with three deletion actions.");
+                $"PASS ({L.Language}, {zoom:P0}): routed keyboard and native splitter drag; canceled drag; disk width; shrink clamp; restoration on widening and reopen; aligned sidebar rows; three equal-width tools with narrow wrapping and a transcript-only retranscribe action; 120+ pending task badge and accessible full count; full project tooltip; long title and explanation with three deletion actions.");
         }
         finally
         {

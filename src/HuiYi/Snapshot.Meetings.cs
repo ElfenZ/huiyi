@@ -2,11 +2,107 @@ using HuiYi.Localization;
 using HuiYi.Speech;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace HuiYi.App;
 
 public static partial class Snapshot
 {
+    private static void VerifyMeetingMultiSelection(AppModel model, string folder)
+    {
+        var store = model.Store;
+        var first = store.CreateGroup("多选演示甲");
+        var hidden = store.CreateGroup("多选演示折叠组");
+        var last = store.CreateGroup("多选演示乙");
+        string Add(SessionGroup group, string name)
+        {
+            var now = DateTime.UtcNow;
+            var id = store.Import(new Session { Id = "multi-" + Guid.NewGuid().ToString("N"), Title = name,
+                StartedAt = now.AddMinutes(-5), EndedAt = now.AddMinutes(-4), Lines = [new() { Src = name }] });
+            store.MoveToGroup(id, group.Id);
+            return id;
+        }
+        var a = Add(first, "多选演示：甲");
+        var b = Add(last, "多选演示：乙");
+        var folded = Add(hidden, "多选演示：折叠会议");
+        var live = store.Begin(first.Id).Id;
+        var main = new MainWindow(model);
+        try
+        {
+            Prepare(main);
+            IEnumerable<SessionGroupNode> Groups() => main.SessionList.Items.OfType<SessionGroupNode>();
+            IEnumerable<SessionRow> Rows() => Groups().SelectMany(g => g.Children);
+            SessionRow Row(string id) => Rows().Single(r => r.Id == id);
+            void Selected(params string[] expected) => SyncCheck(expected.ToHashSet().SetEquals(Rows().Where(r => r.IsMultiSelected).Select(r => r.Id)),
+                "Meeting multiselection did not match the expected IDs.");
+            void Click(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+            ContextMenu Batch()
+            {
+                var menu = new ContextMenu();
+                SyncCheck(main.PopulateTreeMenu(menu, Row(a)), "No batch context menu.");
+                SyncCheck(menu.Items.Count == 4 && menu.Items[0] is MenuItem { IsEnabled: false } heading
+                    && Equals(heading.Header, L.F("已选 {0} 场", 2))
+                    && Equals(((MenuItem)menu.Items[3]).Header, L.F("合并已选的 {0} 场会议…", 2)), "Batch actions or count did not match.");
+                return menu;
+            }
+            Groups().Single(g => g.Id == "").IsExpanded = false;
+            Groups().Single(g => g.Id == hidden.Id).IsExpanded = false;
+            var single = new ContextMenu();
+            main.PopulateTreeMenu(single, Row(a));
+            var detail = main.TitleBox.Text;
+            SyncCheck(main.ApplyMeetingSelection(Row(b), ModifierKeys.Control), "Ctrl-click did not claim the row.");
+            Selected(a, b);
+            main.ApplyMeetingSelection(Row(b), ModifierKeys.Control);
+            Selected(a);
+            main.ApplyMeetingSelection(Row(a), ModifierKeys.Shift);
+            Selected(a, b);
+            main.ApplyMeetingSelection(Row(live), ModifierKeys.Control);
+            Selected(a, b);
+            SyncCheck(main.TitleBox.Text == detail && !Row(folded).IsMultiSelected, "Multiselect switched the details or included a folded row.");
+            main.UpdateLayout();
+            Descendants(main.SessionList).OfType<TreeViewItem>().Single(item => ReferenceEquals(item.DataContext, Row(b))).BringIntoView();
+            Save(main, folder, "records-multiselect", keepOpen: true);
+            SyncCheck(!main.ApplyMeetingSelection(Row(a), ModifierKeys.None), "Ordinary click was intercepted.");
+            Selected();
+            main.ApplyMeetingSelection(Row(b), ModifierKeys.Control);
+            var escape = new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            main.RaiseEvent(escape);
+            Selected();
+            SyncCheck(escape.Handled, "Escape was not handled.");
+            main.ApplyMeetingSelection(Row(b), ModifierKeys.Control);
+            var move = (MenuItem)Batch().Items[1];
+            Click(move.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock label && label.Text == last.Name));
+            SyncCheck(store.GroupOf(a) == last.Id && store.GroupOf(b) == last.Id && Groups().Single(g => g.Id == last.Id).Count == 2,
+                "Batch move did not update the store and displayed group count.");
+            Selected(a, b);
+            Click((MenuItem)Batch().Items[2]);
+            SyncCheck(store.IsArchived(a) && store.IsArchived(b) && !Rows().Any(r => r.Id == a || r.Id == b), "Batch archive did not update the active list.");
+            Selected();
+            main.MergeModeBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            main.UpdateLayout();
+            var row = Row(folded);
+            Groups().Single(g => g.Id == hidden.Id).IsExpanded = true;
+            main.UpdateLayout();
+            SyncCheck(!main.ApplyMeetingSelection(row, ModifierKeys.Control) && row.CheckVisibility == Visibility.Visible
+                && Row(live).CheckVisibility == Visibility.Collapsed, "Multiselect interfered with merge-mode checkboxes.");
+            var checkbox = Descendants(main.SessionList).OfType<CheckBox>().Single(c => ReferenceEquals(c.DataContext, row));
+            checkbox.IsChecked = true;
+            checkbox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            SyncCheck(row.IsChecked && main.MergeCountText.Text == L.F("已选 {0} 场", 1), "Existing merge checkbox did not update its count.");
+            File.WriteAllText(Path.Combine(folder, "records-multiselect-verification.txt"),
+                "PASS: Ctrl toggle, Shift across expanded groups, folded and live exclusion, details unchanged, plain click, Escape, batch menu/count, move/list counts, archive/list pruning, and existing merge checkbox.");
+        }
+        finally
+        {
+            main.Close();
+            store.End();
+            foreach (var id in new[] { a, b, folded }) store.Delete(id);
+            foreach (var group in new[] { first, hidden, last }) store.DeleteGroup(group.Id);
+        }
+    }
+
     private static async Task VerifyMeetingMergeUi(AppModel model, string folder)
     {
         var sessions = model.Store.All.Where(s => s.EndedAt != null && s.Lines.Count > 0).Take(2).ToArray();

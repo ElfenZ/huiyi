@@ -115,6 +115,30 @@ public sealed partial class SessionStore
         next.Sessions[sessionId] = entry with { Archived = archived };
     });
 
+    public void MoveToGroup(IEnumerable<string> sessionIds, string? groupId) => ChangeOrganization(next =>
+    {
+        groupId = string.IsNullOrEmpty(groupId) ? null : groupId;
+        if (groupId != null) RequireGroup(next, groupId);
+        foreach (var id in sessionIds)
+        {
+            RequireSession(id);
+            RequireNotLive(id);
+            var entry = next.Sessions.GetValueOrDefault(id) ?? new();
+            next.Sessions[id] = entry with { GroupId = groupId };
+        }
+    });
+
+    public void SetArchived(IEnumerable<string> sessionIds, bool archived) => ChangeOrganization(next =>
+    {
+        foreach (var id in sessionIds)
+        {
+            RequireSession(id);
+            RequireNotLive(id);
+            var entry = next.Sessions.GetValueOrDefault(id) ?? new();
+            next.Sessions[id] = entry with { Archived = archived };
+        }
+    });
+
     private void RequireNotLive(string sessionId)
     {
         if (sessionId == LiveId) throw new InvalidOperationException("The live meeting cannot change groups.");

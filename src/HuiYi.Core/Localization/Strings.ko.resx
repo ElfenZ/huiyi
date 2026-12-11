@@ -5429,4 +5429,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="ffmpeg 无法提取音轨。请确认文件可播放并含有音轨。" xml:space="preserve">
     <value>ffmpeg가 오디오를 추출하지 못했습니다. 파일을 재생할 수 있고 오디오 트랙이 있는지 확인하세요.</value>
   </data>
+  <data name="已移动 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 이동했습니다</value>
+  </data>
+  <data name="已归档 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 보관했습니다</value>
+  </data>
+  <data name="已恢复 {0} 场会议" xml:space="preserve">
+    <value>회의 {0}개를 복원했습니다</value>
+  </data>
 </root>

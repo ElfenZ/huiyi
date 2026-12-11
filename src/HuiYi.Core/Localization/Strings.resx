@@ -5429,4 +5429,13 @@
   <data name="ffmpeg 无法提取音轨。请确认文件可播放并含有音轨。" xml:space="preserve">
     <value>ffmpeg 无法提取音轨。请确认文件可播放并含有音轨。</value>
   </data>
+  <data name="已移动 {0} 场会议" xml:space="preserve">
+    <value>已移动 {0} 场会议</value>
+  </data>
+  <data name="已归档 {0} 场会议" xml:space="preserve">
+    <value>已归档 {0} 场会议</value>
+  </data>
+  <data name="已恢复 {0} 场会议" xml:space="preserve">
+    <value>已恢复 {0} 场会议</value>
+  </data>
 </root>

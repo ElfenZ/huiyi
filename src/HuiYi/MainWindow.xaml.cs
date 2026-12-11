@@ -323,6 +323,7 @@ public partial class MainWindow : Window
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
+        ClearMultiSelection();
         searchTimer.Stop();
         if (SearchBox.Text.Trim().Length == 0) RefreshList();
         else searchTimer.Start();
@@ -885,8 +886,17 @@ public partial class MainWindow : Window
         Grid.SetRow(NotesTools, compact ? 1 : 0);
         Grid.SetColumn(NotesTools, compact ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
-        NotesTools.Columns = compact ? 2 : 4;
+        NotesTools.Columns = e.NewSize.Width < 480 ? 2 : 3;
         NotesTools.Margin = compact ? new Thickness(-4, 8, -4, 0) : new Thickness(8, 0, -4, 0);
+    }
+
+    private void AudioReplayBar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 460;
+        Grid.SetRow(AudioSlider, compact ? 1 : 0);
+        Grid.SetColumn(AudioSlider, compact ? 0 : 2);
+        Grid.SetColumnSpan(AudioSlider, compact ? 5 : 1);
+        AudioSlider.Margin = compact ? new Thickness(0, 8, 0, 0) : default;
     }
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();
@@ -1127,7 +1137,6 @@ public partial class MainWindow : Window
         currentAudioPath = path;
         foreach (var line in lines) line.CanReplay = path != null;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
-        AudioFileActions.Visibility = AudioReplayBar.Visibility;
         AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {
