@@ -361,6 +361,9 @@ Recognized as </value>
   <data name="共享屏幕时，对对方隐藏实时面板和字幕" xml:space="preserve">
     <value>Hide the live panel and subtitles from others when sharing your screen</value>
   </data>
+  <data name="共享屏幕时对方看不到面板和字幕" xml:space="preserve">
+    <value>Hide the panel and subtitles from others when sharing your screen</value>
+  </data>
   <data name="关注重点" xml:space="preserve">
     <value>Focus</value>
   </data>
@@ -783,6 +786,9 @@ Recognized as </value>
   </data>
   <data name="打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。" xml:space="preserve">
     <value>When on, only you can see these windows. They are hidden from screenshots, recordings, and screen sharing and labeled “Hidden from others”. Off by default, allowing normal screenshots.</value>
+  </data>
+  <data name="开启后，截图、录屏和共享画面里都没有它们，窗口上会标「对方看不到」。关闭时可正常截图。" xml:space="preserve">
+    <value>When on, they don’t appear in screenshots, recordings, or screen sharing, and are labeled “Hidden from others”. When off, screenshots work normally.</value>
   </data>
   <data name="打开实时面板" xml:space="preserve">
     <value>Open live panel</value>
@@ -1638,8 +1644,8 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="默认" xml:space="preserve">
     <value>Default</value>
   </data>
-  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或托盘菜单里随时打开。" xml:space="preserve">
-    <value>Off by default, showing only the original text. Enable anytime from the top right of the live panel or the tray menu during a meeting.</value>
+  <data name="默认只显示原文。开会时可在面板右上角或托盘菜单随时打开。" xml:space="preserve">
+    <value>Shows only the original text by default. Turn it on anytime from the top right of the panel or the tray menu during a meeting.</value>
   </data>
   <data name="默认模板" xml:space="preserve">
     <value>Default template</value>
@@ -3741,6 +3747,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="删除截图" xml:space="preserve">
     <value>Delete screenshot</value>
   </data>
+  <data name="截图删除后无法恢复。" xml:space="preserve">
+    <value>A deleted screenshot cannot be restored.</value>
+  </data>
   <data name="点击查看大图" xml:space="preserve">
     <value>Click to view full size</value>
   </data>
@@ -3896,6 +3905,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   </data>
   <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
     <value>Adjust overall opacity of the live panel and floating subtitles so you can see slides or video behind them.</value>
+  </data>
+  <data name="两个窗口一起生效，调低可以透出背后的演示或会议画面。" xml:space="preserve">
+    <value>Applies to both windows. Lower it to see slides or the meeting behind them.</value>
   </data>
   <data name="调整窗口透明度" xml:space="preserve">
     <value>Adjust window opacity</value>

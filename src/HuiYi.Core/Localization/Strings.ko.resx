@@ -361,6 +361,9 @@
   <data name="共享屏幕时，对对方隐藏实时面板和字幕" xml:space="preserve">
     <value>화면 공유 시 상대방에게 실시간 패널과 자막 숨기기</value>
   </data>
+  <data name="共享屏幕时对方看不到面板和字幕" xml:space="preserve">
+    <value>화면 공유 시 상대방에게 패널과 자막 숨기기</value>
+  </data>
   <data name="关注重点" xml:space="preserve">
     <value>중점 사항</value>
   </data>
@@ -783,6 +786,9 @@
   </data>
   <data name="打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。" xml:space="preserve">
     <value>켜면 스크린샷, 화면 녹화와 화면 공유에서 숨겨지고 나에게만 보입니다. 창에는 ‘상대방에게 숨김’이 표시됩니다. 기본적으로 꺼져 있어 정상적으로 캡처할 수 있습니다.</value>
+  </data>
+  <data name="开启后，截图、录屏和共享画面里都没有它们，窗口上会标「对方看不到」。关闭时可正常截图。" xml:space="preserve">
+    <value>켜면 스크린샷, 화면 녹화, 화면 공유에 나타나지 않고 창에 ‘상대방에게 숨김’이 표시됩니다. 끄면 정상적으로 캡처할 수 있습니다.</value>
   </data>
   <data name="打开实时面板" xml:space="preserve">
     <value>실시간 패널 열기</value>
@@ -1638,8 +1644,8 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="默认" xml:space="preserve">
     <value>기본값</value>
   </data>
-  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或托盘菜单里随时打开。" xml:space="preserve">
-    <value>기본적으로 꺼져 있어 원문만 표시합니다. 회의 중에도 실시간 패널 오른쪽 위나 트레이 메뉴에서 언제든 켤 수 있습니다.</value>
+  <data name="默认只显示原文。开会时可在面板右上角或托盘菜单随时打开。" xml:space="preserve">
+    <value>기본적으로 원문만 표시합니다. 회의 중 패널 오른쪽 위나 트레이 메뉴에서 언제든 켤 수 있습니다.</value>
   </data>
   <data name="默认模板" xml:space="preserve">
     <value>기본 템플릿</value>
@@ -3741,6 +3747,9 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="删除截图" xml:space="preserve">
     <value>스크린샷 삭제</value>
   </data>
+  <data name="截图删除后无法恢复。" xml:space="preserve">
+    <value>삭제한 스크린샷은 복구할 수 없습니다.</value>
+  </data>
   <data name="点击查看大图" xml:space="preserve">
     <value>클릭하여 크게 보기</value>
   </data>
@@ -3896,6 +3905,9 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
     <value>실시간 패널과 플로팅 자막의 전체 불투명도를 조절해 뒤의 발표나 회의 화면을 함께 볼 수 있습니다.</value>
+  </data>
+  <data name="两个窗口一起生效，调低可以透出背后的演示或会议画面。" xml:space="preserve">
+    <value>두 창에 함께 적용됩니다. 낮추면 뒤의 발표나 회의 화면이 비쳐 보입니다.</value>
   </data>
   <data name="调整窗口透明度" xml:space="preserve">
     <value>창 투명도 조절</value>

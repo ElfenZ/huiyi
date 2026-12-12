@@ -94,7 +94,7 @@ public partial class SetupWindow : Window
             var dot = new Border
             {
                 Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 10, 0),
-                Background = current ? Theme.Primary : done ? Theme.OnAir : Theme.NightRaised,
+                Background = current ? DesktopTheme.Brush("PrimaryFill") : done ? Theme.OnAir : Theme.NightRaised,
                 Child = new TextBlock
                 {
                     Text = done && !current ? "✓" : (i + 1).ToString(), Foreground = Brushes.White, FontSize = DesktopType.Caption,

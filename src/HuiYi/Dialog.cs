@@ -79,13 +79,13 @@ public sealed class Dialog : Window
         var heading = new TextBlock
         {
             Text = title, FontSize = DesktopType.Heading * scale, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x35)),
+            Foreground = Theme.Ink,
         };
         text.Children.Add(heading);
         var description = new TextBlock
         {
             Text = message, FontSize = (safeDefault ? DesktopType.Label : DesktopType.Detail) * scale, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 21 * scale,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x5A, 0x5F, 0x6B)),
+            Foreground = Theme.Grey,
         };
         text.Children.Add(description);
 
@@ -186,8 +186,8 @@ public sealed class Dialog : Window
         }
         Content = new Border
         {
-            Background = Brushes.White, CornerRadius = new CornerRadius(12), Padding = new Thickness(22, 20, 22, 18), Margin = new Thickness(16),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xE3, 0xE6, 0xEE)), BorderThickness = new Thickness(1),
+            Background = Theme.Surface, CornerRadius = new CornerRadius(12), Padding = new Thickness(22, 20, 22, 18), Margin = new Thickness(16),
+            BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
             Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.18, Color = Color.FromRgb(0x1B, 0x14, 0x60) },
             Child = body,
         };

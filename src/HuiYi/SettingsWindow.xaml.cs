@@ -45,7 +45,7 @@ public partial class SettingsWindow : Window
         InterfaceScaleEditor.Use(ReadingScale.Interface, model.SetInterfaceScale);
         var opacityPct = Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100);
         OpacitySlider.Value = opacityPct;
-        UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
+        OpacityValue.Text = $"{OpacitySlider.Value:0}%";
         TranslateOn.IsChecked = s.TranslationOn;
         VoicesOn.IsChecked = s.SpeakerVoices;
         RedoOn.IsChecked = s.RedoSpeakers;
@@ -313,7 +313,7 @@ public partial class SettingsWindow : Window
     {
         syncingSubtitleSize = true;
         FontSlider.Value = model.SubtitleSize;
-        UiText.Set(FontText, "Text", () => L.F("悬浮字幕字号  {0:0}", model.SubtitleSize));
+        FontValue.Text = $"{model.SubtitleSize:0}";
         syncingSubtitleSize = false;
     }
 
@@ -330,8 +330,8 @@ public partial class SettingsWindow : Window
 
     private void Opacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (OpacityText == null) return;
-        UiText.Set(OpacityText, "Text", () => L.F("窗口不透明度  {0:0}%", OpacitySlider.Value));
+        if (OpacityValue == null) return;
+        OpacityValue.Text = $"{OpacitySlider.Value:0}%";
         if (loading) return;
         model.Settings.OverlayOpacity = AppSettings.ClampOpacity(OpacitySlider.Value / 100.0);
         model.SaveSettings();
@@ -367,10 +367,9 @@ public partial class SettingsWindow : Window
             Icon = Icons.Mark(64, false),
         };
 
-        var chipBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEC, 0xEE, 0xFC));
-        var chipBorder = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0xDA, 0xFA));
-        var chipInk = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x36, 0x40, 0xA8));
-        chipBg.Freeze(); chipBorder.Freeze(); chipInk.Freeze();
+        var chipBg = DesktopTheme.Brush("PrimarySoft");
+        var chipBorder = DesktopTheme.Brush("Line");
+        var chipInk = DesktopTheme.Brush("Primary");
 
         var root = new DockPanel { Margin = new Thickness(20, 16, 20, 16) };
 

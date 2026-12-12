@@ -11,7 +11,7 @@ internal sealed partial class AsrModelLibrary : StackPanel
     private readonly bool setup;
     private readonly StackPanel local = new();
     private readonly StackPanel remote = new();
-    internal TabControl? LibraryTabs { get; }
+    internal SegPages? LibraryTabs { get; }
     private readonly Dictionary<string, (Expander Row, TextBlock State, AsrRouteForm Form)> providers = new();
     private CancellationTokenSource? download;
     private AsrModel? downloading;
@@ -30,7 +30,7 @@ internal sealed partial class AsrModelLibrary : StackPanel
     {
         this.model = model;
         this.setup = setup;
-        Children.Add(Text("模型库", DesktopType.Label, strong: true));
+        if (setup) Children.Add(Text("模型库", DesktopType.Label, strong: true));
         var localPage = new StackPanel();
         localPage.Children.Add(local);
         if (localPreferences != null) localPage.Children.Add(localPreferences);
@@ -43,14 +43,16 @@ internal sealed partial class AsrModelLibrary : StackPanel
         }
         else
         {
-            LibraryTabs = new TabControl
-            {
-                Background = System.Windows.Media.Brushes.Transparent,
-                BorderThickness = new(0), Padding = new(0),
-            };
-            LibraryTabs.Items.Add(Page("本机", localPage));
-            LibraryTabs.Items.Add(Page("远程", remote));
+            LibraryTabs = new SegPages();
+            LibraryTabs.Add("本机", localPage);
+            LibraryTabs.Add("远程", remote);
             LibraryTabs.SelectedIndex = 0;
+            var header = new DockPanel { Margin = new(0, 0, 0, 4) };
+            DockPanel.SetDock(LibraryTabs.Rail, Dock.Right);
+            header.Children.Add(LibraryTabs.Rail);
+            header.Children.Add(Text("模型库", DesktopType.Label, strong: true));
+            header.Children[1].SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            Children.Add(header);
             Children.Add(LibraryTabs);
         }
         string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
@@ -85,16 +87,6 @@ internal sealed partial class AsrModelLibrary : StackPanel
     {
         FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
     }, ("Text", () => L.T(key)));
-
-    private static TabItem Page(string key, FrameworkElement content)
-    {
-        content.Margin = new(0, 5, 0, 0);
-        return UiText.Bind(new TabItem
-        {
-            Style = (Style)Application.Current.FindResource("PageTab"),
-            FontSize = DesktopType.Label, Content = content,
-        }, ("Header", () => L.T(key)));
-    }
 
     private static TextBlock Section(string key)
     {

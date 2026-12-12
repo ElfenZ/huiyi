@@ -412,8 +412,8 @@ public partial class MainWindow : Window
         stack.Children.Add(actions);
         return new Border
         {
-            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xF5, 0xF0)),
-            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xC6, 0xB3)),
+            Background = DesktopTheme.Brush("WarningBack"),
+            BorderBrush = DesktopTheme.Brush("WarningLine"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 10, 14, 10),
@@ -1217,12 +1217,14 @@ public partial class MainWindow : Window
             var sid = session.Id;
             delBtn.Click += (_, _) =>
             {
+                if (!Dialog.Confirm(this, L.T("删除截图"), L.T("截图删除后无法恢复。"), L.T("删除"), danger: true)) return;
                 model.Store.RemoveSnapshot(sid, snapId);
                 ShowDetail(sid, keepTab: true);
             };
             DockPanel.SetDock(delBtn, Dock.Right);
             meta.Children.Add(delBtn);
 
+            TextBlock? visionError = null;
             if (string.IsNullOrWhiteSpace(snap.Caption) && model.Ai.HasKey)
             {
                 var visionBtn = new Button
@@ -1234,13 +1236,28 @@ public partial class MainWindow : Window
                     Padding = new Thickness(6, 0, 6, 0),
                     Margin = new Thickness(0, 0, 2, 0),
                 };
+                visionError = new TextBlock
+                {
+                    Text = L.T("当前模型暂不支持识图，请换用支持视觉的模型"),
+                    FontSize = DesktopType.Detail,
+                    Foreground = DesktopTheme.Brush("PaperWarning"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0),
+                    Visibility = Visibility.Collapsed,
+                };
+                var errorText = visionError;
                 visionBtn.Click += async (_, _) =>
                 {
                     visionBtn.IsEnabled = false;
+                    errorText.Visibility = Visibility.Collapsed;
                     visionBtn.Content = L.T("识图中…");
                     var ok = await model.DescribeSnapshotAsync(sid, snapId);
-                    if (!ok) model.Say(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
-                    ShowDetail(sid, keepTab: true);
+                    if (ok) { ShowDetail(sid, keepTab: true); return; }
+                    // Stay on the card: say what happened where the button was, and let the user try again.
+                    model.Say(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
+                    errorText.Visibility = Visibility.Visible;
+                    visionBtn.Content = L.T("AI 识图");
+                    visionBtn.IsEnabled = true;
                 };
                 DockPanel.SetDock(visionBtn, Dock.Right);
                 meta.Children.Add(visionBtn);
@@ -1255,6 +1272,7 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
             });
             stack.Children.Add(meta);
+            if (visionError != null) stack.Children.Add(visionError);
 
             if (!string.IsNullOrWhiteSpace(snap.Caption))
             {

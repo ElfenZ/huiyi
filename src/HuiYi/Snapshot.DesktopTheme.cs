@@ -186,7 +186,7 @@ public static partial class Snapshot
         Check(subs.SourceText.FontSize == 44 && subs.SourceText.Text == source && subs.QuickFontSlider.Value == 44 && subs.QuickFontValue.Text == "44",
             "Settings slider updates the on-screen original and quick value without a new subtitle");
         subs.QuickFontSlider.Value = 30;
-        Check(subs.SourceText.FontSize == 30 && subs.SourceText.Text == source && settings.FontSlider.Value == 30 && settings.FontText.Text.Contains("30"),
+        Check(subs.SourceText.FontSize == 30 && subs.SourceText.Text == source && settings.FontSlider.Value == 30 && settings.FontValue.Text == "30",
             "Quick slider updates the on-screen original and settings value without a new subtitle");
         model.SetTranslation(true);
         Check(subs.SourceText.FontSize < 30 && subs.TranslationText.Text == translation && subs.SourceText.Text == source,

@@ -183,6 +183,9 @@ public static partial class Snapshot
                 "Deleting the selected service did not reset the translation source or show feedback");
             settings.MachineFallbackHint.BringIntoView();
             Save(settings, folder, "settings-translation-fallback", keepOpen: true);
+        settings.Capturable.BringIntoView();
+        settings.UpdateLayout();
+        Save(settings, folder, "settings-display", keepOpen: true);
             settings.SpeakerDisplayBox.BringIntoView();
             var speakerDisplay = settings.SpeakerDisplayBox.SelectedIndex;
             settings.SpeakerDisplayBox.SelectedIndex = 2;

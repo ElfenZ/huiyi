@@ -25,14 +25,14 @@ public sealed class ReadingScaleEditor : StackPanel
 
     internal Slider Slider => slider;
     internal Button ResetButton { get; }
+    private readonly TextBlock title = new() { FontSize = DesktopType.Label, TextWrapping = TextWrapping.Wrap };
+    private readonly DockPanel controls = new() { Margin = new(0, 5, 0, 0) };
 
     public ReadingScaleEditor()
     {
-        var title = new TextBlock { FontSize = DesktopType.Label, TextWrapping = TextWrapping.Wrap };
         title.SetBinding(TextBlock.TextProperty, new Binding(nameof(Label)) { Source = this });
         slider.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(Label)) { Source = this });
         Children.Add(title);
-        var controls = new DockPanel { Margin = new(0, 5, 0, 0) };
         var reset = ResetButton = UiText.Bind(new Button
         {
             Style = (Style)Application.Current.FindResource("Btn"), FontSize = DesktopType.Label,
@@ -68,6 +68,49 @@ public sealed class ReadingScaleEditor : StackPanel
     }
 
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(nameof(Label), typeof(string), typeof(ReadingScaleEditor));
+
+    // Compact: 标签 | 滑块 | 数值 on one row, no reset; value column is shared across rows (Grid.IsSharedSizeScope).
+    public static readonly DependencyProperty CompactProperty = DependencyProperty.Register(nameof(Compact), typeof(bool), typeof(ReadingScaleEditor),
+        new PropertyMetadata(false, (d, _) => ((ReadingScaleEditor)d).Relayout()));
+
+    public bool Compact
+    {
+        get => (bool)GetValue(CompactProperty);
+        set => SetValue(CompactProperty, value);
+    }
+
+    private void Relayout()
+    {
+        Children.Clear();
+        controls.Children.Clear();
+        if (!Compact)
+        {
+            Children.Add(title);
+            DockPanel.SetDock(ResetButton, Dock.Right);
+            DockPanel.SetDock(percent, Dock.Right);
+            controls.Children.Add(ResetButton);
+            controls.Children.Add(percent);
+            controls.Children.Add(slider);
+            Children.Add(controls);
+            return;
+        }
+        var row = new Grid { Margin = new(0, 6, 0, 6) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SliderValue" });
+        title.VerticalAlignment = VerticalAlignment.Center;
+        slider.Width = 190;
+        percent.MinWidth = 48;
+        percent.TextAlignment = TextAlignment.Right;
+        percent.Margin = new(12, 0, 0, 0);
+        percent.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        Grid.SetColumn(slider, 1);
+        Grid.SetColumn(percent, 2);
+        row.Children.Add(title);
+        row.Children.Add(slider);
+        row.Children.Add(percent);
+        Children.Add(row);
+    }
 
     public string Label
     {

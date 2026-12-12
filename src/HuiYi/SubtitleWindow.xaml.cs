@@ -74,9 +74,9 @@ public partial class SubtitleWindow : Window
 
     private static readonly System.Windows.Media.Brush MicOffBrush = MakeFrozen(0xFF, 0x6B, 0x78);
     private static readonly System.Windows.Media.Brush LiveDotBrush = MakeFrozen(0x22, 0xB0, 0x7D);
-    private static readonly System.Windows.Media.Brush BadgeDefaultBg = MakeFrozen(0x25, 0x29, 0x39);
-    private static readonly System.Windows.Media.Brush BadgeDefaultBorder = MakeFrozen(0x3A, 0x3F, 0x55);
-    private static readonly System.Windows.Media.Brush BadgeDefaultText = MakeFrozen(0xE8, 0xEA, 0xF2);
+    private static System.Windows.Media.Brush BadgeDefaultBg => DesktopTheme.Brush("OverlayPill");
+    private static System.Windows.Media.Brush BadgeDefaultBorder => DesktopTheme.Brush("PanelLine");
+    private static System.Windows.Media.Brush BadgeDefaultText => DesktopTheme.Brush("NightText");
 
     private static System.Windows.Media.Brush MakeFrozen(byte r, byte g, byte b)
     {

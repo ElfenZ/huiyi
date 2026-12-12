@@ -126,7 +126,7 @@ public class DesktopFontSizeTests
         ("NotesWindow.xaml", "TextBlock", "", "24"),
         ("SubtitleWindow.xaml", "TextBlock", "", "13"),
         ("SubtitleWindow.xaml", "TextBlock", "", "12"),
-        ("SubtitleWindow.xaml", "TextBlock", "", "12.5"),
+        ("SubtitleWindow.xaml", "TextBlock", "", "13"),
         ("SubtitleWindow.xaml", "TextBlock", "", "13"),
         ("SubtitleWindow.xaml", "TextBlock", "", "12"),
         // Display design-time defaults, replaced by RefreshSize when the subtitle opens.

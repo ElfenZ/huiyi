@@ -85,6 +85,8 @@ public partial class App : Application
         };
         Model = new AppModel(preview: snapshot);
         RefreshDesktopTheme();
+        // Developer switch for --snapshot: render every window in the night palette (never saved).
+        if (snapshot && e.Args.Contains("--dark")) DesktopTheme.Apply(DesktopThemeMode.Dark, windowsDark: false);
         if (!snapshot) Microsoft.Win32.SystemEvents.UserPreferenceChanged += WindowsPreferenceChanged;
         Model.StateChanged += UpdateTray;
         Model.Toast += ShowToast;

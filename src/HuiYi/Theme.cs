@@ -5,18 +5,20 @@ using System.Windows.Media;
 
 namespace HuiYi.App;
 
-/// The same colours as App.xaml, for code-built views.
+/// The same colours as App.xaml, for code-built views. The ones the desktop palette knows (DesktopTheme) are
+/// live: they follow day / night, so a window built in code needs no theme code of its own.
 public static class Theme
 {
-    public static readonly Brush Ink = Frozen(0x1E, 0x22, 0x35);
-    public static readonly Brush Primary = Frozen(0x4F, 0x5B, 0xD5);
-    public static readonly Brush PrimarySoft = Frozen(0xEC, 0xEE, 0xFC);
+    public static Brush Ink => DesktopTheme.Brush("Ink");
+    public static Brush Primary => DesktopTheme.Brush("Primary");
+    public static Brush PrimarySoft => DesktopTheme.Brush("PrimarySoft");
     public static readonly Brush OnAir = Frozen(0x22, 0xB0, 0x7D);
     public static readonly Brush Warn = Frozen(0xD9, 0x82, 0x2B);
-    public static readonly Brush Grey = Frozen(0x64, 0x6B, 0x80);
-    public static readonly Brush Grey2 = Frozen(0x9A, 0xA1, 0xB2);
-    public static readonly Brush Line = Frozen(0xE3, 0xE6, 0xEE);
-    public static readonly Brush Surface = Frozen(0xFF, 0xFF, 0xFF);
+    public static Brush Grey => DesktopTheme.Brush("Muted");
+    public static Brush Grey2 => DesktopTheme.Brush("Faint");
+    public static Brush Line => DesktopTheme.Brush("Line");
+    public static Brush Surface => DesktopTheme.Brush("Surface");
+    // The fixed dark of the first-run band: it stays dark in day and night, so these do not follow the palette.
     public static readonly Brush NightText = Frozen(0xE8, 0xEA, 0xF2);
     public static readonly Brush NightMuted = Frozen(0x8E, 0x94, 0xA8);
     public static readonly Brush NightRaised = Frozen(0x25, 0x29, 0x39);
@@ -35,8 +37,8 @@ public static class Theme
         Frozen(0x88, 0x56, 0x13), Frozen(0x16, 0x6C, 0x79), Frozen(0x99, 0x3C, 0x68),
     ];
 
-    public static readonly Brush PaperWarning = Frozen(0x88, 0x56, 0x13);
-    public static readonly Brush PaperSuccess = Frozen(0x1C, 0x72, 0x59);
+    public static Brush PaperWarning => DesktopTheme.Brush("PaperWarning");
+    public static Brush PaperSuccess => DesktopTheme.Brush("PaperSuccess");
     public static Brush SpeakerOnPaper(int number) => PaperSpeakers[(number - 1) % PaperSpeakers.Length];
     public static Brush Speaker(int number) => Speakers[(number - 1) % Speakers.Length];
 

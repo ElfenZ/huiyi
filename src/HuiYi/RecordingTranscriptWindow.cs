@@ -109,7 +109,7 @@ internal sealed class RecordingTranscriptWindow : Window
         DockPanel.SetDock(title, Dock.Top);
         panel.Children.Add(title);
         body = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            FontSize = DesktopType.Body, VerticalContentAlignment = VerticalAlignment.Top, Padding = new(10), Background = Brushes.White, BorderBrush = Theme.Line };
+            FontSize = DesktopType.Body, VerticalContentAlignment = VerticalAlignment.Top, Padding = new(10), Background = Theme.Surface, BorderBrush = Theme.Line };
         panel.Children.Add(body);
         return panel;
     }

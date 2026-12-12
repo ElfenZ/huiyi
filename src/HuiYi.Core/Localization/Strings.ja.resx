@@ -361,6 +361,9 @@
   <data name="共享屏幕时，对对方隐藏实时面板和字幕" xml:space="preserve">
     <value>画面共有時にライブパネルと字幕を相手に見せない</value>
   </data>
+  <data name="共享屏幕时对方看不到面板和字幕" xml:space="preserve">
+    <value>画面共有時にパネルと字幕を相手に見せない</value>
+  </data>
   <data name="关注重点" xml:space="preserve">
     <value>重視する点</value>
   </data>
@@ -783,6 +786,9 @@
   </data>
   <data name="打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。" xml:space="preserve">
     <value>オンにするとスクリーンショット・画面録画・画面共有に映らず、自分だけに見えます。ウィンドウには「相手には非表示」と表示されます。既定はオフで、通常どおり撮影できます。</value>
+  </data>
+  <data name="开启后，截图、录屏和共享画面里都没有它们，窗口上会标「对方看不到」。关闭时可正常截图。" xml:space="preserve">
+    <value>オンにするとスクリーンショット・画面録画・画面共有に映らず、ウィンドウに「相手には非表示」と表示されます。オフのときは通常どおり撮影できます。</value>
   </data>
   <data name="打开实时面板" xml:space="preserve">
     <value>ライブパネルを開く</value>
@@ -1638,8 +1644,8 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="默认" xml:space="preserve">
     <value>既定</value>
   </data>
-  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或托盘菜单里随时打开。" xml:space="preserve">
-    <value>既定ではオフで、原文だけを表示します。会議中でもライブパネル右上やトレイメニューからいつでもオンにできます。</value>
+  <data name="默认只显示原文。开会时可在面板右上角或托盘菜单随时打开。" xml:space="preserve">
+    <value>既定では原文だけを表示します。会議中はパネル右上かトレイメニューからいつでもオンにできます。</value>
   </data>
   <data name="默认模板" xml:space="preserve">
     <value>既定のテンプレート</value>
@@ -3741,6 +3747,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="删除截图" xml:space="preserve">
     <value>スクリーンショットを削除</value>
   </data>
+  <data name="截图删除后无法恢复。" xml:space="preserve">
+    <value>削除したスクリーンショットは元に戻せません。</value>
+  </data>
   <data name="点击查看大图" xml:space="preserve">
     <value>クリックして拡大表示</value>
   </data>
@@ -3896,6 +3905,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
     <value>ライブパネルとフローティング字幕の不透明度を調整し、背後の資料や会議画面を見やすくします。</value>
+  </data>
+  <data name="两个窗口一起生效，调低可以透出背后的演示或会议画面。" xml:space="preserve">
+    <value>2つのウィンドウに同時に反映されます。下げると背後の資料や会議画面が透けて見えます。</value>
   </data>
   <data name="调整窗口透明度" xml:space="preserve">
     <value>ウィンドウの透明度を調整</value>

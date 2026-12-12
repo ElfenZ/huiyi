@@ -31,8 +31,8 @@ internal sealed class DeliveImportWindow : Window
         var json = new OpenFileDialog { Filter = "JSON (*.json)|*.json" };
         var folder = new OpenFolderDialog();
         var start = new Button { Style = (Style)FindResource("PrimaryBtn"), Padding = new(14, 7, 14, 7), IsEnabled = false };
-        var importAsr = new Button { Style = (Style)FindResource("Btn"), Padding = new(14, 7, 14, 7), IsEnabled = false };
-        var close = new Button { Style = (Style)FindResource("Btn"), Padding = new(14, 7, 14, 7), Margin = new(8, 0, 0, 0) };
+        var importAsr = new Button { Style = (Style)FindResource("Btn"), Padding = new(14, 7, 14, 7), Margin = new(0, 0, 8, 0), IsEnabled = false };
+        var close = new Button { Style = (Style)FindResource("Btn"), Padding = new(14, 7, 14, 7), Margin = new(0, 0, 8, 0), IsCancel = true };
         Button Picker(string key, Func<string?> pick)
         {
             var row = new DockPanel { Margin = new(0, 6, 0, 0) };
@@ -57,9 +57,9 @@ internal sealed class DeliveImportWindow : Window
         panel.Children.Add(status);
         panel.Children.Add(progress);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 18, 0, 0) };
+        buttons.Children.Add(close);
         buttons.Children.Add(importAsr);
         buttons.Children.Add(start);
-        buttons.Children.Add(close);
         panel.Children.Add(buttons);
         UiText.Set(start, nameof(ContentControl.Content), () => L.T("开始导入"));
         UiText.Set(close, nameof(ContentControl.Content), () => L.T("关闭"));

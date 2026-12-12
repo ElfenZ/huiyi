@@ -223,7 +223,7 @@
                                                         </ToggleButton.Template>
                                                     </ToggleButton>
                                                     <ContentPresenter Grid.Column="1" ContentSource="Header" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                                                    <Button Grid.Column="2" Content="⋯" FontSize="17" Foreground="{DynamicResource Faint}" Style="{StaticResource GhostBtn}" Padding="1" Width="23" VerticalAlignment="Center" Click="TreeMenu_Click" ToolTip="{local:Loc Key='更多操作'}" AutomationProperties.Name="{local:Loc Key='更多操作'}"/>
+                                                    <Button Grid.Column="2" Content="⋯" FontSize="17" Foreground="{DynamicResource Faint}" Style="{StaticResource GhostBtn}" Padding="1" Width="26" VerticalAlignment="Center" Click="TreeMenu_Click" ToolTip="{local:Loc Key='更多操作'}" AutomationProperties.Name="{local:Loc Key='更多操作'}"/>
                                                 </Grid>
                                             </Border>
                                             <ItemsPresenter x:Name="children" Margin="28,0,0,0"/>
@@ -434,7 +434,7 @@
                                         <TextBlock x:Name="UserNotesPlaceholder" Text="{local:Loc Key='随手记下你的重点、结论或待确认问题，AI 生成纪要时会优先纳入…'}"
                                                    Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}" LineHeight="20" TextWrapping="Wrap" IsHitTestVisible="False"
                                                    Margin="30,1,4,0" VerticalAlignment="Top"/>
-                                        <TextBox x:Name="UserNotesBox" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="#4F5BD5"
+                                        <TextBox x:Name="UserNotesBox" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Primary}"
                                                  AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                                  MinHeight="24" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="30,0,4,0" FontSize="{x:Static local:DesktopType.Body}"
                                                  TextChanged="UserNotes_TextChanged" GotKeyboardFocus="UserNotes_GotFocus" LostFocus="UserNotes_LostFocus"/>
@@ -513,7 +513,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid x:Name="lineRow" Background="Transparent" Margin="20,0,20,14" LayoutTransform="{StaticResource ReadingTransform}">
+                                        <Grid x:Name="lineRow" Background="Transparent" Margin="20,0,20,14">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="106"/>
                                                 <ColumnDefinition Width="*"/>
@@ -580,10 +580,10 @@
                                                 <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Body}" Margin="0,3,0,0"
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>
-                                            <Border x:Name="editLineBtn" Grid.Column="2" CornerRadius="4" Padding="5,2" Margin="8,-2,0,0"
+                                            <Border x:Name="editLineBtn" Grid.Column="2" CornerRadius="4" Padding="5,2" MinWidth="28" MinHeight="26" Margin="8,-2,0,0"
                                                     Background="Transparent" VerticalAlignment="Top" Cursor="Hand" Opacity="0"
                                                     ToolTip="{local:Loc Key='编辑逐字稿'}" MouseLeftButtonUp="EditLine_Click">
-                                                <TextBlock x:Name="editLineGlyph" Text="✎" Foreground="{DynamicResource Faint}" FontSize="13" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="editLineGlyph" Text="✎" Foreground="{DynamicResource Faint}" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                             </Border>
                                         </Grid>
                                         <DataTemplate.Triggers>

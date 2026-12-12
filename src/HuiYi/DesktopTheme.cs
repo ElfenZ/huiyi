@@ -5,7 +5,9 @@ using System.Windows.Media;
 
 namespace HuiYi.App;
 
-/// Only records, settings and the two live overlays opt into this palette.
+/// The desktop day / night palette. It is applied app-wide (see Apply), so every window follows it through
+/// DynamicResource or the live brushes of `Theme`; the fixed-dark surfaces (live panel, subtitles, first-run
+/// band) pick their own keys.
 internal static class DesktopTheme
 {
     private static readonly ResourceDictionary Resources = new();
@@ -103,6 +105,10 @@ internal static class DesktopTheme
             Resources.Add(SystemColors.WindowTextBrushKey, Brush("Ink"));
             Resources.Add(SystemColors.GrayTextBrushKey, Brush("Muted"));
             Resources.Add(SystemColors.HighlightBrushKey, Brush("PrimaryFill"));
+            // App-wide, not per window: every window reads these through DynamicResource, so a dialog needs no
+            // opt-in. The brushes are bound to the live colours above and follow later day / night switches.
+            if (Application.Current is { } app)
+                foreach (System.Collections.DictionaryEntry entry in Resources) app.Resources[entry.Key] = entry.Value;
         }
         dark = next;
     }

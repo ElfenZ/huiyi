@@ -60,7 +60,7 @@
                                 <CheckBox x:Name="TranslateOn" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="Changed" Unchecked="Changed"/>
                                 <TextBlock Text="{local:Loc Key='翻译字幕'}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <TextBlock Style="{StaticResource DesktopHelper}" Text="{local:Loc Key='默认关闭，只显示原文。开会时也可以在实时面板右上角或托盘菜单里随时打开。'}"/>
+                            <TextBlock Style="{StaticResource DesktopHelper}" Text="{local:Loc Key='默认只显示原文。开会时可在面板右上角或托盘菜单随时打开。'}"/>
                             <DockPanel Style="{StaticResource Row}" Margin="0,10,0,0">
                                 <ComboBox x:Name="TargetBox" DockPanel.Dock="Right" SelectionChanged="Changed"/>
                                 <TextBlock Text="{local:Loc Key='译成'}" VerticalAlignment="Center"/>
@@ -83,7 +83,7 @@
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">
-                        <StackPanel>
+                        <StackPanel Grid.IsSharedSizeScope="True">
                             <TextBlock Text="{local:Loc Key='显示'}" Style="{StaticResource DesktopSectionLabel}"/>
                             <DockPanel Style="{StaticResource Row}">
                                 <Border DockPanel.Dock="Right" Background="{DynamicResource NightRaised}" CornerRadius="5" Padding="2">
@@ -94,20 +94,32 @@
                                 </Border>
                                 <TextBlock Text="{local:Loc Key='收听时打开'}" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <Slider x:Name="FontSlider" DockPanel.Dock="Right" Width="190" Minimum="16" Maximum="72" TickFrequency="2"
-                                        IsSnapToTickEnabled="True" ValueChanged="Font_Changed"/>
+                            <Grid Margin="0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SliderValue"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="FontText" Text="{local:Loc Key='悬浮字幕字号'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <local:ReadingScaleEditor x:Name="LiveScaleEditor" Margin="0,8,0,0" Label="{local:Loc Key='实时面板文字大小'}"/>
-                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
-                                <Slider x:Name="OpacitySlider" DockPanel.Dock="Right" Width="190" Minimum="35" Maximum="100" TickFrequency="5"
-                                        IsSnapToTickEnabled="True" ValueChanged="Opacity_Changed"/>
+                                <Slider x:Name="FontSlider" Grid.Column="1" Width="190" VerticalAlignment="Center" Minimum="16" Maximum="72" TickFrequency="2" SmallChange="2" LargeChange="4"
+                                        IsSnapToTickEnabled="True" ValueChanged="Font_Changed" AutomationProperties.Name="{local:Loc Key='悬浮字幕字号'}"/>
+                                <TextBlock x:Name="FontValue" Grid.Column="2" MinWidth="48" Margin="12,0,0,0" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                            </Grid>
+                            <local:ReadingScaleEditor x:Name="LiveScaleEditor" Compact="True" Label="{local:Loc Key='实时面板文字大小'}"/>
+                            <Grid Margin="0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SliderValue"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="OpacityText" Text="{local:Loc Key='窗口不透明度'}" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。'}"/>
-                            <CheckBox x:Name="Capturable" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='共享屏幕时，对对方隐藏实时面板和字幕'}" Margin="0,8,0,0" Checked="Changed" Unchecked="Changed"/>
-                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。'}"/>
+                                <Slider x:Name="OpacitySlider" Grid.Column="1" Width="190" VerticalAlignment="Center" Minimum="35" Maximum="100" TickFrequency="5" SmallChange="5" LargeChange="10"
+                                        IsSnapToTickEnabled="True" ValueChanged="Opacity_Changed" AutomationProperties.Name="{local:Loc Key='窗口不透明度'}"/>
+                                <TextBlock x:Name="OpacityValue" Grid.Column="2" MinWidth="48" Margin="12,0,0,0" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='两个窗口一起生效，调低可以透出背后的演示或会议画面。'}"/>
+                            <CheckBox x:Name="Capturable" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='共享屏幕时对方看不到面板和字幕'}" Margin="0,8,0,0" Checked="Changed" Unchecked="Changed"/>
+                            <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap" Text="{local:Loc Key='开启后，截图、录屏和共享画面里都没有它们，窗口上会标「对方看不到」。关闭时可正常截图。'}"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">

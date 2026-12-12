@@ -391,6 +391,9 @@
   <data name="共享屏幕时，对对方隐藏实时面板和字幕" xml:space="preserve">
     <value>共享屏幕時，對對方隱藏實時面板和字幕</value>
   </data>
+  <data name="共享屏幕时对方看不到面板和字幕" xml:space="preserve">
+    <value>共享屏幕時對方看不到面板和字幕</value>
+  </data>
   <data name="关注重点" xml:space="preserve">
     <value>關注重點</value>
   </data>
@@ -825,6 +828,9 @@
   </data>
   <data name="打开后截图、录屏和屏幕共享里都看不到它们，只有你自己看得到（窗口上会标「对方看不到」）。默认关闭，可以正常截图。" xml:space="preserve">
     <value>打開后截圖、錄屏和屏幕共享里都看不到它們，只有你自己看得到（窗口上會標「對方看不到」）。默認關閉，可以正常截圖。</value>
+  </data>
+  <data name="开启后，截图、录屏和共享画面里都没有它们，窗口上会标「对方看不到」。关闭时可正常截图。" xml:space="preserve">
+    <value>開啟後，截圖、錄屏和共享畫面裡都沒有它們，窗口上會標「對方看不到」。關閉時可正常截圖。</value>
   </data>
   <data name="打开实时面板" xml:space="preserve">
     <value>打開實時面板</value>
@@ -1776,8 +1782,8 @@
   <data name="默认" xml:space="preserve">
     <value>默認</value>
   </data>
-  <data name="默认关闭，只显示原文。开会时也可以在实时面板右上角或托盘菜单里随时打开。" xml:space="preserve">
-    <value>默認關閉，只顯示原文。開會時也可以在實時面板右上角或托盤菜單里隨時打開。</value>
+  <data name="默认只显示原文。开会时可在面板右上角或托盘菜单随时打开。" xml:space="preserve">
+    <value>默認只顯示原文。開會時可在面板右上角或托盤菜單隨時打開。</value>
   </data>
   <data name="默认模板" xml:space="preserve">
     <value>默認模板</value>
@@ -3741,6 +3747,9 @@
   <data name="删除截图" xml:space="preserve">
     <value>刪除截圖</value>
   </data>
+  <data name="截图删除后无法恢复。" xml:space="preserve">
+    <value>截圖刪除後無法恢復。</value>
+  </data>
   <data name="点击查看大图" xml:space="preserve">
     <value>點擊檢視大圖</value>
   </data>
@@ -3896,6 +3905,9 @@
   </data>
   <data name="调整实时面板和悬浮字幕的整体不透明度，方便透视查看背后的演示或会议画面。" xml:space="preserve">
     <value>調整即時面板與懸浮字幕的整體不透明度，方便透視查看背後的簡報或會議畫面。</value>
+  </data>
+  <data name="两个窗口一起生效，调低可以透出背后的演示或会议画面。" xml:space="preserve">
+    <value>兩個視窗一起生效，調低可以透出背後的簡報或會議畫面。</value>
   </data>
   <data name="调整窗口透明度" xml:space="preserve">
     <value>調整視窗透明度</value>
