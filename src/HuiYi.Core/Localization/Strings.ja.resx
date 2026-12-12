@@ -583,6 +583,56 @@
   <data name="安装位置" xml:space="preserve">
     <value>インストール先</value>
   </data>
+  <data name="会译正在运行，安装前需要先关闭它（正在记录的会议会被中断）。&#10;&#10;现在关闭并继续吗？" xml:space="preserve">
+    <value>インストールするには会訳を終了する必要があります。記録中の会議は中断されます。
+
+会訳を終了して続行しますか？</value>
+  </data>
+  <data name="安装位置已被文件占用。请选择其他文件夹。" xml:space="preserve">
+    <value>この場所にはファイルがあります。別のフォルダーを選択してください。</value>
+  </data>
+  <data name="此文件夹不为空，且无法确认为会译的安装目录。请选择空文件夹，以免覆盖其他文件。" xml:space="preserve">
+    <value>このフォルダーにはファイルがあり、会訳のインストール先として確認できません。他のファイルを上書きしないよう、空のフォルダーを選択してください。</value>
+  </data>
+  <data name="此位置与安装日志目录重叠。请选择其他安装位置。" xml:space="preserve">
+    <value>この場所はインストールログのフォルダーと重なっています。別の場所を選択してください。</value>
+  </data>
+  <data name="另一个会译安装程序正在运行。请等待它完成后重试。" xml:space="preserve">
+    <value>別の会訳インストーラーが実行中です。完了してから再試行してください。</value>
+  </data>
+  <data name="无法确认卸载清理是否完成。请稍后重试，或重启 Windows 后再安装。" xml:space="preserve">
+    <value>アンインストール後のクリーンアップが完了したか確認できません。しばらく待つか、Windows を再起動してから再試行してください。</value>
+  </data>
+  <data name="该目录的卸载清理尚未完成。请稍后重试。" xml:space="preserve">
+    <value>このフォルダーのアンインストール後のクリーンアップが続いています。しばらく待ってから再試行してください。</value>
+  </data>
+  <data name="正在等待安装目录就绪…" xml:space="preserve">
+    <value>インストール先の準備を待っています…</value>
+  </data>
+  <data name="这些安装目录中的进程还未退出：{0}。请关闭它们后重试。" xml:space="preserve">
+    <value>インストール先で次のプログラムが実行中です：{0}。終了してから再試行してください。</value>
+  </data>
+  <data name="安装目录仍在变化。请等待卸载完成后重试。" xml:space="preserve">
+    <value>インストール先がまだ変更されています。アンインストールが完了してから再試行してください。</value>
+  </data>
+  <data name="安装后缺少文件：{0}。" xml:space="preserve">
+    <value>インストール後にファイルが見つかりません：{0}。</value>
+  </data>
+  <data name="无法读取有效的安装版本清单：{0}。" xml:space="preserve">
+    <value>有効なインストールバージョン情報を読み取れません：{0}。</value>
+  </data>
+  <data name="安装版本不匹配：应为 {0}，实际为 {1}。" xml:space="preserve">
+    <value>インストールされたバージョンが一致しません。期待値：{0}、実際：{1}。</value>
+  </data>
+  <data name="安装日志：{0}" xml:space="preserve">
+    <value>インストールログ：{0}</value>
+  </data>
+  <data name="安装已取消，未替换现有程序。" xml:space="preserve">
+    <value>インストールがキャンセルされました。既存のプログラムは置き換えられていません。</value>
+  </data>
+  <data name="无法替换原安装目录。请关闭会译和占用该目录的程序，然后重试。" xml:space="preserve">
+    <value>インストール先を置き換えられません。会訳とそのフォルダーを使用しているプログラムを終了してから再試行してください。</value>
+  </data>
   <data name="安装包不完整（缺少程序文件），请重新下载。" xml:space="preserve">
     <value>インストールパッケージにプログラムファイルが不足しています。再ダウンロードしてください。</value>
   </data>

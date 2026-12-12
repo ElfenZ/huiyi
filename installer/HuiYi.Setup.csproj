@@ -19,6 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Management" />
     <Compile Include="..\src\HuiYi.Core\Localization\L.cs" Link="Localization\L.cs" />
     <EmbeddedResource Include="..\src\HuiYi.Core\Localization\Strings*.resx" Link="Localization\%(Filename)%(Extension)">
       <WithCulture>false</WithCulture>

@@ -616,6 +616,56 @@
   <data name="安装位置" xml:space="preserve">
     <value>安裝位置</value>
   </data>
+  <data name="会译正在运行，安装前需要先关闭它（正在记录的会议会被中断）。&#10;&#10;现在关闭并继续吗？" xml:space="preserve">
+    <value>會譯正在執行，安裝前需要先關閉它（正在記錄的會議會中斷）。
+
+現在關閉並繼續嗎？</value>
+  </data>
+  <data name="安装位置已被文件占用。请选择其他文件夹。" xml:space="preserve">
+    <value>安裝位置已被檔案占用。請選擇其他資料夾。</value>
+  </data>
+  <data name="此文件夹不为空，且无法确认为会译的安装目录。请选择空文件夹，以免覆盖其他文件。" xml:space="preserve">
+    <value>此資料夾不是空的，且無法確認為會譯的安裝資料夾。請選擇空資料夾，以免覆寫其他檔案。</value>
+  </data>
+  <data name="此位置与安装日志目录重叠。请选择其他安装位置。" xml:space="preserve">
+    <value>此位置與安裝記錄資料夾重疊。請選擇其他安裝位置。</value>
+  </data>
+  <data name="另一个会译安装程序正在运行。请等待它完成后重试。" xml:space="preserve">
+    <value>另一個會譯安裝程式正在執行。請等候完成後再試。</value>
+  </data>
+  <data name="无法确认卸载清理是否完成。请稍后重试，或重启 Windows 后再安装。" xml:space="preserve">
+    <value>無法確認解除安裝是否已清理完成。請稍後再試，或重新啟動 Windows 後再安裝。</value>
+  </data>
+  <data name="该目录的卸载清理尚未完成。请稍后重试。" xml:space="preserve">
+    <value>此資料夾的解除安裝清理尚未完成。請稍後再試。</value>
+  </data>
+  <data name="正在等待安装目录就绪…" xml:space="preserve">
+    <value>正在等待安裝資料夾就緒…</value>
+  </data>
+  <data name="这些安装目录中的进程还未退出：{0}。请关闭它们后重试。" xml:space="preserve">
+    <value>安裝資料夾中的這些程式仍在執行：{0}。請關閉後再試。</value>
+  </data>
+  <data name="安装目录仍在变化。请等待卸载完成后重试。" xml:space="preserve">
+    <value>安裝資料夾仍在變動。請等候解除安裝完成後再試。</value>
+  </data>
+  <data name="安装后缺少文件：{0}。" xml:space="preserve">
+    <value>安裝後缺少檔案：{0}。</value>
+  </data>
+  <data name="无法读取有效的安装版本清单：{0}。" xml:space="preserve">
+    <value>無法讀取有效的安裝版本資訊：{0}。</value>
+  </data>
+  <data name="安装版本不匹配：应为 {0}，实际为 {1}。" xml:space="preserve">
+    <value>安裝版本不符：應為 {0}，實際為 {1}。</value>
+  </data>
+  <data name="安装日志：{0}" xml:space="preserve">
+    <value>安裝記錄：{0}</value>
+  </data>
+  <data name="安装已取消，未替换现有程序。" xml:space="preserve">
+    <value>安裝已取消，未取代現有程式。</value>
+  </data>
+  <data name="无法替换原安装目录。请关闭会译和占用该目录的程序，然后重试。" xml:space="preserve">
+    <value>無法取代原安裝資料夾。請關閉會譯與使用該資料夾的程式，再試一次。</value>
+  </data>
   <data name="安装包不完整（缺少程序文件），请重新下载。" xml:space="preserve">
     <value>安裝包不完整（缺少程序文件），請重新下載。</value>
   </data>

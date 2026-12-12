@@ -583,6 +583,56 @@ Recognized as </value>
   <data name="安装位置" xml:space="preserve">
     <value>Install location</value>
   </data>
+  <data name="会译正在运行，安装前需要先关闭它（正在记录的会议会被中断）。&#10;&#10;现在关闭并继续吗？" xml:space="preserve">
+    <value>HuiYi needs to close before installation. Any meeting in progress will stop.
+
+Close HuiYi and continue?</value>
+  </data>
+  <data name="安装位置已被文件占用。请选择其他文件夹。" xml:space="preserve">
+    <value>A file already occupies this location. Choose another folder.</value>
+  </data>
+  <data name="此文件夹不为空，且无法确认为会译的安装目录。请选择空文件夹，以免覆盖其他文件。" xml:space="preserve">
+    <value>This folder contains files and is not a recognized HuiYi installation. Choose an empty folder to avoid overwriting other files.</value>
+  </data>
+  <data name="此位置与安装日志目录重叠。请选择其他安装位置。" xml:space="preserve">
+    <value>This location overlaps the installation log folder. Choose another location.</value>
+  </data>
+  <data name="另一个会译安装程序正在运行。请等待它完成后重试。" xml:space="preserve">
+    <value>Another HuiYi installer is running. Wait for it to finish and try again.</value>
+  </data>
+  <data name="无法确认卸载清理是否完成。请稍后重试，或重启 Windows 后再安装。" xml:space="preserve">
+    <value>Could not check whether uninstall cleanup is complete. Try again later or restart Windows before installing.</value>
+  </data>
+  <data name="该目录的卸载清理尚未完成。请稍后重试。" xml:space="preserve">
+    <value>Uninstall cleanup is still running for this folder. Try again shortly.</value>
+  </data>
+  <data name="正在等待安装目录就绪…" xml:space="preserve">
+    <value>Waiting for the installation folder to be ready…</value>
+  </data>
+  <data name="这些安装目录中的进程还未退出：{0}。请关闭它们后重试。" xml:space="preserve">
+    <value>These programs are still running from the installation folder: {0}. Close them and try again.</value>
+  </data>
+  <data name="安装目录仍在变化。请等待卸载完成后重试。" xml:space="preserve">
+    <value>The installation folder is still changing. Wait for the uninstall to finish, then try again.</value>
+  </data>
+  <data name="安装后缺少文件：{0}。" xml:space="preserve">
+    <value>Files missing after installation: {0}.</value>
+  </data>
+  <data name="无法读取有效的安装版本清单：{0}。" xml:space="preserve">
+    <value>Could not read a valid installation version manifest: {0}.</value>
+  </data>
+  <data name="安装版本不匹配：应为 {0}，实际为 {1}。" xml:space="preserve">
+    <value>Installed version does not match: expected {0}, found {1}.</value>
+  </data>
+  <data name="安装日志：{0}" xml:space="preserve">
+    <value>Installation log: {0}</value>
+  </data>
+  <data name="安装已取消，未替换现有程序。" xml:space="preserve">
+    <value>Installation was canceled. No existing program was replaced.</value>
+  </data>
+  <data name="无法替换原安装目录。请关闭会译和占用该目录的程序，然后重试。" xml:space="preserve">
+    <value>Could not replace the installation folder. Close HuiYi and any programs using that folder, then try again.</value>
+  </data>
   <data name="安装包不完整（缺少程序文件），请重新下载。" xml:space="preserve">
     <value>The installer is incomplete and missing application files. Download it again.</value>
   </data>

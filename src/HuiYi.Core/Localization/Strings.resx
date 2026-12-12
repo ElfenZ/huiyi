@@ -616,6 +616,56 @@
   <data name="安装位置" xml:space="preserve">
     <value>安装位置</value>
   </data>
+  <data name="会译正在运行，安装前需要先关闭它（正在记录的会议会被中断）。&#10;&#10;现在关闭并继续吗？" xml:space="preserve">
+    <value>会译正在运行，安装前需要先关闭它（正在记录的会议会被中断）。
+
+现在关闭并继续吗？</value>
+  </data>
+  <data name="安装位置已被文件占用。请选择其他文件夹。" xml:space="preserve">
+    <value>安装位置已被文件占用。请选择其他文件夹。</value>
+  </data>
+  <data name="此文件夹不为空，且无法确认为会译的安装目录。请选择空文件夹，以免覆盖其他文件。" xml:space="preserve">
+    <value>此文件夹不为空，且无法确认为会译的安装目录。请选择空文件夹，以免覆盖其他文件。</value>
+  </data>
+  <data name="此位置与安装日志目录重叠。请选择其他安装位置。" xml:space="preserve">
+    <value>此位置与安装日志目录重叠。请选择其他安装位置。</value>
+  </data>
+  <data name="另一个会译安装程序正在运行。请等待它完成后重试。" xml:space="preserve">
+    <value>另一个会译安装程序正在运行。请等待它完成后重试。</value>
+  </data>
+  <data name="无法确认卸载清理是否完成。请稍后重试，或重启 Windows 后再安装。" xml:space="preserve">
+    <value>无法确认卸载清理是否完成。请稍后重试，或重启 Windows 后再安装。</value>
+  </data>
+  <data name="该目录的卸载清理尚未完成。请稍后重试。" xml:space="preserve">
+    <value>该目录的卸载清理尚未完成。请稍后重试。</value>
+  </data>
+  <data name="正在等待安装目录就绪…" xml:space="preserve">
+    <value>正在等待安装目录就绪…</value>
+  </data>
+  <data name="这些安装目录中的进程还未退出：{0}。请关闭它们后重试。" xml:space="preserve">
+    <value>这些安装目录中的进程还未退出：{0}。请关闭它们后重试。</value>
+  </data>
+  <data name="安装目录仍在变化。请等待卸载完成后重试。" xml:space="preserve">
+    <value>安装目录仍在变化。请等待卸载完成后重试。</value>
+  </data>
+  <data name="安装后缺少文件：{0}。" xml:space="preserve">
+    <value>安装后缺少文件：{0}。</value>
+  </data>
+  <data name="无法读取有效的安装版本清单：{0}。" xml:space="preserve">
+    <value>无法读取有效的安装版本清单：{0}。</value>
+  </data>
+  <data name="安装版本不匹配：应为 {0}，实际为 {1}。" xml:space="preserve">
+    <value>安装版本不匹配：应为 {0}，实际为 {1}。</value>
+  </data>
+  <data name="安装日志：{0}" xml:space="preserve">
+    <value>安装日志：{0}</value>
+  </data>
+  <data name="安装已取消，未替换现有程序。" xml:space="preserve">
+    <value>安装已取消，未替换现有程序。</value>
+  </data>
+  <data name="无法替换原安装目录。请关闭会译和占用该目录的程序，然后重试。" xml:space="preserve">
+    <value>无法替换原安装目录。请关闭会译和占用该目录的程序，然后重试。</value>
+  </data>
   <data name="安装包不完整（缺少程序文件），请重新下载。" xml:space="preserve">
     <value>安装包不完整（缺少程序文件），请重新下载。</value>
   </data>
