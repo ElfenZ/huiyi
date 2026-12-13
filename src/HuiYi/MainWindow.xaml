@@ -397,23 +397,6 @@
                                     Padding="10,5" Margin="0,0,8,0" Click="ResumeMeeting_Click" ToolTip="{local:Loc Key='继续此会议'}" Visibility="Collapsed"/>
                             <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="{DynamicResource Primary}" Background="{DynamicResource PrimarySoft}" BorderBrush="{DynamicResource Line}"
                                     FontSize="{x:Static local:DesktopType.Label}" MinHeight="32" Padding="12,5" Margin="0,0,8,0" Click="AskMeeting_Click" ToolTip="{local:Loc Key='针对本场或同分组会议向 AI 追问细节'}"/>
-                            <Button x:Name="TextSizeBtn" Style="{StaticResource GhostBtn}" Click="TextSizeBtn_Click" Margin="0,0,4,0" Padding="9,5"
-                                    ToolTip="{local:Loc Key='界面缩放'}" AutomationProperties.Name="{local:Loc Key='界面缩放'}">
-                                <TextBlock Text="Aa" FontSize="{x:Static local:DesktopType.Label}" FontWeight="SemiBold"/>
-                            </Button>
-                            <Popup x:Name="TextSizePopup" PlacementTarget="{Binding ElementName=TextSizeBtn}" Placement="Bottom"
-                                   StaysOpen="False" AllowsTransparency="True" HorizontalOffset="-110" VerticalOffset="4">
-                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12,9" Width="200">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,6">
-                                            <TextBlock x:Name="QuickTextSizeValue" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource Ink}" FontSize="{x:Static local:DesktopType.Label}" FontWeight="SemiBold"/>
-                                            <TextBlock Text="{local:Loc Key='界面缩放'}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Label}"/>
-                                        </DockPanel>
-                                        <Slider x:Name="QuickTextSizeSlider" Minimum="80" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True"
-                                                ValueChanged="QuickTextSize_Changed"/>
-                                    </StackPanel>
-                                </Border>
-                            </Popup>
                             <Button x:Name="ExportBtn" Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource Btn}" FontSize="{x:Static local:DesktopType.Label}"
                                     MinHeight="32" Padding="12,5" Click="Export_Click" ContextMenuOpening="Export_ContextMenuOpening">
                                 <Button.ContextMenu>
@@ -423,8 +406,16 @@
                         </WrapPanel>
                     </Grid>
                     <StackPanel Margin="0,4,0,12">
-                        <WrapPanel x:Name="MeetingFacts">
-                            <Grid>
+                        <Grid x:Name="MeetingFacts" SizeChanged="MeetingFacts_SizeChanged">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid x:Name="MeetingSummary" HorizontalAlignment="Left">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -437,17 +428,17 @@
                                 <CheckBox x:Name="MeetingTodos" Grid.Column="1" Style="{StaticResource MeetingTodoButton}" VerticalAlignment="Center"
                                           Margin="0,0,8,0" Visibility="Collapsed" Checked="MeetingTodos_Changed" Unchecked="MeetingTodos_Changed"/>
                             </Grid>
-                            <Border x:Name="SpeakersPanel" Visibility="Collapsed" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostBtn}" Padding="6,3" Click="Speakers_Click" ToolTip="{local:Loc Key='管理发言人'}" AutomationProperties.Name="{local:Loc Key='管理发言人'}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="SpeakersCount" FontSize="{DynamicResource DesktopType.Caption}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="SpeakersPreview" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}" MaxWidth="130" Margin="10,0,0,0"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                                        <TextBlock Text="⌄" Foreground="{DynamicResource Faint}" Margin="7,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </Border>
-                        </WrapPanel>
+                            <Button x:Name="SpeakersButton" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Style="{StaticResource GhostBtn}" Padding="6,3" Visibility="Collapsed" Click="Speakers_Click"
+                                    ToolTip="{local:Loc Key='管理发言人'}" AutomationProperties.HelpText="{local:Loc Key='管理发言人'}"
+                                    AutomationProperties.Name="{Binding Text, ElementName=SpeakersCount}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SpeakersCount" FontSize="{DynamicResource DesktopType.Caption}" Foreground="{DynamicResource Muted}"
+                                               TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                    <TextBlock Text="⌄" Foreground="{DynamicResource Faint}" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
                         <DockPanel x:Name="MeetingOrganization" Visibility="Collapsed" Margin="0,4,0,0">
                             <TextBlock x:Name="MeetingArchive" DockPanel.Dock="Right" Text="{local:Loc Key='已归档'}" Margin="8,0,0,0"
                                        Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Detail}"/>

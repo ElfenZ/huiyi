@@ -512,14 +512,9 @@ public partial class MainWindow : Window
 
     private void RenderSpeakers(Session session)
     {
-        var voices = SpeakerLabels.VoiceNumbers(session);
-        SpeakersPanel.Visibility = voices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", voices.Count));
-        var names = SpeakerLabels.Names(session);
-        var mode = model.SpeakerDisplayFor(session);
-        UiText.Set(SpeakersPreview, "Text", () => string.Join(" · ", voices.OrderBy(v => v.Value).Take(3)
-            .Select(v => SpeakerLabels.Format(v.Value, names.GetValueOrDefault(v.Value), mode, num => L.F("发言人 {0}", num))))
-            + (voices.Count > 3 ? $"  +{voices.Count - 3}" : ""));
+        var count = SpeakerLabels.VoiceNumbers(session).Count;
+        SpeakersButton.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", count));
     }
 
     private void Speakers_Click(object sender, RoutedEventArgs e)
@@ -1129,6 +1124,16 @@ public partial class MainWindow : Window
         Grid.SetColumn(MeetingTitleActions, compact ? 0 : 1);
         Grid.SetColumnSpan(MeetingTitleActions, compact ? 2 : 1);
         MeetingTitleActions.Margin = compact ? new Thickness(0, 5, 0, 2) : default;
+    }
+
+    private void MeetingFacts_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        // Give the date and participation control the full row at the minimum detail width.
+        var compact = e.NewSize.Width < 420;
+        Grid.SetColumnSpan(MeetingSummary, compact ? 2 : 1);
+        Grid.SetRow(SpeakersButton, compact ? 1 : 0);
+        SpeakersButton.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(8, 0, 0, 0);
     }
 
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)

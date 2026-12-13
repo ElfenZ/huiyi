@@ -25,11 +25,12 @@ public static partial class Snapshot
         var project = model.Store.CreateGroup(english
             ? "December Rollout · Regional Payments Migration, Partner Integration, Production Readiness, and Incident Response"
             : "十二月上线专项组 · 华东区域支付平台迁移、合作伙伴接口联调、生产就绪检查与故障应急预案");
+        var speakerNames = english ? new[] { "Maya Chen", "Sam Lee", "Iris Lin", "Alex Wong" } : new[] { "陈可", "李晓", "林清", "王逸" };
         var id = model.Store.Import(new Session
         {
             Id = "snapshot-records-layout", Title = title, StartedAt = DateTime.UtcNow.AddMinutes(-2), EndedAt = DateTime.UtcNow.AddMinutes(-1),
-            Lines = [new() { Id = "fixture", Src = title, Voice = 1 }],
-            VoiceNames = new() { ["1"] = english ? "Maya Chen" : "陈可" },
+            Lines = speakerNames.Select((_, i) => new TranscriptLine { Id = $"fixture-{i}", Src = title, Voice = i + 1 }).ToList(),
+            VoiceNames = speakerNames.Select((name, i) => (name, voice: (i + 1).ToString())).ToDictionary(x => x.voice, x => x.name),
             Notes = new()
             {
                 Summary = english ? "The team reviewed the rollout and confirmed the follow-up tasks." : "本场会议复核了十二月上线安排，并确认了后续待办。",
@@ -37,7 +38,7 @@ public static partial class Snapshot
             },
         });
         model.Store.MoveToGroup(id, project.Id);
-        var other = model.Store.All.First(s => s.Id != id && s.IncludeInTodoCenter != true).Id;
+        var other = model.Store.All.First(s => s.Id != id && s.IncludeInTodoCenter != true && SpeakerLabels.VoiceNumbers(s).Count == 0).Id;
         var baseCount = TodoCenter.CountIncludedPending(model.Store);
         var templateLayout = "";
         static void Check(bool condition, string failure)
@@ -110,6 +111,40 @@ public static partial class Snapshot
                 }
                 void SaveHeader(string name) => SaveElement(main.MeetingHeader, folder, name, main.Background,
                     ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
+                var speakers = main.SpeakersButton;
+                var speakersPeer = UIElementAutomationPeer.CreatePeerForElement(speakers);
+                void CheckSpeakers(bool compact)
+                {
+                    var expected = L.F("发言人 · {0} 人", speakerNames.Length);
+                    var labels = Descendants(speakers).OfType<TextBlock>().Select(text => text.Text);
+                    double Right(FrameworkElement el) => el.TranslatePoint(new Point(el.ActualWidth, 0), main.MeetingHeader).X;
+                    var buttonTop = speakers.TranslatePoint(new Point(), main.MeetingFacts).Y;
+                    Check(speakers.IsVisible && labels.SequenceEqual([expected, "⌄"]) && speakersPeer.GetName() == expected
+                        && speakers.Focusable && speakers.IsTabStop && speakers.FocusVisualStyle != null
+                        && main.SpeakersCount.TextWrapping == TextWrapping.NoWrap,
+                        "The speaker button must expose only the total and arrow, with a keyboard-accessible name.");
+                    var titleActions = main.MeetingTitleActions;
+                    Check(titleActions.Children.Cast<UIElement>().SequenceEqual(new UIElement[] { main.ResumeBtn, main.AskBtn, main.ExportBtn })
+                        && Math.Abs(main.ExportBtn.TranslatePoint(new Point(), main.MeetingHeader).X - Right(main.AskBtn) - 8) < 1,
+                        "Meeting title actions retained a shortcut or a gap between Ask AI and Export.");
+                    Check(Math.Abs(Right(speakers) - Right(main.HeaderToolbar)) < 1 && Math.Abs(Right(speakers) - Right(main.NotesBtn)) < 1
+                        && (compact || Math.Abs(Right(speakers) - Right(main.ExportBtn)) < 1)
+                        && (buttonTop >= main.MeetingSummary.ActualHeight) == compact,
+                        $"The speaker button lost its right aligned {(compact ? "separate row" : "metadata row")}.");
+                }
+                void CheckSpeakerManager(Action activate, bool capture = false)
+                {
+                    activate();
+                    main.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var manager = Application.Current.Windows.OfType<SpeakersWindow>().Single(window => window.Owner == main && window.IsVisible);
+                    try
+                    {
+                        var names = Elements<TextBox>(manager).Select(box => box.Text).ToArray();
+                        Check(manager.SessionId == id && speakerNames.All(names.Contains), "The speaker button did not open the named speakers for this meeting.");
+                        if (capture) Save(manager, folder, "records-speakers-manager", keepOpen: true);
+                    }
+                    finally { manager.Close(); }
+                }
                 var splitter = main.SidebarSplitter;
                 double Width() => main.SidebarColumn.ActualWidth;
                 void Arrow(Key key)
@@ -175,7 +210,7 @@ public static partial class Snapshot
                             && tools.All(tool => toolbarRange.Contains(Bounds(tool))),
                             "The tool cluster lost right alignment, compact widths, or its narrow reflow.");
                         var facts = main.MeetingFacts;
-                        var factElements = new FrameworkElement[] { main.MetaText, toggle, main.SpeakersPanel };
+                        var factElements = new FrameworkElement[] { main.MetaText, toggle, speakers };
                         var factBounds = factElements.Select(el => new Rect(el.TranslatePoint(new Point(), facts), el.RenderSize)).ToArray();
                         var factArea = new Rect(-1, -1, facts.ActualWidth + 2, facts.ActualHeight + 2);
                         var toggleText = Descendants(toggle).OfType<TextBlock>().Single();
@@ -213,6 +248,7 @@ public static partial class Snapshot
                     SaveHeader("records-todo-included-header");
                     SelectMeeting(other);
                     CheckToggle(added: false);
+                    Check(speakers.Visibility == Visibility.Collapsed, "A meeting without speakers showed a management button.");
                     SelectMeeting(id);
                     CheckToggle(added: true);
                     var warningSeen = false;
@@ -268,6 +304,18 @@ public static partial class Snapshot
                 Save(main, folder, "records-layout-narrow", keepOpen: true);
                 SaveHeader("records-layout-narrow-header");
                 CheckTools();
+                CheckSpeakers(compact: true);
+                SaveHeader("records-speakers-narrow-header");
+                CheckSpeakerManager(() =>
+                {
+                    foreach (var keyEvent in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                    {
+                        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(speakers), 0, Key.Space)
+                        { RoutedEvent = keyEvent };
+                        speakers.RaiseEvent(args);
+                        Check(args.Handled, $"Speaker button did not handle Space on {keyEvent.Name}.");
+                    }
+                });
                 var picker = main.TemplateBox;
                 var normalBody = main.NotesScroll.ViewportHeight;
                 var templateName = string.Concat(Enumerable.Repeat(english ? "Payment rollout readiness and incident follow-up · " : "支付上线准备、合作方联调与故障应急复核 · ", 40))[..503];
@@ -329,7 +377,10 @@ public static partial class Snapshot
                 main.Width = Math.Max(main.MinWidth + 440, 1320 * Math.Max(1, zoom));
                 main.UpdateLayout();
                 CheckTools();
+                CheckSpeakers(compact: false);
                 Save(main, folder, "records-layout-wide", keepOpen: true);
+                SaveHeader("records-speakers-wide-header");
+                CheckSpeakerManager(((IInvokeProvider)speakersPeer.GetPattern(PatternInterface.Invoke)!).Invoke, capture: true);
                 main.ShowTab(notes: false);
                 Save(main, folder, "records-layout-wide-transcript", keepOpen: true);
                 Check(Width() == 430, $"Widening did not recover the preferred width: {Width()}.");
@@ -372,6 +423,33 @@ public static partial class Snapshot
             {
                 Prepare(reopened);
                 Check(reopened.SidebarColumn.ActualWidth == 430, "Reopened sidebar did not use the saved width.");
+                var savedZoom = AppSettings.Load().ReadingScale;
+                var liveZoom = ReadingScale.Instance.Factor;
+                ReadingScale.Interface.Factor = savedZoom;
+                var settingsButton = Descendants(reopened).OfType<Button>().Single(button => AutomationProperties.GetName(button) == L.T("设置"));
+                settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var settings = Application.Current.Windows.OfType<SettingsWindow>().Single(window => window.IsVisible);
+                try
+                {
+                    settings.Pages.SelectedItem = settings.GeneralPage;
+                    Prepare(settings);
+                    var editor = settings.InterfaceScaleEditor;
+                    Check(editor.IsVisible && editor.Label == L.T("界面缩放") && Math.Abs(editor.Slider.Value / 100 - savedZoom) < 0.001,
+                        "Settings › General did not expose the saved interface scale.");
+                    var updatedZoom = savedZoom == 1.25 ? 1.15 : 1.25;
+                    editor.Slider.Value = updatedZoom * 100;
+                    await Task.Delay(240);
+                    reopened.UpdateLayout();
+                    Check(AppSettings.Load().ReadingScale == updatedZoom && ReadingScale.Instance.Factor == liveZoom
+                        && Math.Abs(((ScaleTransform)reopened.ZoomContent.LayoutTransform).ScaleX - updatedZoom) < 0.001,
+                        "The settings slider failed to apply and save interface zoom independently of the live panel.");
+                    Save(settings, folder, "records-settings-interface-scale", keepOpen: true);
+                }
+                finally
+                {
+                    settings.Close();
+                    model.SetInterfaceScale(savedZoom);
+                }
             }
             finally
             {
@@ -402,7 +480,7 @@ public static partial class Snapshot
             }
             finally { dialog.Close(); }
             File.WriteAllText(Path.Combine(folder, "records-layout-verification.txt"),
-                $"PASS ({L.Language}, {zoom:P0}): real WPF IToggleProvider.Toggle() and routed Space commit once per successful change; fresh SessionStore reload; refused UI Automation write rolled back with warning and no commit; meeting switch, notes and new-meeting preference isolation; sidebar count and archive exclusion; narrow metadata and right-aligned tools; transcript-only retranscribe; sidebar and long-title deletion regression.{templateLayout}");
+                $"PASS ({L.Language}, {zoom:P0}): real WPF IToggleProvider.Toggle() and routed Space commit once per successful change; fresh SessionStore reload; refused UI Automation write rolled back with warning and no commit; meeting switch, notes and new-meeting preference isolation; sidebar count and archive exclusion; narrow metadata and right-aligned tools; transcript-only retranscribe; sidebar and long-title deletion regression.\nScale: no Aa or extra spacing in title actions at either width; Settings › General shows the saved interface preference, applies a new zoom to the records window and persists it without changing live-panel scale.\nSpeakers: four named speakers, count and arrow only; aligned with Export and Regenerate Notes at wide width and right aligned on a separate row at minimum width; hidden for a meeting with no speakers. WPF Invoke and Space both opened the real management window with the four expected names.{templateLayout}");
         }
         finally
         {
