@@ -131,6 +131,7 @@ public partial class SettingsWindow : Window
         RenderVoices();
         RenderVoiceClone(reloadFields: true);
         InitRemoteAsrUi();
+        InitAsrScenes();
         RenderModels();
         InitSyncUi();
         loading = false;
@@ -1541,7 +1542,7 @@ public partial class SettingsWindow : Window
         if (!int.TryParse(TagOf(AsrThreadsBox), out var threads)) return;
         threads = AppSettings.ClampAsrThreads(threads);
         if (threads == AppSettings.ClampAsrThreads(model.Settings.AsrThreads)) return;
-        if (model.IsListening || model.Settings.UseRemoteAsr)
+        if (model.AsrBusy || AppSettings.AsrChoiceLocalModel(model.RealtimeChoice) == null)
         {
             if (model.IsListening) model.Say(L.T("结束当前会议后可切换或删除模型"));
             var was = loading;
@@ -1576,6 +1577,7 @@ public partial class SettingsWindow : Window
 
     private void RenderModels()
     {
+        RefreshAsrScenes();
         var active = model.ActiveAsrModel;
         var activeInfo = AsrModels.InfoOf(active);
         var useRemote = model.Settings.UseRemoteAsr;
@@ -1601,7 +1603,7 @@ public partial class SettingsWindow : Window
         AsrThreadsBox.IsEnabled = !busy && !useRemote && downloadingModel == null;
 
         AsrModelList.Children.Clear();
-        foreach (var info in AsrModels.All)
+        foreach (var info in AsrModels.WithQwen)
         {
             var isActive = info.Model == active;
             var installed = model.Models.IsReady(info.Model);

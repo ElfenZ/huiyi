@@ -55,6 +55,8 @@ public sealed partial class AppModel : ICliApp
         return Task.CompletedTask;
     }
 
+    Task<bool> ICliApp.StartListening(string? resumeSessionId) => StartListening(resumeSessionId);
+
     async Task<string> ICliApp.ImportMedia(string fileOrUrl, bool keepAudio, IProgress<double> progress, CancellationToken ct) =>
         await ImportMedia(fileOrUrl, IsLink(fileOrUrl), keepAudio, null, progress, ct);
 

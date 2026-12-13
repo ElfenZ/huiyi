@@ -57,6 +57,18 @@ public sealed partial class CloudSpeechTests
         Assert.Equal(TimeSpan.Zero, engine.PartialEvery);
     }
 
+    [Fact]
+    public void LegacyPaidDecoderRemainsAvailableForEchoAndTurnSplits()
+    {
+        using var remote = new RemoteAsrRecognizer(new RemoteAsrSettings());
+        using var free = new Local();
+        using var legacy = new ListenEngine(remote, new ModelStore());
+        using var windows = new ListenEngine(remote, new ModelStore(), echoRecognizer: free);
+        Assert.Same(remote, legacy.EchoRecognizer);
+        Assert.Same(free, windows.EchoRecognizer);
+        Assert.True(legacy.CanSplitTurns);
+    }
+
     [Theory]
     [InlineData(401, 1)]
     [InlineData(503, 2)]

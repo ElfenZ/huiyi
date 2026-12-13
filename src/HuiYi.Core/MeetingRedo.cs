@@ -278,7 +278,7 @@ public static class MeetingRedo
     /// hours is never held in memory whole. `step`: called before each line of each pass with how far
     /// it is (done, total); it may block, to make way for a meeting being heard.
     public static Plan Run(Func<double, double, float[]> slice, IReadOnlyList<TranscriptLine> lines, Func<float[], float[]?> embed,
-        Func<float[], Recognized> recognize, Action<int, int>? step = null)
+        Func<float[], Recognized>? recognize, Action<int, int>? step = null)
     {
         float[] Slice(double from, double to) => slice(from, to);
         var theirs = lines.Where(l => l.Speaker == "them" && l.End is { } e && e > l.T).ToList();
@@ -305,7 +305,7 @@ public static class MeetingRedo
             var end = l.End!.Value;
             var clip = Slice(start, end);
             IReadOnlyList<int> cuts = [];
-            if (clip.Length >= 2 * TurnFinder.MinSentence * Rate && voices.Known >= 2)
+            if (recognize != null && clip.Length >= 2 * TurnFinder.MinSentence * Rate && voices.Known >= 2)
                 cuts = finder.Points(clip, recognize(clip).SentenceEnds());
             if (cuts.Count == 0)
             {
@@ -319,7 +319,7 @@ public static class MeetingRedo
             for (var k = 0; k + 1 < edges.Count; k++)
             {
                 var piece = clip[edges[k]..edges[k + 1]];
-                var r = recognize(piece);
+                var r = recognize!(piece);
                 var text = HeardText.Clean(r.Text);
                 if (!text.Any(char.IsLetter)) continue;
                 list.Add((start + edges[k] / (double)Rate, start + edges[k + 1] / (double)Rate, text, r.Lang, Who(embed(piece))));

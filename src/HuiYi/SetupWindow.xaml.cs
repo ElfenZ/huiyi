@@ -145,7 +145,7 @@ public partial class SetupWindow : Window
     private void RenderModelChoices(AsrModel active)
     {
         SetupModelList.Children.Clear();
-        foreach (var info in AsrModels.All)
+        foreach (var info in AsrModels.WithQwen)
         {
             var selected = !selectingRemote && info.Model == active;
             var installed = model.Models.IsReady(info.Model);

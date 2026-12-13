@@ -10,7 +10,7 @@ public static class MediaImport
     /// cancellation, or empty recognition).
     public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
         ISpeechRecognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token,
-        string? saveAudioWavPath = null)
+        string? saveAudioWavPath = null, Func<SpeechVocabulary>? vocabulary = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();
@@ -62,7 +62,7 @@ public static class MediaImport
         };
         try
         {
-            engine.Start(source);
+            engine.Start(source, vocabulary);
             using var registration = token.Register(() => { source.Stop(); engine.CancelInput(); });
             await engine.Completion.ConfigureAwait(false);
         }
