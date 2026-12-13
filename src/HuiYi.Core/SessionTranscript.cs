@@ -200,7 +200,7 @@ public sealed partial class SessionStore
         lock (gate)
         {
             if (Get(expected.Id) is not { } s || !CurrentNotesInput(s, expected)) return false;
-            s.Notes = notes;
+            s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits);
             todoChanged = s.IncludeInTodoCenter == true;
             if (!notes.IsEmpty && s.LocalTranscript is { } revision)
                 s.LocalTranscript = revision with { NotesStale = false, NotesNames = null };

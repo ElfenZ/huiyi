@@ -3095,6 +3095,12 @@
   <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
     <value>雲端同步資料格式異常，請檢查同步目錄</value>
   </data>
+  <data name="服务器未提供可靠的同步版本标记（ETag），已停止同步以保护数据。" xml:space="preserve">
+    <value>伺服器未提供可靠的同步版本標記（ETag），已停止同步以保護資料。</value>
+  </data>
+  <data name="部分云端会议记录与同步清单不一致，已跳过；其他会议正常同步。请恢复云端记录后重试。" xml:space="preserve">
+    <value>部分雲端會議記錄與同步清單不符，已略過；其他會議照常同步。請還原雲端記錄後再試。</value>
+  </data>
   <data name="同步失败，请稍后重试" xml:space="preserve">
     <value>同步失敗，請稍後重試</value>
   </data>
@@ -5982,5 +5988,20 @@
   </data>
   <data name="已选 {0} 项" xml:space="preserve">
     <value>已選 {0} 項</value>
+  </data>
+  <data name="移出待办中心" xml:space="preserve">
+    <value>移出待辦中心</value>
+  </data>
+  <data name="已加入待办中心：{0} 场会议。" xml:space="preserve">
+    <value>已加入待辦中心：{0} 場會議。</value>
+  </data>
+  <data name="已移出待办中心：{0} 场会议。" xml:space="preserve">
+    <value>已移出待辦中心：{0} 場會議。</value>
+  </data>
+  <data name="{0} 场会议无需更改。" xml:space="preserve">
+    <value>{0} 場會議無須變更。</value>
+  </data>
+  <data name="{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。" xml:space="preserve">
+    <value>{0} 場會議未儲存。請確認會議仍可編輯、檔案可寫入後再試。</value>
   </data>
 </root>

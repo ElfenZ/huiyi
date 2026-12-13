@@ -3095,6 +3095,12 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
     <value>클라우드 동기화 데이터 형식이 올바르지 않습니다. 동기화 폴더를 확인하세요</value>
   </data>
+  <data name="服务器未提供可靠的同步版本标记（ETag），已停止同步以保护数据。" xml:space="preserve">
+    <value>서버에서 신뢰할 수 있는 동기화 버전 표시(ETag)를 제공하지 않았습니다. 데이터를 보호하기 위해 동기화를 중단했습니다.</value>
+  </data>
+  <data name="部分云端会议记录与同步清单不一致，已跳过；其他会议正常同步。请恢复云端记录后重试。" xml:space="preserve">
+    <value>일부 클라우드 회의 기록이 동기화 목록과 일치하지 않아 건너뛰었습니다. 다른 회의는 정상적으로 동기화되었습니다. 해당 클라우드 기록을 복원한 후 다시 시도하세요.</value>
+  </data>
   <data name="同步失败，请稍后重试" xml:space="preserve">
     <value>동기화에 실패했습니다. 잠시 후 다시 시도하세요.</value>
   </data>
@@ -5982,5 +5988,20 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="已选 {0} 项" xml:space="preserve">
     <value>{0}개 선택됨</value>
+  </data>
+  <data name="移出待办中心" xml:space="preserve">
+    <value>할 일 센터에서 제거</value>
+  </data>
+  <data name="已加入待办中心：{0} 场会议。" xml:space="preserve">
+    <value>할 일 센터에 추가한 회의: {0}건.</value>
+  </data>
+  <data name="已移出待办中心：{0} 场会议。" xml:space="preserve">
+    <value>할 일 센터에서 제거한 회의: {0}건.</value>
+  </data>
+  <data name="{0} 场会议无需更改。" xml:space="preserve">
+    <value>변경할 필요가 없는 회의: {0}건.</value>
+  </data>
+  <data name="{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。" xml:space="preserve">
+    <value>회의 {0}건을 저장하지 못했습니다. 회의를 편집할 수 있고 파일에 쓸 수 있는지 확인한 후 다시 시도하세요.</value>
   </data>
 </root>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using HuiYi.Sync;
 
 namespace HuiYi.Tests;
@@ -14,8 +15,23 @@ public sealed class SyncEngineTests
         public int PutCount { get; private set; }
         public int DeleteCount { get; private set; }
         public int InjectPreconditionFailuresOnManifestPut { get; set; }
-        public Action? BeforeNextManifestPut { get; set; }
+        public Func<Task>? BeforeNextManifestPut { get; set; }
         public Func<Task>? BeforeNextSessionGet { get; set; }
+        public Func<Task>? BeforeNextConditionalManifestGet { get; set; }
+        public Func<string, string?> ReadManifestTag { get; set; } = tag => tag;
+        public bool OmitManifestPutTag { get; set; }
+        public bool LoseNextManifestPutResponse { get; set; }
+
+        public SyncManifest ReadManifest() =>
+            JsonSerializer.Deserialize<SyncManifest>(SyncCodec.Decode(RawFile("manifest.dat")!, null), Json.Options)!;
+
+        public Session ReadMeeting(string id)
+        {
+            var entry = ReadManifest().Sessions[id];
+            var body = SyncCodec.Decode(RawFile(entry.Path)!, null);
+            Assert.Equal(entry.Sha256, SyncCodec.Sha256Hex(body));
+            return JsonSerializer.Deserialize<Session>(body, Json.Options)!;
+        }
 
         public byte[]? RawFile(string path)
         {
@@ -40,6 +56,11 @@ public sealed class SyncEngineTests
                 BeforeNextSessionGet = null;
                 await hook().WaitAsync(ct);
             }
+            if (relativePath == "manifest.dat" && ifNoneMatch != null && BeforeNextConditionalManifestGet is { } conditionalHook)
+            {
+                BeforeNextConditionalManifestGet = null;
+                await conditionalHook().WaitAsync(ct);
+            }
             lock (gate)
             {
                 GetCount++;
@@ -47,16 +68,16 @@ public sealed class SyncEngineTests
                     return new(SyncBlobStatus.NotFound);
                 if (!string.IsNullOrEmpty(ifNoneMatch) && string.Equals(ifNoneMatch, entry.ETag, StringComparison.Ordinal))
                     return new(SyncBlobStatus.NotModified, ETag: entry.ETag);
-                return new(SyncBlobStatus.Ok, entry.Data.ToArray(), entry.ETag);
+                return new(SyncBlobStatus.Ok, entry.Data.ToArray(), relativePath == "manifest.dat" ? ReadManifestTag(entry.ETag) : entry.ETag);
             }
         }
 
-        public Task<SyncPutResult> PutAsync(string relativePath, byte[] data, string contentType = "application/octet-stream", string? ifMatch = null, CancellationToken ct = default)
+        public async Task<SyncPutResult> PutAsync(string relativePath, byte[] data, string contentType = "application/octet-stream", string? ifMatch = null, CancellationToken ct = default, string? ifNoneMatch = null)
         {
             if (relativePath == "manifest.dat" && BeforeNextManifestPut is { } hook)
             {
                 BeforeNextManifestPut = null;
-                hook();
+                await hook().WaitAsync(ct);
             }
 
             lock (gate)
@@ -65,17 +86,22 @@ public sealed class SyncEngineTests
                 if (relativePath == "manifest.dat" && InjectPreconditionFailuresOnManifestPut > 0)
                 {
                     InjectPreconditionFailuresOnManifestPut--;
-                    return Task.FromResult(new SyncPutResult(SyncPutStatus.PreconditionFailed));
+                    return new(SyncPutStatus.PreconditionFailed);
                 }
-                if (!string.IsNullOrEmpty(ifMatch) && files.TryGetValue(relativePath, out var existing)
-                    && !string.Equals(ifMatch, existing.ETag, StringComparison.Ordinal))
+                var exists = files.TryGetValue(relativePath, out var existing);
+                if (ifNoneMatch == "*" && exists || ifMatch != null && (!exists || ifMatch != existing.ETag))
                 {
-                    return Task.FromResult(new SyncPutResult(SyncPutStatus.PreconditionFailed));
+                    return new(SyncPutStatus.PreconditionFailed);
                 }
                 // Simulate Nutstore's unquoted ETag format.
                 var etag = Guid.NewGuid().ToString("N")[..22];
                 files[relativePath] = (data.ToArray(), etag);
-                return Task.FromResult(new SyncPutResult(SyncPutStatus.Ok, etag));
+                if (relativePath == "manifest.dat" && LoseNextManifestPutResponse)
+                {
+                    LoseNextManifestPutResponse = false;
+                    throw new SyncTransportException(SyncFailure.NetworkError, "Simulated loss of the PUT response");
+                }
+                return new(SyncPutStatus.Ok, relativePath == "manifest.dat" && OmitManifestPutTag ? null : etag);
             }
         }
 
@@ -232,14 +258,16 @@ public sealed class SyncEngineTests
         Assert.Contains(win.Templates, t => t.Id == "tpl-and");
     }
 
-    [Fact]
-    public async Task DownloadKeepsTodoEditsCommittedWhileTheRemoteSessionIsInFlight()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadKeepsEditsCommittedWhileTheRemoteSessionIsInFlight(bool renameDuringPull)
     {
         var transport = new InMemorySyncTransport();
         using var local = new DeviceFixture(transport);
         using var remote = new DeviceFixture(transport);
         var id = local.AddCompletedMeeting("Before download", "Synthetic transcript").Id;
-        local.Store.SetNotes(id, new() { Todos = [new() { Text = "Local" }, new() { Text = "Remote" }] });
+        local.Store.SetNotes(id, new() { Todos = [new() { Text = "Local" }, new() { Text = "Remote" }, new() { Text = "Removed" }] });
         Assert.True(local.Store.TrySetTodoCenterInclusion(id, true));
         Assert.True((await local.Engine.SyncNowAsync()).Ok);
         Assert.True((await remote.Engine.SyncNowAsync()).Ok);
@@ -254,21 +282,53 @@ public sealed class SyncEngineTests
         try
         {
             await downloading.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal(1, local.Store.UpdateIncludedTodos([new(id, TodoCenter.ItemKey("Local", null, null))], done: true).Updated);
+            Assert.Equal(2, local.Store.UpdateIncludedTodos([
+                new(id, TodoCenter.ItemKey("Local", null, null)), new(id, TodoCenter.ItemKey("Removed", null, null))], done: true).Updated);
             Assert.True(local.Store.TrySetTodoCenterInclusion(id, false));
+            if (renameDuringPull) local.Store.Rename(id, "Local title during download");
         }
         finally { release.SetResult(); }
         Assert.True((await pull).Ok);
 
         var saved = new SessionStore(Path.Combine(local.Root, "Sessions")).Get(id)!;
         Assert.False(saved.IncludeInTodoCenter);
-        Assert.Equal("Remote title", saved.Title);
+        Assert.Equal(renameDuringPull ? "Local title during download" : "Remote title", saved.Title);
         Assert.Equal("Remote summary", saved.Notes!.Summary);
+        Assert.Equal(new[] { "Local", "Remote" }, saved.Notes.Todos.Select(item => item.Text));
         Assert.All(saved.Notes.Todos, todo => Assert.True(todo.Done));
-        Assert.True((await local.Engine.SyncNowAsync()).Ok);
+        var published = transport.ReadMeeting(id);
+        Assert.False(published.IncludeInTodoCenter);
+        Assert.Equal(saved.Title, published.Title);
         Assert.True((await remote.Engine.SyncNowAsync()).Ok);
         Assert.False(remote.Store.Get(id)!.IncludeInTodoCenter);
         Assert.All(remote.Store.Get(id)!.Notes!.Todos, todo => Assert.True(todo.Done));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RenameAndReopenSurviveConcurrentSyncInBothOrders(bool renameFirst)
+    {
+        var transport = new InMemorySyncTransport();
+        using var rename = new DeviceFixture(transport);
+        using var reopen = new DeviceFixture(transport);
+        var id = rename.AddCompletedMeeting("Already named", "Synthetic transcript").Id;
+        rename.Store.SetNotes(id, new() { Summary = "Synthetic notes", Todos = [new() { Text = "Send notes", Done = true }] });
+        Assert.True((await rename.Engine.SyncNowAsync()).Ok);
+        Assert.True((await reopen.Engine.SyncNowAsync()).Ok);
+        rename.Store.Rename(id, "Revised meeting name");
+        Assert.True(reopen.Store.SetTodoDone(id, "Send notes", null, null, false));
+        var first = renameFirst ? rename : reopen;
+        var second = renameFirst ? reopen : rename;
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        foreach (var device in new[] { rename, reopen })
+        {
+            var meeting = device.Store.Get(id)!;
+            Assert.Equal("Revised meeting name", meeting.Title);
+            Assert.NotEqual(true, meeting.Notes!.Todos.Single().Done);
+        }
     }
 
     [Fact]
@@ -299,6 +359,165 @@ public sealed class SyncEngineTests
         Assert.Equal(finalA.Notes.Summary, finalB.Notes!.Summary);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RegeneratedNotesWinOverUntimedLegacyNotesInBothSyncOrders(bool regenerateFirst)
+    {
+        var transport = new InMemorySyncTransport();
+        using var reopen = new DeviceFixture(transport);
+        using var regenerate = new DeviceFixture(transport);
+        var id = reopen.AddCompletedMeeting("Meeting", "Synthetic transcript").Id;
+        reopen.Store.SetNotes(id, new() { Summary = "Legacy notes", Todos = [new() { Text = "Keep", Done = true }, new() { Text = "Remove" }] });
+        Assert.True((await reopen.Engine.SyncNowAsync()).Ok);
+        Assert.True((await regenerate.Engine.SyncNowAsync()).Ok);
+        Assert.True(reopen.Store.SetTodoDone(id, "Keep", null, null, false));
+        regenerate.Store.SetNotes(id, new() { Summary = "Regenerated", UpdatedAt = DateTime.UtcNow, Todos = [new() { Text = "Keep", Done = true }] });
+        var first = regenerateFirst ? regenerate : reopen;
+        var second = regenerateFirst ? reopen : regenerate;
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        foreach (var notes in new[] { reopen.Store.Get(id)!.Notes!, regenerate.Store.Get(id)!.Notes!, transport.ReadMeeting(id).Notes! })
+        {
+            Assert.Equal("Regenerated", notes.Summary);
+            Assert.Null(Assert.Single(notes.Todos).Done);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("W/\"weak\"")]
+    [InlineData("*")]
+    [InlineData("bad tag")]
+    public async Task ExistingManifestWithoutStrongTagDoesNotPermitPublicationOrCleanup(string? tag)
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        a.AddCompletedMeeting("Remote meeting", "Synthetic transcript");
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        b.AddCompletedMeeting("Local meeting", "Synthetic transcript");
+        transport.ReadManifestTag = _ => tag;
+        var puts = transport.PutCount;
+        var deletes = transport.DeleteCount;
+        var result = await b.Engine.SyncNowAsync();
+        Assert.False(result.Ok);
+        Assert.Contains("ETag", result.Detail);
+        Assert.Equal(puts, transport.PutCount);
+        Assert.Equal(deletes, transport.DeleteCount);
+    }
+
+    [Fact]
+    public async Task ManifestPutWithoutTagCanUseStrongTagFromMatchingGet()
+    {
+        var transport = new InMemorySyncTransport { OmitManifestPutTag = true };
+        using var device = new DeviceFixture(transport);
+        device.AddCompletedMeeting("Meeting", "Synthetic transcript");
+        Assert.True((await device.Engine.SyncNowAsync()).Ok);
+        Assert.True((await device.Engine.SyncNowAsync()).Summary!.SkippedNotModified);
+    }
+
+    [Fact]
+    public async Task StableSessionHashMismatchDoesNotBlockOtherMeetingsAndRecoversWithoutManifestChange()
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        var bad = a.AddCompletedMeeting("Mismatched meeting", "Synthetic transcript");
+        var good = a.AddCompletedMeeting("Other meeting", "Synthetic transcript");
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        var reference = transport.ReadManifest().Sessions[bad.Id];
+        var original = transport.RawFile(reference.Path)!;
+        bad.Title = "Legacy writer never updated the manifest";
+        var mismatched = SyncCodec.Encode(JsonSerializer.SerializeToUtf8Bytes(bad, Json.Options), null);
+        await transport.PutAsync(reference.Path, mismatched);
+        var local = b.AddCompletedMeeting("Local meeting", "Synthetic transcript");
+
+        var partial = await b.Engine.SyncNowAsync();
+        Assert.False(partial.Ok);
+        Assert.Equal(1, partial.Summary?.DownloadedSessions);
+        Assert.Contains(bad.Id, partial.Detail);
+        Assert.Null(b.Store.Get(bad.Id));
+        Assert.NotNull(b.Store.Get(good.Id));
+        Assert.Equal(local.Title, transport.ReadMeeting(local.Id).Title);
+        Assert.Equal(mismatched, transport.RawFile(reference.Path));
+        Assert.Equal(reference.Sha256, transport.ReadManifest().Sessions[bad.Id].Sha256);
+
+        var puts = transport.PutCount;
+        Assert.False((await b.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(puts, transport.PutCount);
+        await transport.PutAsync(reference.Path, original);
+        var restored = await b.Engine.SyncNowAsync();
+        Assert.True(restored.Ok);
+        Assert.NotNull(b.Store.Get(bad.Id));
+        Assert.Equal(1, restored.Summary?.DownloadedSessions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UncommittedBodiesAreCleanedOnlyBeforeKnownManifestOutcome(bool unknownManifestPut)
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        var remote = a.AddCompletedMeeting("Remote meeting", "Synthetic transcript");
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        var local = b.AddCompletedMeeting("Local meeting", "Synthetic transcript");
+        var before = transport.Paths.Where(p => p.StartsWith("sessions/")).ToArray();
+        if (unknownManifestPut)
+            transport.LoseNextManifestPutResponse = true;
+        else
+            Directory.CreateDirectory(Path.Combine(b.Store.Folder(remote.Id), "session.json.tmp"));
+
+        Assert.False((await b.Engine.SyncNowAsync()).Ok);
+        var after = transport.Paths.Where(p => p.StartsWith("sessions/")).ToArray();
+        if (unknownManifestPut)
+        {
+            Assert.Equal(before.Length + 1, after.Length);
+            Assert.Equal(local.Title, transport.ReadMeeting(local.Id).Title);
+            Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        }
+        else
+        {
+            Assert.False(transport.ReadManifest().Sessions.ContainsKey(local.Id));
+            Assert.Equal(before, after);
+        }
+    }
+
+    [Fact]
+    public async Task CompetingFirstManifestCreatesDoNotLoseEitherMeeting()
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        var first = a.AddCompletedMeeting("One", "Synthetic transcript");
+        var second = b.AddCompletedMeeting("Two", "Synthetic transcript");
+        transport.BeforeNextManifestPut = async () => Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(first.Title, transport.ReadMeeting(first.Id).Title);
+        Assert.Equal(second.Title, transport.ReadMeeting(second.Id).Title);
+        Assert.Equal(2, transport.Paths.Count(p => p.StartsWith("sessions/")));
+    }
+
+    [Fact]
+    public async Task RetiredMeetingBodyRetriesWhenTheManifestActuallyChanged()
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        var id = a.AddCompletedMeeting("Original", "Synthetic transcript").Id;
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        transport.BeforeNextSessionGet = async () =>
+        {
+            a.Store.Rename(id, "New generation");
+            Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        };
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.Equal("New generation", b.Store.Get(id)!.Title);
+    }
+
     [Fact]
     public async Task ManifestConflict412_AutomaticallyRetriesAndSucceeds()
     {
@@ -309,6 +528,64 @@ public sealed class SyncEngineTests
         var res = await dev.Engine.SyncNowAsync();
         Assert.True(res.Ok);
         Assert.Equal(0, remote.InjectPreconditionFailuresOnManifestPut);
+    }
+
+    [Fact]
+    public async Task Manifest412DoesNotChangeCommittedBodyAndReconcilesPeerRename()
+    {
+        var transport = new InMemorySyncTransport();
+        using var a = new DeviceFixture(transport);
+        using var b = new DeviceFixture(transport);
+        var id = a.AddCompletedMeeting("Original", "Synthetic transcript").Id;
+        a.Store.SetNotes(id, new() { Todos = [new() { Text = "Follow up", Done = true }] });
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.True(a.Store.SetTodoDone(id, "Follow up", null, null, false));
+        b.Store.Rename(id, "Peer title");
+        var peerCommitted = false;
+        transport.BeforeNextManifestPut = async () =>
+        {
+            Assert.True(transport.ReadMeeting(id).Notes!.Todos.Single().Done);
+            peerCommitted = (await b.Engine.SyncNowAsync()).Ok;
+        };
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True(peerCommitted);
+        var saved = transport.ReadMeeting(id);
+        Assert.Equal("Peer title", saved.Title);
+        Assert.Null(saved.Notes!.Todos.Single().Done);
+        Assert.Single(transport.Paths.Where(p => p.StartsWith("sessions/")));
+        var puts = transport.PutCount;
+        Assert.True((await a.Engine.SyncNowAsync()).Summary!.SkippedNotModified);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(puts, transport.PutCount);
+    }
+
+    [Fact]
+    public async Task TodoEditAfterSnapshotAutomaticallyUploadsEvenWhenManifestReturns304()
+    {
+        var transport = new InMemorySyncTransport();
+        using var device = new DeviceFixture(transport);
+        var id = device.AddCompletedMeeting("Original", "Synthetic transcript").Id;
+        device.Store.SetNotes(id, new() { Todos = [new() { Text = "Follow up" }] });
+        Assert.True((await device.Engine.SyncNowAsync()).Ok);
+        device.Settings.AutoSync = true;
+        var uploaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        device.Engine.Changed += () =>
+        {
+            if (device.Engine.Status.LastSummary?.UploadedSessions == 1 && device.Engine.Status.State == SyncState.Succeeded)
+                uploaded.TrySetResult();
+        };
+        transport.BeforeNextConditionalManifestGet = () =>
+        {
+            Assert.True(device.Store.SetTodoDone(id, "Follow up", null, null, true));
+            return Task.CompletedTask;
+        };
+        Assert.True((await device.Engine.SyncNowAsync()).Summary!.SkippedNotModified);
+        await uploaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(transport.ReadMeeting(id).Notes!.Todos.Single().Done);
+        var puts = transport.PutCount;
+        Assert.True((await device.Engine.SyncNowAsync()).Summary!.SkippedNotModified);
+        Assert.Equal(puts, transport.PutCount);
     }
 
     [Fact]
@@ -384,7 +661,8 @@ public sealed class SyncEngineTests
 
             if (req.Method == HttpMethod.Put)
             {
-                if (req.Headers.TryGetValues("If-Match", out var im) && im.FirstOrDefault() != rawEtag)
+                if (req.Headers.TryGetValues("If-Match", out var im) && im.FirstOrDefault() != rawEtag
+                    || req.Headers.IfNoneMatch.Any(tag => tag.Tag == "*"))
                     return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
                 return new HttpResponseMessage(HttpStatusCode.Created);
             }
@@ -405,6 +683,7 @@ public sealed class SyncEngineTests
 
         var goodPut = await dav.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", rawEtag);
         Assert.Equal(SyncPutStatus.Ok, goodPut.Status);
+        Assert.Equal(SyncPutStatus.PreconditionFailed, (await dav.PutAsync("manifest.dat", "x"u8.ToArray(), ifNoneMatch: "*")).Status);
     }
 
     [Fact]
@@ -474,7 +753,8 @@ public sealed class SyncEngineTests
             }
             if (req.Method == HttpMethod.Put)
             {
-                if (req.Headers.TryGetValues("If-Match", out var im) && im.FirstOrDefault() != s3Etag)
+                if (req.Headers.TryGetValues("If-Match", out var im) && im.FirstOrDefault() != s3Etag
+                    || req.Headers.IfNoneMatch.Any(tag => tag.Tag == "*"))
                     return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
                 var created = new HttpResponseMessage(HttpStatusCode.OK);
                 created.Headers.TryAddWithoutValidation("ETag", s3Etag);
@@ -490,5 +770,6 @@ public sealed class SyncEngineTests
         Assert.Equal(SyncBlobStatus.NotModified, (await r2.GetAsync("manifest.dat", s3Etag)).Status);
         Assert.Equal(SyncPutStatus.PreconditionFailed, (await r2.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", "\"wrong\"")).Status);
         Assert.Equal(SyncPutStatus.Ok, (await r2.PutAsync("manifest.dat", "x"u8.ToArray(), "application/octet-stream", s3Etag)).Status);
+        Assert.Equal(SyncPutStatus.PreconditionFailed, (await r2.PutAsync("manifest.dat", "x"u8.ToArray(), ifNoneMatch: "*")).Status);
     }
 }

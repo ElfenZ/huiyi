@@ -61,6 +61,8 @@ Most AI meeting assistants join your calls as an awkward bot, lock basic feature
 
 ---
 
+**Todo Center on Windows:** Older meetings are excluded by default. To change several at once, hold Ctrl or Shift to select them, then right-click any selected meeting and choose **Add to Todo Center** or **Remove from Todo Center**. If a save fails, the meeting records window lists the meetings you can retry. Adding or removing a meeting keeps its notes and leaves the default for new meetings unchanged. The badge, list, and calendar export only include meetings that are in Todo Center and not archived.
+
 On Windows, use the meeting record’s **Export** menu to open a local recording, show it in its folder, or save a copy. To play the recording from a particular sentence, click the timestamp or play icon next to it in the transcript.
 
 On Windows, meeting merges keep the original timeline and fill gaps with silence. If AAC encoding is unavailable, the merged recording is saved as WAV. If stitching fails, the original meetings and recordings are kept. If a recording is missing or the gaps total more than two hours, the confirmation dialog warns that only text will be merged. A successful merge deletes the original meetings and recordings; the merged recording inherits the last source recording’s modification time.

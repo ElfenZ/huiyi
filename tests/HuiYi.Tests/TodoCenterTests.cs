@@ -143,6 +143,78 @@ public sealed class TodoCenterTests
     }
 
     [Fact]
+    public void ExplicitRemovalPersistsFalseOnHistoricMeeting()
+    {
+        using var folder = new TodoFixture();
+        var id = folder.Add("Historic", include: null);
+        Assert.True(folder.Store.TrySetTodoCenterInclusion(id, false));
+        Assert.False(new SessionStore(folder.Path).Get(id)!.IncludeInTodoCenter);
+        Assert.Empty(TodoCenter.Collect(folder.Store, false, true));
+    }
+
+    [Fact]
+    public void SingleCompletionPublishesOnlySavedCopiesAndRollsBackOnFailure()
+    {
+        using var folder = new TodoFixture();
+        var store = folder.Store;
+        var id = folder.Add("Single", include: true);
+        var previous = store.Get(id)!.Notes!;
+        var file = folder.JsonFile(id);
+        var changes = 0;
+        store.Changed += () =>
+        {
+            changes++;
+            Assert.All(TodoCenter.RawItems(new SessionStore(folder.Path).Get(id)!.Notes!),
+                t => Assert.Equal(changes == 1, t.Done == true));
+        };
+        Directory.CreateDirectory(file + ".tmp");
+        Assert.False(store.SetTodoDone(id, "Send notes", "Tester", null, true));
+        Assert.Equal(0, changes);
+        Assert.All(TodoCenter.RawItems(previous), t => Assert.Null(t.Done));
+        Directory.Delete(file + ".tmp");
+        Assert.True(store.SetTodoDone(id, "Send notes", "Tester", null, true));
+        Assert.True(store.SetTodoDone(id, "Send notes", "Tester", null, false));
+        Assert.Equal(2, changes);
+        Assert.All(TodoCenter.RawItems(previous), t => Assert.Null(t.Done));
+    }
+
+    [Fact]
+    public void StampedEditsBreakExactTiesBothWaysAndSurviveAnOldFormatRoundTrip()
+    {
+        using var folder = new TodoFixture();
+        var id = folder.Add("Same second", include: true);
+        var store = folder.Store;
+        var stamp = DateTime.UtcNow.AddDays(1).Ticks;
+        var key = TodoCenter.ItemKey("Send notes", "Tester", null);
+        var a = store.Snapshot(id)!;
+        var b = store.Snapshot(id)!;
+        a.TodoInclusionUtcTicks = b.TodoInclusionUtcTicks = stamp;
+        b.IncludeInTodoCenter = false;
+        a.TodoCompletionEdits = new() { [key] = new(stamp, true) };
+        b.TodoCompletionEdits = new() { [key] = new(stamp, false) };
+        foreach (var merged in new[] { SyncEngine.MergeSessions(a, b, true), SyncEngine.MergeSessions(b, a, true) })
+        {
+            Assert.False(merged.IncludeInTodoCenter);
+            Assert.False(merged.TodoCompletionEdits![key].Done);
+            Assert.All(TodoCenter.RawItems(merged.Notes!), t => Assert.Null(t.Done));
+        }
+        Assert.True(store.UpsertSynced(b));
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<Session>(File.ReadAllText(folder.JsonFile(id)), Json.Options)!;
+        legacy.TodoInclusionUtcTicks = null;
+        legacy.TodoCompletionEdits = null;
+        legacy.IncludeInTodoCenter = true;
+        foreach (var item in TodoCenter.RawItems(legacy.Notes!)) item.Done = true;
+        Assert.True(store.UpsertSynced(legacy));
+        var reopened = new SessionStore(folder.Path);
+        Assert.False(reopened.Get(id)!.IncludeInTodoCenter);
+        Assert.All(TodoCenter.RawItems(reopened.Get(id)!.Notes!), t => Assert.Null(t.Done));
+        Assert.True(reopened.TrySetTodoCenterInclusion(id, true));
+        Assert.True(reopened.SetTodoDone(id, "Send notes", "Tester", null, true));
+        Assert.True(reopened.Get(id)!.TodoInclusionUtcTicks > stamp);
+        Assert.True(reopened.Get(id)!.TodoCompletionEdits![key].UtcTicks > stamp);
+    }
+
+    [Fact]
     public void CenterNotificationsIgnoreTranscriptEditsAndTrackTodoInputs()
     {
         using var folder = new TodoFixture();

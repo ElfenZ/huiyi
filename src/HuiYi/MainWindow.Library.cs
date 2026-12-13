@@ -405,6 +405,56 @@ public partial class MainWindow
         var merge = UiText.Bind(new MenuItem(), ("Header", () => L.F("合并已选的 {0} 场会议…", ids.Length)));
         merge.Click += (_, _) => { menu.IsOpen = false; ExecuteMergeChecked(ids); };
         menu.Items.Add(merge);
+
+        var meetings = ids.Select(id => (Id: id, Title: model.Store.Get(id) is { } session ? DisplayTitle(session) : id)).ToArray();
+        void AddTodoAction(bool include, string label)
+        {
+            var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
+            item.Click += (_, _) => SetBatchTodoInclusion(meetings, include);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        AddTodoAction(true, "加入待办中心");
+        AddTodoAction(false, "移出待办中心");
+    }
+
+    private void SetBatchTodoInclusion((string Id, string Title)[] meetings, bool include)
+    {
+        var saved = 0;
+        var unchanged = 0;
+        var failed = new List<string>();
+        foreach (var (id, title) in meetings)
+        {
+            var session = model.Store.Get(id);
+            if (session == null || id == model.Store.LiveId) failed.Add(title);
+            // A legacy null looks unchecked, but an explicit removal still needs to write false.
+            else if (session.IncludeInTodoCenter == include) unchanged++;
+            else if (model.Store.TrySetTodoCenterInclusion(id, include)) saved++;
+            else failed.Add(title);
+        }
+
+        if (saved > 0) RefreshList();
+        string Summary()
+        {
+            var lines = new List<string>();
+            if (saved > 0) lines.Add(L.F(include ? "已加入待办中心：{0} 场会议。" : "已移出待办中心：{0} 场会议。", saved));
+            if (unchanged > 0) lines.Add(L.F("{0} 场会议无需更改。", unchanged));
+            if (failed.Count > 0)
+            {
+                lines.Add(L.F("{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。", failed.Count));
+                lines.AddRange(failed.Select(title => "• " + title));
+            }
+            return string.Join("\n", lines);
+        }
+        if (failed.Count == 0)
+        {
+            LibraryError.Visibility = Visibility.Collapsed;
+            model.Say(Summary());
+            return;
+        }
+
+        UiText.Set(LibraryError, "Text", Summary);
+        LibraryError.Visibility = Visibility.Visible;
     }
 
     private void BatchMove(string[] ids, string? group) =>

@@ -452,7 +452,7 @@ public sealed partial class SessionStore
             {
                 sessions.RemoveAll(s => s.Id == oldId);
                 dirty.Remove(oldId);
-                todoWrites.Remove(oldId);
+                meetingEdits.Remove(oldId);
                 var oldFolder = Folder(oldId);
                 if (Directory.Exists(oldFolder))
                 {

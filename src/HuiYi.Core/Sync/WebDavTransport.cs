@@ -63,8 +63,8 @@ public sealed class WebDavTransport : ISyncTransport
         // Nutstore returns unquoted ETag headers which HttpResponseHeaders.ETag drops as null.
         if (response.Headers.TryGetValues("ETag", out var vals))
         {
-            var raw = vals.FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(raw)) return raw;
+            var tags = vals.ToArray();
+            return tags.Length == 1 ? tags[0].Trim() : null;
         }
         return response.Headers.ETag?.ToString();
     }
@@ -163,7 +163,8 @@ public sealed class WebDavTransport : ISyncTransport
         byte[] data,
         string contentType = "application/octet-stream",
         string? ifMatch = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ifNoneMatch = null)
     {
         var slash = relativePath.LastIndexOf('/');
         if (slash > 0)
@@ -174,6 +175,8 @@ public sealed class WebDavTransport : ISyncTransport
         using var req = new HttpRequestMessage(HttpMethod.Put, BuildUri(relativePath));
         if (!string.IsNullOrEmpty(ifMatch))
             req.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        if (!string.IsNullOrEmpty(ifNoneMatch))
+            req.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
         req.Content = new ByteArrayContent(data);
         req.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
 

@@ -365,12 +365,20 @@
 
         <!-- One meeting -->
         <Grid Grid.Column="2">
-            <StackPanel x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer Visibility="{Binding Visibility, ElementName=LibraryError}" MaxHeight="108" Margin="28,12,28,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock x:Name="LibraryError" Foreground="{DynamicResource PaperWarning}" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap" Visibility="Collapsed"/>
+            </ScrollViewer>
+            <StackPanel x:Name="EmptyText" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
                 <TextBlock x:Name="EmptyTitle" Text="{local:Loc Key='还没有会议记录'}" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                 <TextBlock x:Name="EmptyHint" Style="{StaticResource DesktopHelper}" TextAlignment="Center" Margin="0,6,0,0"
                            Text="{local:Loc Key='点左上角「开始收听」，或单击任务栏通知区域的图标。会议里听到的内容会整理在这里。'}"/>
             </StackPanel>
-            <DockPanel x:Name="Detail" Visibility="Collapsed" Margin="28,20,28,16">
+            <DockPanel x:Name="Detail" Grid.Row="1" Visibility="Collapsed" Margin="28,20,28,16">
                 <StackPanel x:Name="MeetingHeader" DockPanel.Dock="Top">
                     <Grid SizeChanged="MeetingTitle_SizeChanged">
                         <Grid.RowDefinitions>
@@ -500,7 +508,6 @@
                     </Grid>
                     <TextBlock x:Name="StaleNotesHint" Text="{local:Loc Key='这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。'}"
                                Foreground="{DynamicResource PaperWarning}" TextWrapping="Wrap" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,0,0,8" Visibility="Collapsed"/>
-                    <TextBlock x:Name="LibraryError" Foreground="{DynamicResource PaperWarning}" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8"/>
                 </StackPanel>
                 <DockPanel>
                     <StackPanel x:Name="SearchNavigation" DockPanel.Dock="Top" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,0,8">

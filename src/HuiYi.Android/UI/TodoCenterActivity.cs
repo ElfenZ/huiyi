@@ -264,7 +264,12 @@ public sealed class TodoCenterActivity : AppCompatActivity
         row.SetPadding(Dp(12), Dp(12), Dp(12), Dp(12));
 
         var check = new CheckBox(this) { Checked = item.Done };
-        check.Click += (_, _) => Model.Store.ToggleTodoDone(item.SessionId, item.Text, item.Owner, item.Due);
+        check.Click += (_, _) =>
+        {
+            if (Model.Store.SetTodoDone(item.SessionId, item.Text, item.Owner, item.Due, check.Checked)) return;
+            RenderList();
+            Toast.MakeText(this, L.T("保存失败，请检查数据目录的写入权限后重试。"), ToastLength.Short)?.Show();
+        };
         row.AddView(check);
 
         var content = new LinearLayout(this)

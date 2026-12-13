@@ -76,7 +76,7 @@ public sealed class NoteItem
     public string? Due { get; set; }
     public int Support { get; set; }
     public double? T { get; set; }
-    /// User completion check for action items (omitted from JSON when false/null to stay Cicada-compatible).
+    /// Cicada-compatible checkmark. Explicit reopen operations are tracked on the session, not in this field.
     public bool? Done { get; set; }
 }
 

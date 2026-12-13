@@ -72,6 +72,9 @@ public sealed class Session
     public MeetingNotes? Notes { get; set; }
     /// Windows Todo Center participation; missing on older or imported meetings means off.
     public bool? IncludeInTodoCenter { get; set; }
+    public long? TodoInclusionUtcTicks { get; set; }
+    public Dictionary<string, TodoCompletionEdit>? TodoCompletionEdits { get; set; }
+    public long? TitleEditUtcTicks { get; set; }
     internal Session ShallowCopy() => (Session)MemberwiseClone();
     public bool? Renamed { get; set; }
     /// The notes template picked for this meeting; nil follows the default.
@@ -254,7 +257,7 @@ public sealed partial class SessionStore
             {
                 // Nothing was said: don't keep an empty meeting around.
                 sessions.Remove(s);
-                todoWrites.Remove(s.Id);
+                meetingEdits.Remove(s.Id);
                 removedTodos = s.IncludeInTodoCenter == true && s.Notes != null;
                 try { Directory.Delete(Folder(s.Id), true); } catch { }
                 id = null;
@@ -296,7 +299,7 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void SetNotes(string id, MeetingNotes notes) => Mutate(id, s => s.Notes = notes);
+    public void SetNotes(string id, MeetingNotes notes) => Mutate(id, s => s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits));
 
     /// The notes template for one meeting (nil: the default).
     public void SetTemplate(string id, string? templateId) => Mutate(id, s => s.TemplateId = templateId);
@@ -319,49 +322,6 @@ public sealed partial class SessionStore
         });
         if (changed) SaveNow(id);
         return nowStarred;
-    }
-
-    /// Toggles completion state on a meeting's action item (syncing both Todos and todo-style Sections) and saves immediately.
-    /// The item becomes done unless some copy of it already is; returns whether it is done now (false when not found).
-    public bool ToggleTodoDone(string id, string text, string? owner, string? due)
-    {
-        var key = TodoCenter.ItemKey(text, owner, due);
-        var anyDone = Get(id)?.Notes is { } notes && TodoCopies(notes, key).Any(t => t.Done == true);
-        return SetTodoDone(id, text, owner, due, !anyDone) && !anyDone;
-    }
-
-    /// Marks every copy of a meeting's action item (in Todos and in todo-style Sections, matched by TodoCenter.ItemKey)
-    /// done or not done, and saves at once when something changed. False when the meeting has no such item. Setting
-    /// the state it already has changes nothing.
-    public bool SetTodoDone(string id, string text, string? owner, string? due, bool done)
-    {
-        var key = TodoCenter.ItemKey(text, owner, due);
-        var found = false;
-        var changed = false;
-        Mutate(id, s =>
-        {
-            if (s.Notes == null) return;
-            foreach (var t in TodoCopies(s.Notes, key))
-            {
-                found = true;
-                if ((t.Done == true) == done) continue;
-                t.Done = done ? true : null;
-                changed = true;
-            }
-        });
-        if (changed)
-        {
-            SaveNow(id);
-            TodoCenterChanged?.Invoke();
-        }
-        return found;
-    }
-
-    /// Every object in the notes that is a copy of the action item with `key`; one object may be listed twice when
-    /// Todos and the todos section are the same list.
-    private static IEnumerable<NoteItem> TodoCopies(MeetingNotes notes, string key)
-    {
-        return TodoCenter.RawItems(notes).Where(t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due) == key).ToList();
     }
 
     /// Returns the local directory path for meeting `id` (for resolving attached snapshots or local recordings).
@@ -448,10 +408,15 @@ public sealed partial class SessionStore
         SaveNow(id);
     }
 
-    public void Rename(string id, string title) => Mutate(id, s =>
+    public void Rename(string id, string title) => MutateIfChanged(id, s =>
     {
-        s.Title = title.Trim();
+        var next = title.Trim();
+        if (s.Title == next && s.Renamed == true) return false;
+        s.Title = next;
         s.Renamed = true;
+        s.TitleEditUtcTicks = NextEditTime(s.TitleEditUtcTicks);
+        EditsFor(id).Title = Interlocked.Increment(ref meetingEditVersion);
+        return true;
     });
 
     /// The user named a voice ("" = plain 发言人 N, turning down the AI's guess).
@@ -609,6 +574,9 @@ public sealed partial class SessionStore
                 LocalTranscript = s.LocalTranscript,
                 HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TemplateId = s.TemplateId,
                 IncludeInTodoCenter = s.IncludeInTodoCenter,
+                TodoInclusionUtcTicks = s.TodoInclusionUtcTicks,
+                TodoCompletionEdits = s.TodoCompletionEdits == null ? null : new(s.TodoCompletionEdits, StringComparer.Ordinal),
+                TitleEditUtcTicks = s.TitleEditUtcTicks,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,
@@ -636,7 +604,7 @@ public sealed partial class SessionStore
                 sessions.RemoveAll(s => s.Id == id);
                 CleanRetiredFolder(retired);
                 dirty.Remove(id);
-                todoWrites.Remove(id);
+                meetingEdits.Remove(id);
                 removed = true;
                 RemoveOrganization(id);
             }
@@ -656,7 +624,7 @@ public sealed partial class SessionStore
     /// Persists a synced meeting while keeping its eligible local transcript backup.
     public bool UpsertSynced(Session session) => UpsertSynced(session, long.MaxValue, out _);
 
-    internal bool UpsertSynced(Session session, long todoWritesSince, out Session? saved)
+    internal bool UpsertSynced(Session session, long editsSince, out Session? saved)
     {
         saved = null;
         ArgumentNullException.ThrowIfNull(session);
@@ -670,20 +638,14 @@ public sealed partial class SessionStore
         {
             if (LiveId == copy.Id) return false;
             var current = sessions.FirstOrDefault(s => s.Id == copy.Id);
-            // An older synced client may send no preference; an explicit false still wins.
-            copy.IncludeInTodoCenter ??= current?.IncludeInTodoCenter;
             // MergeSessions already resolved provenance against the raw remote draft. A direct pull resolves it here.
             if (session.LocalTranscript != null) copy.LocalTranscript = session.LocalTranscript;
             else if (current is { LocalTranscript: not null }) PreserveLocalTranscript(copy, current, copy);
-            if (current != null) PreserveNewTodoWrites(copy, current, todoWritesSince);
-            Directory.CreateDirectory(Folder(copy.Id));
-            var file = Path.Combine(Folder(copy.Id), "session.json");
-            File.WriteAllText(file + ".tmp", LocalSessionJson(copy));
-            File.Move(file + ".tmp", file, true);
+            if (current != null) KeepMeetingEdits(copy, current, editsSince);
+            WriteSessionLocked(copy.Id, copy);
             sessions.RemoveAll(s => s.Id == copy.Id);
             sessions.Add(copy);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
-            dirty.Remove(copy.Id);
             saved = Snapshot(copy.Id);
         }
         TodoCenterChanged?.Invoke();
@@ -705,7 +667,7 @@ public sealed partial class SessionStore
             sessions.RemoveAll(s => s.Id == id);
             CleanRetiredFolder(retired);
             dirty.Remove(id);
-            todoWrites.Remove(id);
+            meetingEdits.Remove(id);
             RemoveOrganization(id);
             removed = true;
         }

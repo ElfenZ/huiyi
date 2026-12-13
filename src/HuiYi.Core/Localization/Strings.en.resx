@@ -3095,6 +3095,12 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
     <value>Cloud sync data appears corrupted; please check the remote folder</value>
   </data>
+  <data name="服务器未提供可靠的同步版本标记（ETag），已停止同步以保护数据。" xml:space="preserve">
+    <value>The server did not provide a reliable sync version marker (ETag). Sync was stopped to protect your data.</value>
+  </data>
+  <data name="部分云端会议记录与同步清单不一致，已跳过；其他会议正常同步。请恢复云端记录后重试。" xml:space="preserve">
+    <value>Some cloud meeting records did not match the sync manifest and were skipped. Other meetings synced normally. Restore the affected cloud records and try again.</value>
+  </data>
   <data name="同步失败，请稍后重试" xml:space="preserve">
     <value>Sync failed. Please try again later.</value>
   </data>
@@ -5982,5 +5988,20 @@ Tap a bubble to hear it again.</value>
   </data>
   <data name="已选 {0} 项" xml:space="preserve">
     <value>{0} selected</value>
+  </data>
+  <data name="移出待办中心" xml:space="preserve">
+    <value>Remove from Todo Center</value>
+  </data>
+  <data name="已加入待办中心：{0} 场会议。" xml:space="preserve">
+    <value>Meetings added to Todo Center: {0}.</value>
+  </data>
+  <data name="已移出待办中心：{0} 场会议。" xml:space="preserve">
+    <value>Meetings removed from Todo Center: {0}.</value>
+  </data>
+  <data name="{0} 场会议无需更改。" xml:space="preserve">
+    <value>Meetings already set: {0}.</value>
+  </data>
+  <data name="{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。" xml:space="preserve">
+    <value>Meetings not saved: {0}. Check that you can still edit these meetings and that their files are writable, then try again.</value>
   </data>
 </root>

@@ -97,6 +97,8 @@ public sealed class LocalSyncState
 public sealed class LocalSyncItem
 {
     public string Sha256 { get; set; } = "";
+    // May differ when an older or newer peer serializes the same known fields differently.
+    public string? RemoteSha256 { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 

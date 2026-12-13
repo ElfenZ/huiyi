@@ -3095,6 +3095,12 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="云端同步数据格式异常，请检查同步目录" xml:space="preserve">
     <value>クラウド同期データの形式が異常です。同期フォルダーを確認してください</value>
   </data>
+  <data name="服务器未提供可靠的同步版本标记（ETag），已停止同步以保护数据。" xml:space="preserve">
+    <value>サーバーから信頼できる同期バージョンの識別子（ETag）が返されませんでした。データを保護するため、同期を停止しました。</value>
+  </data>
+  <data name="部分云端会议记录与同步清单不一致，已跳过；其他会议正常同步。请恢复云端记录后重试。" xml:space="preserve">
+    <value>一部のクラウド会議記録が同期一覧と一致しなかったため、スキップしました。他の会議は正常に同期されました。クラウド上の該当記録を復元してから再試行してください。</value>
+  </data>
   <data name="同步失败，请稍后重试" xml:space="preserve">
     <value>同期に失敗しました。しばらくしてから再試行してください。</value>
   </data>
@@ -5982,5 +5988,20 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   </data>
   <data name="已选 {0} 项" xml:space="preserve">
     <value>{0} 件を選択中</value>
+  </data>
+  <data name="移出待办中心" xml:space="preserve">
+    <value>タスクセンターから除外</value>
+  </data>
+  <data name="已加入待办中心：{0} 场会议。" xml:space="preserve">
+    <value>タスクセンターに追加した会議：{0} 件。</value>
+  </data>
+  <data name="已移出待办中心：{0} 场会议。" xml:space="preserve">
+    <value>タスクセンターから除外した会議：{0} 件。</value>
+  </data>
+  <data name="{0} 场会议无需更改。" xml:space="preserve">
+    <value>変更不要の会議：{0} 件。</value>
+  </data>
+  <data name="{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。" xml:space="preserve">
+    <value>会議 {0} 件を保存できませんでした。会議を編集できることと、ファイルに書き込めることを確認してから再試行してください。</value>
   </data>
 </root>

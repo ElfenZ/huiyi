@@ -156,7 +156,12 @@ public sealed class TodoCenterWindow : Window
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         var check = new CheckBox { IsChecked = item.Done, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 8, 0), Cursor = new Cursor(StandardCursorType.Hand) };
-        check.Click += (_, _) => model.Store.ToggleTodoDone(item.SessionId, item.Text, item.Owner, item.Due);
+        check.Click += (_, _) =>
+        {
+            if (model.Store.SetTodoDone(item.SessionId, item.Text, item.Owner, item.Due, check.IsChecked == true)) return;
+            Rebuild();
+            model.Say(L.T("保存失败，请检查数据目录的写入权限后重试。"));
+        };
         grid.Children.Add(check);
         var center = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         center.Children.Add(new SelectableTextBlock

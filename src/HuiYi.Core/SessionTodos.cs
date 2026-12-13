@@ -9,40 +9,97 @@ public readonly record struct TodoIdentity(string SessionId, string ItemKey)
 
 public sealed record TodoUpdateResult(int Updated, int Skipped, IReadOnlyList<TodoIdentity> Failed);
 
+/// An explicit completion operation; false survives an older completed copy. UTC ticks preserve subsecond order
+/// without changing the whole-second ISO dates in session.json.
+public sealed record TodoCompletionEdit(long UtcTicks, bool Done);
+
 public sealed partial class SessionStore
 {
     public event Action? TodoCenterChanged;
-    private long todoWriteVersion;
-    internal long TodoWriteVersion => Interlocked.Read(ref todoWriteVersion);
+    private long meetingEditVersion;
+    internal long MeetingEditVersion => Interlocked.Read(ref meetingEditVersion);
 
-    private sealed class TodoWrites
+    private sealed class MeetingEdits
     {
         public long Inclusion;
+        public long Title;
         public Dictionary<string, long> Completion { get; } = new(StringComparer.Ordinal);
     }
 
-    private readonly Dictionary<string, TodoWrites> todoWrites = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MeetingEdits> meetingEdits = new(StringComparer.Ordinal);
 
-    private TodoWrites WritesFor(string id)
+    private MeetingEdits EditsFor(string id)
     {
-        if (!todoWrites.TryGetValue(id, out var writes)) todoWrites[id] = writes = new();
-        return writes;
+        if (!meetingEdits.TryGetValue(id, out var edits)) meetingEdits[id] = edits = new();
+        return edits;
     }
 
-    // Apply only edits committed after sync took its snapshot. The remote record still supplies
-    // all unrelated fields and even the todo list itself: removed items are not resurrected.
-    private void PreserveNewTodoWrites(Session copy, Session current, long since)
+    private static long NextEditTime(long? observed) => Math.Max(DateTime.UtcNow.Ticks, (observed ?? 0) + 1);
+    private static string ItemKey(NoteItem t) => TodoCenter.ItemKey(t.Text, t.Owner, t.Due);
+
+    // A local operation committed after the sync snapshot must survive even when the peer's clock is ahead.
+    // Rebase only against the competing field, then compare it on subsequent syncs like any other operation.
+    private void KeepMeetingEdits(Session copy, Session current, long since)
     {
-        if (!todoWrites.TryGetValue(current.Id, out var writes)) return;
-        if (writes.Inclusion > since) copy.IncludeInTodoCenter = current.IncludeInTodoCenter;
-        if (copy.Notes == null || current.Notes == null || !writes.Completion.Values.Any(v => v > since)) return;
-        static string Key(NoteItem t) => TodoCenter.ItemKey(t.Text, t.Owner, t.Due);
-        var local = TodoCenter.RawItems(current.Notes).Where(t => writes.Completion.GetValueOrDefault(Key(t)) > since)
-            .GroupBy(Key).ToDictionary(group => group.Key, group => group.Any(t => t.Done == true), StringComparer.Ordinal);
-        if (ReferenceEquals(copy.Notes, current.Notes))
-            copy.Notes = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(copy.Notes, Json.Options), Json.Options)!;
-        foreach (var item in TodoCenter.RawItems(copy.Notes))
-            if (local.TryGetValue(Key(item), out var done)) item.Done = done ? true : null;
+        var other = current.ShallowCopy();
+        if (meetingEdits.TryGetValue(current.Id, out var edits))
+        {
+            if (edits.Inclusion > since && other.IncludeInTodoCenter != copy.IncludeInTodoCenter)
+                other.TodoInclusionUtcTicks = Math.Max(other.TodoInclusionUtcTicks!.Value, NextEditTime(copy.TodoInclusionUtcTicks));
+            if (edits.Title > since && other.Title != copy.Title)
+                other.TitleEditUtcTicks = Math.Max(other.TitleEditUtcTicks!.Value, NextEditTime(copy.TitleEditUtcTicks));
+            if (other.TodoCompletionEdits != null && copy.TodoCompletionEdits != null)
+            {
+                other.TodoCompletionEdits = new(other.TodoCompletionEdits, StringComparer.Ordinal);
+                foreach (var (key, edit) in current.TodoCompletionEdits!)
+                    if (edits.Completion.GetValueOrDefault(key) > since && copy.TodoCompletionEdits.TryGetValue(key, out var competing)
+                        && competing.Done != edit.Done && competing.UtcTicks >= edit.UtcTicks)
+                        other.TodoCompletionEdits[key] = edit with { UtcTicks = NextEditTime(competing.UtcTicks) };
+            }
+        }
+        MergeMeetingEdits(copy, other);
+    }
+
+    internal static void MergeMeetingEdits(Session primary, Session other)
+    {
+        // Exact ties must choose the same value regardless of which device is doing the merge.
+        if (other.TitleEditUtcTicks is long title && (primary.TitleEditUtcTicks == null || title > primary.TitleEditUtcTicks
+                || title == primary.TitleEditUtcTicks && string.CompareOrdinal(other.Title, primary.Title) > 0)
+            || primary.TitleEditUtcTicks == null && primary.Renamed != true && other.Renamed == true)
+        {
+            primary.Title = other.Title;
+            primary.Renamed = other.Renamed;
+            primary.TitleEditUtcTicks = other.TitleEditUtcTicks;
+        }
+        if (other.TodoInclusionUtcTicks is long inclusion && (primary.TodoInclusionUtcTicks == null || inclusion > primary.TodoInclusionUtcTicks
+                || inclusion == primary.TodoInclusionUtcTicks && other.IncludeInTodoCenter == false))
+        {
+            primary.IncludeInTodoCenter = other.IncludeInTodoCenter;
+            primary.TodoInclusionUtcTicks = inclusion;
+        }
+        primary.IncludeInTodoCenter ??= other.IncludeInTodoCenter;
+
+        if (other.TodoCompletionEdits != null)
+        {
+            var merged = new SortedDictionary<string, TodoCompletionEdit>(primary.TodoCompletionEdits ?? [], StringComparer.Ordinal);
+            foreach (var (key, edit) in other.TodoCompletionEdits)
+                if (!merged.TryGetValue(key, out var existing) || edit.UtcTicks > existing.UtcTicks
+                    || edit.UtcTicks == existing.UtcTicks && !edit.Done)
+                    merged[key] = edit;
+            primary.TodoCompletionEdits = new(merged, StringComparer.Ordinal);
+        }
+        primary.Notes = WithCompletionEdits(primary.Notes, primary.TodoCompletionEdits);
+    }
+
+    private static MeetingNotes? WithCompletionEdits(MeetingNotes? notes, Dictionary<string, TodoCompletionEdit>? edits)
+    {
+        // Never copy an obsolete note or invent an item just to carry its checkmark.
+        if (notes == null || edits == null || !TodoCenter.RawItems(notes).Any(t =>
+                edits.TryGetValue(ItemKey(t), out var edit) && t.Done != (edit.Done ? true : null))) return notes;
+        var copy = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(notes, Json.Options), Json.Options)!;
+        foreach (var item in TodoCenter.RawItems(copy))
+            if (edits.TryGetValue(ItemKey(item), out var edit)) item.Done = edit.Done ? true : null;
+        return copy;
     }
 
     internal T ReadTodoSessions<T>(bool includeArchived, bool includedOnly, Func<IEnumerable<Session>, T> read)
@@ -59,19 +116,44 @@ public sealed partial class SessionStore
         {
             var session = sessions.FirstOrDefault(s => s.Id == id);
             if (session == null) return false;
-            if ((session.IncludeInTodoCenter == true) == include) return true;
+            if (session.IncludeInTodoCenter == include) return true;
             var next = session.ShallowCopy();
             next.IncludeInTodoCenter = include;
+            next.TodoInclusionUtcTicks = NextEditTime(session.TodoInclusionUtcTicks);
             if (!TryWriteTodoSession(next)) return false;
             session.IncludeInTodoCenter = include;
-            WritesFor(id).Inclusion = Interlocked.Increment(ref todoWriteVersion);
+            session.TodoInclusionUtcTicks = next.TodoInclusionUtcTicks;
+            EditsFor(id).Inclusion = Interlocked.Increment(ref meetingEditVersion);
         }
-        TodoCenterChanged?.Invoke();
-        Changed?.Invoke();
+        PublishTodoChange();
         return true;
     }
 
-    /// Marks matching, visible items whose state has not already changed. Each meeting commits independently.
+    /// Returns the new checkmark, or false when unchecked or the edit did not save.
+    public bool ToggleTodoDone(string id, string text, string? owner, string? due) =>
+        SetTodoDone(id, TodoCenter.ItemKey(text, owner, due), null, out var done) && done;
+
+    /// Sets all copies, including legacy Todos and todo sections. False if missing or the write failed.
+    public bool SetTodoDone(string id, string text, string? owner, string? due, bool done) =>
+        SetTodoDone(id, TodoCenter.ItemKey(text, owner, due), done, out _);
+
+    private bool SetTodoDone(string id, string key, bool? requested, out bool done)
+    {
+        done = false;
+        lock (gate)
+        {
+            if (Get(id) is not { Notes: not null } session) return false;
+            var copies = TodoCenter.RawItems(session.Notes).Where(t => ItemKey(t) == key).ToList();
+            if (copies.Count == 0) return false;
+            done = requested ?? !copies.Any(t => t.Done == true);
+            if (!NeedsCompletion(copies, done)) return true;
+            if (!TrySaveCompletion(session, [key], done)) return false;
+        }
+        PublishTodoChange();
+        return true;
+    }
+
+    /// Marks matching, visible items. Each meeting commits independently.
     public TodoUpdateResult UpdateIncludedTodos(IEnumerable<TodoIdentity> selection, bool done)
     {
         var updated = 0;
@@ -88,41 +170,41 @@ public sealed partial class SessionStore
                     continue;
                 }
 
-                var items = TodoCenter.RawItems(s.Notes).ToLookup(
-                    t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due), StringComparer.Ordinal);
-                var applicable = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var item in meeting)
-                {
-                    var copies = items[item.ItemKey];
-                    if (copies.Any() && copies.Any(t => t.Done == true) != done) applicable.Add(item.ItemKey);
-                    else skipped++;
-                }
-                if (applicable.Count == 0) continue;
-
-                // Some readers already hold the notes object. Stage a copy so none can observe uncommitted checkmarks.
-                var next = s.ShallowCopy();
-                next.Notes = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(s.Notes, Json.Options), Json.Options)!;
-                foreach (var copy in TodoCenter.RawItems(next.Notes))
-                    if (applicable.Contains(TodoCenter.ItemKey(copy.Text, copy.Owner, copy.Due))) copy.Done = done ? true : null;
-
-                if (!TryWriteTodoSession(next))
-                {
-                    failed.AddRange(applicable.Select(key => new TodoIdentity(meeting.Key, key)));
-                    continue;
-                }
-                s.Notes = next.Notes;
-                var version = Interlocked.Increment(ref todoWriteVersion);
-                var writes = WritesFor(s.Id);
-                foreach (var key in applicable) writes.Completion[key] = version;
-                updated += applicable.Count;
+                var items = TodoCenter.RawItems(s.Notes).ToLookup(ItemKey, StringComparer.Ordinal);
+                var applicable = meeting.Where(item => NeedsCompletion(items[item.ItemKey], done)).ToArray();
+                skipped += meeting.Count() - applicable.Length;
+                if (applicable.Length == 0) continue;
+                if (TrySaveCompletion(s, applicable.Select(item => item.ItemKey), done)) updated += applicable.Length;
+                else failed.AddRange(applicable);
             }
         }
-        if (updated > 0)
-        {
-            TodoCenterChanged?.Invoke();
-            Changed?.Invoke();
-        }
+        if (updated > 0) PublishTodoChange();
         return new(updated, skipped, failed);
+    }
+
+    private static bool NeedsCompletion(IEnumerable<NoteItem> copies, bool done) => copies.Any(t => (t.Done == true) != done);
+
+    private bool TrySaveCompletion(Session session, IEnumerable<string> itemKeys, bool done)
+    {
+        var keys = itemKeys.ToArray();
+        var next = session.ShallowCopy();
+        var edits = new SortedDictionary<string, TodoCompletionEdit>(session.TodoCompletionEdits ?? [], StringComparer.Ordinal);
+        foreach (var key in keys)
+            edits[key] = new(NextEditTime(edits.GetValueOrDefault(key)?.UtcTicks), done);
+        next.TodoCompletionEdits = new(edits, StringComparer.Ordinal);
+        next.Notes = WithCompletionEdits(session.Notes, next.TodoCompletionEdits);
+        if (!TryWriteTodoSession(next)) return false;
+        session.Notes = next.Notes;
+        session.TodoCompletionEdits = next.TodoCompletionEdits;
+        var version = Interlocked.Increment(ref meetingEditVersion);
+        foreach (var key in keys) EditsFor(session.Id).Completion[key] = version;
+        return true;
+    }
+
+    private void PublishTodoChange()
+    {
+        TodoCenterChanged?.Invoke();
+        Changed?.Invoke();
     }
 
     private bool TryWriteTodoSession(Session next)

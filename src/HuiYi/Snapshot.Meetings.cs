@@ -19,7 +19,8 @@ public static partial class Snapshot
         {
             var now = DateTime.UtcNow;
             var id = store.Import(new Session { Id = "multi-" + Guid.NewGuid().ToString("N"), Title = name,
-                StartedAt = now.AddMinutes(-5), EndedAt = now.AddMinutes(-4), Lines = [new() { Src = name }] });
+                StartedAt = now.AddMinutes(-5), EndedAt = now.AddMinutes(-4), Lines = [new() { Src = name }],
+                Notes = new() { Todos = [new() { Text = "Snapshot todo: " + name }] } });
             store.MoveToGroup(id, group.Id);
             return id;
         }
@@ -41,9 +42,9 @@ public static partial class Snapshot
             {
                 var menu = new ContextMenu();
                 SyncCheck(main.PopulateTreeMenu(menu, Row(a)), "No batch context menu.");
-                SyncCheck(menu.Items.Count == 4 && menu.Items[0] is MenuItem { IsEnabled: false } heading
-                    && Equals(heading.Header, L.F("已选 {0} 场", 2))
-                    && Equals(((MenuItem)menu.Items[3]).Header, L.F("合并已选的 {0} 场会议…", 2)), "Batch actions or count did not match.");
+                SyncCheck(menu.Items[0] is MenuItem { IsEnabled: false } heading && Equals(heading.Header, L.F("已选 {0} 场", 2))
+                    && menu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, L.F("合并已选的 {0} 场会议…", 2))),
+                    "Batch actions or count did not match.");
                 return menu;
             }
             Groups().Single(g => g.Id == "").IsExpanded = false;
@@ -75,6 +76,8 @@ public static partial class Snapshot
             Selected();
             SyncCheck(escape.Handled, "Escape was not handled.");
             main.ApplyMeetingSelection(Row(b), ModifierKeys.Control);
+            VerifyMeetingBatchTodos(model, main, a, b, folded, Batch, folder);
+            Selected(a, b);
             var move = (MenuItem)Batch().Items[1];
             Click(move.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock label && label.Text == last.Name));
             SyncCheck(store.GroupOf(a) == last.Id && store.GroupOf(b) == last.Id && Groups().Single(g => g.Id == last.Id).Count == 2,
@@ -103,6 +106,90 @@ public static partial class Snapshot
             store.End();
             foreach (var id in new[] { a, b, folded }) store.Delete(id);
             foreach (var group in new[] { first, hidden, last }) store.DeleteGroup(group.Id);
+        }
+    }
+
+    private static void VerifyMeetingBatchTodos(AppModel model, MainWindow main, string a, string b, string folded,
+        Func<ContextMenu> batch, string folder)
+    {
+        var store = model.Store;
+        var defaultChoice = model.Settings.IncludeNewMeetingsInTodoCenter;
+        var savedDefault = AppSettings.Load().IncludeNewMeetingsInTodoCenter;
+        main.ListenTodos.IsChecked = !defaultChoice;
+        var baseCount = TodoCenter.CountIncludedPending(store);
+        var notes = store.Get(a)!.Notes;
+        var todos = new TodoCenterWindow(model, _ => { });
+        var messages = new List<string>();
+        void Observe(string message) => messages.Add(message);
+        model.Toast += Observe;
+        try
+        {
+            Prepare(todos);
+            todos.Query.Text = "Snapshot todo:";
+            void Click(string key) => batch().Items.OfType<MenuItem>().Single(item => Equals(item.Header, L.T(key)))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            void CheckState(bool? expectedA, bool? expectedB, int pending)
+            {
+                main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                var reopened = new SessionStore();
+                var badge = L.T("待办中心") + " · " + L.F("{0} 项待完成", baseCount + pending);
+                SyncCheck(reopened.Get(a) is { } reopenedA && reopenedA.IncludeInTodoCenter == expectedA
+                    && reopened.Get(b) is { } reopenedB && reopenedB.IncludeInTodoCenter == expectedB
+                    && reopened.Get(folded) is { IncludeInTodoCenter: null }
+                    && store.Get(a)?.IncludeInTodoCenter == expectedA && store.Get(b)?.IncludeInTodoCenter == expectedB,
+                    "Batch participation state did not survive reload, or a non-selected record changed.");
+                SyncCheck(main.MeetingTodos.IsChecked == (expectedA == true) && todos.Rows.Items.Count == pending
+                    && (baseCount + pending == 0 ? main.TodoBadge.Visibility == Visibility.Collapsed
+                        : System.Windows.Automation.AutomationProperties.GetName(main.TodoButton) == badge),
+                    "The detail toggle, sidebar badge or open Todo Center did not follow the saved batch.");
+                SyncCheck(ReferenceEquals(store.Get(a)!.Notes, notes) && model.Settings.IncludeNewMeetingsInTodoCenter == defaultChoice
+                    && AppSettings.Load().IncludeNewMeetingsInTodoCenter == savedDefault && main.ListenTodos.IsChecked == !defaultChoice,
+                    "Batch participation changed notes or the new-meeting default/draft.");
+            }
+            CheckState(null, null, 0);
+            var menu = batch();
+            DesktopTheme.Attach(menu);
+            menu.Resources[typeof(MenuItem)] = main.FindResource("DesktopRecordMenuItem");
+            menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            menu.Arrange(new Rect(menu.DesiredSize));
+            SaveElement(menu, folder, "records-todo-batch-menu", main.Background,
+                ((System.Windows.Media.ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
+            using (File.Open(Path.Combine(store.SessionFolder(b), "session.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                Click("加入待办中心");
+            CheckState(true, null, 1);
+            var feedback = new[] { L.F("已加入待办中心：{0} 场会议。", 1),
+                L.F("{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。", 1), "• " + store.Get(b)!.Title };
+            SyncCheck(main.LibraryError.IsVisible && main.LibraryError.Text == string.Join("\n", feedback) && messages.Count == 0,
+                "Partial batch save did not report the exact saved count and failed meeting.");
+            Save(main, folder, "records-todo-batch-partial", keepOpen: true);
+
+            todos.UpdateLayout();
+            var done = Descendants(todos.Rows).OfType<CheckBox>().Single(check => check.Name == "RowDone");
+            using (File.Open(Path.Combine(store.SessionFolder(a), "session.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                done.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+                done.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            }
+            SyncCheck(done.IsChecked == false && todos.Feedback.IsVisible && todos.Feedback.Text == L.T("请检查会议文件是否可写，然后重试。"),
+                "The single Todo Center completion did not restore its checkbox and report the failed save.");
+            Save(todos, folder, "records-todo-single-save-failure", keepOpen: true);
+            CheckState(true, null, 1);
+
+            Click("移出待办中心");
+            CheckState(false, false, 0);
+            SyncCheck(messages.Last() == L.F("已移出待办中心：{0} 场会议。", 2) && !main.LibraryError.IsVisible,
+                "Batch removal did not count the legacy record or clear the previous failure.");
+            Click("加入待办中心");
+            CheckState(true, true, 2);
+            Click("加入待办中心");
+            SyncCheck(messages.Last() == L.F("{0} 场会议无需更改。", 2), "Already included meetings were reported as new saves.");
+            File.WriteAllText(Path.Combine(folder, "records-todo-batch-verification.txt"),
+                "PASS: legacy null starts hidden, one locked meeting produces exact partial feedback, detail/badge/open list follow committed saves, single to-do completion rolls back on failure, explicit removal persists false even from null, and notes/default are preserved.");
+        }
+        finally
+        {
+            model.Toast -= Observe;
+            todos.Close();
         }
     }
 
