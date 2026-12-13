@@ -58,6 +58,8 @@ public static partial class Snapshot
         Save(Dialog.EndMeeting(), folder, "dialog-end-meeting");
         if (demo) VerifyRecordsLayout(model, folder);
         Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
+        SaveMergeRecordingConfirmation(model, folder);
+        Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         if (demo && ReadingScale.Interface.Factor >= 1.5) main.Width = main.MinWidth;
         Save(main, folder, "main-notes", keepOpen: true);
@@ -326,7 +328,22 @@ public static partial class Snapshot
         await Task.Delay(100);
     }
 
-    private static void SaveDropDown(System.Windows.Controls.ComboBox box, string folder, string name, double zoom = 1)
+    private static void SaveMergeRecordingConfirmation(AppModel model, string folder)
+    {
+        var ids = model.Store.All.Where(s => s.EndedAt != null && s.Lines.Count > 0)
+            .Take(2).Select(s => s.Id).ToArray();
+        if (ids.Length < 2) return;
+        var preview = model.Store.ComputeMergePreview(ids);
+        var sources = preview.Sources.Select(s => s with { HasLocalAudio = true }).ToArray();
+        var withAudio = preview with { Sources = sources, AudioGapLimitExceeded = false };
+        Save(new MergeSessionsWindow(withAudio, false), folder, "merge-confirmation-with-audio");
+        sources = sources.Select((s, i) => s with { HasLocalAudio = i == 0 }).ToArray();
+        Save(new MergeSessionsWindow(withAudio with { Sources = sources }, false), folder, "merge-confirmation-without-audio");
+        Save(new MergeSessionsWindow(withAudio with { AudioGapLimitExceeded = true }, false), folder,
+            "merge-confirmation-gap-limit");
+    }
+
+    private static void SaveRecordingActions(AppModel model, Session session, string folder)
     {
         // The live ComboBox opens its own WPF popup; that surface is not part of the window image.
         box.IsDropDownOpen = true;
@@ -387,25 +404,11 @@ public static partial class Snapshot
         model.Toast += OnToast;
         try
         {
-            Prepare(left: true);
-            Check(Entry("打开录音文件") != null && Entry("在文件夹中显示") != null && Entry(saveLabel) != null,
-                "Left opening did not show the recording group.");
-            var stale = Entry(saveLabel)!;
-            File.Move(source, saved);
-            stale.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, stale));
-            Check(toasts.SequenceEqual([L.T(missing)]), "Missing archive did not yield the recording notice.");
-
-            Prepare(left: false);
-            Check(Entry(saveLabel) == null && Entry("打开录音文件") == null, "Right opening kept stale recording actions.");
-            File.Move(saved, source);
-            Prepare(left: false);
-            Check(Entry(saveLabel) != null, "Right opening missed a newly available recording.");
-            File.Move(source, saved);
-            Prepare(left: true);
-            Check(Entry(saveLabel) == null, "Left opening kept stale recording actions.");
-            File.Move(saved, source);
-
-            await main.SaveRecording(id, source, picker =>
+            var main = new MainWindow(model);
+            var menu = new System.Windows.Controls.ContextMenu();
+            main.AddRecordingExport(menu, session.Id);
+            var items = new System.Windows.Controls.StackPanel();
+            while (menu.Items.Count > 0)
             {
                 picks++;
                 Check(picker.OverwritePrompt && picker.AddExtension && picker.DefaultExt == "wav"
@@ -799,6 +802,44 @@ public static partial class Snapshot
             main.ApplyMeetingSelection(rows[1], System.Windows.Input.ModifierKeys.Control);
         }
         Save(main, folder, "records-multiselect");
+    }
+
+    private static void SaveTranslationSource(AppModel model, SettingsWindow window, string folder)
+    {
+        var box = window.MachineBox;
+        var selected = box.Items.OfType<System.Windows.Controls.ComboBoxItem>().Last();
+        var source = (string)selected.Tag;
+        var provider = MachineTranslators.AiSourceServiceId(source);
+        box.SelectedItem = selected;
+        box.BringIntoView();
+        Save(window, folder, "settings-translation-source", keepOpen: true);
+        box.IsDropDownOpen = true;
+        window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (box.Template.FindName("PART_Popup", box) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement list })
+            SaveElement(list, folder, "dropdown-translation-source", Brushes.White);
+        box.IsDropDownOpen = false;
+
+        window.Pages.SelectedIndex = 1;
+        window.ActiveBox.SelectedItem = window.ActiveBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Single(item => Equals(item.Tag, provider));
+        window.Dispatcher.BeginInvoke(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<Dialog>().Single(w => w.Owner == window);
+            var button = LogicalChildren(dialog).OfType<System.Windows.Controls.Button>().Single(b => Equals(b.Content, HuiYi.Localization.L.T("删除")));
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent, button));
+        });
+        window.DeleteBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent, window.DeleteBtn));
+        window.Pages.SelectedIndex = 0;
+        window.MachineFallbackHint.BringIntoView();
+        Save(window, folder, "settings-translation-fallback", keepOpen: true);
+    }
+
+    private static IEnumerable<DependencyObject> LogicalChildren(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var descendant in LogicalChildren(child)) yield return descendant;
+        }
     }
 
     private static void Prepare(Window w)

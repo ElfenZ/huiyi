@@ -1,3 +1,4 @@
+using System.IO;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -6,6 +7,7 @@ namespace HuiYi;
 /// One source meeting included in a merge operation (ordered chronologically).
 public sealed record SessionMergeSource(string Id, string Title, DateTime StartedAt, DateTime? EndedAt, int LineCount)
 {
+    /// Whether a playable archive is present locally, independently of synced metadata.
     public bool HasLocalAudio { get; init; }
 }
 
@@ -19,7 +21,11 @@ public sealed record SessionMergePreview(
     int TotalLines,
     int MatchedSpeakerCount,
     int TotalSpeakers,
-    IReadOnlyList<MergedSpeakerSummary> Speakers);
+    IReadOnlyList<MergedSpeakerSummary> Speakers)
+{
+    /// Whether the total inter-meeting silence exceeds the audio merge limit.
+    public bool AudioGapLimitExceeded { get; init; }
+}
 
 /// One manually entered or template-parsed transcript entry to insert into an existing meeting.
 public sealed record TranscriptInsertEntry(
@@ -140,6 +146,7 @@ public static partial class TranscriptInsert
 public sealed partial class SessionStore
 {
     private const float MergeVoiceSimThreshold = 0.65f;
+    private const int MaximumMergeGapHours = 2;
 
     /// Re-opens an ended meeting as the active live session so recording continues into the same record.
     public Session Resume(string id)
@@ -254,7 +261,7 @@ public sealed partial class SessionStore
         var plan = BuildSpeakerMergePlan(ordered);
         var sources = ordered.Select(s => new SessionMergeSource(s.Id, s.DisplayTitle, s.StartedAt, s.EndedAt, s.Lines.Count)
         {
-            HasLocalAudio = AudioArchive.Identify(Folder(s.Id)) != null,
+            HasLocalAudio = AudioArchive.FindAudioFile(Folder(s.Id)) != null,
         }).ToList();
         var summaries = plan.Buckets.Select(b => new MergedSpeakerSummary(
             b.MergedVoiceId,
@@ -268,20 +275,21 @@ public sealed partial class SessionStore
             ordered.Sum(s => s.Lines.Count),
             summaries.Count(x => x.AutoUnified),
             summaries.Count,
-            summaries);
+            summaries)
+        {
+            AudioGapLimitExceeded = ExceedsAudioGapLimit(ordered),
+        };
     }
 
     /// Irreversibly merges 2+ ended meetings in chronological order into a single meeting record,
     /// preserving real wall-clock timestamps, snapshots, user notes, and anti-collision speaker alignment.
     public Session MergeSessions(IReadOnlyList<string> sessionIds, string? title = null) =>
-        MergeSessionsCore(sessionIds, title, removeSources: true, audioMerger: null).Session;
+        MergeSessions(sessionIds, title, audioMerger: null).Session;
 
-    /// Creates a new record and leaves sources untouched, with audio when a platform encoder is available.
-    public (Session Session, MergeAudioStatus Audio) MergeSessionsKeepingSources(IReadOnlyList<string> sessionIds,
-        string? title, IMeetingAudioMerger? audioMerger) => MergeSessionsCore(sessionIds, title, removeSources: false, audioMerger);
-
-    private (Session Session, MergeAudioStatus Audio) MergeSessionsCore(IReadOnlyList<string> sessionIds, string? title,
-        bool removeSources, IMeetingAudioMerger? audioMerger)
+    /// Preserves local audio through a platform stitcher when possible.
+    /// Aborts on a stitch failure before removing any source records.
+    public (Session Session, MergeAudioStatus Audio) MergeSessions(IReadOnlyList<string> sessionIds,
+        string? title, IMeetingAudioMerger? audioMerger)
     {
         List<Session> ordered;
         string? inheritedGroupId;
@@ -421,6 +429,14 @@ public sealed partial class SessionStore
             }
         }
 
+        var audio = PrepareMergedAudio(ordered, merged, mergedFolder, audioMerger);
+        if (audio == MergeAudioStatus.Failed)
+        {
+            Directory.Delete(mergedFolder, recursive: true);
+            throw new IOException("Could not stitch the original recordings.");
+        }
+        merged.HasAudio = audio == MergeAudioStatus.Included;
+
         // Persist the new merged session safely to disk before publishing it.
         var json = System.Text.Json.JsonSerializer.Serialize(merged, Json.Options);
         var targetFile = Path.Combine(mergedFolder, "session.json");
@@ -463,24 +479,25 @@ public sealed partial class SessionStore
         return (merged, audio);
     }
 
-    private MergeAudioStatus PrepareMergedAudio(List<Session> ordered, double[] offsets, string mergedFolder,
-        IMeetingAudioMerger? audioMerger, out MergedAudioTimeline? timeline)
+    private MergeAudioStatus PrepareMergedAudio(List<Session> ordered, Session merged, string mergedFolder,
+        IMeetingAudioMerger? audioMerger)
     {
-        timeline = null;
         if (audioMerger == null) return MergeAudioStatus.Omitted;
+        if (ExceedsAudioGapLimit(ordered)) return MergeAudioStatus.GapLimitExceeded;
         var parts = new List<MeetingAudioPart>(ordered.Count);
-        for (var i = 0; i < ordered.Count; i++)
+        foreach (var source in ordered)
         {
-            var recording = AudioArchive.Identify(Folder(ordered[i].Id));
+            var recording = AudioArchive.FindAudioFile(Folder(source.Id));
             if (recording == null) return MergeAudioStatus.Missing;
-            parts.Add(new(recording.Path, offsets[i]));
+            parts.Add(new(recording, (source.StartedAt.ToUniversalTime() - merged.StartedAt).TotalSeconds));
         }
-        var staged = Path.Combine(mergedFolder, "audio.merge-tmp.m4a");
         try
         {
-            var result = audioMerger.Merge(parts, staged);
-            File.Move(staged, Path.Combine(mergedFolder, AudioArchive.DefaultM4aName));
-            timeline = result;
+            var sourceTimestamp = File.GetLastWriteTimeUtc(parts[^1].Path);
+            var duration = (merged.EndedAt!.Value - merged.StartedAt).TotalSeconds;
+            var staged = audioMerger.Merge(parts, duration, Path.Combine(mergedFolder, "audio.merge-tmp"));
+            File.SetLastWriteTimeUtc(staged, sourceTimestamp);
+            File.Move(staged, Path.Combine(mergedFolder, "audio" + Path.GetExtension(staged)));
             return MergeAudioStatus.Included;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -488,10 +505,21 @@ public sealed partial class SessionStore
             Log.Debug($"merge: recording stitch failed ({e.GetType().Name})");
             return MergeAudioStatus.Failed;
         }
-        finally
+    }
+
+    private static bool ExceedsAudioGapLimit(IReadOnlyList<Session> ordered)
+    {
+        var coveredUntil = ordered[0].StartedAt.ToUniversalTime();
+        var gap = TimeSpan.Zero;
+        foreach (var source in ordered)
         {
-            if (File.Exists(staged)) File.Delete(staged);
+            var start = source.StartedAt.ToUniversalTime();
+            if (start > coveredUntil) gap += start - coveredUntil;
+            var end = (source.EndedAt ?? source.StartedAt).ToUniversalTime();
+            if (end > coveredUntil) coveredUntil = end;
+            if (gap > TimeSpan.FromHours(MaximumMergeGapHours)) return true;
         }
+        return false;
     }
 
     private List<Session> ResolveMergeSourcesLocked(IReadOnlyList<string> sessionIds)

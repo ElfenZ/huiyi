@@ -1,12 +1,15 @@
 namespace HuiYi;
 
+/// A local recording and its real elapsed start time in the merged meeting.
 public sealed record MeetingAudioPart(string Path, double WallOffsetSeconds);
-public sealed record MergedAudioTimeline(IReadOnlyList<double> Offsets, double DurationSeconds);
 
-/// A platform encoder writes a staged AAC archive and reports the exact stitched time axis.
+/// Stages a platform archive so the store can publish it before removing the sources.
 public interface IMeetingAudioMerger
 {
-    MergedAudioTimeline Merge(IReadOnlyList<MeetingAudioPart> parts, string stagedM4aPath);
+    /// Writes and returns a staged archive with a platform-selected extension.
+    /// Playback follows the same elapsed time as the transcript, including gaps.
+    string Merge(IReadOnlyList<MeetingAudioPart> parts, double durationSeconds, string stagedBasePath);
 }
 
-public enum MergeAudioStatus { Omitted, Included, Missing, Failed }
+/// The outcome of preparing local audio for the merged meeting.
+public enum MergeAudioStatus { Omitted, Included, Missing, GapLimitExceeded, Failed }

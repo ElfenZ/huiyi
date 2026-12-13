@@ -5908,4 +5908,28 @@
   <data name="我 · {0}" xml:space="preserve">
     <value>我 · {0}</value>
   </data>
+  <data name="无本地录音" xml:space="preserve">
+    <value>無本機錄音</value>
+  </data>
+  <data name="仍然合并（不带录音）" xml:space="preserve">
+    <value>仍然合併（不含錄音）</value>
+  </data>
+  <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
+    <value>會議已合併，但新記錄未能保留錄音。</value>
+  </data>
+  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
+    <value>合併後可重新產生完整紀要。</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>將依實際時間拼接本機錄音。拼接失敗則取消合併，保留原會議和錄音。</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>會議之間的空檔累計超過 2 小時，本次只合併文字，不保留錄音。</value>
+  </data>
+  <data name="有会议缺少本地录音，本次只合并文字，不保留录音。" xml:space="preserve">
+    <value>有會議缺少本機錄音，本次只合併文字，不保留錄音。</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>合併成功後將刪除原會議和錄音，無法復原。</value>
+  </data>
 </root>
