@@ -29,15 +29,6 @@ public sealed record Recognized(string Text, string Lang, string[]? Tokens = nul
     }
 }
 
-/// Common speech-to-text contract implemented by on-device `Recognizer` and cloud `RemoteAsrRecognizer`.
-public interface ISpeechRecognizer : IDisposable
-{
-    AsrModel Model { get; }
-    bool IsRemote { get; }
-    Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
-    Recognized Recognize(float[] samples);
-}
-
 /// Offline speech recognition through sherpa-onnx: SenseVoice by default (fast non-autoregressive,
 /// zh/en/ja/ko/yue), or Whisper Small (99 languages, autoregressive 30 s window). Thread-safe (one
 /// decode at a time); listening and speak-back share it.
@@ -49,10 +40,16 @@ public sealed class Recognizer : ISpeechRecognizer
     private readonly string? forcedLanguage;
     private bool disposed;
 
+    /// Reports the model identifier used by existing callers.
     public AsrModel Model { get; }
+    /// Reports whether audio is decoded by a network service.
     public bool IsRemote => false;
+    /// Reports whether recognition is billed and returns token timings.
+    public SpeechCapabilities Capabilities => SpeechCapabilities.RepeatedDecoding |
+        (AsrModels.IsWhisper(Model) ? SpeechCapabilities.None : SpeechCapabilities.WordTimestamps);
     public string? ForcedLanguage => forcedLanguage;
 
+    /// Creates an adapter for the configured service and optional local fallback.
     public Recognizer(ModelStore models, int threads = 4, AsrModel model = AsrModel.SenseVoice, string? language = null)
     {
         Model = model;
@@ -100,6 +97,7 @@ public sealed class Recognizer : ISpeechRecognizer
     /// interpreted words, the after-meeting check — comes out with its spellings.
     public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
 
+    /// Decodes the supplied 16 kHz PCM clip.
     public Recognized Recognize(float[] samples)
     {
         // Digital silence (a muted microphone, a gap filled on the PC's side) or a sliver of audio:
@@ -138,6 +136,7 @@ public sealed class Recognizer : ISpeechRecognizer
         r.GetType().GetProperty("Lang")?.GetValue(r) as string;
 
     // A decode still running on a listening thread finishes first: freeing the model under it crashes.
+    /// Releases recognizer resources and cancels owned work.
     public void Dispose()
     {
         lock (gate)

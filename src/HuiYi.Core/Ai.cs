@@ -91,6 +91,12 @@ public static class AIKey
         }
     }
 
+    /// Removes a retired credential after settings commit, unless another slot still references it.
+    public static void RemoveRetiredCredential(string? retiredId, IEnumerable<string> activeIds)
+    {
+        if (retiredId != null && !activeIds.Contains(retiredId, StringComparer.Ordinal)) Remove(retiredId);
+    }
+
     /// "sk-…3f9a" for display.
     public static string Masked(string key) => key.Length <= 8 ? "••••" : key[..3] + new string('•', 12) + key[^4..];
 }

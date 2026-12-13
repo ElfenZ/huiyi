@@ -5192,4 +5192,10 @@ Tap a bubble to hear it again.</value>
   <data name="我 · {0}" xml:space="preserve">
     <value>Me · {0}</value>
   </data>
+  <data name="连接超时" xml:space="preserve">
+    <value>Connection timed out</value>
+  </data>
+  <data name="远程 ASR 连接测试失败" xml:space="preserve">
+    <value>Remote ASR connection test failed</value>
+  </data>
 </root>

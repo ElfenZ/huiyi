@@ -43,6 +43,8 @@
 
 ## Why HuiYi?
 
+Remote speech recognition sends audio clips to the configured service. The legacy remote ASR client follows standard HTTP redirects.
+
 Most AI meeting assistants join your calls as an awkward bot, lock basic features behind $20/mo subscriptions, or upload raw meeting audio to third-party servers. On macOS, listening to system audio also typically requires configuring virtual audio drivers first.
 
 **HuiYi** runs speech recognition and speaker separation locally on your device, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.

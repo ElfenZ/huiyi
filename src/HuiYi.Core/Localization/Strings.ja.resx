@@ -5192,4 +5192,10 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="我 · {0}" xml:space="preserve">
     <value>自分 · {0}</value>
   </data>
+  <data name="连接超时" xml:space="preserve">
+    <value>接続がタイムアウトしました</value>
+  </data>
+  <data name="远程 ASR 连接测试失败" xml:space="preserve">
+    <value>リモート ASR の接続テストに失敗しました</value>
+  </data>
 </root>

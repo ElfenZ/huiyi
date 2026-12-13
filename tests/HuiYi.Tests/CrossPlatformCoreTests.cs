@@ -252,6 +252,21 @@ public sealed class KeyStoreTests : IDisposable
     }
 
     [Fact]
+    public void ReplacingAsrCredentialRemovesTheOldKeyOnlyAfterItsLastReference()
+    {
+        var store = new InMemoryKeyStore();
+        AIKey.Backend = store;
+        Assert.True(AIKey.Save("asr-old", "old-fixture"));
+        Assert.True(AIKey.Save("asr-new", "new-fixture"));
+        AIKey.RemoveRetiredCredential("asr-old", ["asr-old", "asr-new"]);
+        Assert.True(store.Store.ContainsKey("asr-old"));
+        AIKey.RemoveRetiredCredential("asr-old", ["asr-new"]);
+        Assert.False(store.Store.ContainsKey("asr-old"));
+        Assert.Null(AIKey.Read("asr-old"));
+        Assert.Equal("new-fixture", AIKey.Read("asr-new"));
+    }
+
+    [Fact]
     public void AIKeyHandlesBackendFailureAndWhitespaceGracefully()
     {
         var store = new InMemoryKeyStore { FailSave = true };

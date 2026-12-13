@@ -5192,4 +5192,10 @@
   <data name="我 · {0}" xml:space="preserve">
     <value>我 · {0}</value>
   </data>
+  <data name="连接超时" xml:space="preserve">
+    <value>连接超时</value>
+  </data>
+  <data name="远程 ASR 连接测试失败" xml:space="preserve">
+    <value>远程 ASR 连接测试失败</value>
+  </data>
 </root>
