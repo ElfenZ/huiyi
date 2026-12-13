@@ -110,6 +110,10 @@ public sealed class RecordsFragment : Fragment
     private TextView? mergeCountText;
     private MaterialButton? mergeConfirmBtn;
     private MaterialButton? mergeCancelBtn;
+    private MaterialButton? moveSelectedBtn;
+    private MaterialButton? archiveSelectedBtn;
+    private SelectionBackCallback? selectionBack;
+    private RecordingSaveFlow? recordingSave;
     private View? emptyView;
     private TextView? emptyTitleText;
     private TextView? emptyHintText;
@@ -120,6 +124,8 @@ public sealed class RecordsFragment : Fragment
     private bool isStarted;
     private bool isImportingPackage;
     private bool suppressSearchChange;
+    /// Selection mode: entered by long-pressing a meeting or from "选择并合并会议…". Checked meetings can be
+    /// merged, moved to a group or archived together (a phone's stand-in for Ctrl/Shift-click on the desktop).
     private bool mergeMode;
     private readonly HashSet<string> mergeCheckedIds = new(StringComparer.Ordinal);
     private List<SessionCardItem> currentItems = [];
@@ -140,6 +146,7 @@ public sealed class RecordsFragment : Fragment
         importMediaLauncher = RegisterForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             new OpenMediaResultCallback(this));
+        recordingSave = new RecordingSaveFlow(this, () => Activity);
     }
 
     public override View? OnCreateView(LayoutInflater inflater, ViewGroup? container, Bundle? savedInstanceState) =>
@@ -160,6 +167,10 @@ public sealed class RecordsFragment : Fragment
             suppressSearchChange = false;
         }
         UpdateSearchClearVisibility();
+
+        // Back leaves selection mode first; it is only enabled while the mode is on.
+        selectionBack = new SelectionBackCallback(this);
+        RequireActivity().OnBackPressedDispatcher.AddCallback(ViewLifecycleOwner, selectionBack);
     }
 
     public override void OnStart()
@@ -233,6 +244,12 @@ public sealed class RecordsFragment : Fragment
         mergeCountText = null;
         mergeConfirmBtn = null;
         mergeCancelBtn = null;
+        moveSelectedBtn = null;
+        archiveSelectedBtn = null;
+        selectionBack?.Remove();
+        selectionBack = null;
+        mergeMode = false;
+        mergeCheckedIds.Clear();
         emptyView = null;
         emptyTitleText = null;
         emptyHintText = null;
@@ -269,6 +286,8 @@ public sealed class RecordsFragment : Fragment
         mergeCountText = root.FindViewById<TextView>(Resource.Id.recordsMergeCountText);
         mergeConfirmBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsMergeConfirmBtn);
         mergeCancelBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsMergeCancelBtn);
+        moveSelectedBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsMoveBtn);
+        archiveSelectedBtn = root.FindViewById<MaterialButton>(Resource.Id.recordsArchiveBtn);
         emptyView = root.FindViewById<View>(Resource.Id.recordsEmptyView);
         emptyTitleText = root.FindViewById<TextView>(Resource.Id.recordsEmptyTitle);
         emptyHintText = root.FindViewById<TextView>(Resource.Id.recordsEmptyHint);
@@ -294,7 +313,7 @@ public sealed class RecordsFragment : Fragment
     {
         if (recycler == null) return;
         layoutManager = new LinearLayoutManager(RequireContext());
-        adapter = new SessionCardAdapter(OnSessionCardClicked, OnSessionMoreClicked);
+        adapter = new SessionCardAdapter(OnSessionCardClicked, OnSessionMoreClicked, OnSessionCardLongClicked);
         recycler.SetLayoutManager(layoutManager);
         recycler.SetAdapter(adapter);
         if (recycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -329,6 +348,8 @@ public sealed class RecordsFragment : Fragment
         if (scopeChip != null) scopeChip.Click += (_, _) => ShowScopeMenu(scopeChip);
         if (mergeCancelBtn != null) mergeCancelBtn.Click += (_, _) => SetMergeMode(false);
         if (mergeConfirmBtn != null) mergeConfirmBtn.Click += (_, _) => ShowMergeConfirmDialog();
+        if (moveSelectedBtn != null) moveSelectedBtn.Click += (_, _) => MoveSelected();
+        if (archiveSelectedBtn != null) archiveSelectedBtn.Click += (_, _) => ArchiveSelected();
     }
 
     private void SubscribeEvents(bool subscribe)
@@ -591,7 +612,7 @@ public sealed class RecordsFragment : Fragment
         newBtn.Click += (_, _) =>
         {
             sheet.Dismiss();
-            ShowGroupNameDialog(editGroup: null, moveSessionId: null);
+            ShowGroupNameDialog(editGroup: null, moveSessionIds: null);
         };
         headerRow.AddView(newBtn);
         root.AddView(headerRow);
@@ -813,7 +834,7 @@ public sealed class RecordsFragment : Fragment
             }
 
             if (args.Item?.ItemId == 1)
-                ShowGroupNameDialog(editGroup: latestGroup, moveSessionId: null);
+                ShowGroupNameDialog(editGroup: latestGroup, moveSessionIds: null);
             else if (args.Item?.ItemId == 2)
                 OnDeleteGroupClicked(latestGroup);
         };
@@ -1010,6 +1031,7 @@ public sealed class RecordsFragment : Fragment
     private void SetMergeMode(bool enabled, string? precheckId = null)
     {
         mergeMode = enabled;
+        if (selectionBack != null) selectionBack.Enabled = enabled;
         mergeCheckedIds.Clear();
         var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
         if (enabled && !string.IsNullOrEmpty(precheckId) && precheckId != liveId)
@@ -1030,6 +1052,84 @@ public sealed class RecordsFragment : Fragment
             mergeConfirmBtn.Text = L.T("合并");
             mergeConfirmBtn.Enabled = mergeCheckedIds.Count >= 2;
         }
+        if (moveSelectedBtn != null)
+        {
+            moveSelectedBtn.Text = L.T("移动到分组");
+            moveSelectedBtn.Enabled = mergeCheckedIds.Count > 0;
+        }
+        if (archiveSelectedBtn != null)
+        {
+            archiveSelectedBtn.Text = SelectionArchives() ? L.T("归档") : L.T("恢复");
+            archiveSelectedBtn.Enabled = mergeCheckedIds.Count > 0;
+        }
+    }
+
+    /// The checked meetings that batch actions apply to: still there and not the one being recorded.
+    private List<string> SelectedIds()
+    {
+        var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
+        return mergeCheckedIds.Where(id => id != liveId && Model.Store.Get(id) != null).ToList();
+    }
+
+    /// As on the desktop, the batch button archives unless every checked meeting already is archived
+    /// (then it restores). With nothing checked it follows the list: 恢复 in the archive scope.
+    private bool SelectionArchives()
+    {
+        var ids = SelectedIds();
+        return ids.Count == 0 ? archiveScope != ScopeArchived : !ids.All(Model.Store.IsArchived);
+    }
+
+    private void MoveSelected()
+    {
+        var ids = SelectedIds();
+        if (ids.Count == 0) return;
+        ShowMoveToGroupDialog(ids, batch: true);
+    }
+
+    private void ArchiveSelected()
+    {
+        var ids = SelectedIds();
+        if (ids.Count == 0) return;
+        var archive = SelectionArchives();
+        RunBatch(ids, eligible => Model.Store.SetArchived(eligible, archive), archive ? "已归档 {0} 场会议" : "已恢复 {0} 场会议");
+    }
+
+    /// Runs a batch organise action on the meetings that are still eligible, then leaves selection mode
+    /// and says how many changed. `feedback` is a resx key with one {0} placeholder for the count.
+    private void RunBatch(IReadOnlyList<string> ids, Action<string[]> action, string feedback)
+    {
+        var liveId = Model.Store.LiveId ?? Model.LiveSessionId;
+        var eligible = ids.Where(id => id != liveId && Model.Store.Get(id) != null).ToArray();
+        if (eligible.Length == 0) return;
+        var done = false;
+        TryStoreAction(() =>
+        {
+            action(eligible);
+            done = true;
+        });
+        if (!done) return;
+        if (mergeMode) SetMergeMode(false);
+        else RefreshSessionList();
+        ShowToast(L.F(feedback, eligible.Length));
+    }
+
+    /// Long-press starts selection mode with this meeting checked; in the mode it toggles, like a tap.
+    private void OnSessionCardLongClicked(SessionCardItem item)
+    {
+        if (!IsAlive()) return;
+        if (item.IsLive)
+        {
+            ShowToast(L.T("录制中的会议无法选择"));
+            return;
+        }
+        if (!mergeMode)
+        {
+            recycler?.PerformHapticFeedback(FeedbackConstants.LongPress);
+            SetMergeMode(true, precheckId: item.Id);
+            return;
+        }
+        if (!mergeCheckedIds.Add(item.Id)) mergeCheckedIds.Remove(item.Id);
+        RefreshSessionList();
     }
 
     private void ShowMergeConfirmDialog()
@@ -1164,7 +1264,7 @@ public sealed class RecordsFragment : Fragment
         {
             if (item.IsLive)
             {
-                ShowToast(L.T("录制中的会议无法合并"));
+                ShowToast(L.T("录制中的会议无法选择"));
                 return;
             }
             if (!mergeCheckedIds.Add(item.Id)) mergeCheckedIds.Remove(item.Id);
@@ -1223,7 +1323,7 @@ public sealed class RecordsFragment : Fragment
                     }
                     break;
                 case 1:
-                    ShowMoveToGroupDialog(session);
+                    ShowMoveToGroupDialog([session.Id], batch: false);
                     break;
                 case 2:
                     if (isLive)
@@ -1250,21 +1350,32 @@ public sealed class RecordsFragment : Fragment
         menu.Show();
     }
 
-    private void ShowMoveToGroupDialog(Session session)
+    /// Moves one meeting (its card menu) or the checked ones (`batch`, from selection mode) to a group.
+    /// The current group is ticked when every meeting is in it. A batch move says how many moved and
+    /// leaves selection mode; "＋ 新建分组" creates the group and then moves them all into it.
+    private void ShowMoveToGroupDialog(IReadOnlyList<string> ids, bool batch)
     {
-        if (!IsAlive()) return;
+        if (!IsAlive() || ids.Count == 0) return;
 
         var groups = Model.Store.Groups;
-        var currentGroupId = Model.Store.GroupOf(session.Id);
+        var currentGroups = ids.Select(Model.Store.GroupOf).Distinct().ToList();
+        var allSame = currentGroups.Count == 1;
+        var currentGroupId = allSame ? currentGroups[0] : null;
 
         var labels = new List<string>(groups.Count + 2)
         {
             "＋ " + L.T("新建分组"),
-            (currentGroupId == null ? "✓ " : "") + L.T("未分组"),
+            (allSame && currentGroupId == null ? "✓ " : "") + L.T("未分组"),
         };
         foreach (var group in groups)
         {
-            labels.Add((currentGroupId == group.Id ? "✓ " : "") + group.Name);
+            labels.Add((allSame && currentGroupId == group.Id ? "✓ " : "") + group.Name);
+        }
+
+        void Move(string? groupId)
+        {
+            if (batch) RunBatch(ids, eligible => Model.Store.MoveToGroup(eligible, groupId), "已移动 {0} 场会议");
+            else TryStoreAction(() => Model.Store.MoveToGroup(ids[0], groupId));
         }
 
         activeDialog?.Dismiss();
@@ -1275,21 +1386,24 @@ public sealed class RecordsFragment : Fragment
                 var idx = args.Which;
                 if (idx == 0)
                 {
-                    ShowGroupNameDialog(editGroup: null, moveSessionId: session.Id);
+                    ShowGroupNameDialog(editGroup: null, moveSessionIds: ids, batch: batch);
                 }
                 else if (idx == 1)
                 {
-                    TryStoreAction(() => Model.Store.MoveToGroup(session.Id, null));
+                    Move(null);
                 }
                 else if (idx >= 2 && idx - 2 < groups.Count)
                 {
-                    TryStoreAction(() => Model.Store.MoveToGroup(session.Id, groups[idx - 2].Id));
+                    Move(groups[idx - 2].Id);
                 }
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .Show();
     }
 
+    /// Deleting a meeting that has local recordings offers to save them first, as the desktop app does:
+    /// 「另存录音并删除会议」 runs one save picker per recording and deletes only after every copy finished
+    /// (a cancelled picker or a failed copy keeps the meeting and its audio); 「连录音一起删除」 deletes now.
     private void ShowDeleteSessionDialog(Session session)
     {
         if (!IsAlive()) return;
@@ -1299,19 +1413,61 @@ public sealed class RecordsFragment : Fragment
             return;
         }
 
+        var title = L.F("删除「{0}」？", LocalizedDisplayTitle(session));
+        var recordings = AudioArchive.FindAudioFiles(Model.Store.SessionFolder(session.Id)).ToArray();
         activeDialog?.Dismiss();
+        if (recordings.Length == 0)
+        {
+            var plain = new MaterialAlertDialogBuilder(RequireContext())
+                .SetTitle(title)!
+                .SetMessage(L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"))!
+                .SetPositiveButton(L.T("删除"), (_, _) => DeleteSession(session.Id, recordings))!
+                .SetNegativeButton(L.T("取消"), (_, _) => { })!
+                .Show();
+            activeDialog = plain;
+            plain?.GetButton((int)DialogButtonType.Positive)?.SetTextColor(new Color(ColorDanger));
+            return;
+        }
+
+        var startedAt = session.StartedAt;
+        var meetingTitle = LocalizedDisplayTitle(session);
         var dialog = new MaterialAlertDialogBuilder(RequireContext())
-            .SetTitle(L.F("删除「{0}」？", LocalizedDisplayTitle(session)))!
-            .SetMessage(L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"))!
-            .SetPositiveButton(L.T("删除"), (_, _) =>
-                TryStoreAction(
-                    () => Model.Store.Delete(session.Id),
-                    invalidOpFallback: L.T("录制中的会议无法删除")))!
+            .SetTitle(title)!
+            .SetMessage(L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", recordings.Length))!
+            .SetPositiveButton(L.T("另存录音并删除会议"), (_, _) =>
+            {
+                if (recordingSave == null || recordingSave.Busy) return;
+                recordingSave.Save(recordings, startedAt, meetingTitle, beforeDelete: true, saved =>
+                {
+                    if (saved && IsAdded) DeleteSession(session.Id, recordings);
+                });
+            })!
+            .SetNeutralButton(L.T("连录音一起删除"), (_, _) => DeleteSession(session.Id, recordings))!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .Show();
 
         activeDialog = dialog;
-        dialog?.GetButton((int)DialogButtonType.Positive)?.SetTextColor(new Color(ColorDanger));
+        dialog?.GetButton((int)DialogButtonType.Neutral)?.SetTextColor(new Color(ColorDanger));
+    }
+
+    /// Deletes the meeting, unless its recordings changed since the user chose (one appeared, or one
+    /// was removed while saving): then they confirm again rather than lose audio they did not see.
+    private void DeleteSession(string id, string[] recordings)
+    {
+        if (id == (Model.Store.LiveId ?? Model.LiveSessionId))
+        {
+            ShowToast(L.T("录制中的会议无法删除"));
+            return;
+        }
+        var now = AudioArchive.FindAudioFiles(Model.Store.SessionFolder(id));
+        if (!recordings.SequenceEqual(now, StringComparer.Ordinal))
+        {
+            ShowToast(L.T("本地录音已变化，请重新确认删除。"));
+            return;
+        }
+        TryStoreAction(
+            () => Model.Store.Delete(id),
+            invalidOpFallback: L.T("录制中的会议无法删除"));
     }
 
     // MARK: Group Management
@@ -1379,7 +1535,9 @@ public sealed class RecordsFragment : Fragment
             .Show();
     }
 
-    private void ShowGroupNameDialog(SessionGroup? editGroup, string? moveSessionId)
+    /// `moveSessionIds`: meetings to move into the group once it is created; `batch` when they come from
+    /// selection mode, which then says how many moved and ends the mode.
+    private void ShowGroupNameDialog(SessionGroup? editGroup, IReadOnlyList<string>? moveSessionIds, bool batch = false)
     {
         if (!IsAlive()) return;
 
@@ -1421,7 +1579,7 @@ public sealed class RecordsFragment : Fragment
         };
         body.AddView(errorText);
 
-        if (moveSessionId != null)
+        if (moveSessionIds is { Count: > 0 })
         {
             var helper = new TextView(ctx)
             {
@@ -1466,10 +1624,19 @@ public sealed class RecordsFragment : Fragment
                 {
                     try
                     {
+                        if (editGroup == null && batch && moveSessionIds is { Count: > 0 })
+                        {
+                            var created = Model.Store.CreateGroup(value);
+                            dialog.Dismiss();
+                            RunBatch(moveSessionIds, eligible => Model.Store.MoveToGroup(eligible, created.Id), "已移动 {0} 场会议");
+                            RefreshAll();
+                            return;
+                        }
                         if (editGroup == null)
                         {
-                            var created = Model.Store.CreateGroup(value, moveSessionId);
-                            if (moveSessionId == null)
+                            var moveId = moveSessionIds is { Count: > 0 } ? moveSessionIds[0] : null;
+                            var created = Model.Store.CreateGroup(value, moveId);
+                            if (moveId == null)
                                 ShowToast(L.F("已创建分组「{0}」", created.Name));
                         }
                         else
@@ -2528,7 +2695,8 @@ public sealed class RecordsFragment : Fragment
 
     private sealed class SessionCardAdapter(
         Action<SessionCardItem> onCardClick,
-        Action<View, SessionCardItem> onMoreClick) : RecyclerView.Adapter
+        Action<View, SessionCardItem> onMoreClick,
+        Action<SessionCardItem> onCardLongClick) : RecyclerView.Adapter
     {
         private List<SessionCardItem> items = [];
 
@@ -2547,7 +2715,8 @@ public sealed class RecordsFragment : Fragment
             return new CardViewHolder(
                 view,
                 pos => { if (pos >= 0 && pos < items.Count) onCardClick(items[pos]); },
-                (anchor, pos) => { if (pos >= 0 && pos < items.Count) onMoreClick(anchor, items[pos]); });
+                (anchor, pos) => { if (pos >= 0 && pos < items.Count) onMoreClick(anchor, items[pos]); },
+                pos => { if (pos >= 0 && pos < items.Count) onCardLongClick(items[pos]); });
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -2576,7 +2745,8 @@ public sealed class RecordsFragment : Fragment
             public CardViewHolder(
                 View itemView,
                 Action<int> onPosClick,
-                Action<View, int> onMorePosClick)
+                Action<View, int> onMorePosClick,
+                Action<int> onPosLongClick)
                 : base(itemView)
             {
                 card = itemView.FindViewById<MaterialCardView>(Resource.Id.sessionCard)!;
@@ -2602,6 +2772,13 @@ public sealed class RecordsFragment : Fragment
                 {
                     var pos = BindingAdapterPosition;
                     if (pos != RecyclerView.NoPosition) onPosClick(pos);
+                };
+
+                card.LongClick += (_, args) =>
+                {
+                    var pos = BindingAdapterPosition;
+                    args.Handled = pos != RecyclerView.NoPosition;
+                    if (args.Handled) onPosLongClick(pos);
                 };
 
                 moreBtn.Click += (_, _) =>
@@ -2668,6 +2845,12 @@ public sealed class RecordsFragment : Fragment
             public override bool AreContentsTheSame(int oldItemPosition, int newItemPosition) =>
                 oldList[oldItemPosition].Equals(newList[newItemPosition]);
         }
+    }
+
+    /// Back while meetings are selected leaves selection mode instead of leaving the screen.
+    private sealed class SelectionBackCallback(RecordsFragment owner) : AndroidX.Activity.OnBackPressedCallback(false)
+    {
+        public override void HandleOnBackPressed() => owner.SetMergeMode(false);
     }
 
     private sealed class OpenDocumentResultCallback(RecordsFragment owner)

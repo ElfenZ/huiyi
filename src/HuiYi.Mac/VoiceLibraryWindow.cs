@@ -9,7 +9,7 @@ using HuiYi.Localization;
 
 namespace HuiYi.Mac;
 
-/// The voices remembered across meetings (only their vectors, never audio): see and remove them.
+/// The voices remembered across meetings (only their vectors, never audio): see, rename and remove them.
 public sealed class VoiceLibraryWindow : Window
 {
     private readonly MacAppModel model;
@@ -96,8 +96,13 @@ public sealed class VoiceLibraryWindow : Window
                 if (await Dialog.Confirm(this, L.T("移除声纹"), L.F("确定移除「{0}」的声纹记录吗？移除后下次开会将不再自动识别。", name), L.T("移除"), danger: true))
                     model.Voices.Remove(id);
             };
-            Grid.SetColumn(remove, 2);
-            grid.Children.Add(remove);
+            var rename = new Button { Content = L.T("改名"), FontSize = 12, Padding = new Thickness(10, 4), VerticalAlignment = VerticalAlignment.Center };
+            rename.Classes.Add("ghost");
+            var profile = p;
+            rename.Click += (_, _) => _ = VoiceRenameWindow.Ask(this, model.Voices, profile);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { rename, remove } };
+            Grid.SetColumn(actions, 2);
+            grid.Children.Add(actions);
             listPanel.Children.Add(Badges.Card(grid));
         }
     }

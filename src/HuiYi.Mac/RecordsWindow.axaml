@@ -29,7 +29,8 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <StackPanel>
-                        <Border Name="surface" Background="Transparent" CornerRadius="5" Margin="0,1,5,1" Padding="3,6,2,6">
+                        <Border Name="surface" Background="Transparent" CornerRadius="5" Margin="0,1,5,1" Padding="3,6,2,6"
+                                Classes.batch="{ReflectionBinding IsBatchSelecting}" Classes.multi="{ReflectionBinding IsMultiSelected}">
                             <Grid ColumnDefinitions="16,*,24">
                                 <ToggleButton Name="expander" IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" IsVisible="{ReflectionBinding IsGroup}"
                                               Width="16" Height="22" Padding="0" Background="Transparent" BorderThickness="0" Cursor="Hand" VerticalAlignment="Center" Focusable="False">
@@ -59,6 +60,16 @@
             <Setter Property="Background" Value="#F5F6FA"/>
         </Style>
         <Style Selector="TreeViewItem:selected /template/ Border#surface">
+            <Setter Property="Background" Value="#ECEEFC"/>
+        </Style>
+        <!-- Meetings picked with ⌘ or Shift: while picking, only they look selected. -->
+        <Style Selector="TreeViewItem /template/ Border#surface.batch">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="TreeViewItem /template/ Border#surface.batch:pointerover">
+            <Setter Property="Background" Value="#F5F6FA"/>
+        </Style>
+        <Style Selector="TreeViewItem /template/ Border#surface.multi">
             <Setter Property="Background" Value="#ECEEFC"/>
         </Style>
         <!-- A transcript line: the edit pen and the speaker's ▾ show on hover. -->

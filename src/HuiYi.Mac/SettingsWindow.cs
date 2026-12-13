@@ -245,6 +245,36 @@ public sealed partial class SettingsWindow : Window
     private TextBlock? voiceLibraryCount;
     private TextBlock? fontText;
     private TextBlock? opacityText;
+    private ComboBox? machineBox;
+    private TextBlock? machineFallbackHint;
+
+    /// 翻译源: 自动, the free engines, then each AI service added as "{Name} · {Model}" (`ai:<id>`).
+    /// The old plain "AI 大模型" choice shows as the service in use, which is what it meant.
+    private void FillMachines()
+    {
+        if (machineBox == null) return;
+        var s = model.Settings;
+        var selected = s.MachineTranslator;
+        if (selected == MachineTranslators.Ai)
+            selected = s.ActiveProvider() is { } provider ? MachineTranslators.AiSource(provider.Id) : MachineTranslators.Auto;
+        var free = MachineTranslators.All.Select(e => (e.Id, L.T(e.Name)));
+        var services = s.Providers.Select(p => (MachineTranslators.AiSource(p.Id), $"{p.Name} · {p.Model}"));
+        Fill(machineBox, [(MachineTranslators.Auto, L.T("自动（推荐）")), .. free, .. services], selected);
+        if (machineBox.SelectedItem is Choice c) ToolTip.SetTip(machineBox, c.Label);
+        machineFallbackHint!.IsVisible = model.TranslationSourceWasRemoved;
+    }
+
+    /// Developer snapshot: the translation source picker and its fallback note.
+    internal (ComboBox? Box, bool HintShown) MachineForSnapshot => (machineBox, machineFallbackHint?.IsVisible == true);
+
+    private void MachineChanged(string source)
+    {
+        model.Settings.MachineTranslator = source.Length > 0 ? source : MachineTranslators.Auto;
+        model.TranslationSourceWasRemoved = false;
+        machineFallbackHint!.IsVisible = false;
+        if (machineBox?.SelectedItem is Choice c) ToolTip.SetTip(machineBox, c.Label);
+        Save();
+    }
 
     private Control BuildSubtitles()
     {
@@ -261,14 +291,18 @@ public sealed partial class SettingsWindow : Window
         RenderFrom();
 
         // 翻译
+        machineBox = Combo([], "", MachineChanged);
+        machineBox.MaxWidth = 300;
+        machineFallbackHint = Helper(L.T("所选 AI 服务已删除，翻译源已切换为自动。"));
+        FillMachines();
         translateOn = Switch(L.T("翻译字幕"), s.TranslationOn, on => model.SetTranslation(on));
         var translate = Panel(Overline(L.T("翻译")), translateOn,
             Helper(L.T("默认关闭，只显示原文。开会时也可以在实时面板右上角或菜单栏菜单里随时打开。")),
             Row(L.T("译成"), Combo([("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], s.Target, tag => { s.Target = tag; Save(); }), 10),
             Helper(L.T("自动：外语译成你的系统语言；对方说你的语言时，译成你的第二语言。")),
-            Row(L.T("翻译源"), Combo([(MachineTranslators.Auto, L.T("自动（推荐）")), (MachineTranslators.Ai, L.T("AI 大模型")), .. MachineTranslators.All.Select(e => (e.Id, L.T(e.Name)))],
-                s.MachineTranslator, tag => { s.MachineTranslator = tag.Length > 0 ? tag : MachineTranslators.Auto; Save(); }), 10),
-            Helper(L.T("正在说的话用它即时翻译。免费翻译不用注册，选「自动」时哪个能连上用哪个；选「AI 大模型」更准但更耗额度，没接入时改用免费翻译。说完的整句，接入了大模型就由大模型翻译。")));
+            Row(L.T("翻译源"), machineBox, 10),
+            Helper(L.T("自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。")),
+            machineFallbackHint);
 
         // 显示
         var display = SegBar(
@@ -954,6 +988,7 @@ public sealed partial class SettingsWindow : Window
             Fill(activeBox!, s.Providers.Select(p => (p.Id, $"{p.Name} · {p.Model}")), s.ActiveProvider()?.Id ?? "");
             activeBox!.IsEnabled = true;
         }
+        FillMachines();
         LoadEditor(s.ActiveProvider());
     }
 
@@ -1013,6 +1048,7 @@ public sealed partial class SettingsWindow : Window
         if (id.Length == 0) return;
         model.Settings.ActiveProviderId = id;
         Save();
+        if (model.Settings.MachineTranslator == MachineTranslators.Ai) FillMachines();
         model.Ai.Refresh();
         _ = model.Ai.Check();
         LoadEditor(model.Settings.ActiveProvider());
@@ -1065,7 +1101,8 @@ public sealed partial class SettingsWindow : Window
         editing.Model = (modelBox!.Text ?? "").Trim();
         if ((keyBox!.Text ?? "").Trim() is { Length: > 0 } key) AIKey.Save(editing.Id, key);
         keyBox.Text = "";
-        Save();
+        model.SaveSettings(editing.Id);
+        FillMachines();
         return true;
     }
 
@@ -1122,7 +1159,10 @@ public sealed partial class SettingsWindow : Window
     private async Task DeleteProvider()
     {
         if (editing == null) return;
-        if (!await Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), L.T("这个 AI 服务和它的 API key 会一起删除。"), L.T("删除"), danger: true)) return;
+        var detail = L.T("这个 AI 服务和它的 API key 会一起删除。");
+        if (MachineTranslators.AiSourceServiceId(model.Settings.MachineTranslator) == editing.Id)
+            detail += Environment.NewLine + Environment.NewLine + L.T("删除后，翻译源将切换为自动。");
+        if (!await Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), detail, L.T("删除"), danger: true)) return;
         AIKey.Remove(editing.Id);
         model.Settings.Providers.Remove(editing);
         if (model.Settings.ActiveProviderId == editing.Id) model.Settings.ActiveProviderId = model.Settings.Providers.FirstOrDefault()?.Id;

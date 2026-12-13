@@ -125,6 +125,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private TextView? linesEmptyText;
 
     private ActivityResultLauncher? snapshotPickerLauncher;
+    private RecordingSaveFlow? recordingSave;
     private readonly Handler audioHandler = new(Looper.MainLooper!);
     private Java.Lang.Runnable? audioTickRunnable;
     private MediaPlayer? audioPlayer;
@@ -182,6 +183,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         snapshotPickerLauncher = RegisterForActivityResult(
             new ActivityResultContracts.GetContent(),
             new DetailSnapshotPickerCallback(this));
+        recordingSave = new RecordingSaveFlow(this, () => this);
         StyleControls();
         SetupInsets();
         SetupRecycler();
@@ -2263,8 +2265,18 @@ public sealed class SessionDetailActivity : AppCompatActivity
         menu.Menu.Add(0, 6, 4, L.T("原文字幕 (.srt)"));
         menu.Menu.Add(0, 7, 5, L.T("双语字幕 (.vtt)"));
         menu.Menu.Add(0, 4, 6, L.T("会话包 (.zip)"));
+        // As on the desktop: a finished meeting with a local recording can save a copy of it.
+        var recording = sessionId == (Model.Store.LiveId ?? Model.LiveSessionId)
+            ? null
+            : AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
+        if (recording != null) menu.Menu.Add(1, 8, 7, L.T("另存录音…"));
         menu.MenuItemClick += (_, args) =>
         {
+            if (args.Item?.ItemId == 8 && recording != null)
+            {
+                SaveRecordingCopy(recording);
+                return;
+            }
             var format = args.Item?.ItemId switch
             {
                 1 => ExportFormat.Docx,
@@ -2281,6 +2293,18 @@ public sealed class SessionDetailActivity : AppCompatActivity
         };
         activePopup = menu;
         menu.Show();
+    }
+
+    /// Saves a copy of the meeting's local recording wherever the user picks (system save picker).
+    private void SaveRecordingCopy(string source)
+    {
+        if (recordingSave == null || recordingSave.Busy) return;
+        if (Model.Store.Snapshot(sessionId) is not { } session || !File.Exists(source))
+        {
+            ShowToast(L.T("本地录音已不存在。"));
+            return;
+        }
+        recordingSave.Save([source], session.StartedAt, LocalizedDisplayTitle(session), beforeDelete: false, _ => { });
     }
 
     private async Task ExportAndShareAsync(ExportFormat format)

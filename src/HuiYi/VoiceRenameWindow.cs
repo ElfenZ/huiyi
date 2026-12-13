@@ -11,9 +11,13 @@ namespace HuiYi.App;
 /// Like the group-name dialog, this saves only on explicit confirmation and keeps validation by the field.
 internal sealed class VoiceRenameWindow : Window
 {
+    private const string DuplicateQuestion = "已有同名声纹，合并为一人？";
+    private static bool ConfirmDuplicate(Window owner) => Dialog.Confirm(owner, L.T("声纹改名"), L.T(DuplicateQuestion), L.T("合并"));
+    internal static Window MergeConfirmationForSnapshot() => Dialog.ForSnapshot(L.T("声纹改名"), L.T(DuplicateQuestion), L.T("合并"), false);
+
     public VoiceRenameWindow(VoiceLibrary voices, VoiceProfile profile, Window owner)
     {
-        Owner = owner;
+        Owner = owner.IsVisible ? owner : null;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStyle = WindowStyle.None;
@@ -64,7 +68,7 @@ internal sealed class VoiceRenameWindow : Window
             var result = voices.RenameWithResult(profile.Id, name.Text, out var duplicateId);
             if (result == VoiceRenameResult.DuplicateName && duplicateId != null)
             {
-                if (!Dialog.Confirm(this, L.T("声纹改名"), L.T("已有同名声纹，合并为一人？"), L.T("合并")))
+                if (!ConfirmDuplicate(this))
                 {
                     name.Focus();
                     return;

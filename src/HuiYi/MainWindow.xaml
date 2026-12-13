@@ -233,6 +233,7 @@
                                             <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="expander" Property="Visibility" Value="Visible"/></DataTrigger>
                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource Ground}"/></Trigger>
                                             <Trigger Property="IsSelected" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource PrimarySoft}"/></Trigger>
+                                            <DataTrigger Binding="{Binding IsBatchSelecting}" Value="True"><Setter TargetName="surface" Property="Background" Value="Transparent"/></DataTrigger>
                                             <DataTrigger Binding="{Binding IsMultiSelected}" Value="True"><Setter TargetName="surface" Property="Background" Value="{DynamicResource PrimarySoft}"/></DataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

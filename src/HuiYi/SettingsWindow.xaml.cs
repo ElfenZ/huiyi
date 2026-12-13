@@ -180,7 +180,6 @@ public partial class SettingsWindow : Window
     {
         if (loading || TagOf(MachineBox) is not { Length: > 0 } source) return;
         model.Settings.MachineTranslator = source;
-        model.Settings.TranslationProviderId = null;
         model.TranslationSourceWasRemoved = false;
         MachineFallbackHint.Visibility = Visibility.Collapsed;
         model.SaveSettings();
@@ -568,6 +567,7 @@ public partial class SettingsWindow : Window
         if (s.Providers.Count == 0) ActiveBox.SelectedIndex = 0;
         FillMachines();
         loading = was;
+        FillMachines();
         LoadEditor(s.ActiveProvider());
     }
 
@@ -743,7 +743,6 @@ public partial class SettingsWindow : Window
         if (!Dialog.Confirm(this, L.F("删除「{0}」？", editing.Name), detail, L.T("删除"), danger: true)) return;
         AIKey.Remove(editing.Id);
         model.Settings.Providers.Remove(editing);
-        if (model.Settings.TranslationProviderId == editing.Id) model.Settings.TranslationProviderId = null;
         if (model.Settings.ActiveProviderId == editing.Id) model.Settings.ActiveProviderId = model.Settings.Providers.FirstOrDefault()?.Id;
         model.SaveSettings();
         model.Ai.Refresh();

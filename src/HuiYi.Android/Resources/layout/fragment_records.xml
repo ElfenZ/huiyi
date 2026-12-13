@@ -249,7 +249,7 @@
       android:layout_height="1dp"
       android:background="@color/huiyi_line" />
 
-  <!-- Batch Merge Selection Bar -->
+  <!-- Selection Bar: merge, move to group, archive -->
   <LinearLayout
       android:id="@+id/recordsMergeBar"
       android:layout_width="match_parent"
@@ -268,7 +268,37 @@
         android:layout_weight="1"
         android:textColor="@color/huiyi_primary"
         android:textSize="13sp"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:textStyle="bold" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/recordsMoveBtn"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:minHeight="34dp"
+        android:paddingHorizontal="8dp"
+        android:text="移动到分组"
+        android:textColor="@color/huiyi_primary"
+        android:textSize="12.5sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/recordsArchiveBtn"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:minHeight="34dp"
+        android:paddingHorizontal="8dp"
+        android:text="归档"
+        android:textColor="@color/huiyi_primary"
+        android:textSize="12.5sp" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/recordsMergeCancelBtn"

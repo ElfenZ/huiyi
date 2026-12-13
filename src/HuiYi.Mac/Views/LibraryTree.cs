@@ -18,6 +18,20 @@ public abstract class LibraryNode : INotifyPropertyChanged
         get => selected;
         set { if (selected == value) return; selected = value; Raise(nameof(IsSelected)); }
     }
+    private bool multiSelected, batchSelecting;
+    /// Picked with ⌘ or Shift for a batch move or archive (only meetings ever are; on the node so the
+    /// row template can bind it for groups too).
+    public bool IsMultiSelected
+    {
+        get => multiSelected;
+        set { if (multiSelected == value) return; multiSelected = value; Raise(nameof(IsMultiSelected)); }
+    }
+    /// A batch pick is going on: the meeting open in the details stops looking picked unless it is.
+    public bool IsBatchSelecting
+    {
+        get => batchSelecting;
+        set { if (batchSelecting == value) return; batchSelecting = value; Raise(nameof(IsBatchSelecting)); }
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void Raise(string name) => PropertyChanged?.Invoke(this, new(name));
 }

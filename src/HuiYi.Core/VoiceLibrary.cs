@@ -161,13 +161,14 @@ public sealed class VoiceLibrary
         {
             var hit = profiles.FirstOrDefault(p => p.Id == id);
             if (hit == null) return VoiceRenameResult.NotFound;
-            if (hit.Name == clean) return VoiceRenameResult.Saved;
             var duplicate = profiles.FirstOrDefault(p => p.Id != id && string.Equals(p.Name.Trim(), clean, StringComparison.CurrentCultureIgnoreCase));
             if (duplicate != null)
             {
                 duplicateId = duplicate.Id;
                 return VoiceRenameResult.DuplicateName;
             }
+
+            if (hit.Name == clean) return VoiceRenameResult.Saved;
 
             var previousName = hit.Name;
             var previousUpdate = hit.UpdatedAt;

@@ -5089,15 +5089,6 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>대상 용어집에 저장했지만 원본 용어를 삭제하지 못했습니다. 다시 시도하세요。</value>
   </data>
-  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
-    <value>자동은 무료 번역 서비스를 전환합니다. AI를 고르면 실시간 자막, 완성된 문장, 음성 통역에 해당 모델을 우선 사용합니다.</value>
-  </data>
-  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
-    <value>선택한 AI 서비스가 삭제되어 번역 소스를 자동으로 전환했습니다.</value>
-  </data>
-  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
-    <value>삭제하면 번역 소스가 자동으로 전환됩니다.</value>
-  </data>
   <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
     <value>회의, 동시 통역 또는 다른 전사가 끝난 후 다시 시도하세요.</value>
   </data>
@@ -5221,9 +5212,6 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="需要从录音提取" xml:space="preserve">
     <value>녹음에서 추출 필요</value>
   </data>
-  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
-    <value>같은 이름의 음성 지문이 있습니다. 한 사람으로 합칠까요?</value>
-  </data>
   <data name="本机识别" xml:space="preserve">
     <value>기기 내 인식</value>
   </data>
@@ -5304,6 +5292,59 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="暂无本地录音" xml:space="preserve">
     <value>아직 로컬 녹음이 없습니다</value>
+  </data>
+  <data name="会议正在记录：结束会议后再用面对面翻译" xml:space="preserve">
+    <value>회의를 기록하는 중입니다. 대면 번역은 회의를 끝낸 뒤 사용하세요.</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在系统设置里允许会译使用麦克风" xml:space="preserve">
+    <value>HuiYi에 마이크 사용 권한이 없습니다. 시스템 설정에서 허용해 주세요.</value>
+  </data>
+  <data name="对方：{0}" xml:space="preserve">
+    <value>상대: {0}</value>
+  </data>
+  <data name="当前识别模型听不懂{0}：对方说话前，在「设置 › 语音识别模型」里换成 Whisper" xml:space="preserve">
+    <value>현재 인식 모델은 {0}를 알아듣지 못합니다. 상대가 말하기 전에 「설정 › 음성 인식 모델」에서 Whisper로 바꿔 주세요.</value>
+  </data>
+  <data name="我说" xml:space="preserve">
+    <value>나</value>
+  </data>
+  <data name="我：{0}" xml:space="preserve">
+    <value>나: {0}</value>
+  </data>
+  <data name="手机里没有{0}语音，这句没有播报：在系统设置的「文字转语音」里安装这种语言的语音数据" xml:space="preserve">
+    <value>이 휴대폰에 {0} 음성이 없어 읽지 않았습니다. 시스템 설정의 「텍스트 음성 변환」에서 이 언어의 음성 데이터를 설치해 주세요.</value>
+  </data>
+  <data name="按住下面的按钮说话，松开后会译把译文用手机外放说出来。轮到对方时，把手机递过去，让对方按住右边的按钮说。&#xA;&#xA;点一下对话气泡可以再播一遍。" xml:space="preserve">
+    <value>아래 버튼을 누른 채로 말하세요. 손을 떼면 HuiYi가 번역문을 휴대폰 스피커로 읽어 줍니다. 상대 차례가 되면 휴대폰을 건네고 오른쪽 버튼을 누른 채 말하게 하세요.
+
+말풍선을 누르면 다시 들을 수 있습니다.</value>
+  </data>
+  <data name="按住说{0}" xml:space="preserve">
+    <value>누른 채 {0}로 말하기</value>
+  </data>
+  <data name="按住说话，松开后手机把译文说出来" xml:space="preserve">
+    <value>누른 채 말하고, 떼면 번역문을 읽어 줍니다</value>
+  </data>
+  <data name="正在准备…" xml:space="preserve">
+    <value>준비 중…</value>
+  </data>
+  <data name="正在加载识别模型…" xml:space="preserve">
+    <value>인식 모델을 불러오는 중…</value>
+  </data>
+  <data name="正在听你说…松开就翻译" xml:space="preserve">
+    <value>듣는 중… 손을 떼면 번역합니다</value>
+  </data>
+  <data name="正在听对方说…松开就翻译" xml:space="preserve">
+    <value>상대의 말을 듣는 중… 손을 떼면 번역합니다</value>
+  </data>
+  <data name="正在播报译文…" xml:space="preserve">
+    <value>번역문을 읽는 중…</value>
+  </data>
+  <data name="面对面翻译" xml:space="preserve">
+    <value>대면 번역</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>저장 위치에 쓰기 권한과 충분한 디스크 공간이 있는지 확인하세요.</value>
   </data>
   <data name="另存录音并删除会议" xml:space="preserve">
     <value>녹음을 다른 이름으로 저장하고 회의 삭제</value>
@@ -5556,9 +5597,6 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
     <value>회의 폴더 외부에 저장하세요.</value>
   </data>
-  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
-    <value>저장 위치에 쓰기 권한과 충분한 디스크 공간이 있는지 확인하세요.</value>
-  </data>
   <data name="调整会议记录侧栏宽度" xml:space="preserve">
     <value>회의 기록 사이드바 너비 조절</value>
   </data>
@@ -5760,5 +5798,20 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
     <value>음성 인식 엔진을 시작하지 못했습니다. 설정의 음성 인식을 확인하세요.</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>같은 이름의 음성 지문이 있습니다. 한 사람으로 합칠까요?</value>
+  </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>자동은 무료 번역 서비스를 전환합니다. AI를 고르면 실시간 자막, 완성된 문장, 음성 통역에 해당 모델을 우선 사용합니다.</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>선택한 AI 서비스가 삭제되어 번역 소스를 자동으로 전환했습니다.</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>삭제하면 번역 소스가 자동으로 전환됩니다.</value>
+  </data>
+  <data name="录制中的会议无法选择" xml:space="preserve">
+    <value>녹음 중인 회의는 선택할 수 없습니다</value>
   </data>
 </root>

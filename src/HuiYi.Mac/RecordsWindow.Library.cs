@@ -19,12 +19,110 @@ public partial class RecordsWindow
     private int treeScope;
     private bool mergeMode;
     private readonly HashSet<string> mergeCheckedIds = new(StringComparer.Ordinal);
+    /// Meetings picked with ⌘-click or Shift-click for a batch move or archive, and the row the next
+    /// Shift-click extends from.
+    private readonly HashSet<string> multiIds = new(StringComparer.Ordinal);
+    private string? anchorId;
+
+    private void ClearMultiSelection()
+    {
+        if (multiIds.Count == 0 && anchorId == null) return;
+        multiIds.Clear();
+        anchorId = null;
+        foreach (var row in treeGroups.SelectMany(g => g.Children))
+        {
+            row.IsMultiSelected = false;
+            row.IsBatchSelecting = false;
+        }
+    }
+
+    /// ⌘/Shift-clicks on a meeting row are seen before the tree selects it; Esc drops the pick.
+    private void HookMeetingSelection()
+    {
+        SessionList.AddHandler(PointerPressedEvent, SessionList_PointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Escape || anchorId == null) return;
+            ClearMultiSelection();
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+    }
+
+    private void SessionList_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var button = e.GetCurrentPoint(SessionList).Properties;
+        if (!button.IsLeftButtonPressed && !button.IsRightButtonPressed) return;
+        for (var node = e.Source as Avalonia.Visual; node != null && node != SessionList; node = node.GetVisualParent())
+        {
+            // The ⋯ button, the merge check box and the group's arrow keep their own clicks.
+            if (node is Button or CheckBox or Avalonia.Controls.Primitives.ToggleButton) return;
+            if (node is not TreeViewItem { DataContext: SessionRow row }) continue;
+            // A right-click on the pick opens the batch menu without opening that one meeting.
+            if (button.IsRightButtonPressed) e.Handled = multiIds.Count >= 2 && multiIds.Contains(row.Id);
+            else e.Handled = ApplyMeetingSelection(row, e.KeyModifiers);
+            return;
+        }
+    }
+
+    /// The platform's command key (⌘ on a Mac) toggles a meeting, Shift picks the visible rows from
+    /// the last one picked (or the one open). True when the click was taken for the pick, so the
+    /// tree doesn't open the meeting.
+    private bool ApplyMeetingSelection(SessionRow row, KeyModifiers modifiers)
+    {
+        if (mergeMode) return false;
+        // ⌘ whatever the platform settings say (the off-screen snapshot's say Ctrl, which a Mac keeps for right-click).
+        var command = (Avalonia.Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? 0) | KeyModifiers.Meta;
+        var toggle = (modifiers & command) != 0;
+        var range = modifiers.HasFlag(KeyModifiers.Shift);
+        if (!toggle && !range)
+        {
+            ClearMultiSelection();
+            return false;
+        }
+        var live = model.Store.LiveId;
+        if (row.Id == live) return true;
+        if (range)
+        {
+            // Rows in folded groups are left out: nothing is picked without being seen.
+            var visible = treeGroups.Where(group => group.IsExpanded).SelectMany(group => group.Children).ToList();
+            var end = visible.FindIndex(r => r.Id == row.Id);
+            if (end < 0) return true;
+            var start = visible.FindIndex(r => r.Id == anchorId);
+            if (start < 0) start = visible.FindIndex(r => r.Id == selected);
+            if (start < 0) start = end;
+            anchorId = visible[start].Id;
+            multiIds.Clear();
+            for (var i = Math.Min(start, end); i <= Math.Max(start, end); i++)
+                if (visible[i].Id != live) multiIds.Add(visible[i].Id);
+        }
+        else
+        {
+            // The meeting open in the details joins the selection, but only when it is on screen: a
+            // row in a folded group is never picked up without being seen (as Shift leaves them out).
+            if (anchorId == null && selected is { } current && current != live
+                && treeGroups.Any(group => group.IsExpanded && group.Children.Any(r => r.Id == current)))
+                multiIds.Add(current);
+            if (!multiIds.Add(row.Id)) multiIds.Remove(row.Id);
+            anchorId = row.Id;
+        }
+        SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+        return true;
+    }
 
     private void SyncRowCheckState(IEnumerable<SessionRow> rows)
     {
         var live = model.Store.LiveId;
+        if (multiIds.Count > 0 || anchorId != null)
+        {
+            // Picked meetings that left the list (deleted, filtered, now live) drop out of the pick.
+            var eligible = rows.Where(row => row.Id != live).Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+            multiIds.IntersectWith(eligible);
+            if (anchorId != null && !eligible.Contains(anchorId)) anchorId = null;
+        }
         foreach (var row in rows)
         {
+            row.IsBatchSelecting = !mergeMode && anchorId != null;
+            row.IsMultiSelected = !mergeMode && multiIds.Contains(row.Id);
             var canCheck = mergeMode && row.Id != live;
             row.CheckVisible = canCheck;
             row.IsChecked = canCheck && mergeCheckedIds.Contains(row.Id);
@@ -45,6 +143,7 @@ public partial class RecordsWindow
 
     private void SetMergeMode(bool enabled, string? precheckId = null)
     {
+        ClearMultiSelection();
         mergeMode = enabled;
         mergeCheckedIds.Clear();
         if (enabled && !string.IsNullOrEmpty(precheckId) && precheckId != model.Store.LiveId) mergeCheckedIds.Add(precheckId);
@@ -179,6 +278,7 @@ public partial class RecordsWindow
     private void LibraryScope_Checked(object? sender, RoutedEventArgs e)
     {
         if (SessionList == null || sender is not RadioButton { IsChecked: true, Tag: string value }) return;
+        ClearMultiSelection();
         archiveScope = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         searchTimer.Stop();
         RefreshList();
@@ -212,11 +312,13 @@ public partial class RecordsWindow
 
     private void NewGroup_Click(object? sender, RoutedEventArgs e) => _ = OpenNewGroup(null);
 
-    private async Task OpenNewGroup(string? meetingId)
+    /// `onCreated`: what to do with the new group once the list shows it (a batch move into it).
+    private async Task OpenNewGroup(string? meetingId, Action<string>? onCreated = null)
     {
         if (await GroupNameWindow.Ask(this, model.Store, meetingId) is not { } created) return;
         if (meetingId == null) expandedGroups[created.Id] = true;
         RefreshList();
+        onCreated?.Invoke(created.Id);
     }
 
     // MARK: The ⋯ menu and right-click
@@ -238,17 +340,73 @@ public partial class RecordsWindow
     private void OpenTreeMenu(object? node, Control target)
     {
         var menu = new ContextMenu();
-        if (node is SessionRow row)
+        if (!PopulateTreeMenu(menu, node)) return;
+        menu.Open(target);
+    }
+
+    /// A picked meeting (with at least one more picked) gets the batch menu; anything else drops the
+    /// pick and gets its own menu, the meeting opened in the details as before.
+    private bool PopulateTreeMenu(ContextMenu menu, object? node)
+    {
+        if (multiIds.Count > 0) SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
+        if (node is SessionRow row && multiIds.Count >= 2 && multiIds.Contains(row.Id))
         {
-            if (model.Store.Get(row.Id) is not { } session) return;
-            row.IsSelected = true;
-            ShowDetail(row.Id, keepTab: false);
+            BatchMenu(menu, multiIds.ToArray());
+            return true;
+        }
+        ClearMultiSelection();
+        if (node is SessionRow single && model.Store.Get(single.Id) is { } session)
+        {
+            single.IsSelected = true;
+            ShowDetail(single.Id, keepTab: false);
             MeetingMenu(menu, session);
         }
         else if (node is SessionGroupNode group) GroupMenu(menu, group);
-        else return;
-        menu.Open(target);
+        else return false;
+        return true;
     }
+
+    /// 已选 N 场, 移动到分组 ▸ and 归档 (恢复 when all of them are archived).
+    private void BatchMenu(ContextMenu menu, string[] ids)
+    {
+        menu.Items.Add(new MenuItem { Header = L.F("已选 {0} 场", ids.Length), IsEnabled = false });
+        var move = new MenuItem { Header = L.T("移动到分组") };
+        move.Items.Add(Item("＋ " + L.T("新建分组"), () => _ = OpenNewGroup(null, group => BatchMove(ids, group))));
+        move.Items.Add(new Separator());
+        void AddGroup(string? groupId, string label)
+        {
+            var item = new MenuItem { Header = new TextBlock { Text = label, MaxWidth = 230, TextTrimming = TextTrimming.CharacterEllipsis } };
+            ToolTip.SetTip(item, label);
+            item.Click += (_, _) => BatchMove(ids, groupId);
+            move.Items.Add(item);
+        }
+        AddGroup(null, L.T("未分组"));
+        foreach (var group in model.Store.Groups) AddGroup(group.Id, group.Name);
+        menu.Items.Add(move);
+        var archive = !ids.All(model.Store.IsArchived);
+        menu.Items.Add(Item(archive ? L.T("归档") : L.T("恢复"), () => RunBatch(ids, eligible => model.Store.SetArchived(eligible, archive),
+            archive ? "已归档 {0} 场会议" : "已恢复 {0} 场会议")));
+    }
+
+    /// Developer snapshot: the menu a right-click on `row` would open, and the meetings now picked.
+    internal (ContextMenu? Menu, IReadOnlyCollection<string> Picked) TreeMenuForSnapshot(SessionRow row)
+    {
+        var menu = new ContextMenu();
+        return (PopulateTreeMenu(menu, row) ? menu : null, multiIds.ToArray());
+    }
+
+    private void BatchMove(string[] ids, string? group) =>
+        RunBatch(ids, eligible => model.Store.MoveToGroup(eligible, group), "已移动 {0} 场会议");
+
+    /// Runs a batch change on the picked meetings (never the live one), then says how many it changed.
+    private void RunBatch(string[] ids, Action<string[]> action, string feedback) => LibraryAction(() =>
+    {
+        var eligible = ids.Where(id => id != model.Store.LiveId).ToArray();
+        if (eligible.Length == 0) return;
+        action(eligible);
+        RefreshList();
+        model.Say(L.F(feedback, eligible.Length));
+    });
 
     private static MenuItem Item(string header, Action click, bool enabled = true)
     {

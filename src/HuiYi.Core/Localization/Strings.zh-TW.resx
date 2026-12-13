@@ -5089,15 +5089,6 @@
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>已寫入目標詞庫，原詞條未能移除。請重試。</value>
   </data>
-  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
-    <value>自動切換免費來源。選擇 AI 後，即時字幕、整句和同傳回說都優先使用該模型。</value>
-  </data>
-  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
-    <value>所選的 AI 服務已刪除，翻譯來源已切換為自動。</value>
-  </data>
-  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
-    <value>刪除後，翻譯來源將切換為自動。</value>
-  </data>
   <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
     <value>請在會議、同步口譯和其他轉錄結束後重試。</value>
   </data>
@@ -5221,9 +5212,6 @@
   <data name="需要从录音提取" xml:space="preserve">
     <value>需要從錄音擷取</value>
   </data>
-  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
-    <value>已有同名聲紋，合併為一人？</value>
-  </data>
   <data name="本机识别" xml:space="preserve">
     <value>本機辨識</value>
   </data>
@@ -5304,6 +5292,59 @@
   </data>
   <data name="暂无本地录音" xml:space="preserve">
     <value>目前沒有本機錄音</value>
+  </data>
+  <data name="会议正在记录：结束会议后再用面对面翻译" xml:space="preserve">
+    <value>會議正在記錄：結束會議後再用面對面翻譯</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在系统设置里允许会译使用麦克风" xml:space="preserve">
+    <value>會譯沒有使用麥克風的權限：請在系統設定裡允許會譯使用麥克風</value>
+  </data>
+  <data name="对方：{0}" xml:space="preserve">
+    <value>對方：{0}</value>
+  </data>
+  <data name="当前识别模型听不懂{0}：对方说话前，在「设置 › 语音识别模型」里换成 Whisper" xml:space="preserve">
+    <value>目前的辨識模型聽不懂{0}：對方說話前，在「設定 › 語音辨識模型」裡換成 Whisper</value>
+  </data>
+  <data name="我说" xml:space="preserve">
+    <value>我說</value>
+  </data>
+  <data name="我：{0}" xml:space="preserve">
+    <value>我：{0}</value>
+  </data>
+  <data name="手机里没有{0}语音，这句没有播报：在系统设置的「文字转语音」里安装这种语言的语音数据" xml:space="preserve">
+    <value>手機裡沒有{0}語音，這句沒有播報：在系統設定的「文字轉語音」裡安裝這種語言的語音資料</value>
+  </data>
+  <data name="按住下面的按钮说话，松开后会译把译文用手机外放说出来。轮到对方时，把手机递过去，让对方按住右边的按钮说。&#xA;&#xA;点一下对话气泡可以再播一遍。" xml:space="preserve">
+    <value>按住下面的按鈕說話，放開後會譯把譯文用手機外放說出來。輪到對方時，把手機遞過去，讓對方按住右邊的按鈕說。
+
+點一下對話氣泡可以再播一遍。</value>
+  </data>
+  <data name="按住说{0}" xml:space="preserve">
+    <value>按住說{0}</value>
+  </data>
+  <data name="按住说话，松开后手机把译文说出来" xml:space="preserve">
+    <value>按住說話，放開後手機把譯文說出來</value>
+  </data>
+  <data name="正在准备…" xml:space="preserve">
+    <value>正在準備…</value>
+  </data>
+  <data name="正在加载识别模型…" xml:space="preserve">
+    <value>正在載入辨識模型…</value>
+  </data>
+  <data name="正在听你说…松开就翻译" xml:space="preserve">
+    <value>正在聽你說…放開就翻譯</value>
+  </data>
+  <data name="正在听对方说…松开就翻译" xml:space="preserve">
+    <value>正在聽對方說…放開就翻譯</value>
+  </data>
+  <data name="正在播报译文…" xml:space="preserve">
+    <value>正在播報譯文…</value>
+  </data>
+  <data name="面对面翻译" xml:space="preserve">
+    <value>面對面翻譯</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>請檢查儲存位置是否可寫入，以及磁碟空間是否足夠。</value>
   </data>
   <data name="另存录音并删除会议" xml:space="preserve">
     <value>另存錄音並刪除會議</value>
@@ -5556,9 +5597,6 @@
   <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
     <value>請選擇會議目錄以外的儲存位置。</value>
   </data>
-  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
-    <value>請檢查儲存位置是否可寫入，以及磁碟空間是否足夠。</value>
-  </data>
   <data name="调整会议记录侧栏宽度" xml:space="preserve">
     <value>調整會議記錄側欄寬度</value>
   </data>
@@ -5760,5 +5798,20 @@
   </data>
   <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
     <value>辨識引擎沒能啟動，請檢查設定裡的語音辨識設定。</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>已有同名聲紋，合併為一人？</value>
+  </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>自動切換免費來源。選擇 AI 後，即時字幕、整句和同傳回說都優先使用該模型。</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>所選的 AI 服務已刪除，翻譯來源已切換為自動。</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>刪除後，翻譯來源將切換為自動。</value>
+  </data>
+  <data name="录制中的会议无法选择" xml:space="preserve">
+    <value>錄製中的會議無法選擇</value>
   </data>
 </root>

@@ -133,24 +133,7 @@ public sealed class Dialog : CardWindow<bool>
     private Dialog(string title, string message, string confirm, bool danger, bool single = false)
     {
         Title = title;
-        var accent = danger ? Color.FromRgb(0xE5, 0x48, 0x4D) : Color.FromRgb(0x4F, 0x5B, 0xD5);
-        var icon = new Border
-        {
-            Width = 40, Height = 40, CornerRadius = new CornerRadius(20), VerticalAlignment = VerticalAlignment.Top,
-            Background = new SolidColorBrush(Color.FromArgb(0x1F, accent.R, accent.G, accent.B)),
-            Child = new TextBlock
-            {
-                Text = danger ? "!" : "i", FontSize = 19, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(accent),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), Width = 300 };
-        text.Children.Add(Heading(() => title));
-        text.Children.Add(Note(() => message));
-        var top = new DockPanel();
-        DockPanel.SetDock(icon, Dock.Left);
-        top.Children.Add(icon);
-        top.Children.Add(text);
+        var top = Top(title, message, danger, 300);
         var ok = Btn(() => confirm, danger ? "danger" : "primary", () => Finish(true));
         ok.IsDefault = true;
         var body = new StackPanel();
@@ -162,4 +145,54 @@ public sealed class Dialog : CardWindow<bool>
 
     /// Developer snapshot: the box as it would open.
     public static Window ForSnapshot(string title, string message, string confirm, bool danger) => new Dialog(title, message, confirm, danger);
+
+    /// The icon (red ! for `danger`, else blue i) beside the title and message, `width` wide for the text.
+    internal static DockPanel Top(string title, string message, bool danger, double width)
+    {
+        var accent = danger ? Color.FromRgb(0xE5, 0x48, 0x4D) : Color.FromRgb(0x4F, 0x5B, 0xD5);
+        var icon = new Border
+        {
+            Width = 40, Height = 40, CornerRadius = new CornerRadius(20), VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Color.FromArgb(0x1F, accent.R, accent.G, accent.B)),
+            Child = new TextBlock
+            {
+                Text = danger ? "!" : "i", FontSize = 19, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(accent),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), Width = width };
+        text.Children.Add(Heading(() => title));
+        text.Children.Add(Note(() => message));
+        var top = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        top.Children.Add(icon);
+        top.Children.Add(text);
+        return top;
+    }
+}
+
+/// What to do with a meeting that still has local recordings.
+public enum MeetingDeletion { Cancel, DeleteWithRecordings, SaveRecordingsFirst }
+
+/// Deleting a meeting with local recordings (the Windows app's Dialog.MeetingDeletion): 取消 is the
+/// default, so Return or Esc keeps everything; the two ways to delete are spelled out.
+public sealed class MeetingDeletionDialog : CardWindow<MeetingDeletion>
+{
+    public static Task<MeetingDeletion> Ask(Window owner, string title, string message) => new MeetingDeletionDialog(title, message).Ask(owner);
+
+    public static Window ForSnapshot(string title, string message) => new MeetingDeletionDialog(title, message);
+
+    private MeetingDeletionDialog(string title, string message)
+    {
+        Title = title;
+        var cancel = CancelButton();
+        cancel.IsDefault = true;
+        var discard = Btn(() => L.T("连录音一起删除"), "danger", () => Finish(MeetingDeletion.DeleteWithRecordings));
+        var save = Btn(() => L.T("另存录音并删除会议"), "primary", () => Finish(MeetingDeletion.SaveRecordingsFirst));
+        var body = new StackPanel();
+        body.Children.Add(Dialog.Top(title, message, danger: true, 420));
+        body.Children.Add(Buttons(cancel, discard, save));
+        SetBody(body);
+        Opened += (_, _) => cancel.Focus();
+    }
 }

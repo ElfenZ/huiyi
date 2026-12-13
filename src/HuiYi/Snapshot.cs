@@ -57,6 +57,7 @@ public static partial class Snapshot
         }
         Save(Dialog.EndMeeting(), folder, "dialog-end-meeting");
         if (demo) VerifyRecordsLayout(model, folder);
+        Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
         var main = new MainWindow(model);
         if (demo && ReadingScale.Interface.Factor >= 1.5) main.Width = main.MinWidth;
         Save(main, folder, "main-notes", keepOpen: true);
@@ -111,6 +112,7 @@ public static partial class Snapshot
             }
         }
         if (demo) VerifyKnownGlossaryEdits(model, main, folder);
+        SaveMultiSelection(model, main, folder);
         main.Close();
         Save(TermFixWindow.ForSnapshot("网管", 2), folder, "term-fix");
         Save(LineEditWindow.ForSnapshot("发言人 1", "14:05", "超时的问题定位到了，是网关的配置不对。", "We found the timeout: the gateway was misconfigured."), folder, "line-edit");
@@ -172,7 +174,7 @@ public static partial class Snapshot
             translationBox.SelectedItem = picked;
             Save(settings, folder, "settings-translation-ai", keepOpen: true);
             SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
-            SyncCheck(model.Settings.DesktopTranslationProvider()?.Id == translationProviderId && AppSettings.Load().MachineTranslator == source,
+            SyncCheck(model.Settings.SelectedTranslationProvider()?.Id == translationProviderId && AppSettings.Load().MachineTranslator == source,
                 "Selecting an AI translation source did not apply and persist the service");
             settings.Pages.SelectedIndex = 1;
             settings.ActiveBox.SelectedItem = settings.ActiveBox.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, translationProviderId));
@@ -784,6 +786,19 @@ public static partial class Snapshot
             model.Settings.OpenAiAsrModel = asrModel;
             L.SetLanguage(language);
         }
+    }
+
+    /// The meeting list with two meetings Ctrl-selected (the batch actions' highlight).
+    private static void SaveMultiSelection(AppModel model, MainWindow main, string folder)
+    {
+        var rows = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(g => g.Children)
+            .Where(r => r.Id != model.Store.LiveId).Take(2).ToList();
+        if (rows.Count == 2)
+        {
+            main.ApplyMeetingSelection(rows[0], System.Windows.Input.ModifierKeys.Control);
+            main.ApplyMeetingSelection(rows[1], System.Windows.Input.ModifierKeys.Control);
+        }
+        Save(main, folder, "records-multiselect");
     }
 
     private static void Prepare(Window w)

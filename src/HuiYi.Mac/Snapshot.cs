@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace HuiYi.Mac;
 
@@ -148,10 +150,124 @@ public static class Snapshot
                 setup.ShowStep(step);
                 Shot(setup, $"setup-{step + 1}");
             }
+            ContributedFeatureShots(model, full, Shot);
             return shots;
         }, CancellationToken.None).GetAwaiter().GetResult();
         return count > 0 ? 0 : 1;
     }
+
+    /// The voice rename, recording copies, batch organising and translation source pieces (the Windows
+    /// app's contributed features), each as it would open. Last: they add voices and AI services.
+    private static void ContributedFeatureShots(MacAppModel model, Session? full, Action<Window, string> shot)
+    {
+        // 声纹库 with voices in it, the rename dialog and the merge question.
+        if (model.Voices.Profiles.Count == 0)
+        {
+            model.Voices.Enroll("Daniel", [1f, 0f, 0f, 0f]);
+            model.Voices.Enroll("李娜", [0f, 1f, 0f, 0f]);
+        }
+        shot(new VoiceLibraryWindow(model), "voice-library-rename");
+        shot(VoiceRenameWindow.ForSnapshot(model.Voices, model.Voices.Profiles[0]), "voice-rename");
+        shot(VoiceRenameWindow.MergeConfirmationForSnapshot(), "voice-merge-confirmation");
+
+        if (full != null)
+        {
+            // A recording to save: the export menu's 另存录音… and the three-way delete.
+            var folder = model.Store.SessionFolder(full.Id);
+            var created = AudioArchive.FindAudioFile(folder) == null ? Path.Combine(folder, "audio.wav") : null;
+            if (created != null)
+            {
+                using var wav = new HuiYi.Audio.Pcm16WavWriter(created);
+                wav.Write(new float[16_000]);
+            }
+            var records = new RecordsWindow(model);
+            records.ShowSession(full.Id, notes: false);
+            if (records.ExportMenuForSnapshot() is { } export) shot(MenuWindow(export.Items), "export-recording");
+            records.Close();
+            var count = AudioArchive.FindAudioFiles(folder).Count();
+            shot(MeetingDeletionDialog.ForSnapshot(Localization.L.F("删除「{0}」？", full.DisplayTitle),
+                Localization.L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", count)), "delete-with-recording");
+        }
+
+        // ⌘-click two meetings (the one open joins them), through the real pointer handling.
+        var list = new RecordsWindow(model);
+        if (full != null) list.ShowSession(full.Id, notes: false);
+        list.Show();
+        Dispatcher.UIThread.RunJobs();
+        var rows = list.GetVisualDescendants().OfType<TreeViewItem>()
+            .Where(i => i.DataContext is SessionRow r && r.Id != full?.Id && r.Id != model.Store.LiveId).Take(2).ToList();
+        foreach (var item in rows)
+        {
+            if (item.TranslatePoint(new Point(80, 12), list) is not { } at) continue;
+            list.MouseDown(at, MouseButton.Left, RawInputModifiers.Meta);
+            list.MouseUp(at, MouseButton.Left, RawInputModifiers.Meta);
+        }
+        Dispatcher.UIThread.RunJobs();
+        if (rows.Count > 0 && rows[0].DataContext is SessionRow first)
+        {
+            var (menu, picked) = list.TreeMenuForSnapshot(first);
+            Console.WriteLine($"snapshot: {picked.Count} meetings picked");
+            shot(list, "records-multiselect");
+            if (menu != null)
+            {
+                var move = menu.Items.OfType<MenuItem>().FirstOrDefault(m => m.Items.Count > 0);
+                var moveItems = move?.Items.Cast<object?>().ToList() ?? [];
+                move?.Items.Clear();
+                shot(MenuWindow(menu.Items), "records-batch-menu");
+                if (moveItems.Count > 0) shot(MenuWindow(moveItems), "records-batch-move");
+            }
+        }
+        else list.Close();
+
+        // 翻译源 with two AI services, one picked; then that one deleted.
+        if (model.Settings.Providers.Count == 0)
+            foreach (var preset in new[] { "deepseek", "ucloud" }) model.Settings.Providers.Add(ProviderPreset.Find(preset).Create());
+        var chosen = model.Settings.Providers[^1];
+        model.Settings.MachineTranslator = MachineTranslators.AiSource(chosen.Id);
+        var settings = new SettingsWindow(model) { Height = 1250 };
+        settings.ShowPage(SettingsWindow.Subtitles);
+        settings.Show();
+        Dispatcher.UIThread.RunJobs();
+        if (settings.MachineForSnapshot.Box is { } box)
+        {
+            Console.WriteLine($"snapshot: translation sources {string.Join(" | ", box.Items.Cast<object>())}; picked {box.SelectedItem}");
+            var sources = new StackPanel { Margin = new Thickness(8) };
+            foreach (var choice in box.Items) sources.Children.Add(new TextBlock { Text = choice?.ToString(), FontSize = 13, Margin = new Thickness(10, 5) });
+            shot(Plain(sources), "settings-translation-source-list");
+        }
+        shot(settings, "settings-translation-source");
+        var detail = Localization.L.T("这个 AI 服务和它的 API key 会一起删除。") + Environment.NewLine + Environment.NewLine
+            + Localization.L.T("删除后，翻译源将切换为自动。");
+        shot(Dialog.ForSnapshot(Localization.L.F("删除「{0}」？", chosen.Name), detail, Localization.L.T("删除"), true), "dialog-delete-ai-source");
+        model.Settings.Providers.Remove(chosen);
+        model.TranslationSourceWasRemoved = model.Settings.ResetMissingTranslationService();
+        var fallback = new SettingsWindow(model) { Height = 1250 };
+        fallback.ShowPage(SettingsWindow.Subtitles);
+        fallback.Show();
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"snapshot: source after delete {model.Settings.MachineTranslator}, note shown {fallback.MachineForSnapshot.HintShown}");
+        shot(fallback, "settings-translation-fallback");
+    }
+
+    /// A menu's items laid out in a plain window: a popup isn't part of a window's rendered frame.
+    private static Window MenuWindow(IEnumerable<object?> items)
+    {
+        var all = items.ToList();
+        var panel = new StackPanel { Width = 260, Margin = new Thickness(4) };
+        foreach (var item in all)
+        {
+            if (item is not Control control) continue;
+            if (control.Parent is ItemsControl owner) owner.Items.Remove(control);
+            panel.Children.Add(control);
+        }
+        return Plain(panel);
+    }
+
+    private static Window Plain(Control content) => new()
+    {
+        SizeToContent = SizeToContent.WidthAndHeight, Background = Avalonia.Media.Brushes.White,
+        Content = new Border { Padding = new Thickness(6), Child = content },
+    };
 
     /// `HuiYi --export-iconset <folder.iconset>`: the mark at every size an .icns holds, for iconutil
     /// (scripts/mac-app.sh builds the app icon from it).

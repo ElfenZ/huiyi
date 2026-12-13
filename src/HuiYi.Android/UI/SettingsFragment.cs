@@ -585,8 +585,12 @@ public sealed class SettingsFragment : Fragment
 
         if (translatorTitle != null) translatorTitle.Text = L.T("翻译源");
         if (translatorSub != null)
-            translatorSub.Text = L.T("正在说的话用它即时翻译。免费翻译不用注册，选「自动」时哪个能连上用哪个；选「AI 大模型」更准但更耗额度，没接入时改用免费翻译。说完的整句，接入了大模型就由大模型翻译。");
-        if (translatorValue != null) translatorValue.Text = MachineTranslatorLabel(s.MachineTranslator);
+        {
+            var hint = L.T("自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。");
+            if (Model.TranslationSourceWasRemoved) hint += "\n" + L.T("所选 AI 服务已删除，翻译源已切换为自动。");
+            translatorSub.Text = hint;
+        }
+        if (translatorValue != null) translatorValue.Text = MachineTranslatorLabel(s, s.MachineTranslator);
         if (floatingSubTitle != null) floatingSubTitle.Text = L.T("悬浮双语字幕条");
         if (floatingSubSub != null)
             floatingSubSub.Text = L.T("开会或看外语视频时，在屏幕顶层悬浮显示可拖动的双语字幕条（需授予悬浮窗权限）");
@@ -907,11 +911,7 @@ public sealed class SettingsFragment : Fragment
             .SetPositiveButton(L.T("保存"), (_, _) =>
             {
                 var next = input.Text?.Trim() ?? "";
-                if (next.Length > 0 && next != picked.Name)
-                {
-                    Model.Voices.Rename(picked.Id, next);
-                    RefreshAll();
-                }
+                if (next.Length > 0 && next != picked.Name) RenameVoiceProfile(picked, next);
             })!
             .SetNeutralButton(L.T("移除声纹"), (_, _) =>
             {
@@ -929,6 +929,38 @@ public sealed class SettingsFragment : Fragment
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .Create();
         activeDialog.Show();
+    }
+
+    /// Renames a voiceprint as the desktop app does: a name another voiceprint already has asks to merge
+    /// the two into one person (the existing one keeps its name and id), so a renamed speaker is never
+    /// silently left as it was. Anything else that fails says so instead of closing quietly.
+    private void RenameVoiceProfile(VoiceProfile picked, string next)
+    {
+        var result = Model.Voices.RenameWithResult(picked.Id, next, out var duplicateId);
+        if (result == VoiceRenameResult.DuplicateName && duplicateId != null)
+        {
+            if (!IsAlive()) return;
+            activeDialog = new MaterialAlertDialogBuilder(RequireContext())
+                .SetTitle(L.T("声纹改名"))!
+                .SetMessage(L.T("已有同名声纹，合并为一人？"))!
+                .SetPositiveButton(L.T("合并"), (_, _) =>
+                {
+                    if (Model.Voices.Merge(picked.Id, duplicateId)) RefreshAll();
+                    else ShowToast(L.T("保存失败，请检查数据目录的写入权限后重试。"));
+                })!
+                .SetNegativeButton(L.T("取消"), (_, _) => { })!
+                .Create();
+            activeDialog.Show();
+            return;
+        }
+        if (result == VoiceRenameResult.Saved)
+        {
+            RefreshAll();
+            return;
+        }
+        ShowToast(result == VoiceRenameResult.NotFound
+            ? L.T("此声纹已不存在，请返回声纹库。")
+            : L.T("保存失败，请检查数据目录的写入权限后重试。"));
     }
 
     private void ShowUiLanguagePicker()
@@ -985,21 +1017,32 @@ public sealed class SettingsFragment : Fragment
         });
     }
 
+    /// As on the desktop: auto, the free translators, then each AI service added in settings as
+    /// "{Name} · {Model}" (`ai:<id>`), so translation can use a model other than the default one.
+    /// The old plain "ai" choice shows as the default service it stood for.
     private void ShowTranslatorPicker()
     {
+        var s = Model.Settings;
         var choices = new List<(string Id, string Label)>
         {
             (MachineTranslators.Auto, L.T("自动（推荐）")),
-            (MachineTranslators.Ai, L.T("AI 大模型")),
         };
         choices.AddRange(MachineTranslators.All.Select(e => (e.Id, L.T(e.Name))));
+        choices.AddRange(s.Providers.Select(p => (MachineTranslators.AiSource(p.Id), AiSourceLabel(p))));
 
-        ShowChoiceDialog(L.T("翻译源"), choices, Model.Settings.MachineTranslator, id =>
+        var current = s.MachineTranslator;
+        if (current == MachineTranslators.Ai)
+            current = s.ActiveProvider() is { } active ? MachineTranslators.AiSource(active.Id) : MachineTranslators.Auto;
+        ShowChoiceDialog(L.T("翻译源"), choices, current, id =>
         {
             Model.Settings.MachineTranslator = id;
+            Model.TranslationSourceWasRemoved = false;
             Model.SaveSettings();
+            RefreshAll();
         });
     }
+
+    private static string AiSourceLabel(AiProvider provider) => $"{provider.Name} · {provider.Model}";
 
     private static string SpeakerDisplayLabel(SpeakerDisplayMode mode) => mode switch
     {
@@ -2065,12 +2108,15 @@ public sealed class SettingsFragment : Fragment
         _ => L.T("跟随系统"),
     };
 
-    private static string MachineTranslatorLabel(string id) => id switch
+    /// The picked translation source by name; an AI service shows as "{Name} · {Model}", and the old
+    /// plain "ai" choice as the default service. Anything unknown is treated as auto, as translation does.
+    private static string MachineTranslatorLabel(AppSettings settings, string id)
     {
-        MachineTranslators.Auto => L.T("自动（推荐）"),
-        MachineTranslators.Ai => L.T("AI 大模型"),
-        _ => MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("自动（推荐）"),
-    };
+        if (id == MachineTranslators.Ai)
+            return settings.ActiveProvider() is { } active ? AiSourceLabel(active) : L.T("自动（推荐）");
+        if (settings.SelectedTranslationProvider() is { } picked) return AiSourceLabel(picked);
+        return MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("自动（推荐）");
+    }
 
     private static string SilenceModeLabel(MeetingEndWatch.Silence mode) => mode switch
     {

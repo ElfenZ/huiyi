@@ -15,28 +15,17 @@ public sealed class AppSettings
     /// The AI services set up (notes, sentence translation, speaker names), and the one in use.
     public List<AiProvider> Providers { get; set; } = [];
     public string? ActiveProviderId { get; set; }
-    /// Null follows the default AI service.
-    public string? TranslationProviderId { get; set; }
 
     public AiProvider? ActiveProvider() =>
         Providers.FirstOrDefault(p => p.Id == ActiveProviderId) ?? Providers.FirstOrDefault();
 
-    public AiProvider? TranslationProvider() =>
-        (!string.IsNullOrWhiteSpace(TranslationProviderId) ? Providers.FirstOrDefault(p => p.Id == TranslationProviderId) : null)
-        ?? ActiveProvider();
-
-    public AiProvider? DesktopTranslationProvider()
-    {
-        if (MachineTranslators.AiSourceServiceId(MachineTranslator) is { } id)
-            return Providers.FirstOrDefault(p => p.Id == id);
-        return MachineTranslator == MachineTranslators.Ai ? ActiveProvider() : TranslationProvider();
-    }
+    public AiProvider? SelectedTranslationProvider() => MachineTranslators.AiSourceServiceId(MachineTranslator) is { } id
+        ? Providers.FirstOrDefault(p => p.Id == id) : null;
 
     public bool ResetMissingTranslationService()
     {
-        if (MachineTranslators.AiSourceServiceId(MachineTranslator) is not { } id || Providers.Any(p => p.Id == id)) return false;
+        if (MachineTranslators.AiSourceServiceId(MachineTranslator) == null || SelectedTranslationProvider() != null) return false;
         MachineTranslator = MachineTranslators.Auto;
-        TranslationProviderId = null;
         return true;
     }
 

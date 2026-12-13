@@ -4,6 +4,7 @@ using Android.OS;
 using HuiYi.App.Platform;
 using HuiYi.Audio;
 using HuiYi.Localization;
+using HuiYi.Speak;
 using HuiYi.Speech;
 using HuiYi.Sync;
 
@@ -24,8 +25,6 @@ public sealed class AndroidAppModel
     public AiClient Ai { get; }
     public ModelStore Models { get; }
     public TranslationService Translator { get; }
-    private readonly AiClient translationAi;
-    private string? translationAiProviderId;
     public NotesEngine Notes { get; }
     public Glossary Glossary { get; }
     public VoiceLibrary Voices { get; }
@@ -34,6 +33,9 @@ public sealed class AndroidAppModel
     public AndroidUpdater Updates { get; }
     public MeetingController? Meeting { get; private set; }
     public ISpeechRecognizer? Recognizer { get; private set; }
+    /// 面对面翻译: hold, speak, and the translation is said out loud (SpeakEngine on the phone speaker).
+    public SpeakEngine? Speak { get; private set; }
+    private AndroidSpeakPlatform? speakPlatform;
 
     public IReadOnlyList<NoteTemplate> Templates => NoteTemplates.All(MyTemplates);
 
@@ -63,6 +65,10 @@ public sealed class AndroidAppModel
     public event Action<MeetingEndWatch.Pending?>? EndPending;
     public event Action? NotesChanged;
     public event Action<string>? Toast;
+    /// The face-to-face engine's state changed (listening, translating, speaking, idle).
+    public event Action? SpeakChanged;
+    /// A face-to-face turn: what was said and in which language, and what was spoken.
+    public event Action<string, string, string, string>? Spoke;
     public event Action<bool>? MicSilencedChanged;
 
     private readonly Handler mainHandler = new(Looper.MainLooper!);
@@ -87,9 +93,11 @@ public sealed class AndroidAppModel
         Ai = new AiClient { Provider = Settings.ActiveProvider };
         Ai.Refresh();
 
-        translationAi = Ai.CreateSibling(Settings.TranslationProvider);
-        translationAiProviderId = Settings.TranslationProvider()?.Id;
-        Translator = new TranslationService(translationAi);
+        TranslationSourceWasRemoved = Settings.ResetMissingTranslationService();
+        if (TranslationSourceWasRemoved) Settings.Save();
+        translationAi = Ai.CreateSibling(Settings.SelectedTranslationProvider);
+        translationAiProviderId = Settings.SelectedTranslationProvider()?.Id;
+        Translator = new TranslationService(Ai, translationAi);
         MyTemplates = NoteTemplates.LoadMine();
         Glossary = new Glossary();
         Voices = new VoiceLibrary();
@@ -134,15 +142,14 @@ public sealed class AndroidAppModel
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
-            Toast?.Invoke(translationAi.Usable
-                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, translationAi.Current?.Name)
+            Toast?.Invoke(Ai.Usable
+                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, Ai.Current?.Name)
                 : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
         });
 
         CleanupOrphanedRecordings();
         _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
         Sync.RequestAutoSync(2500);
     }
 
@@ -324,11 +331,18 @@ public sealed class AndroidAppModel
                     relabelled + split,
                     split > 0 ? $"（其中 {split} 句拆成了两个人）" : "")));
 
+            speakPlatform ??= new AndroidSpeakPlatform(Android.App.Application.Context);
+            var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, speakPlatform);
+            speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
+            speak.Problem += m => Ui(() => Toast?.Invoke(m));
+            speak.Spoke += (src, sl, dst, dl) => Ui(() => Spoke?.Invoke(src, sl, dst, dl));
+
             lock (engineGate)
             {
                 Recognizer = rec;
                 listenEngine = listen;
                 Meeting = meeting;
+                Speak = speak;
             }
             Log.Debug(useRemote
                 ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
@@ -431,6 +445,7 @@ public sealed class AndroidAppModel
             printsFailed = false;
             listenEngine = null;
             Meeting = null;
+            Speak = null;
             loading = null;
         }
         try { listen?.Dispose(); } catch { }
@@ -942,20 +957,28 @@ public sealed class AndroidAppModel
         });
     }
 
-    public void RefreshTranslationAi(string? editedProviderId = null)
-    {
-        var id = Settings.TranslationProvider()?.Id;
-        if (id == translationAiProviderId && (id == null || id != editedProviderId)) return;
-        translationAiProviderId = id;
-        translationAi.Refresh();
-        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
-    }
+    /// The AI service picked as the translation source was deleted, so the source fell back to auto:
+    /// settings shows a one-line note until the user picks a source again.
+    internal bool TranslationSourceWasRemoved { get; set; }
 
+    /// The client for the AI service picked as the translation source (`ai:<id>`). It shares the
+    /// default client's request gate, so the two never exceed the platform's rate together.
+    private readonly AiClient translationAi;
+    private string? translationAiProviderId;
+
+    /// `editedProviderId`: the AI service whose address, model or key was just edited. When it is the
+    /// one picked for translation its client starts over, as it does when the pick itself changes.
     public void SaveSettings(string? editedProviderId = null)
     {
+        TranslationSourceWasRemoved |= Settings.ResetMissingTranslationService();
+        var id = Settings.SelectedTranslationProvider()?.Id;
+        if (id != translationAiProviderId || (id != null && editedProviderId == id))
+        {
+            translationAiProviderId = id;
+            translationAi.Refresh();
+        }
         Models.PreferChinaMirror = Settings.ChinaMirror;
         Settings.Save();
-        RefreshTranslationAi(editedProviderId);
         Ui(() => StateChanged?.Invoke());
     }
 
@@ -999,7 +1022,8 @@ public sealed class AndroidAppModel
         ListenEngine? listen;
         lock (engineGate)
         {
-            if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true || Notes.IsBusy || isLoading || startingCount > 0)
+            if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true || Notes.IsBusy || isLoading || startingCount > 0
+                || Speak is { Status: not SpeakEngine.State.Idle })
                 return;
             if (Recognizer == null && voiceprints == null && listenEngine == null && Meeting == null && loading == null)
                 return;
@@ -1013,6 +1037,7 @@ public sealed class AndroidAppModel
             printsFailed = false;
             listenEngine = null;
             Meeting = null;
+            Speak = null;
             loading = null;
         }
 

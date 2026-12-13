@@ -51,6 +51,8 @@ public sealed class SpeakEngine
     private readonly List<float> recorded = [];
     private readonly object gate = new();
     private DateTime pressedAt;
+    /// The language this press or typed line goes into; null: Target() (their language).
+    private string? pendingTarget;
 
     private readonly AiClient? ai;
     private volatile bool monitorPlaying;
@@ -108,9 +110,12 @@ public sealed class SpeakEngine
         return false;
     }
 
-    public void Press()
+    /// `target`: the language to translate into (face to face on Android: theirs for my turn, mine for
+    /// theirs); null: Target(), the language spoken into the room.
+    public void Press(string? target = null)
     {
         if (Status != State.Idle || !ReadyToSpeak()) return;
+        pendingTarget = target;
         lock (gate) recorded.Clear();
         pressedContext = GlossaryContextFor?.Invoke();
         pressedAt = DateTime.Now;
@@ -153,9 +158,10 @@ public sealed class SpeakEngine
 
     /// Translates typed text and speaks it into the virtual microphone using the exact same
     /// translation safety check and TTS pipeline as voice speak-back.
-    public bool SpeakText(string rawText)
+    public bool SpeakText(string rawText, string? target = null)
     {
         if (Status != State.Idle) return false;
+        pendingTarget = target;
         var text = rawText?.Trim() ?? "";
         if (!text.Any(char.IsLetterOrDigit))
         {
@@ -196,7 +202,7 @@ public sealed class SpeakEngine
     {
         try
         {
-            var target = Target();
+            var target = pendingTarget ?? Target();
             string spoken;
             if (Languages.SameLanguage(srcLang, target))
             {

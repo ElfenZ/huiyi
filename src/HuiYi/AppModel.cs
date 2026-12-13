@@ -122,9 +122,9 @@ public sealed partial class AppModel
         Ai.Refresh();
         TranslationSourceWasRemoved = Settings.ResetMissingTranslationService();
         if (TranslationSourceWasRemoved) Settings.Save();
-        translationAi = Ai.CreateSibling(Settings.DesktopTranslationProvider);
-        translationAiProviderId = Settings.DesktopTranslationProvider()?.Id;
-        Translator = new TranslationService(translationAi);
+        translationAi = Ai.CreateSibling(Settings.SelectedTranslationProvider);
+        translationAiProviderId = Settings.SelectedTranslationProvider()?.Id;
+        Translator = new TranslationService(Ai, translationAi);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
@@ -652,20 +652,16 @@ public sealed partial class AppModel
 
     internal bool TranslationSourceWasRemoved { get; set; }
 
-    public void RefreshTranslationAi(string? editedProviderId = null)
-    {
-        var id = Settings.DesktopTranslationProvider()?.Id;
-        if (id == translationAiProviderId && (id == null || id != editedProviderId)) return;
-        translationAiProviderId = id;
-        translationAi.Refresh();
-        if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
-    }
-
     public void SaveSettings(string? editedProviderId = null)
     {
         TranslationSourceWasRemoved |= Settings.ResetMissingTranslationService();
+        var id = Settings.SelectedTranslationProvider()?.Id;
+        if (id != translationAiProviderId || (id != null && editedProviderId == id))
+        {
+            translationAiProviderId = id;
+            translationAi.Refresh();
+        }
         Settings.Save();
-        RefreshTranslationAi(editedProviderId);
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;
         // Checking the system mic asks Windows about every audio device (half a second or more): only
         // when 同声传译 or its routing changed, not for every switch flipped in settings (issue #1).

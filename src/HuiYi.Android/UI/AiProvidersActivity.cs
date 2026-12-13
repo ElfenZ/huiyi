@@ -522,9 +522,12 @@ public sealed class AiProvidersActivity : AppCompatActivity
     private void ConfirmDeleteProvider(AiProvider provider)
     {
         subDialog?.Dismiss();
+        var detail = L.T("这个 AI 服务和它的 API key 会一起删除。");
+        if (MachineTranslators.AiSourceServiceId(Model.Settings.MachineTranslator) == provider.Id)
+            detail += "\n\n" + L.T("删除后，翻译源将切换为自动。");
         var dialog = new MaterialAlertDialogBuilder(this)
             .SetTitle(L.F("删除「{0}」？", provider.Name))!
-            .SetMessage(L.T("这个 AI 服务和它的 API key 会一起删除。"))!
+            .SetMessage(detail)!
             .SetPositiveButton(L.T("删除"), (_, _) =>
             {
                 AIKey.Remove(provider.Id);

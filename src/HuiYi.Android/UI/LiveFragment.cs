@@ -108,6 +108,7 @@ public sealed class LiveFragment : Fragment
     private TextView? readyRecentMeta;
     private string? recentSessionId;
     private MaterialButton? readyStartBtn;
+    private MaterialButton? readyFaceToFaceBtn;
     private TextView? readyPrivacyHint;
 
     // Active meeting views
@@ -296,6 +297,7 @@ public sealed class LiveFragment : Fragment
         readyRecentMeta = null;
         recentSessionId = null;
         readyStartBtn = null;
+        readyFaceToFaceBtn = null;
         readyPrivacyHint = null;
 
         activeView = null;
@@ -390,6 +392,7 @@ public sealed class LiveFragment : Fragment
         readyRecentTitle = root.FindViewById<TextView>(Resource.Id.readyRecentTitle);
         readyRecentMeta = root.FindViewById<TextView>(Resource.Id.readyRecentMeta);
         readyStartBtn = root.FindViewById<MaterialButton>(Resource.Id.readyStartBtn);
+        readyFaceToFaceBtn = root.FindViewById<MaterialButton>(Resource.Id.readyFaceToFaceBtn);
         readyPrivacyHint = root.FindViewById<TextView>(Resource.Id.readyPrivacyHint);
 
         activeView = root.FindViewById<View>(Resource.Id.liveActiveView);
@@ -568,6 +571,11 @@ public sealed class LiveFragment : Fragment
 
         if (readyStartBtn != null)
             readyStartBtn.Click += (_, _) => OnStartClicked();
+        if (readyFaceToFaceBtn != null)
+            readyFaceToFaceBtn.Click += (_, _) =>
+            {
+                if (Context is { } ctx) StartActivity(FaceToFaceActivity.CreateIntent(ctx));
+            };
 
         if (liveTranslatePill != null)
             liveTranslatePill.Click += (_, _) => Model.SetTranslation(!Model.Settings.TranslationOn);
@@ -926,6 +934,11 @@ public sealed class LiveFragment : Fragment
         {
             readyStartBtn.Enabled = !startingMeeting;
             readyStartBtn.Text = startingMeeting ? L.T("正在加载模型…") : L.T("开始会议");
+            if (readyFaceToFaceBtn != null)
+            {
+                readyFaceToFaceBtn.Text = L.T("面对面翻译");
+                readyFaceToFaceBtn.Enabled = !startingMeeting;
+            }
         }
         if (readyPrivacyHint != null)
             readyPrivacyHint.Text = L.T("本机离线识别 · 录音仅存本机");

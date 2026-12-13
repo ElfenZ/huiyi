@@ -812,6 +812,22 @@
           app:iconSize="20dp"
           app:iconTint="@color/huiyi_surface" />
 
+      <!-- 面对面翻译: hold, speak, and the phone says the translation out loud (FaceToFaceActivity). -->
+      <com.google.android.material.button.MaterialButton
+          android:id="@+id/readyFaceToFaceBtn"
+          style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="10dp"
+          android:minHeight="50dp"
+          android:text="面对面翻译"
+          android:textAllCaps="false"
+          android:textColor="@color/huiyi_primary"
+          android:textSize="15sp"
+          app:cornerRadius="16dp"
+          app:strokeColor="@color/huiyi_primary"
+          app:strokeWidth="1dp" />
+
       <TextView
           android:id="@+id/readyPrivacyHint"
           android:layout_width="match_parent"

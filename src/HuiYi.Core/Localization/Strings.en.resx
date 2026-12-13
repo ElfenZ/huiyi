@@ -5089,15 +5089,6 @@ Bob: I will handle integration testing</value>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve">
     <value>Saved to the target glossary, but the source term could not be removed. Try again.</value>
   </data>
-  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
-    <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
-  </data>
-  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
-    <value>The selected AI service was removed. Translation source switched to Auto.</value>
-  </data>
-  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
-    <value>The translation source will switch to Auto.</value>
-  </data>
   <data name="请在会议、同声传译和其他转录结束后重试。" xml:space="preserve">
     <value>Try again after the meeting, live interpreting, or other transcription finishes.</value>
   </data>
@@ -5221,9 +5212,6 @@ Bob: I will handle integration testing</value>
   <data name="需要从录音提取" xml:space="preserve">
     <value>Needs recording extraction</value>
   </data>
-  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
-    <value>A voiceprint with this name already exists. Merge them into one?</value>
-  </data>
   <data name="本机识别" xml:space="preserve">
     <value>On-device recognition</value>
   </data>
@@ -5304,6 +5292,59 @@ Bob: I will handle integration testing</value>
   </data>
   <data name="暂无本地录音" xml:space="preserve">
     <value>No local recording yet</value>
+  </data>
+  <data name="会议正在记录：结束会议后再用面对面翻译" xml:space="preserve">
+    <value>A meeting is being recorded. End it before using face-to-face translation.</value>
+  </data>
+  <data name="会译没有使用麦克风的权限：请在系统设置里允许会译使用麦克风" xml:space="preserve">
+    <value>HuiYi isn't allowed to use the microphone. Allow it in system settings.</value>
+  </data>
+  <data name="对方：{0}" xml:space="preserve">
+    <value>Them: {0}</value>
+  </data>
+  <data name="当前识别模型听不懂{0}：对方说话前，在「设置 › 语音识别模型」里换成 Whisper" xml:space="preserve">
+    <value>The current recognition model can't understand {0}. Switch to Whisper in Settings › Speech recognition model before they speak.</value>
+  </data>
+  <data name="我说" xml:space="preserve">
+    <value>Me</value>
+  </data>
+  <data name="我：{0}" xml:space="preserve">
+    <value>Me: {0}</value>
+  </data>
+  <data name="手机里没有{0}语音，这句没有播报：在系统设置的「文字转语音」里安装这种语言的语音数据" xml:space="preserve">
+    <value>This phone has no {0} voice, so this wasn't spoken. Install voice data for the language in the system's Text-to-speech settings.</value>
+  </data>
+  <data name="按住下面的按钮说话，松开后会译把译文用手机外放说出来。轮到对方时，把手机递过去，让对方按住右边的按钮说。&#xA;&#xA;点一下对话气泡可以再播一遍。" xml:space="preserve">
+    <value>Hold the button below and speak. When you let go, HuiYi says the translation out loud on the phone's speaker. When it's their turn, hand them the phone and have them hold the button on the right.
+
+Tap a bubble to hear it again.</value>
+  </data>
+  <data name="按住说{0}" xml:space="preserve">
+    <value>Hold to speak {0}</value>
+  </data>
+  <data name="按住说话，松开后手机把译文说出来" xml:space="preserve">
+    <value>Hold to speak; let go and the phone says the translation</value>
+  </data>
+  <data name="正在准备…" xml:space="preserve">
+    <value>Getting ready…</value>
+  </data>
+  <data name="正在加载识别模型…" xml:space="preserve">
+    <value>Loading the recognition model…</value>
+  </data>
+  <data name="正在听你说…松开就翻译" xml:space="preserve">
+    <value>Listening to you… let go to translate</value>
+  </data>
+  <data name="正在听对方说…松开就翻译" xml:space="preserve">
+    <value>Listening to them… let go to translate</value>
+  </data>
+  <data name="正在播报译文…" xml:space="preserve">
+    <value>Speaking the translation…</value>
+  </data>
+  <data name="面对面翻译" xml:space="preserve">
+    <value>Face-to-face translation</value>
+  </data>
+  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
+    <value>Check that the save location is writable and has enough disk space.</value>
   </data>
   <data name="另存录音并删除会议" xml:space="preserve">
     <value>Save recordings and delete meeting</value>
@@ -5556,9 +5597,6 @@ Bob: I will handle integration testing</value>
   <data name="请选择会议目录之外的保存位置。" xml:space="preserve">
     <value>Choose a location outside the meeting folder.</value>
   </data>
-  <data name="请检查保存位置是否可写，以及磁盘空间是否充足。" xml:space="preserve">
-    <value>Check that the save location is writable and has enough disk space.</value>
-  </data>
   <data name="调整会议记录侧栏宽度" xml:space="preserve">
     <value>Resize the meeting records sidebar</value>
   </data>
@@ -5760,5 +5798,20 @@ Bob: I will handle integration testing</value>
   </data>
   <data name="识别引擎没能启动，请检查设置里的语音识别配置。" xml:space="preserve">
     <value>The recognizer could not start. Check the speech recognition settings.</value>
+  </data>
+  <data name="已有同名声纹，合并为一人？" xml:space="preserve">
+    <value>A voiceprint with this name already exists. Merge them into one?</value>
+  </data>
+  <data name="自动切换免费源。选 AI 后，实时字幕、整句和同传回说都优先用该模型。" xml:space="preserve">
+    <value>Auto switches between free sources. When you pick an AI model, it handles live captions, finished sentences, and speak-back first.</value>
+  </data>
+  <data name="所选 AI 服务已删除，翻译源已切换为自动。" xml:space="preserve">
+    <value>The selected AI service was removed. Translation source switched to Auto.</value>
+  </data>
+  <data name="删除后，翻译源将切换为自动。" xml:space="preserve">
+    <value>The translation source will switch to Auto.</value>
+  </data>
+  <data name="录制中的会议无法选择" xml:space="preserve">
+    <value>A live meeting cannot be selected</value>
   </data>
 </root>

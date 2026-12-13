@@ -1,3 +1,4 @@
+using System.IO;
 using HuiYi.Localization;
 
 namespace HuiYi.App;
@@ -45,6 +46,11 @@ public partial class MainWindow
                 while (true)
                 {
                     if (picker.ShowDialog(this) != true) return false;
+                    if (!string.Equals(Path.GetExtension(source), Path.GetExtension(picker.FileName), StringComparison.OrdinalIgnoreCase))
+                    {
+                        Dialog.Confirm(this, L.T("无法另存录音"), L.F("请保留录音的 {0} 扩展名。", Path.GetExtension(source)), L.T("确定"));
+                        continue;
+                    }
                     if (RecordingBackup.DestinationsAreOutside(folder, copies.Select(c => c.Destination).Append(picker.FileName))) break;
                     Dialog.Confirm(this, L.T("无法另存录音"), L.T("请为每份录音选择不同的文件，并保存到会议目录之外。"), L.T("确定"));
                 }

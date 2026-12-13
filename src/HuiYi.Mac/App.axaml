@@ -20,6 +20,8 @@
         <SolidColorBrush x:Key="NightText" Color="#E8EAF2"/>
         <SolidColorBrush x:Key="NightMuted" Color="#8E94A8"/>
         <!-- A dropdown's items: wholly ours (a theme, so no Fluent rule reaches inside). -->
+        <!-- Every row the same height: a line with Chinese in it falls back to a taller font than a Latin-only
+             one ("Test AI · model-a"), and the list looked uneven. -->
         <ControlTheme x:Key="HyComboItem" TargetType="ComboBoxItem">
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="10,7"/>
@@ -29,7 +31,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,1">
+                    <Border Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,1"
+                            MinHeight="34">
                         <DockPanel>
                             <Path Name="tick" DockPanel.Dock="Right" Data="M0,4 L3.2,7 L9,1" Stroke="{StaticResource Primary}" StrokeThickness="1.7"
                                   StrokeLineCap="Round" StrokeJoin="Round" Margin="16,0,2,0" VerticalAlignment="Center" IsVisible="False"/>

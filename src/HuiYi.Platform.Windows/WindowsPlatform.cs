@@ -16,6 +16,8 @@ public static class WindowsPlatform
         if (Interlocked.Exchange(ref registered, 1) != 0) return;
         AIKey.Backend ??= new DpapiKeyStore();
         MeetingController.DefaultMeetingApps = MicUsers.InCall;
+        // A recording copy must land outside the meeting folder, whichever way the path reaches it.
+        RecordingBackup.ResolveDirectory = WindowsFinalPath.Directory;
     }
 
     /// Forces loading the Windows platform assembly and registering its providers at process startup.

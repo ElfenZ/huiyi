@@ -102,7 +102,12 @@ public sealed class MacAppModel
         Ai.Settings = () => Settings;
         Ai.Refresh();
         Routing = new MacMicRouting(Settings);
-        Translator = new TranslationService(Ai);
+        // A translation source naming an AI service that's gone falls back to 自动 (settings says so).
+        TranslationSourceWasRemoved = Settings.ResetMissingTranslationService();
+        if (TranslationSourceWasRemoved) Settings.Save();
+        translationAi = Ai.CreateSibling(Settings.SelectedTranslationProvider);
+        translationAiProviderId = Settings.SelectedTranslationProvider()?.Id;
+        Translator = new TranslationService(Ai, translationAi);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
@@ -692,8 +697,24 @@ public sealed class MacAppModel
         SaveSettings();
     }
 
-    public void SaveSettings()
+    /// The picked translation source was an AI service since deleted: settings shows it fell back to 自动.
+    public bool TranslationSourceWasRemoved { get; set; }
+    /// The AI service picked as the translation source (`ai:<id>`), sharing the main client's request
+    /// gate but checked and refreshed on its own.
+    private readonly AiClient translationAi;
+    private string? translationAiProviderId;
+
+    /// `editedProviderId`: the AI service just edited; when it is the translation source, that client
+    /// starts over with the new address, model or key.
+    public void SaveSettings(string? editedProviderId = null)
     {
+        TranslationSourceWasRemoved |= Settings.ResetMissingTranslationService();
+        var id = Settings.SelectedTranslationProvider()?.Id;
+        if (id != translationAiProviderId || (id != null && editedProviderId == id))
+        {
+            translationAiProviderId = id;
+            translationAi.Refresh();
+        }
         Settings.Save();
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;
         // The system mic changes only when 同声传译 or its routing did, not for every switch flipped.

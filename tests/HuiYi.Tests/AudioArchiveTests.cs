@@ -5,60 +5,6 @@ namespace HuiYi.Tests;
 
 public sealed class AudioArchiveTests
 {
-    [Fact]
-    public void FindAudioFile_PrefersM4aAndFallsBackToWav()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), $"会译 录音-{Guid.NewGuid():N}");
-        Assert.Null(AudioArchive.FindAudioFile(dir));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllBytes(Path.Combine(dir, "unrelated.wav"), new byte[100]);
-            var m4a = Path.Combine(dir, "audio.m4a");
-            var wav = Path.Combine(dir, "audio.wav");
-            File.WriteAllBytes(m4a, new byte[44]);
-            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
-
-            using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(new float[128]);
-            Assert.Equal(wav, AudioArchive.FindAudioFile(dir));
-            // The resolver checks size and preference; decoding is handled by the player.
-            File.WriteAllBytes(m4a, new byte[100]);
-            Assert.Equal(m4a, AudioArchive.FindAudioFile(dir));
-            File.Delete(m4a);
-            File.Delete(wav);
-            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
-        }
-        finally { Directory.Delete(dir, true); }
-    }
-
-    [Fact]
-    public void UniqueNamedArchiveIgnoresTemporaryAndSourceAudioAndCanBeReopenedAndDeleted()
-    {
-        var dir = Directory.CreateTempSubdirectory();
-        try
-        {
-            foreach (var ignored in new[] { "audio.tmp.wav", "audio.tmp", "audio.delive-tmp.m4a", "source-audio-1.wav", "transcript-backup.opus" })
-                File.WriteAllBytes(Path.Combine(dir.FullName, ignored), new byte[200]);
-            var file = Path.Combine(dir.FullName, "2026-12-07 项目周会.wav");
-            using (var writer = new Pcm16WavWriter(file)) writer.Write(new float[16000]);
-            Assert.Equal(file, AudioArchive.FindAudioFile(dir.FullName));
-            var identity = Assert.IsType<AudioArchive.Identity>(AudioArchive.Identify(dir.FullName));
-            using (var clip = AudioArchive.OpenMatching(dir.FullName, identity)) Assert.NotNull(clip);
-#if WINDOWS
-            using (var playback = new NAudio.Wave.AudioFileReader(identity.Path)) Assert.Equal(1, playback.TotalTime.TotalSeconds);
-#endif
-            var other = Path.Combine(dir.FullName, "competing.wav");
-            File.Copy(file, other);
-            Assert.Null(AudioArchive.FindAudioFile(dir.FullName));
-            File.Delete(other);
-            Assert.True(AudioArchive.DeleteAudioFiles(dir.FullName));
-            Assert.Null(AudioArchive.Identify(dir.FullName));
-            Assert.Equal(5, dir.GetFiles().Length);
-        }
-        finally { dir.Delete(recursive: true); }
-    }
-
-#if WINDOWS
     [Theory]
     [InlineData("  项目<周>:会/\\|?*\". ..\t  ", ".m4a", "项目周会")]
     [InlineData("\u0001\t . . ", ".wav", "audio")]
@@ -126,7 +72,7 @@ public sealed class AudioArchiveTests
             var wav = Path.Combine(folder, "audio.wav");
             using (var writer = new Pcm16WavWriter(wav)) writer.Write(new float[16000]);
             var m4a = Path.Combine(folder, "audio.m4a");
-            WindowsAudioArchive.ImportToM4a(wav, m4a, CancellationToken.None);
+            File.WriteAllBytes(m4a, Enumerable.Range(0, 128).Select(i => (byte)i).ToArray());
             Assert.Equal(new[] { m4a, wav }, AudioArchive.FindAudioFiles(folder));
 
             var savedWav = Path.Combine(dir, "saved.wav");
@@ -149,7 +95,90 @@ public sealed class AudioArchiveTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void RecordingNameDropsWindowsInvalidCharactersOnEveryPlatform()
+    {
+        var name = RecordingBackup.SuggestedFileName(DateTime.Now, "a<b>c:d\"e/f\\g|h?i*j\u001fk", "audio.m4a");
+        Assert.EndsWith("_abcdefghijk.m4a", name);
+    }
+
+#if !WINDOWS
+    /// A Mac (or Linux) folder reached through a symbolic link is still the meeting folder: a copy
+    /// saved "beside" it through the link would be deleted with the meeting.
+    [Fact]
+    public void DestinationThroughALinkIntoTheMeetingFolderIsRefused()
+    {
+        var dir = Directory.CreateTempSubdirectory("HuiYi-link-test-");
+        try
+        {
+            var folder = dir.CreateSubdirectory("meeting").FullName;
+            var link = Path.Combine(dir.FullName, "shortcut");
+            Directory.CreateSymbolicLink(link, folder);
+            var source = Path.Combine(folder, "audio.m4a");
+            File.WriteAllBytes(source, Enumerable.Range(0, 128).Select(i => (byte)i).ToArray());
+
+            Assert.False(RecordingBackup.DestinationsAreOutside(folder, [Path.Combine(link, "copy.m4a")]));
+            Assert.Throws<IOException>(() => RecordingBackup.SaveCopies(folder, [(source, Path.Combine(link, "copy.m4a"))]));
+            Assert.False(File.Exists(Path.Combine(folder, "copy.m4a")));
+            Assert.True(RecordingBackup.DestinationsAreOutside(folder, [Path.Combine(dir.FullName, "copy.m4a")]));
+            Assert.Equal(RecordingBackup.FollowLinks(folder), RecordingBackup.FollowLinks(link));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 #endif
+
+    [Fact]
+    public void FindAudioFile_PrefersM4aAndFallsBackToWav()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"会译 录音-{Guid.NewGuid():N}");
+        Assert.Null(AudioArchive.FindAudioFile(dir));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "unrelated.wav"), new byte[100]);
+            var m4a = Path.Combine(dir, "audio.m4a");
+            var wav = Path.Combine(dir, "audio.wav");
+            File.WriteAllBytes(m4a, new byte[44]);
+            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
+
+            using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(new float[128]);
+            Assert.Equal(wav, AudioArchive.FindAudioFile(dir));
+            // The resolver checks size and preference; decoding is handled by the player.
+            File.WriteAllBytes(m4a, new byte[100]);
+            Assert.Equal(m4a, AudioArchive.FindAudioFile(dir));
+            File.Delete(m4a);
+            File.Delete(wav);
+            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void UniqueNamedArchiveIgnoresTemporaryAndSourceAudioAndCanBeReopenedAndDeleted()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            foreach (var ignored in new[] { "audio.tmp.wav", "audio.tmp", "audio.delive-tmp.m4a", "source-audio-1.wav", "transcript-backup.opus" })
+                File.WriteAllBytes(Path.Combine(dir.FullName, ignored), new byte[200]);
+            var file = Path.Combine(dir.FullName, "2026-12-07 项目周会.wav");
+            using (var writer = new Pcm16WavWriter(file)) writer.Write(new float[16000]);
+            Assert.Equal(file, AudioArchive.FindAudioFile(dir.FullName));
+            var identity = Assert.IsType<AudioArchive.Identity>(AudioArchive.Identify(dir.FullName));
+            using (var clip = AudioArchive.OpenMatching(dir.FullName, identity)) Assert.NotNull(clip);
+#if WINDOWS
+            using (var playback = new NAudio.Wave.AudioFileReader(identity.Path)) Assert.Equal(1, playback.TotalTime.TotalSeconds);
+#endif
+            var other = Path.Combine(dir.FullName, "competing.wav");
+            File.Copy(file, other);
+            Assert.Null(AudioArchive.FindAudioFile(dir.FullName));
+            File.Delete(other);
+            Assert.True(AudioArchive.DeleteAudioFiles(dir.FullName));
+            Assert.Null(AudioArchive.Identify(dir.FullName));
+            Assert.Equal(5, dir.GetFiles().Length);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 
     [Fact]
     public void MixWavsToMonoPcm16_CombinesTwoChannels_AndPruneExpiredDeletesOldAudio()

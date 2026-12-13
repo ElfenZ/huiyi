@@ -25,7 +25,11 @@ public partial class MainWindow
         if (multiIds.Count == 0 && anchorId == null) return;
         multiIds.Clear();
         anchorId = null;
-        foreach (var row in treeGroups.SelectMany(g => g.Children)) row.IsMultiSelected = false;
+        foreach (var row in treeGroups.SelectMany(g => g.Children))
+        {
+            row.IsMultiSelected = false;
+            row.IsBatchSelecting = false;
+        }
     }
 
     private void SessionList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -43,7 +47,7 @@ public partial class MainWindow
 
     private void MeetingSelection_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || multiIds.Count == 0) return;
+        if (e.Key != Key.Escape || anchorId == null) return;
         ClearMultiSelection();
         e.Handled = true;
     }
@@ -73,7 +77,11 @@ public partial class MainWindow
         }
         else
         {
-            if (multiIds.Count == 0 && selected is { } current && current != live) multiIds.Add(current);
+            // The meeting open in the details joins the selection, but only when it is on screen: a
+            // row in a folded group is never picked up without being seen (as Shift leaves them out).
+            if (anchorId == null && selected is { } current && current != live
+                && treeGroups.Any(group => group.IsExpanded && group.Children.Any(r => r.Id == current)))
+                multiIds.Add(current);
             if (!multiIds.Add(row.Id)) multiIds.Remove(row.Id);
             anchorId = row.Id;
         }
@@ -92,6 +100,7 @@ public partial class MainWindow
         }
         foreach (var row in rows)
         {
+            row.IsBatchSelecting = !mergeMode && anchorId != null;
             row.IsMultiSelected = !mergeMode && multiIds.Contains(row.Id);
             var canCheck = mergeMode && row.Id != live;
             row.CheckVisibility = canCheck ? Visibility.Visible : Visibility.Collapsed;
