@@ -179,6 +179,12 @@ public interface IAudioSource : IDisposable
     bool CanWait => false;
 }
 
+/// Opens capture and confirms it can run before a meeting is published. Start attaches to the same capture.
+public interface IPreparableAudioSource : IAudioSource
+{
+    Task PrepareAsync();
+}
+
 /// A finite audio source (such as a media file) that signals when decoding reaches the end.
 public interface IFiniteAudioSource : IAudioSource
 {
@@ -192,9 +198,9 @@ public interface IFiniteAudioSource : IAudioSource
 /// `MutePc`: PC loopback is silenced while it returns true (e.g. while speak-back monitoring plays
 /// our own translated voice to local speakers/headphones, preventing self-echo as a new speaker).
 /// Not a source to read samples from: Start/Stop only pass through.
-public sealed class BothEnds(IAudioSource pc, IAudioSource? mic, Func<bool>? muteMic = null, Func<bool>? mutePc = null) : IAudioSource
+public sealed class BothEnds(IAudioSource? pc, IAudioSource? mic, Func<bool>? muteMic = null, Func<bool>? mutePc = null) : IAudioSource
 {
-    public IAudioSource Pc { get; } = pc;
+    public IAudioSource? Pc { get; } = pc;
     public IAudioSource? Mic { get; } = mic;
     public Func<bool>? MuteMic { get; } = muteMic;
     public Func<bool>? MutePc { get; } = mutePc;
@@ -202,9 +208,9 @@ public sealed class BothEnds(IAudioSource pc, IAudioSource? mic, Func<bool>? mut
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;
 #pragma warning restore CS0067
-    public void Start() { Pc.Start(); Mic?.Start(); }
-    public void Stop() { Pc.Stop(); Mic?.Stop(); }
-    public void Dispose() { Pc.Dispose(); Mic?.Dispose(); }
+    public void Start() { Pc?.Start(); Mic?.Start(); }
+    public void Stop() { Pc?.Stop(); Mic?.Stop(); }
+    public void Dispose() { Pc?.Dispose(); Mic?.Dispose(); }
 }
 
 /// A source that can be closed and opened again mid-meeting (the microphone button on the panel and
@@ -227,7 +233,8 @@ public sealed class SwitchableSource(Func<IAudioSource> open, bool on) : IAudioS
             {
                 if (on == value) return;
                 on = value;
-                if (started) { if (on) Open(); else Close(); }
+                if (!on) Close();
+                else if (started) Open().Start();
             }
         }
     }
@@ -236,8 +243,19 @@ public sealed class SwitchableSource(Func<IAudioSource> open, bool on) : IAudioS
     {
         lock (gate)
         {
+            if (started) return;
             started = true;
-            if (on) Open();
+            if (on) Open().Start();
+        }
+    }
+
+    /// Confirm the enabled device without changing who owns it when the engine attaches.
+    public Task PrepareAsync()
+    {
+        lock (gate)
+        {
+            if (!on) throw new InvalidOperationException("The microphone is off.");
+            return ((IPreparableAudioSource)Open()).PrepareAsync();
         }
     }
 
@@ -252,13 +270,13 @@ public sealed class SwitchableSource(Func<IAudioSource> open, bool on) : IAudioS
 
     public void Dispose() => Stop();
 
-    private void Open()
+    private IAudioSource Open()
     {
-        if (inner != null) return;
+        if (inner != null) return inner;
         inner = open();
         inner.Samples += Forward;
         inner.Failed += Fail;
-        inner.Start();
+        return inner;
     }
 
     private void Close()

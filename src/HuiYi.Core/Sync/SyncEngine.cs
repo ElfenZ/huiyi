@@ -224,6 +224,7 @@ public sealed class SyncEngine : IDisposable
         // 1. Resolve optional E2EE key and check remote encryption header.
         var key = await ResolveEncryptionKeyAsync(cfg, passphrase, transport, ct).ConfigureAwait(false);
 
+        var todoWritesSince = store.TodoWriteVersion;
         for (var attempt = 0; attempt < MaxConflictRetries; attempt++)
         {
             var local = CaptureLocalSnapshot(state, now);
@@ -326,7 +327,7 @@ public sealed class SyncEngine : IDisposable
                     {
                         // Remote was modified more recently than local delete: restore remote version.
                         var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
-                        if (pulled != null && store.UpsertSynced(pulled))
+                        if (pulled != null && store.UpsertSynced(pulled, todoWritesSince, out _))
                         {
                             local.DeletedSessions.Remove(id);
                             local.Sessions[id] = SerializeSession(pulled, remEntry.UpdatedAt);
@@ -401,7 +402,7 @@ public sealed class SyncEngine : IDisposable
                 {
                     // New remote session -> download.
                     var pulled = await DownloadSessionAsync(transport, remEntry!.Path, key, ct).ConfigureAwait(false);
-                    if (pulled != null && store.UpsertSynced(pulled))
+                    if (pulled != null && store.UpsertSynced(pulled, todoWritesSince, out _))
                     {
                         local.Sessions[id] = SerializeSession(pulled, remEntry.UpdatedAt);
                         downloadedSessions++;
@@ -446,7 +447,7 @@ public sealed class SyncEngine : IDisposable
                     else if (!localModified && remoteModified && locItem.Session.LocalTranscript?.OriginalTranscriptHash == null)
                     {
                         var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
-                        if (pulled != null && store.UpsertSynced(pulled))
+                        if (pulled != null && store.UpsertSynced(pulled, todoWritesSince, out _))
                         {
                             local.Sessions[id] = SerializeSession(pulled, remEntry.UpdatedAt);
                             downloadedSessions++;
@@ -459,9 +460,8 @@ public sealed class SyncEngine : IDisposable
                         if (pulled != null)
                         {
                             var merged = MergeSessions(locItem.Session, pulled, localModified && locItem.UpdatedAt >= remEntry.UpdatedAt);
-                            if (!store.UpsertSynced(merged)) continue;
-                            if (locItem.Session.LocalTranscript != null && store.Snapshot(id) is { } saved) merged = saved;
-                            var mergedItem = SerializeSession(merged, now);
+                            if (!store.UpsertSynced(merged, todoWritesSince, out var saved)) continue;
+                            var mergedItem = SerializeSession(saved!, now);
                             local.Sessions[id] = mergedItem;
                             var path = string.IsNullOrEmpty(remEntry.Path) ? SessionRemotePath(merged) : remEntry.Path;
                             await UploadBytesAsync(transport, path, mergedItem.Bytes, key, ct).ConfigureAwait(false);
@@ -1011,6 +1011,7 @@ public sealed class SyncEngine : IDisposable
         }
 
         copy.TemplateId ??= secondary.TemplateId;
+        copy.IncludeInTodoCenter ??= secondary.IncludeInTodoCenter;
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
         if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
             copy.UserNotes = secondary.UserNotes;

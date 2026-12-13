@@ -5914,4 +5914,73 @@ Tap a bubble to hear it again.</value>
   <data name="会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
     <value>The gaps between these meetings add up to more than 2 hours, so the new record keeps no recording. The original meetings and recordings stay. You can generate new notes after merging.</value>
   </data>
+  <data name="将本次会议待办加入待办中心" xml:space="preserve">
+    <value>Include this meeting’s to-dos in the Todo Center</value>
+  </data>
+  <data name="{0:yyyy年M月d日 HH:mm}" xml:space="preserve">
+    <value>{0:yyyy-MM-dd HH:mm}</value>
+  </data>
+  <data name="时长 {0} · {1} 句{2}" xml:space="preserve">
+    <value>Duration {0} · {1} sentences{2}</value>
+  </data>
+  <data name="加入待办中心" xml:space="preserve">
+    <value>Add to Todo Center</value>
+  </data>
+  <data name="已加入待办中心" xml:space="preserve">
+    <value>Added to Todo Center</value>
+  </data>
+  <data name="只加入本场会议的待办，不改动纪要或新建会议的默认选择。" xml:space="preserve">
+    <value>Adds only this meeting’s to-dos. Notes and the default for new meetings stay unchanged.</value>
+  </data>
+  <data name="再次点击只移出本场会议的待办，保留纪要。" xml:space="preserve">
+    <value>Select again to remove only this meeting’s to-dos from the Todo Center. The notes are kept.</value>
+  </data>
+  <data name="待办中心：查看已加入的未归档会议待办，可导出日历" xml:space="preserve">
+    <value>Todo Center: view and export to-dos from included, unarchived meetings.</value>
+  </data>
+  <data name="批量完成" xml:space="preserve">
+    <value>Complete in bulk</value>
+  </data>
+  <data name="标为完成" xml:space="preserve">
+    <value>Mark as done</value>
+  </data>
+  <data name="全选筛选结果中的未完成项" xml:space="preserve">
+    <value>Select all pending to-dos in results</value>
+  </data>
+  <data name="切换待办完成状态" xml:space="preserve">
+    <value>Toggle completion</value>
+  </data>
+  <data name="选择待办" xml:space="preserve">
+    <value>Select to-do</value>
+  </data>
+  <data name="在会议详情开启待办汇总，已生成的待办就会显示在这里。" xml:space="preserve">
+    <value>Turn on the Todo Center option in a meeting’s details to see its to-dos here.</value>
+  </data>
+  <data name="将选中的 {0} 项待办标为完成？" xml:space="preserve">
+    <value>Mark the {0} selected to-dos as done?</value>
+  </data>
+  <data name="正在保存待办更改…" xml:space="preserve">
+    <value>Saving to-do changes…</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项。" xml:space="preserve">
+    <value>Marked {0} as done; skipped {1}.</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。" xml:space="preserve">
+    <value>Marked {0} as done; skipped {1}. Could not save {2}. Check the meeting files and try again.</value>
+  </data>
+  <data name="未保存待办更改" xml:space="preserve">
+    <value>To-do change not saved</value>
+  </data>
+  <data name="请检查会议文件是否可写，然后重试。" xml:space="preserve">
+    <value>Check that the meeting file is writable, then try again.</value>
+  </data>
+  <data name="无法保存下次会议的待办偏好。" xml:space="preserve">
+    <value>Could not save the Todo Center preference for the next meeting.</value>
+  </data>
+  <data name="无法开始收听，请检查音频设备后重试。" xml:space="preserve">
+    <value>Could not start listening. Check the audio device and try again.</value>
+  </data>
+  <data name="已选 {0} 项" xml:space="preserve">
+    <value>{0} selected</value>
+  </data>
 </root>

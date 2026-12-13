@@ -218,11 +218,25 @@ public sealed class MeetingController
     }
 
     public void Start(IAudioSource source, string? project = null, string? resumeSessionId = null,
-        Func<float[], CancellationToken, Task<Recognized?>>? refinement = null)
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement = null) =>
+        StartCore(source, project, resumeSessionId, refinement, null, disposeIfBusy: false);
+
+    /// Binds a confirmed capture to a meeting. The caller must finish opening the primary source
+    /// before calling: a failed open must never touch the stored record, especially on resume.
+    public bool TryStart(IAudioSource source, string? project, string? resumeSessionId,
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter) =>
+        StartCore(source, project, resumeSessionId, refinement, includeInTodoCenter, disposeIfBusy: true);
+
+    private bool StartCore(IAudioSource source, string? project, string? resumeSessionId,
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter, bool disposeIfBusy)
     {
         lock (lifecycleGate)
         {
-            if (IsListening) return;
+            if (IsListening)
+            {
+                if (disposeIfBusy) source.Dispose();
+                return false;
+            }
             var resuming = !string.IsNullOrWhiteSpace(resumeSessionId);
             Session s;
             double offsetSec = 0;
@@ -241,7 +255,7 @@ public sealed class MeetingController
             }
             else
             {
-                s = store.Begin(project);
+                s = store.Begin(project, includeInTodoCenter);
             }
             var boundProject = store.GroupOf(s.Id);
             lock (gate)
@@ -277,6 +291,7 @@ public sealed class MeetingController
             Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
         }
         StateChanged?.Invoke();
+        return true;
     }
 
     public void Stop(DateTime? at = null) => StopCore(at, expectedSessionId: null);

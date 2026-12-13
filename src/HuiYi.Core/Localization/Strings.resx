@@ -5914,4 +5914,73 @@
   <data name="会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
     <value>会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。</value>
   </data>
+  <data name="将本次会议待办加入待办中心" xml:space="preserve">
+    <value>将本次会议待办加入待办中心</value>
+  </data>
+  <data name="{0:yyyy年M月d日 HH:mm}" xml:space="preserve">
+    <value>{0:yyyy年M月d日 HH:mm}</value>
+  </data>
+  <data name="时长 {0} · {1} 句{2}" xml:space="preserve">
+    <value>时长 {0} · {1} 句{2}</value>
+  </data>
+  <data name="加入待办中心" xml:space="preserve">
+    <value>加入待办中心</value>
+  </data>
+  <data name="已加入待办中心" xml:space="preserve">
+    <value>已加入待办中心</value>
+  </data>
+  <data name="只加入本场会议的待办，不改动纪要或新建会议的默认选择。" xml:space="preserve">
+    <value>只加入本场会议的待办，不改动纪要或新建会议的默认选择。</value>
+  </data>
+  <data name="再次点击只移出本场会议的待办，保留纪要。" xml:space="preserve">
+    <value>再次点击只移出本场会议的待办，保留纪要。</value>
+  </data>
+  <data name="待办中心：查看已加入的未归档会议待办，可导出日历" xml:space="preserve">
+    <value>待办中心：查看已加入的未归档会议待办，可导出日历</value>
+  </data>
+  <data name="批量完成" xml:space="preserve">
+    <value>批量完成</value>
+  </data>
+  <data name="标为完成" xml:space="preserve">
+    <value>标为完成</value>
+  </data>
+  <data name="全选筛选结果中的未完成项" xml:space="preserve">
+    <value>全选筛选结果中的未完成项</value>
+  </data>
+  <data name="切换待办完成状态" xml:space="preserve">
+    <value>切换待办完成状态</value>
+  </data>
+  <data name="选择待办" xml:space="preserve">
+    <value>选择待办</value>
+  </data>
+  <data name="在会议详情开启待办汇总，已生成的待办就会显示在这里。" xml:space="preserve">
+    <value>在会议详情开启待办汇总，已生成的待办就会显示在这里。</value>
+  </data>
+  <data name="将选中的 {0} 项待办标为完成？" xml:space="preserve">
+    <value>将选中的 {0} 项待办标为完成？</value>
+  </data>
+  <data name="正在保存待办更改…" xml:space="preserve">
+    <value>正在保存待办更改…</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项。" xml:space="preserve">
+    <value>已完成 {0} 项，跳过 {1} 项。</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。" xml:space="preserve">
+    <value>已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。</value>
+  </data>
+  <data name="未保存待办更改" xml:space="preserve">
+    <value>未保存待办更改</value>
+  </data>
+  <data name="请检查会议文件是否可写，然后重试。" xml:space="preserve">
+    <value>请检查会议文件是否可写，然后重试。</value>
+  </data>
+  <data name="无法保存下次会议的待办偏好。" xml:space="preserve">
+    <value>无法保存下次会议的待办偏好。</value>
+  </data>
+  <data name="无法开始收听，请检查音频设备后重试。" xml:space="preserve">
+    <value>无法开始收听，请检查音频设备后重试。</value>
+  </data>
+  <data name="已选 {0} 项" xml:space="preserve">
+    <value>已选 {0} 项</value>
+  </data>
 </root>

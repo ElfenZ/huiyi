@@ -5914,4 +5914,73 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
     <value>회의 사이의 공백이 합쳐서 2시간을 넘어 새 기록에는 녹음을 남기지 않습니다. 원래 회의와 녹음은 그대로 남습니다. 합친 뒤 새 회의록을 만들 수 있습니다.</value>
   </data>
+  <data name="将本次会议待办加入待办中心" xml:space="preserve">
+    <value>이번 회의 할 일을 할 일 센터에 추가</value>
+  </data>
+  <data name="{0:yyyy年M月d日 HH:mm}" xml:space="preserve">
+    <value>{0:yyyy-MM-dd HH:mm}</value>
+  </data>
+  <data name="时长 {0} · {1} 句{2}" xml:space="preserve">
+    <value>소요 시간 {0} · {1}문장{2}</value>
+  </data>
+  <data name="加入待办中心" xml:space="preserve">
+    <value>할 일 센터에 추가</value>
+  </data>
+  <data name="已加入待办中心" xml:space="preserve">
+    <value>할 일 센터에 추가됨</value>
+  </data>
+  <data name="只加入本场会议的待办，不改动纪要或新建会议的默认选择。" xml:space="preserve">
+    <value>이 회의의 할 일만 추가합니다. 회의록과 새 회의의 기본 설정은 바뀌지 않습니다.</value>
+  </data>
+  <data name="再次点击只移出本场会议的待办，保留纪要。" xml:space="preserve">
+    <value>다시 선택하면 이 회의의 할 일만 할 일 센터에서 제외됩니다. 회의록은 그대로 유지됩니다.</value>
+  </data>
+  <data name="待办中心：查看已加入的未归档会议待办，可导出日历" xml:space="preserve">
+    <value>할 일 센터: 추가된 미보관 회의의 할 일을 확인하고 내보내기</value>
+  </data>
+  <data name="批量完成" xml:space="preserve">
+    <value>일괄 완료</value>
+  </data>
+  <data name="标为完成" xml:space="preserve">
+    <value>완료로 표시</value>
+  </data>
+  <data name="全选筛选结果中的未完成项" xml:space="preserve">
+    <value>검색 결과의 미완료 항목 모두 선택</value>
+  </data>
+  <data name="切换待办完成状态" xml:space="preserve">
+    <value>완료 상태 전환</value>
+  </data>
+  <data name="选择待办" xml:space="preserve">
+    <value>할 일 선택</value>
+  </data>
+  <data name="在会议详情开启待办汇总，已生成的待办就会显示在这里。" xml:space="preserve">
+    <value>회의 상세에서 할 일 센터 추가를 켜면 해당 회의의 할 일이 여기에 표시됩니다.</value>
+  </data>
+  <data name="将选中的 {0} 项待办标为完成？" xml:space="preserve">
+    <value>선택한 할 일 {0}개를 완료로 표시할까요?</value>
+  </data>
+  <data name="正在保存待办更改…" xml:space="preserve">
+    <value>할 일 변경 사항 저장 중…</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项。" xml:space="preserve">
+    <value>{0}개를 완료로 표시하고 {1}개를 건너뛰었습니다.</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。" xml:space="preserve">
+    <value>{0}개 완료, {1}개 건너뜀, {2}개 저장 실패. 회의 파일을 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="未保存待办更改" xml:space="preserve">
+    <value>할 일 변경 사항 저장 실패</value>
+  </data>
+  <data name="请检查会议文件是否可写，然后重试。" xml:space="preserve">
+    <value>회의 파일에 쓸 수 있는지 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="无法保存下次会议的待办偏好。" xml:space="preserve">
+    <value>다음 회의의 할 일 설정을 저장하지 못했습니다.</value>
+  </data>
+  <data name="无法开始收听，请检查音频设备后重试。" xml:space="preserve">
+    <value>듣기를 시작하지 못했습니다. 오디오 장치를 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="已选 {0} 项" xml:space="preserve">
+    <value>{0}개 선택됨</value>
+  </data>
 </root>

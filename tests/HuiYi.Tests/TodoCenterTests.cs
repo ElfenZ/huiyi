@@ -1,3 +1,4 @@
+using HuiYi.Sync;
 using Xunit;
 
 namespace HuiYi.Tests;
@@ -69,6 +70,124 @@ public sealed class TodoCenterTests
         {
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    [Fact]
+    public void Participation_DoesNotMigrateHistoryOrChangeNotes_AndSurvivesResumeAndSync()
+    {
+        using var folder = new TodoFixture();
+        var store = folder.Store;
+        var id = folder.Add("Historic", include: null);
+        var json = folder.JsonFile(id);
+        var before = File.ReadAllText(json);
+        Assert.DoesNotContain("includeInTodoCenter", before);
+        Assert.Single(TodoCenter.Collect(store)); // CLI/other platforms keep their default scope.
+        Assert.Empty(TodoCenter.Collect(store, false, true));
+        Assert.Equal(0, TodoCenter.CountIncludedPending(store));
+        Assert.Equal(before, File.ReadAllText(json));
+        Assert.True(store.TrySetTodoCenterInclusion(id, true));
+        var originalNotes = store.Get(id)!.Notes;
+        Assert.Equal(1, TodoCenter.CountIncludedPending(store));
+        Assert.True(store.Resume(id).IncludeInTodoCenter);
+        store.End();
+        store.SetNotes(id, originalNotes!); // Regenerating notes does not set participation.
+        store.Flush();
+        var reloaded = new SessionStore(folder.Path).Snapshot(id)!;
+        Assert.True(reloaded.IncludeInTodoCenter);
+        Assert.NotNull(reloaded.Notes);
+        var remoteOlderClient = System.Text.Json.JsonSerializer.Deserialize<Session>(before, Json.Options)!;
+        Assert.True(SyncEngine.MergeSessions(reloaded, remoteOlderClient, preferLocal: false).IncludeInTodoCenter);
+        Assert.True(store.UpsertSynced(remoteOlderClient));
+        Assert.True(new SessionStore(folder.Path).Snapshot(id)!.IncludeInTodoCenter);
+        Assert.True(store.TrySetTodoCenterInclusion(id, false));
+        var optedOut = new SessionStore(folder.Path).Snapshot(id)!;
+        Assert.False(SyncEngine.MergeSessions(optedOut, reloaded, preferLocal: true).IncludeInTodoCenter);
+        Assert.Null(optedOut.Notes!.Todos.Single().Done);
+        Assert.Empty(TodoCenter.Collect(store, false, true));
+    }
+
+    [Fact]
+    public void BulkCompletion_CommitsPerMeeting_RollsBackAndRetriesFailedWrites()
+    {
+        using var folder = new TodoFixture();
+        var store = folder.Store;
+        var success = folder.Add("First", include: true);
+        var fail = folder.Add("Second", include: true);
+        var hidden = folder.Add("Hidden", include: false);
+        var selections = TodoCenter.Collect(store).Select(TodoIdentity.Of).ToArray();
+        var failFile = folder.JsonFile(fail);
+        var original = File.ReadAllText(failFile);
+        Directory.CreateDirectory(failFile + ".tmp");
+        var changes = 0;
+        store.Changed += () => changes++;
+        Assert.False(store.TrySetTodoCenterInclusion(fail, false));
+        Assert.True(store.Get(fail)!.IncludeInTodoCenter);
+        var result = store.UpdateIncludedTodos(selections.Concat(selections), done: true);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal(fail, Assert.Single(result.Failed).SessionId);
+        Assert.Equal(1, changes);
+        Assert.Equal(original, File.ReadAllText(failFile));
+        Assert.All(TodoCenter.RawItems(store.Get(fail)!.Notes!), t => Assert.Null(t.Done));
+        var saved = new SessionStore(folder.Path).Get(success)!;
+        Assert.All(TodoCenter.RawItems(saved.Notes!), t => Assert.True(t.Done));
+        Assert.Null(store.Get(hidden)!.Notes!.Todos.Single().Done);
+        Assert.Equal(1, TodoCenter.CountIncludedPending(store));
+        Directory.Delete(failFile + ".tmp");
+        var retried = store.UpdateIncludedTodos(selections.Append(new(success, "missing")), done: true);
+        Assert.Equal(1, retried.Updated);
+        Assert.Equal(3, retried.Skipped);
+        Assert.Empty(retried.Failed);
+        Assert.Equal(2, changes);
+        Assert.Equal(0, TodoCenter.CountIncludedPending(store));
+    }
+
+    [Fact]
+    public void CenterNotificationsIgnoreTranscriptEditsAndTrackTodoInputs()
+    {
+        using var folder = new TodoFixture();
+        var store = folder.Store;
+        var id = folder.Add("Meeting", include: true);
+        var center = 0;
+        var storeChanges = 0;
+        store.TodoCenterChanged += () => center++;
+        store.Changed += () => storeChanges++;
+        store.Mutate(id, s => s.Lines.Add(new() { Id = "second", Src = "Synthetic line" }));
+        Assert.True(store.UpdateLineText(id, "second", "Correction"));
+        Assert.True(store.DeleteLine(id, "second"));
+        Assert.Equal(3, storeChanges);
+        Assert.Equal(0, center);
+        Assert.True(store.TrySetGeneratedNotes(store.Snapshot(id)!, new() { Todos = [new() { Text = "Updated" }] }));
+        store.Rename(id, "Revised title");
+        var group = store.CreateGroup("Project");
+        store.MoveToGroup(id, group.Id);
+        store.SetArchived(id, true);
+        Assert.True(store.TrySetTodoCenterInclusion(id, false));
+        Assert.Equal(6, center);
+        store.Flush();
+    }
+
+    private sealed class TodoFixture : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"huiyi-todo-center-{Guid.NewGuid():N}");
+        public SessionStore Store { get; }
+        public TodoFixture() => Store = new(Path);
+        public string JsonFile(string id) => System.IO.Path.Combine(Store.Folder(id), "session.json");
+        public string Add(string title, bool? include)
+        {
+            var now = DateTime.UtcNow;
+            return Store.Import(new()
+            {
+                Title = title, StartedAt = now.AddMinutes(-1), EndedAt = now, IncludeInTodoCenter = include,
+                Lines = [new() { Id = "synthetic-line", Src = "Synthetic test line" }],
+                Notes = new()
+                {
+                    Todos = [new() { Text = "Send notes", Owner = "Tester" }],
+                    Sections = [new() { Key = "todos", Items = [new() { Text = "Send notes", Owner = "Tester" }] }],
+                },
+            });
+        }
+        public void Dispose() => Directory.Delete(Path, true);
     }
 
     [Fact]

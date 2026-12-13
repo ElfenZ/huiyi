@@ -35,6 +35,7 @@ public sealed class RecordingTranscriptTests : IDisposable
     public void AdoptionAndRestartRestorePreserveMeetingButNotOldSpeakerDataOnNewDraft()
     {
         var group = store.CreateGroup("Fixture project", original.Id);
+        Assert.True(store.TrySetTodoCenterInclusion(original.Id, true));
         var before = new SessionStore(root).Snapshot(original.Id)!;
         var notesInput = store.Snapshot(original.Id)!;
         var preview = store.PreviewTranscript(original.Id)!;
@@ -51,6 +52,7 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.Equal(before.StartedAt, current.StartedAt);
         Assert.Equal(before.DisplayTitle, current.DisplayTitle);
         Assert.Equal(before.UserNotes, current.UserNotes);
+        Assert.True(current.IncludeInTodoCenter);
         Assert.Equal(group.Id, restarted.GroupOf(current.Id));
         Assert.Equal(audioBytes, File.ReadAllBytes(audio));
         Assert.Null(current.VoiceNames);
@@ -73,6 +75,7 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.Equal("old translation", restored.Lines[0].Dst);
         Assert.Equal(14.75, restored.Lines[0].T);
         Assert.True(restoredStore.NotesUseOldTranscript(restored.Id));
+        Assert.True(restored.IncludeInTodoCenter);
         Assert.False(restoredStore.CanRestoreTranscript(restored.Id));
     }
 

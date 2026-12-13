@@ -2,16 +2,19 @@ using HuiYi.Localization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace HuiYi.App;
 
 public static partial class Snapshot
 {
-    private static void VerifyRecordsLayout(AppModel model, string folder)
+    private static async Task VerifyRecordsLayout(AppModel model, string folder)
     {
         var english = L.Language == "en";
         var zoom = ReadingScale.Interface.Factor;
@@ -19,13 +22,24 @@ public static partial class Snapshot
         var title = english
             ? "Regional Payments Platform Migration, Partner Integration, and Production Readiness Review for the December Rollout"
             : "华东区域支付平台迁移与合作伙伴接口联调专题会议：十二月正式上线前的风险复核与应急预案确认";
-        var project = model.Store.CreateGroup(title);
+        var project = model.Store.CreateGroup(english
+            ? "December Rollout · Regional Payments Migration, Partner Integration, Production Readiness, and Incident Response"
+            : "十二月上线专项组 · 华东区域支付平台迁移、合作伙伴接口联调、生产就绪检查与故障应急预案");
         var id = model.Store.Import(new Session
         {
             Id = "snapshot-records-layout", Title = title, StartedAt = DateTime.UtcNow.AddMinutes(-2), EndedAt = DateTime.UtcNow.AddMinutes(-1),
-            Lines = [new() { Id = "fixture", Src = title }],
-            Notes = new() { Todos = Enumerable.Range(1, 120).Select(i => new NoteItem { Text = $"Fixture task {i}" }).ToList() },
+            Lines = [new() { Id = "fixture", Src = title, Voice = 1 }],
+            VoiceNames = new() { ["1"] = english ? "Maya Chen" : "陈可" },
+            Notes = new()
+            {
+                Summary = english ? "The team reviewed the rollout and confirmed the follow-up tasks." : "本场会议复核了十二月上线安排，并确认了后续待办。",
+                Todos = Enumerable.Range(1, 120).Select(i => new NoteItem { Text = english ? $"Rollout follow-up {i}" : $"上线跟进事项 {i}" }).ToList(),
+            },
         });
+        model.Store.MoveToGroup(id, project.Id);
+        var other = model.Store.All.First(s => s.Id != id && s.IncludeInTodoCenter != true).Id;
+        var baseCount = TodoCenter.CountIncludedPending(model.Store);
+        var templateLayout = "";
         static void Check(bool condition, string failure)
         {
             if (!condition) throw new InvalidOperationException(failure);
@@ -43,8 +57,59 @@ public static partial class Snapshot
                 ReadingScale.Interface.Factor = 1;
                 main.Width = 1230;
                 Prepare(main);
-                var fixtureRow = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(group => group.Children).Single(row => row.Id == id);
-                main.PopulateTreeMenu(new ContextMenu(), fixtureRow);
+                void SelectMeeting(string meetingId)
+                {
+                    var row = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(group => group.Children).Single(r => r.Id == meetingId);
+                    main.PopulateTreeMenu(new ContextMenu(), row);
+                    main.UpdateLayout();
+                }
+                SelectMeeting(id);
+                var toggle = main.MeetingTodos;
+                var peer = (CheckBoxAutomationPeer)UIElementAutomationPeer.CreatePeerForElement(toggle);
+                var togglePattern = (IToggleProvider)peer.GetPattern(PatternInterface.Toggle)!;
+                var preference = model.Settings.IncludeNewMeetingsInTodoCenter;
+                var notes = model.Store.Get(id)!.Notes;
+                // Leave an unsaved choice in the new-meeting switch. Editing a record must not overwrite it.
+                main.ListenTodos.IsChecked = !preference;
+                void CheckToggle(bool added)
+                {
+                    Check(toggle.IsVisible && (toggle.IsChecked == true) == added
+                        && Equals(toggle.Content, L.T(added ? "已加入待办中心" : "加入待办中心"))
+                        && peer.GetName() == (string)toggle.Content
+                        && peer.GetHelpText() == L.T(added ? "再次点击只移出本场会议的待办，保留纪要。" : "只加入本场会议的待办，不改动纪要或新建会议的默认选择。")
+                        && togglePattern.ToggleState == (added ? ToggleState.On : ToggleState.Off)
+                        && toggle.Focusable && toggle.IsTabStop && toggle.FocusVisualStyle != null && ToolTipService.GetShowsToolTipOnKeyboardFocus(toggle) == true,
+                        "Todo participation lost its state label, toggle pattern, or keyboard help.");
+                }
+                void Space()
+                {
+                    foreach (var keyEvent in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                    {
+                        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(toggle), 0, Key.Space)
+                        { RoutedEvent = keyEvent };
+                        toggle.RaiseEvent(args);
+                        Check(args.Handled, $"Todo participation did not handle {keyEvent.Name} for Space.");
+                    }
+                }
+                async Task CheckBadge(int pending)
+                {
+                    var expected = L.T("待办中心") + " · " + L.F("{0} 项待完成", pending);
+                    bool CountShown() => AutomationProperties.GetName(main.TodoButton) == expected;
+                    var started = System.Diagnostics.Stopwatch.StartNew();
+                    while (!CountShown() && started.Elapsed < TimeSpan.FromSeconds(3)) await Task.Delay(40);
+                    Check(CountShown() && (pending <= 99 || main.TodoBadgeText.Text == "99+"), "The sidebar did not reflect the changed pending count.");
+                }
+                var sessionFile = Path.Combine(model.Store.SessionFolder(id), "session.json");
+                void CheckSaved(bool added)
+                {
+                    var saved = new SessionStore().Get(id);
+                    Check(saved?.IncludeInTodoCenter == added
+                        && model.Store.Get(id)!.IncludeInTodoCenter == added && ReferenceEquals(model.Store.Get(id)!.Notes, notes)
+                        && model.Settings.IncludeNewMeetingsInTodoCenter == preference && AppSettings.Load().IncludeNewMeetingsInTodoCenter == preference
+                        && main.ListenTodos.IsChecked == !preference, "The meeting toggle was not saved independently of notes and new-meeting preferences.");
+                }
+                void SaveHeader(string name) => SaveElement(main.MeetingHeader, folder, name, main.Background,
+                    ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
                 var splitter = main.SidebarSplitter;
                 double Width() => main.SidebarColumn.ActualWidth;
                 void Arrow(Key key)
@@ -79,14 +144,51 @@ public static partial class Snapshot
                     {
                         main.ShowTab(notes);
                         main.UpdateLayout();
-                        var tools = main.NotesTools.Children.OfType<FrameworkElement>().ToArray();
-                        var positions = tools.Select(tool => tool.TranslatePoint(new Point(), main.NotesTools)).ToArray();
-                        var columns = main.HeaderToolbar.ActualWidth < 480 ? 2 : 3;
-                        Check(main.NotesTools.Columns == columns && tools.Length == 3
-                            && tools.All(tool => Math.Abs(tool.ActualWidth - tools[0].ActualWidth) < 1)
-                            && positions.Select(p => Math.Round(p.Y)).Distinct().Count() == (columns == 2 ? 2 : 1)
-                            && tools.Zip(positions).All(p => p.Second.X >= 0 && p.Second.X + p.First.ActualWidth <= main.NotesTools.ActualWidth + 1),
-                            "The toolbar did not fit in three equal columns.");
+                        var tools = new FrameworkElement[] { main.SpeakerDisplayBox, main.TemplateBox, main.NotesBtn };
+                        var toolbar = main.HeaderToolbar;
+                        Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(new Point(), toolbar), element.RenderSize);
+                        var (speaker, template, action) = (Bounds(tools[0]), Bounds(tools[1]), Bounds(tools[2]));
+                        var tabs = Bounds(main.NotesTabs);
+                        foreach (var picker in tools.OfType<ComboBox>())
+                        {
+                            var label = (string)((ComboBoxItem)picker.SelectedItem).Content;
+                            var rendered = Descendants(picker).OfType<TextBlock>().Single(text => text.IsVisible && text.Text == label);
+                            var labelRight = rendered.TranslatePoint(new Point(rendered.ActualWidth, 0), picker).X;
+                            var fits = picker == main.TemplateBox
+                                ? rendered.TextWrapping == TextWrapping.NoWrap && rendered.TextTrimming == TextTrimming.CharacterEllipsis
+                                : rendered.TextWrapping == TextWrapping.Wrap;
+                            Check(fits && labelRight <= picker.ActualWidth - picker.Padding.Right + 1,
+                                $"The selected text in {picker.Name} was clipped at the arrow.");
+                        }
+                        var toolbarRange = new Rect(-1, -1, toolbar.ActualWidth + 2, toolbar.ActualHeight + 2);
+                        var onTwoRows = action.Top >= Math.Max(speaker.Bottom, template.Bottom);
+                        var standalone = tabs.Bottom < Math.Min(speaker.Top, template.Top);
+                        var content = new TextBlock { Text = (string)main.NotesBtn.Content, FontSize = main.NotesBtn.FontSize,
+                            FontFamily = main.NotesBtn.FontFamily, FontWeight = main.NotesBtn.FontWeight };
+                        content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        var labelWidth = content.DesiredSize.Width + main.NotesBtn.Padding.Left + main.NotesBtn.Padding.Right + 2;
+                        Check(Math.Abs(tabs.Left) < 1 && Math.Abs(action.Right - toolbar.ActualWidth) < 1
+                            && speaker.Width <= 184 && template.Width <= 210 && Math.Abs(action.Width - labelWidth) <= 2
+                            && speaker.Right <= template.Left && (onTwoRows || template.Right <= action.Left)
+                            && (standalone || tabs.Right <= speaker.Left)
+                            && onTwoRows == (toolbar.ActualWidth < 550) && standalone == (toolbar.ActualWidth < 700)
+                            && tools.All(tool => toolbarRange.Contains(Bounds(tool))),
+                            "The tool cluster lost right alignment, compact widths, or its narrow reflow.");
+                        var facts = main.MeetingFacts;
+                        var factElements = new FrameworkElement[] { main.MetaText, toggle, main.SpeakersPanel };
+                        var factBounds = factElements.Select(el => new Rect(el.TranslatePoint(new Point(), facts), el.RenderSize)).ToArray();
+                        var factArea = new Rect(-1, -1, facts.ActualWidth + 2, facts.ActualHeight + 2);
+                        var toggleText = Descendants(toggle).OfType<TextBlock>().Single();
+                        Check(factElements.All(el => el.IsVisible) && factBounds.All(rect => factArea.Contains(rect))
+                            && !factBounds[0].IntersectsWith(factBounds[1]) && !factBounds[1].IntersectsWith(factBounds[2])
+                            && Math.Abs(factBounds[0].Top + factBounds[0].Height / 2 - factBounds[1].Top - factBounds[1].Height / 2) < 1
+                            && factBounds[1].Left - factBounds[0].Right is >= 0 and <= 9
+                            && toggleText.Text == (string)toggle.Content && toggleText.ActualHeight <= toggleText.FontSize * 1.6
+                            && main.MeetingOrganization.IsVisible && Equals(main.MeetingGroup.ToolTip, project.Name)
+                            && (!main.MeetingArchive.IsVisible || main.MeetingGroup.TranslatePoint(new Point(), main.MeetingOrganization).X
+                                + main.MeetingGroup.ActualWidth <= main.MeetingArchive.TranslatePoint(new Point(), main.MeetingOrganization).X),
+                            $"Metadata layout at {facts.ActualWidth:F0} DIP: {string.Join("; ", factBounds.Select((r, i) => $"{factElements[i].Name}={r}/{factElements[i].IsVisible}"))}; "
+                            + $"toggle text {toggleText.ActualHeight:F1}/{toggleText.FontSize}; group {main.MeetingOrganization.IsVisible}/{Equals(main.MeetingGroup.ToolTip, project.Name)}.");
                         var retranscribe = main.RecordingTranscriptButton;
                         Check(main.AudioReplayBar.IsAncestorOf(retranscribe) && retranscribe.IsVisible == !notes
                             && (notes || (retranscribe.IsEnabled && main.AudioSlider.ActualWidth >= 80 && main.AudioDeleteBtn.IsVisible)),
@@ -94,6 +196,53 @@ public static partial class Snapshot
                             + $"bar={main.AudioReplayBar.Visibility}, slider={main.AudioSlider.ActualWidth:F0}, meeting={main.TitleBox.Text}.");
                     }
                 }
+                var committed = 0;
+                void CountTodoWrites() => committed++;
+                model.Store.TodoCenterChanged += CountTodoWrites;
+                try
+                {
+                    CheckToggle(added: false);
+                    Save(main, folder, "records-todo-not-included", keepOpen: true);
+                    SaveHeader("records-todo-not-included-header");
+                    togglePattern.Toggle();
+                    CheckToggle(added: true);
+                    Check(committed == 1, $"Native UI Automation toggle committed {committed} writes; expected one.");
+                    CheckSaved(added: true);
+                    await CheckBadge(baseCount + 120);
+                    Save(main, folder, "records-todo-included", keepOpen: true);
+                    SaveHeader("records-todo-included-header");
+                    SelectMeeting(other);
+                    CheckToggle(added: false);
+                    SelectMeeting(id);
+                    CheckToggle(added: true);
+                    var warningSeen = false;
+                    using (File.Open(sessionFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        var dismiss = main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                        {
+                            var warning = Application.Current.Windows.OfType<Dialog>().SingleOrDefault(w => w.Owner == main && w.IsVisible);
+                            if (warning == null) return;
+                            warningSeen = warning.Title == L.T("未保存待办更改")
+                                && Elements<TextBlock>(warning).Any(text => text.Text == L.T("请检查会议文件是否可写，然后重试。"));
+                            warning.Close();
+                        }));
+                        togglePattern.Toggle();
+                        dismiss.Abort();
+                    }
+                    Check(warningSeen && committed == 1, "Switching records or the refused UI Automation write changed committed state, or the localized warning was missing.");
+                    CheckToggle(added: true);
+                    CheckSaved(added: true);
+                    await CheckBadge(baseCount + 120);
+                    Space();
+                    CheckToggle(added: false);
+                    CheckSaved(added: false);
+                    await CheckBadge(baseCount);
+                    Space();
+                    Check(committed == 3, $"Expected a single commit per successful UI Automation or Space toggle; got {committed} commits for three actions.");
+                    CheckSaved(added: true);
+                    await CheckBadge(baseCount + 120);
+                }
+                finally { model.Store.TodoCenterChanged -= CountTodoWrites; }
                 Check(Width() == 290, $"Default sidebar width: {Width()}.");
                 Arrow(Key.Right);
                 Check(Width() == 302 && AppSettings.Load().RecordsSidebarWidth == 302, $"Keyboard sidebar width: {Width()}.");
@@ -105,7 +254,7 @@ public static partial class Snapshot
                 var projectTip = (ToolTip)main.ListenProjectBox.ToolTip;
                 projectTip.PlacementTarget = main.ListenProjectBox;
                 var projectTipText = (TextBlock)((StackPanel)projectTip.Content).Children[1];
-                Check(projectTipText.Text == title && main.ListenProjectBox.SelectionBoxItemTemplate != null,
+                Check(projectTipText.Text == project.Name && main.ListenProjectBox.SelectionBoxItemTemplate != null,
                     "Project picker did not expose the full selection or apply the display template.");
                 ReadingScale.Interface.Factor = zoom;
                 main.Width = main.MinWidth;
@@ -114,10 +263,67 @@ public static partial class Snapshot
                 Arrow(Key.Right);
                 Check(AppSettings.Load().RecordsSidebarWidth == 430, "Clamped sidebar width was written to disk.");
                 Check(main.TodoBadgeText.Text == "99+" && main.TodoButton.IsVisible, "The synthetic pending count did not reach the sidebar.");
-                var count = TodoCenter.Collect(model.Store).Count(t => !t.Done);
+                var count = TodoCenter.CountIncludedPending(model.Store);
                 Check(AutomationProperties.GetName(main.TodoButton).Contains(L.F("{0} 项待完成", count)), "The accessible pending count was lost.");
-                CheckTools();
                 Save(main, folder, "records-layout-narrow", keepOpen: true);
+                SaveHeader("records-layout-narrow-header");
+                CheckTools();
+                var picker = main.TemplateBox;
+                var normalBody = main.NotesScroll.ViewportHeight;
+                var templateName = string.Concat(Enumerable.Repeat(english ? "Payment rollout readiness and incident follow-up · " : "支付上线准备、合作方联调与故障应急复核 · ", 40))[..503];
+                var longTemplate = new NoteTemplate { Id = "snapshot-records-long-template", Name = templateName };
+                var originalTemplateId = model.Store.Get(id)!.TemplateId;
+                model.MyTemplates.Add(longTemplate);
+                try
+                {
+                    model.Store.SetTemplate(id, longTemplate.Id);
+                    SelectMeeting(id);
+                    CheckTools();
+                    var field = Descendants(picker).OfType<TextBlock>().Single(text => text.Text == templateName);
+                    var pickerPeer = UIElementAutomationPeer.CreatePeerForElement(picker);
+                    var tip = (ToolTip)picker.ToolTip;
+                    tip.PlacementTarget = picker;
+                    Check(pickerPeer.GetName() == L.T("模板") + " · " + templateName
+                        && ((TextBlock)((StackPanel)tip.Content).Children[0]).Text == templateName
+                        && ToolTipService.GetShowsToolTipOnKeyboardFocus(picker) == true,
+                        "The full template name is not available through UI Automation and the keyboard tooltip.");
+                    var body = main.NotesScroll.ViewportHeight;
+                    Check(field.ActualHeight < field.FontSize * 1.6 && body >= 120 && body >= normalBody - 1,
+                        $"A {templateName.Length}-character selected template left only {body:F0} of {normalBody:F0} DIP for the notes.");
+                    Save(main, folder, "records-long-template-narrow", keepOpen: true);
+                    SaveHeader("records-long-template-narrow-header");
+                    picker.IsDropDownOpen = true;
+                    main.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var selectedItem = (ComboBoxItem)picker.SelectedItem;
+                    selectedItem.BringIntoView();
+                    main.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var popup = (Popup)picker.Template.FindName("PART_Popup", picker);
+                    var expanded = Descendants(selectedItem).OfType<TextBlock>().Single(text => text.Text == templateName);
+                    Check(expanded.TextWrapping == TextWrapping.Wrap && expanded.TextTrimming == TextTrimming.None
+                        && expanded.ActualHeight > expanded.FontSize * 3 && popup.IsOpen, "The popup lost the complete, wrapped template name.");
+                    var factor = ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX;
+                    SaveElement((FrameworkElement)popup.Child, folder, "records-long-template-dropdown", main.Background, factor);
+                    templateLayout = $"\nTemplate: {templateName.Length} characters at {main.HeaderToolbar.ActualWidth:F0} DIP; closed field {picker.ActualHeight:F0} DIP, notes viewport {body:F0} DIP (normal template {normalBody:F0} DIP), full name in UIA, keyboard tooltip and wrapped popup.";
+                }
+                finally
+                {
+                    picker.IsDropDownOpen = false;
+                    model.Store.SetTemplate(id, originalTemplateId);
+                    model.MyTemplates.Remove(longTemplate);
+                    SelectMeeting(id);
+                }
+                var allScope = Elements<RadioButton>(main).Single(tab => tab.GroupName == "archiveScope" && Equals(tab.Tag, "1"));
+                allScope.IsChecked = true;
+                model.Store.SetArchived(id, true);
+                await CheckBadge(baseCount);
+                Check(main.MeetingArchive.IsVisible && main.MeetingArchive.Text == L.T("已归档"), "The archive label was missing from the detail.");
+                CheckToggle(added: true);
+                CheckTools();
+                Save(main, folder, "records-layout-narrow-archived", keepOpen: true);
+                SaveHeader("records-layout-narrow-archived-header");
+                model.Store.SetArchived(id, false);
+                await CheckBadge(baseCount + 120);
+                main.ActiveScope.IsChecked = true;
                 main.ShowTab(notes: false);
                 Save(main, folder, "records-layout-narrow-transcript", keepOpen: true);
                 main.Width = Math.Max(main.MinWidth + 440, 1320 * Math.Max(1, zoom));
@@ -196,7 +402,7 @@ public static partial class Snapshot
             }
             finally { dialog.Close(); }
             File.WriteAllText(Path.Combine(folder, "records-layout-verification.txt"),
-                $"PASS ({L.Language}, {zoom:P0}): routed keyboard and native splitter drag; canceled drag; disk width; shrink clamp; restoration on widening and reopen; aligned sidebar rows; three equal-width tools with narrow wrapping and a transcript-only retranscribe action; 120+ pending task badge and accessible full count; full project tooltip; long title and explanation with three deletion actions.");
+                $"PASS ({L.Language}, {zoom:P0}): real WPF IToggleProvider.Toggle() and routed Space commit once per successful change; fresh SessionStore reload; refused UI Automation write rolled back with warning and no commit; meeting switch, notes and new-meeting preference isolation; sidebar count and archive exclusion; narrow metadata and right-aligned tools; transcript-only retranscribe; sidebar and long-title deletion regression.{templateLayout}");
         }
         finally
         {

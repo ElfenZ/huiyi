@@ -1,432 +1,240 @@
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
+using System.Windows.Threading;
 using HuiYi.Localization;
 using Microsoft.Win32;
 
 namespace HuiYi.App;
 
-/// Global cross-meeting action item dashboard with completion checkboxes, owner/group filtering,
-/// one-click jump back to the source meeting, and RFC 5545 (.ics) calendar export.
-public sealed class TodoCenterWindow : Window
+public sealed partial class TodoCenterWindow : Window
 {
-    // Live brushes: they follow the desktop day / night palette.
-    private static Brush BgGround => DesktopTheme.Brush("Ground");
-    private static Brush BorderSubtle => DesktopTheme.Brush("Line");
-    private static Brush WarnBg => DesktopTheme.Brush("WarningBack");
-    private static Brush WarnBorder => DesktopTheme.Brush("WarningLine");
-    private static Brush WarnInk => DesktopTheme.Brush("PaperWarning");
-    private static Brush DoneBg => DesktopTheme.Brush("InputBack");
+    public static readonly DependencyProperty IsBatchProperty = DependencyProperty.Register(
+        nameof(IsBatch), typeof(bool), typeof(TodoCenterWindow));
+    public bool IsBatch => (bool)GetValue(IsBatchProperty);
 
     private readonly AppModel model;
     private readonly Action<string> onJumpSession;
-
-    private readonly TextBlock statsText;
-    private readonly Button exportAllBtn;
-    private readonly ComboBox ownerBox;
-    private readonly ComboBox groupBox;
-    private readonly TextBox searchBox;
-    private readonly TextBlock searchHint;
-    private readonly StackPanel listPanel = new() { Margin = new Thickness(20, 14, 20, 20) };
-
-    private int filterStatus; // 0 = pending, 1 = all, 2 = done
+    private List<TodoEntry> snapshot = [];
+    private List<Row> filtered = [];
+    private readonly HashSet<TodoIdentity> selection = [];
     private bool suppressFilter;
-    private List<TodoEntry> currentFiltered = [];
+    private bool busy;
+    private bool closed;
+    private int refreshQueued;
 
     public TodoCenterWindow(AppModel model, Action<string> onJumpSession)
     {
         this.model = model;
         this.onJumpSession = onJumpSession;
-
-        Title = L.T("待办中心");
-        Width = 760;
-        Height = 680;
-        MinWidth = 560;
-        MinHeight = 460;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = BgGround;
-        Foreground = Theme.Ink;
-        FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
-
-        var root = new DockPanel();
-
-        // 1. Elevated White Header Bar
-        var headerBar = new Border
+        InitializeComponent();
+        PendingFilter.IsChecked = true;
+        foreach (var radio in new[] { PendingFilter, AllFilter, DoneFilter }) radio.Checked += FilterChanged;
+        OwnerFilter.SelectionChanged += FilterChanged;
+        GroupFilter.SelectionChanged += FilterChanged;
+        Query.TextChanged += FilterChanged;
+        KeyDown += (_, e) =>
         {
-            Background = Theme.Surface,
-            BorderBrush = BorderSubtle,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(22, 16, 22, 14),
+            if (e.Key != Key.Escape || busy) return;
+            if (IsBatch) ExitBatch();
+            else Close();
+            e.Handled = true;
         };
-        var headerStack = new StackPanel();
+        Closing += (_, e) => e.Cancel = busy;
+        model.Store.TodoCenterChanged += OnStoreChanged;
+        Closed += (_, _) => { closed = true; model.Store.TodoCenterChanged -= OnStoreChanged; };
+        RefreshSnapshot(force: true);
+    }
 
-        var topDock = new DockPanel();
-        exportAllBtn = new Button
+    private void OnStoreChanged()
+    {
+        if (Interlocked.Exchange(ref refreshQueued, 1) != 0) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, () =>
         {
-            Content = L.T("导出日历 (.ics)"),
-            Style = (Style)Application.Current.FindResource("PrimaryBtn"),
-            Padding = new Thickness(14, 7, 14, 7),
-            FontSize = DesktopType.Label,
-            VerticalAlignment = VerticalAlignment.Center,
-            Cursor = Cursors.Hand,
-        };
-        exportAllBtn.Click += (_, _) => ExportEntries(currentFiltered, "HuiYi-Todos.ics");
-        DockPanel.SetDock(exportAllBtn, Dock.Right);
-        topDock.Children.Add(exportAllBtn);
-
-        var leftHead = new DockPanel();
-        var badge = new Border
-        {
-            Width = 36,
-            Height = 36,
-            CornerRadius = new CornerRadius(10),
-            Margin = new Thickness(0, 0, 12, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = Theme.PrimarySoft,
-            Child = new TextBlock
-            {
-                Text = "✓",
-                FontSize = 17,
-                FontWeight = FontWeights.Bold,
-                Foreground = Theme.Primary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-        DockPanel.SetDock(badge, Dock.Left);
-        leftHead.Children.Add(badge);
-
-        var titleCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titleCol.Children.Add(new TextBlock
-        {
-            Text = L.T("全局待办中心"),
-            FontSize = DesktopType.Heading,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Theme.Ink,
+            if (Interlocked.Exchange(ref refreshQueued, 0) == 0 || closed || busy) return;
+            RefreshSnapshot();
         });
-        statsText = new TextBlock
-        {
-            FontSize = DesktopType.Detail,
-            Foreground = Theme.Grey,
-            Margin = new Thickness(0, 2, 0, 0),
-        };
-        titleCol.Children.Add(statsText);
-        leftHead.Children.Add(titleCol);
-        topDock.Children.Add(leftHead);
-        headerStack.Children.Add(topDock);
-
-        // Keep a readable search field when the filter controls fill the first row.
-        var filters = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
-
-        var segBorder = new Border
-        {
-            Background = BgGround,
-            BorderBrush = BorderSubtle,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(2),
-            Margin = new Thickness(0, 0, 10, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var segStack = new StackPanel { Orientation = Orientation.Horizontal };
-        void AddSeg(string labelKey, int mode, bool isChecked)
-        {
-            var rb = new RadioButton
-            {
-                Content = L.T(labelKey),
-                GroupName = "todoFilter",
-                Style = (Style)Application.Current.FindResource("Seg"),
-                IsChecked = isChecked,
-                Padding = new Thickness(10, 4, 10, 4),
-            };
-            rb.Checked += (_, _) => { filterStatus = mode; RenderList(); };
-            segStack.Children.Add(rb);
-        }
-        AddSeg("待完成", 0, true);
-        AddSeg("全部", 1, false);
-        AddSeg("已完成", 2, false);
-        segBorder.Child = segStack;
-        filters.Children.Add(segBorder);
-
-        ownerBox = new ComboBox { Width = 126, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        ownerBox.SelectionChanged += (_, _) => { if (!suppressFilter) RenderList(); };
-        filters.Children.Add(ownerBox);
-
-        groupBox = new ComboBox { Width = 126, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        groupBox.SelectionChanged += (_, _) => { if (!suppressFilter) RenderList(); };
-        filters.Children.Add(groupBox);
-
-        var searchWrap = new Grid { Width = 220, Margin = new Thickness(0, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center };
-        searchBox = new TextBox
-        {
-            Style = (Style)Application.Current.FindResource("Field"),
-            Padding = new Thickness(10, 5, 10, 5),
-            FontSize = DesktopType.Label,
-        };
-        searchHint = new TextBlock
-        {
-            Text = L.T("搜索待办或会议…"),
-            Foreground = Theme.Grey2,
-            FontSize = DesktopType.Label,
-            Margin = new Thickness(11, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        };
-        searchBox.TextChanged += (_, _) =>
-        {
-            searchHint.Visibility = string.IsNullOrEmpty(searchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-            RenderList();
-        };
-        searchWrap.Children.Add(searchBox);
-        searchWrap.Children.Add(searchHint);
-        filters.Children.Add(searchWrap);
-
-        headerStack.Children.Add(filters);
-        headerBar.Child = headerStack;
-        DockPanel.SetDock(headerBar, Dock.Top);
-        root.Children.Add(headerBar);
-
-        // 2. Scrollable Todo Card List
-        var scroll = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = listPanel,
-        };
-        root.Children.Add(scroll);
-
-        Content = root;
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        model.Store.Changed += OnStoreChanged;
-        Closed += (_, _) => model.Store.Changed -= OnStoreChanged;
-
-        RebuildFiltersAndRender();
     }
 
-    private void OnStoreChanged() => Dispatcher.BeginInvoke(RebuildFiltersAndRender);
-
-    private void RebuildFiltersAndRender()
+    private void RefreshSnapshot(bool force = false)
     {
-        var all = TodoCenter.Collect(model.Store);
-        var prevOwner = (ownerBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-        var prevGroup = (groupBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-
+        var next = TodoCenter.Collect(model.Store, includeArchived: false, includedOnly: true);
+        var owner = OwnerFilter.SelectedValue as string ?? "";
+        var group = GroupFilter.SelectedValue as string ?? "";
+        var groups = model.Store.Groups;
+        if (!force && snapshot.SequenceEqual(next) && GroupFilter.Items.Count == groups.Count + 1
+            && groups.Select((g, i) => GroupFilter.Items[i + 1] is ComboBoxItem item && Equals(item.Tag, g.Id) && Equals(item.Content, g.Name)).All(x => x)) return;
+        snapshot = next;
         suppressFilter = true;
-        ownerBox.Items.Clear();
-        ownerBox.Items.Add(new ComboBoxItem { Content = L.T("全部负责人"), Tag = "" });
-        foreach (var o in all.Select(x => x.Owner).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x))
-            ownerBox.Items.Add(new ComboBoxItem { Content = o!, Tag = o! });
-        SelectByTag(ownerBox, prevOwner);
-
-        groupBox.Items.Clear();
-        groupBox.Items.Add(new ComboBoxItem { Content = L.T("全部分组"), Tag = "" });
-        foreach (var g in model.Store.Groups)
-            groupBox.Items.Add(new ComboBoxItem { Content = g.Name, Tag = g.Id });
-        SelectByTag(groupBox, prevGroup);
+        SetOptions(OwnerFilter, "全部负责人", snapshot.Select(t => t.Owner).OfType<string>()
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).Order().Select(o => (o, o)), owner);
+        SetOptions(GroupFilter, "全部分组", groups.Select(g => (g.Id, g.Name)), group);
         suppressFilter = false;
-
-        RenderList(all);
+        if (!Equals(OwnerFilter.SelectedValue, owner) || !Equals(GroupFilter.SelectedValue, group)) selection.Clear();
+        var total = snapshot.Count;
+        var pending = snapshot.Count(t => !t.Done);
+        UiText.Set(Stats, nameof(TextBlock.Text), () => L.F("共 {0} 项待办 · {1} 项待完成 · {2} 项已完成", total, pending, total - pending));
+        ApplyFilters(resetScroll: false);
     }
 
-    private static void SelectByTag(ComboBox box, string tag)
+    private static void SetOptions(ComboBox box, string allKey, IEnumerable<(string Id, string Name)> options, string selected)
     {
-        for (var i = 0; i < box.Items.Count; i++)
-        {
-            if (box.Items[i] is ComboBoxItem item && string.Equals(item.Tag as string, tag, StringComparison.Ordinal))
-            {
-                box.SelectedIndex = i;
-                return;
-            }
-        }
-        box.SelectedIndex = 0;
+        box.Items.Clear();
+        box.Items.Add(UiText.Bind(new ComboBoxItem { Tag = "" }, (nameof(ComboBoxItem.Content), () => L.T(allKey))));
+        foreach (var (id, name) in options) box.Items.Add(new ComboBoxItem { Tag = id, Content = name });
+        box.SelectedValue = selected;
+        if (box.SelectedIndex < 0) box.SelectedIndex = 0;
     }
 
-    private void RenderList(List<TodoEntry>? preloaded = null)
+    private void FilterChanged(object sender, RoutedEventArgs e)
     {
-        var all = preloaded ?? TodoCenter.Collect(model.Store);
-        var pendingTotal = all.Count(x => !x.Done);
-        var doneTotal = all.Count(x => x.Done);
-        statsText.Text = L.F("共 {0} 项待办 · {1} 项待完成 · {2} 项已完成", all.Count, pendingTotal, doneTotal);
+        if (suppressFilter) return;
+        selection.Clear();
+        Feedback.Visibility = Visibility.Collapsed;
+        ApplyFilters(resetScroll: true);
+    }
 
-        var ownerFilter = (ownerBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-        var groupFilter = (groupBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-        var query = (searchBox.Text ?? "").Trim();
-
-        var filtered = all.Where(t =>
-        {
-            if (filterStatus == 0 && t.Done) return false;
-            if (filterStatus == 2 && !t.Done) return false;
-            if (ownerFilter.Length > 0 && !string.Equals(t.Owner, ownerFilter, StringComparison.CurrentCultureIgnoreCase)) return false;
-            if (groupFilter.Length > 0 && !string.Equals(t.GroupId, groupFilter, StringComparison.Ordinal)) return false;
-            if (query.Length > 0
-                && !t.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-                && !t.SessionTitle.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-                && !(t.Owner?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true))
-                return false;
-            return true;
-        }).ToList();
-
-        currentFiltered = filtered;
-        exportAllBtn.IsEnabled = filtered.Count > 0;
-
-        listPanel.Children.Clear();
+    private void ApplyFilters(bool resetScroll)
+    {
+        var owner = OwnerFilter.SelectedValue as string ?? "";
+        var group = GroupFilter.SelectedValue as string ?? "";
+        var query = Query.Text.Trim();
+        QueryHint.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        filtered = snapshot.Where(t => (AllFilter.IsChecked == true || t.Done == (DoneFilter.IsChecked == true))
+            && (owner.Length == 0 || string.Equals(t.Owner, owner, StringComparison.CurrentCultureIgnoreCase))
+            && (group.Length == 0 || string.Equals(t.GroupId, group, StringComparison.Ordinal))
+            && (query.Length == 0 || t.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || t.SessionTitle.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || t.Owner?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true))
+            .Select(t => new Row(t, selection.Contains(TodoIdentity.Of(t)) && !t.Done)).ToList();
+        if (selection.Count > 0) selection.IntersectWith(filtered.Where(r => r.Selected).Select(r => r.Identity));
+        Rows.ItemsSource = filtered;
+        if (resetScroll && filtered.Count > 0) Rows.ScrollIntoView(filtered[0]);
+        EmptyCard.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (filtered.Count == 0)
         {
-            listPanel.Children.Add(new Border
-            {
-                Background = Theme.Surface,
-                BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(24, 38, 24, 38),
-                Margin = new Thickness(0, 12, 0, 0),
-                Child = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = all.Count == 0 ? L.T("暂无会议待办事项") : L.T("当前筛选条件下没有待办"),
-                            FontSize = DesktopType.Label,
-                            FontWeight = FontWeights.SemiBold,
-                            Foreground = Theme.Ink,
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                        },
-                        new TextBlock
-                        {
-                            Text = all.Count == 0
-                                ? L.T("生成会议纪要后，AI 提炼的待办事项会自动汇总到这里。")
-                                : L.T("试试切换上方筛选条件或清空搜索关键词。"),
-                            FontSize = DesktopType.Detail,
-                            Foreground = Theme.Grey,
-                            Margin = new Thickness(0, 6, 0, 0),
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                        },
-                    },
-                },
-            });
+            var empty = snapshot.Count == 0;
+            UiText.Set(EmptyTitle, nameof(TextBlock.Text), () => L.T(empty ? "暂无会议待办事项" : "当前筛选条件下没有待办"));
+            UiText.Set(EmptyHint, nameof(TextBlock.Text), () => L.T(empty ? "在会议详情开启待办汇总，已生成的待办就会显示在这里。" : "试试切换上方筛选条件或清空搜索关键词。"));
+        }
+        UpdateActions();
+    }
+
+    private void BeginBatch_Click(object sender, RoutedEventArgs e)
+    {
+        Feedback.Visibility = Visibility.Collapsed;
+        SetValue(IsBatchProperty, true);
+        UpdateActions();
+        SelectAll.Focus();
+    }
+
+    private void ExitBatch()
+    {
+        selection.Clear();
+        foreach (var row in filtered) row.Selected = false;
+        SetValue(IsBatchProperty, false);
+        UpdateActions();
+        if (!BeginBatch.Focus()) Query.Focus();
+    }
+
+    private void CancelBatch_Click(object sender, RoutedEventArgs e)
+    {
+        Feedback.Visibility = Visibility.Collapsed;
+        ExitBatch();
+    }
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in filtered.Where(r => !r.Entry.Done))
+        {
+            selection.Add(row.Identity);
+            row.Selected = true;
+        }
+        UpdateActions();
+    }
+
+    private void SelectTodo_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsBatch || busy || sender is not CheckBox { DataContext: Row row } check || row.Entry.Done) return;
+        row.Selected = check.IsChecked == true;
+        if (row.Selected) selection.Add(row.Identity);
+        else selection.Remove(row.Identity);
+        UpdateActions();
+    }
+
+    private void UpdateActions()
+    {
+        BatchEntry.Visibility = IsBatch ? Visibility.Collapsed : Visibility.Visible;
+        BatchBar.Visibility = IsBatch ? Visibility.Visible : Visibility.Collapsed;
+        var pending = filtered.Count(r => !r.Entry.Done);
+        BeginBatch.IsEnabled = !busy && pending > 0;
+        SelectAll.IsEnabled = !busy && pending > selection.Count;
+        CompleteBatch.IsEnabled = !busy && selection.Count > 0;
+        CancelBatch.IsEnabled = !busy;
+        ExportButton.IsEnabled = !busy && filtered.Count > 0;
+        Filters.IsEnabled = Rows.IsEnabled = !busy;
+        var count = selection.Count;
+        UiText.Set(SelectedCount, nameof(TextBlock.Text), () => L.F("已选 {0} 项", count));
+    }
+
+    private async void CompleteBatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || selection.Count == 0) return;
+        var requested = selection.ToArray();
+        busy = true;
+        UpdateActions();
+        if (!Dialog.Confirm(this, L.T("批量完成"), L.F("将选中的 {0} 项待办标为完成？", requested.Length), L.T("标为完成")))
+        {
+            busy = false;
+            RefreshSnapshot();
+            UpdateActions();
             return;
         }
-
-        foreach (var item in filtered)
-            listPanel.Children.Add(BuildTodoCard(item));
+        ShowFeedback(() => L.T("正在保存待办更改…"));
+        var result = await Task.Run(() => model.Store.UpdateIncludedTodos(requested, done: true));
+        selection.Clear();
+        selection.UnionWith(result.Failed);
+        busy = false;
+        RefreshSnapshot(force: true);
+        if (result.Failed.Count == 0) ExitBatch();
+        ShowFeedback(result.Failed.Count == 0
+            ? () => L.F("已完成 {0} 项，跳过 {1} 项。", result.Updated, result.Skipped)
+            : () => L.F("已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。", result.Updated, result.Skipped, result.Failed.Count));
     }
 
-    private Border BuildTodoCard(TodoEntry item)
+    private void ToggleTodo_Click(object sender, RoutedEventArgs e)
     {
-        var card = new Border
-        {
-            Background = item.Done ? DoneBg : Theme.Surface,
-            BorderBrush = BorderSubtle,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(14, 11, 12, 11),
-            Margin = new Thickness(0, 0, 0, 8),
-        };
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var check = new CheckBox
-        {
-            IsChecked = item.Done,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 3, 12, 0),
-            Cursor = Cursors.Hand,
-        };
-        check.Click += (_, _) => model.Store.ToggleTodoDone(item.SessionId, item.Text, item.Owner, item.Due);
-        Grid.SetColumn(check, 0);
-        grid.Children.Add(check);
-
-        var center = new StackPanel();
-        var titleBlock = new TextBlock
-        {
-            Text = item.Text,
-            FontSize = DesktopType.Body,
-            FontWeight = item.Done ? FontWeights.Normal : FontWeights.Medium,
-            Foreground = item.Done ? Theme.Grey2 : Theme.Ink,
-            TextWrapping = TextWrapping.Wrap,
-            TextDecorations = item.Done ? TextDecorations.Strikethrough : null,
-            LineHeight = 20,
-        };
-        center.Children.Add(titleBlock);
-
-        var metaRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        if (!string.IsNullOrWhiteSpace(item.Owner))
-        {
-            metaRow.Children.Add(MakePill(item.Owner, Theme.PrimarySoft, Theme.Primary, null));
-        }
-        if (!string.IsNullOrWhiteSpace(item.Due))
-        {
-            var urgent = !item.Done && item.DueDate.HasValue && item.DueDate.Value.Date <= DateTime.Today.AddDays(1);
-            metaRow.Children.Add(MakePill(
-                $"◷ {item.Due}",
-                urgent ? WarnBg : BgGround,
-                urgent ? WarnInk : Theme.Grey,
-                urgent ? WarnBorder : BorderSubtle));
-        }
-        if (!string.IsNullOrWhiteSpace(item.GroupName))
-        {
-            metaRow.Children.Add(MakePill(item.GroupName, BgGround, Theme.Grey, BorderSubtle));
-        }
-
-        // Clickable source meeting chip
-        var sessionLink = new TextBlock
-        {
-            Text = $"{item.SessionTitle} ↗",
-            FontSize = DesktopType.Detail,
-            Foreground = Theme.Primary,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(2, 2, 6, 2),
-            Cursor = Cursors.Hand,
-            ToolTip = L.T("跳转到原会议查看详情"),
-        };
-        sessionLink.MouseLeftButtonUp += (_, _) =>
-        {
-            onJumpSession(item.SessionId);
-            Owner?.Activate();
-        };
-        metaRow.Children.Add(sessionLink);
-
-        center.Children.Add(metaRow);
-        Grid.SetColumn(center, 1);
-        grid.Children.Add(center);
-
-        var icsBtn = new Button
-        {
-            Content = ".ics",
-            Style = (Style)Application.Current.FindResource("GhostBtn"),
-            FontSize = DesktopType.Label,
-            Padding = new Thickness(8, 3, 8, 3),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
-            Cursor = Cursors.Hand,
-            ToolTip = L.T("将此待办导出为日历提醒 (.ics)"),
-        };
-        icsBtn.Click += (_, _) => ExportEntries([item], $"HuiYi-Todo-{DateTime.Now:yyyyMMdd}.ics");
-        Grid.SetColumn(icsBtn, 2);
-        grid.Children.Add(icsBtn);
-
-        card.Child = grid;
-        return card;
+        if (busy || IsBatch || sender is not CheckBox { DataContext: Row row } check) return;
+        var result = model.Store.UpdateIncludedTodos([row.Identity], done: !row.Entry.Done);
+        if (result.Updated != 0) { Feedback.Visibility = Visibility.Collapsed; return; }
+        check.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, row.Entry.Done);
+        if (result.Failed.Count > 0) ShowFeedback(() => L.T("请检查会议文件是否可写，然后重试。"));
     }
 
-    private static Border MakePill(string text, Brush bg, Brush fg, Brush? border) => new()
+    private void ShowFeedback(Func<string> message)
     {
-        Background = bg,
-        BorderBrush = border ?? Brushes.Transparent,
-        BorderThickness = new Thickness(border == null ? 0 : 1),
-        CornerRadius = new CornerRadius(7),
-        Padding = new Thickness(7, 2, 7, 2),
-        Margin = new Thickness(0, 0, 6, 3),
-        Child = new TextBlock { Text = text, FontSize = DesktopType.Caption, Foreground = fg, FontWeight = FontWeights.Medium },
-    };
+        UiText.Set(Feedback, nameof(TextBlock.Text), message);
+        Feedback.Visibility = Visibility.Visible;
+    }
+
+    private void Jump_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Row row }) return;
+        onJumpSession(row.Entry.SessionId);
+        Owner?.Activate();
+    }
+
+    private void ExportAll_Click(object sender, RoutedEventArgs e) =>
+        ExportEntries(filtered.Select(r => r.Entry).ToList(), "HuiYi-Todos.ics");
+
+    private void ExportOne_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Row row })
+            ExportEntries([row.Entry], $"HuiYi-Todo-{DateTime.Now:yyyyMMdd}.ics");
+    }
 
     private void ExportEntries(IReadOnlyList<TodoEntry> entries, string defaultName)
     {
@@ -451,10 +259,21 @@ public sealed class TodoCenterWindow : Window
         }
     }
 
-    private static SolidColorBrush Frozen(byte r, byte g, byte b)
+    private sealed class Row(TodoEntry entry, bool selected) : INotifyPropertyChanged
     {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
+        public TodoEntry Entry { get; } = entry;
+        public TodoIdentity Identity { get; } = TodoIdentity.Of(entry);
+        public bool Urgent { get; } = !entry.Done && entry.DueDate?.Date <= DateTime.Today.AddDays(1);
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public bool Selected
+        {
+            get => selected;
+            set
+            {
+                if (selected == value) return;
+                selected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected)));
+            }
+        }
     }
 }

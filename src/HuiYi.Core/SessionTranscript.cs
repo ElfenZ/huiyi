@@ -196,15 +196,18 @@ public sealed partial class SessionStore
     /// Saves notes only if they were generated for the same transcript revision.
     public bool TrySetGeneratedNotes(Session expected, MeetingNotes notes)
     {
+        bool todoChanged;
         lock (gate)
         {
             if (Get(expected.Id) is not { } s || !CurrentNotesInput(s, expected)) return false;
             s.Notes = notes;
+            todoChanged = s.IncludeInTodoCenter == true;
             if (!notes.IsEmpty && s.LocalTranscript is { } revision)
                 s.LocalTranscript = revision with { NotesStale = false, NotesNames = null };
             dirty.Add(s.Id);
         }
         ScheduleSave();
+        if (todoChanged) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return true;
     }

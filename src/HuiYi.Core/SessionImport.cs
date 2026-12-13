@@ -22,6 +22,7 @@ public sealed partial class SessionStore
             sessions.Add(session);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
         }
+        if (session.IncludeInTodoCenter == true && session.Notes != null) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return true;
     }
@@ -51,6 +52,7 @@ public sealed partial class SessionStore
             sessions.Add(copy);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
         }
+        if (copy.IncludeInTodoCenter == true && copy.Notes != null) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return copy.Id;
     }

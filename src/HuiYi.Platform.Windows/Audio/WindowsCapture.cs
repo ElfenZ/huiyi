@@ -18,16 +18,25 @@ public static class WaveFormatExtensions
 
 /// What the PC plays: WASAPI loopback on the default output device. Follows the default device
 /// when it changes (headphones plugged in) by restarting.
-public sealed class LoopbackSource : IAudioSource
+public sealed class LoopbackSource : IPreparableAudioSource
 {
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;
     private WasapiLoopbackCapture? capture;
     private Resampler? resampler;
     private volatile bool running;
+    private TaskCompletionSource? ready;
+
+    public Task PrepareAsync()
+    {
+        ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Start();
+        return ready.Task;
+    }
 
     public void Start()
     {
+        if (running) return; // Keep the prepared capture when the meeting attaches.
         running = true;
         Open();
     }
@@ -42,6 +51,9 @@ public sealed class LoopbackSource : IAudioSource
             Log.Debug($"loopback: {format.SampleRate} Hz {format.Channels} ch {format.Encoding} on {new MMDeviceEnumerator().GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).FriendlyName}");
             capture.DataAvailable += (_, e) =>
             {
+                // The first NAudio worker poll occurs only after AudioClient.Start, even when
+                // the endpoint is quiet and reports no bytes.
+                ready?.TrySetResult();
                 if (e.BytesRecorded == 0) return;
                 var mono = format.ToMonoFloat(e.Buffer, e.BytesRecorded);
                 Samples?.Invoke(resampler.Process(mono));
@@ -49,6 +61,12 @@ public sealed class LoopbackSource : IAudioSource
             capture.RecordingStopped += (_, e) =>
             {
                 if (e.Exception != null) Log.Debug($"loopback: stopped {e.Exception.Message}");
+                if (ready is { Task.IsCompleted: false } startup)
+                {
+                    if (e.Exception is { } error) startup.TrySetException(error);
+                    else startup.TrySetCanceled();
+                    return;
+                }
                 if (running)
                 {
                     // Device change or an error: reopen on the (new) default device.
@@ -60,6 +78,7 @@ public sealed class LoopbackSource : IAudioSource
         catch (Exception e)
         {
             Log.Debug($"loopback: start failed {e.Message}");
+            ready?.TrySetException(e);
             Failed?.Invoke(L.T("无法采集系统声音：") + e.Message);
         }
     }
@@ -73,6 +92,7 @@ public sealed class LoopbackSource : IAudioSource
     public void Stop()
     {
         running = false;
+        ready?.TrySetCanceled();
         try { capture?.StopRecording(); } catch { }
     }
 
@@ -85,19 +105,28 @@ public sealed class LoopbackSource : IAudioSource
 
 /// The microphone (default capture device, or one chosen by endpoint id). The device is picked
 /// again whenever capture drops (a USB conference mic unplugged and back), like LoopbackSource.
-public sealed class MicSource : IAudioSource
+public sealed class MicSource : IPreparableAudioSource
 {
     public event Action<float[]>? Samples;
     public event Action<string>? Failed;
     private readonly Func<string?> pick;
     private WasapiCapture? capture;
     private volatile bool running;
+    private TaskCompletionSource? ready;
 
     public MicSource(string? deviceId = null) : this(() => deviceId) { }
     public MicSource(Func<string?> pick) => this.pick = pick;
 
+    public Task PrepareAsync()
+    {
+        ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Start();
+        return ready.Task;
+    }
+
     public void Start()
     {
+        if (running) return;
         running = true;
         Open();
     }
@@ -117,12 +146,19 @@ public sealed class MicSource : IAudioSource
             Log.Debug($"mic: {format.SampleRate} Hz {format.Channels} ch on {device.FriendlyName}");
             capture.DataAvailable += (_, e) =>
             {
+                ready?.TrySetResult();
                 if (e.BytesRecorded == 0) return;
                 Samples?.Invoke(resampler.Process(format.ToMonoFloat(e.Buffer, e.BytesRecorded)));
             };
             capture.RecordingStopped += (_, e) =>
             {
                 if (e.Exception != null) Log.Debug($"mic: stopped {e.Exception.Message}");
+                if (ready is { Task.IsCompleted: false } startup)
+                {
+                    if (e.Exception is { } error) startup.TrySetException(error);
+                    else startup.TrySetCanceled();
+                    return;
+                }
                 if (running) Task.Delay(1000).ContinueWith(_ => { if (running) Reopen(); });
             };
             capture.StartRecording();
@@ -130,6 +166,7 @@ public sealed class MicSource : IAudioSource
         catch (Exception e)
         {
             Log.Debug($"mic: start failed {e.Message}");
+            ready?.TrySetException(e);
             Failed?.Invoke(L.T("无法打开麦克风：") + e.Message);
         }
     }
@@ -143,6 +180,7 @@ public sealed class MicSource : IAudioSource
     public void Stop()
     {
         running = false;
+        ready?.TrySetCanceled();
         try { capture?.StopRecording(); } catch { }
     }
 
@@ -164,8 +202,24 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
     private CancellationTokenSource? cts;
     internal TemporaryImportWave? TemporaryWave { get; init; }
     internal Func<CancellationToken, Task<TemporaryImportWave>>? RecoverDecoder { get; init; }
+    private TaskCompletionSource? ready;
+    private TaskCompletionSource? play;
+
+    public Task PrepareAsync()
+    {
+        ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        play = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StartDecoder();
+        return ready.Task;
+    }
 
     public void Start()
+    {
+        if (play != null) play.TrySetResult();
+        else StartDecoder();
+    }
+
+    private void StartDecoder()
     {
         cts = new CancellationTokenSource();
         var token = cts.Token;
@@ -190,6 +244,13 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
                         if (n == 0) break;
                         var mono = ReadDecoder(() => format.ToMonoFloat(chunk, n));
                         var output = resampler.Process(mono);
+                        if (ready != null && fedSamples == 0 && output.Length > 0)
+                        {
+                            ready.TrySetResult();
+                            // Keep the first decoded data until the meeting attaches.
+                            await play!.Task.WaitAsync(token);
+                            clock.Restart();
+                        }
                         Samples?.Invoke(output);
                         fedSamples += output.Length;
                         fedSeconds += (double)mono.Length / format.SampleRate;
@@ -214,6 +275,8 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
                     // Continue at the first sample not sent to recognition; don't submit earlier clips twice.
                     await Decode(recovered.Path, wav: true, fedSamples / 16_000.0);
                 }
+                if (ready is { Task.IsCompleted: false } pending)
+                    pending.TrySetException(new InvalidDataException(L.T("文件没有可识别的音轨")));
                 // A little silence so the last sentence ends.
                 for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
                 {
@@ -222,8 +285,12 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
                 }
                 if (!token.IsCancellationRequested) Finished?.Invoke();
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception e) { Failed?.Invoke(e.Message); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { ready?.TrySetCanceled(token); }
+            catch (Exception e)
+            {
+                ready?.TrySetException(e);
+                Failed?.Invoke(e.Message);
+            }
             finally { TemporaryWave?.Dispose(); }
         });
     }

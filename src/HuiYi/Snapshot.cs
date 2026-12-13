@@ -56,7 +56,7 @@ public static partial class Snapshot
             Save(remoteSetup, folder, "setup-remote-asr");
         }
         Save(Dialog.EndMeeting(), folder, "dialog-end-meeting");
-        if (demo) VerifyRecordsLayout(model, folder);
+        if (demo) await VerifyRecordsLayout(model, folder);
         Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
         SaveMergeRecordingConfirmation(model, folder);
         var main = new MainWindow(model);

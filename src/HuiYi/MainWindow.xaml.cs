@@ -221,7 +221,13 @@ public partial class MainWindow : Window
         if (starredCount > 0) UiText.Set(UserNotesStarText, "Text", () => L.F("★ {0} 句已标星", starredCount));
         UserNotesSavedHint.Foreground = DesktopTheme.Brush("Muted");
         UiText.Set(UserNotesSavedHint, "Text", () => L.T("AI 整理纪要时会优先纳入"));
-        UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
+        var live = s.Id == model.LiveSessionId;
+        UiText.Set(MeetingDate, "Text", () => L.F("{0:yyyy年M月d日 HH:mm}", s.StartedAt.ToLocalTime()));
+        UiText.Set(MeetingMetrics, "Text", () => L.F("时长 {0} · {1} 句{2}",
+            Minutes(s), s.Lines.Count, live ? L.T(" · 正在记录") : ""));
+        RenderMeetingOrganization(s.Id);
+        MeetingTodos.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        SetMeetingTodosChecked(s.IncludeInTodoCenter == true);
         if (switched) lines.Clear();
         var displayMode = model.SpeakerDisplayFor(s);
         var lap = System.Diagnostics.Stopwatch.StartNew();
@@ -453,6 +459,24 @@ public partial class MainWindow : Window
         QueueSearch();
     }
 
+    private bool settingMeetingTodos;
+
+    private void SetMeetingTodosChecked(bool value)
+    {
+        settingMeetingTodos = true;
+        try { MeetingTodos.IsChecked = value; }
+        finally { settingMeetingTodos = false; }
+    }
+
+    private void MeetingTodos_Changed(object sender, RoutedEventArgs e)
+    {
+        // UI Automation toggles IsChecked without raising Click. Ignore only the state we render ourselves.
+        if (settingMeetingTodos || selected is not { } id || id == model.LiveSessionId) return;
+        if (model.Store.TrySetTodoCenterInclusion(id, MeetingTodos.IsChecked == true)) return;
+        SetMeetingTodosChecked(model.Store.Get(id)?.IncludeInTodoCenter == true);
+        Dialog.Confirm(this, L.T("未保存待办更改"), L.T("请检查会议文件是否可写，然后重试。"), L.T("确定"));
+    }
+
     private SpeakersWindow? speakersWindow;
     private AskMeetingWindow? askWindow;
     private TodoCenterWindow? todoWindow;
@@ -656,6 +680,7 @@ public partial class MainWindow : Window
 
     internal AsrChoicePicker ListenModelPicker { get; } = new();
     private string? listenOverride;
+    private bool? previousTodoPreference;
     private readonly TextBlock listenModelHint = new()
     {
         FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 0),
@@ -664,6 +689,9 @@ public partial class MainWindow : Window
     private void RefreshListeningProject()
     {
         ListenOptions.Visibility = model.IsListening ? Visibility.Collapsed : Visibility.Visible;
+        var todoPreference = model.Settings.IncludeNewMeetingsInTodoCenter;
+        if (previousTodoPreference != todoPreference || model.IsListening)
+            ListenTodos.IsChecked = previousTodoPreference = todoPreference;
         if (model.IsListening || listenOverride != null && !model.IsAsrChoiceReady(listenOverride)) listenOverride = null;
         ListenModelPicker.Refresh(model, listenOverride ?? model.RealtimeChoice,
             explicitChoice: listenOverride != null || model.Settings.AsrRealtimeChoice != null);
@@ -688,7 +716,7 @@ public partial class MainWindow : Window
         else
         {
             var project = ListenProjectBox.SelectedValue as string;
-            await app.StartListening(string.IsNullOrEmpty(project) ? null : project, ListenModelPicker.Choice);
+            await app.StartListening(string.IsNullOrEmpty(project) ? null : project, ListenModelPicker.Choice, ListenTodos.IsChecked == true);
             if (model.IsListening) ListenProjectBox.SelectedValue = "";
         }
     }
@@ -745,9 +773,10 @@ public partial class MainWindow : Window
             (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
             (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）")),
         };
+        var labelTemplate = (DataTemplate)FindResource("DesktopPhraseComboText");
         foreach (var (tag, text) in options)
         {
-            var item = new ComboBoxItem { Content = text, Tag = tag };
+            var item = new ComboBoxItem { Content = text, ContentTemplate = labelTemplate, Tag = tag };
             SpeakerDisplayBox.Items.Add(item);
             if (tag == current) SpeakerDisplayBox.SelectedItem = item;
         }
@@ -772,11 +801,13 @@ public partial class MainWindow : Window
         fillingTemplates = true;
         TemplateBox.Items.Clear();
         var chosen = model.TemplateFor(s).Id;
+        var labelTemplate = (DataTemplate)FindResource("RecordTemplateText");
         foreach (var t in model.Templates)
         {
             var item = UiText.Bind(new ComboBoxItem
             {
-                Content = t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name, Tag = t.Id, ToolTip = t.BuiltIn ? L.T(t.Description) : t.Description,
+                Content = t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name,
+                ContentTemplate = labelTemplate, Tag = t.Id, ToolTip = t.BuiltIn ? L.T(t.Description) : t.Description,
             }, ("Content", () => t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name));
             TemplateBox.Items.Add(item);
             if (t.Id == chosen) TemplateBox.SelectedItem = item;
@@ -1103,12 +1134,22 @@ public partial class MainWindow : Window
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
-        var compact = e.NewSize.Width < 720;
-        Grid.SetRow(NotesTools, compact ? 1 : 0);
-        Grid.SetColumn(NotesTools, compact ? 0 : 1);
-        Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
-        NotesTools.Columns = e.NewSize.Width < 480 ? 2 : 3;
-        NotesTools.Margin = compact ? new Thickness(-4, 8, -4, 0) : new Thickness(8, 0, -4, 0);
+        var width = e.NewSize.Width;
+        var separateTools = width < 700;
+        var separateAction = width < 550;
+        Grid.SetRow(NotesTools, separateTools ? 1 : 0);
+        Grid.SetColumn(NotesTools, separateTools ? 0 : 1);
+        Grid.SetColumnSpan(NotesTools, separateTools ? 2 : 1);
+        NotesTools.Margin = separateTools ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+
+        Grid.SetRow(NotesBtn, separateAction ? 1 : 0);
+        Grid.SetColumn(NotesBtn, separateAction ? 0 : 2);
+        Grid.SetColumnSpan(NotesBtn, separateAction ? 3 : 1);
+        NotesBtn.Margin = separateAction ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+        // On the minimum-width detail pane the capped selectors still have to fit side by side.
+        var pickerSpace = Math.Max(0, width - TemplateBox.Margin.Left);
+        SpeakerDisplayBox.MaxWidth = Math.Min(184, pickerSpace / 2);
+        TemplateBox.MaxWidth = Math.Min(210, pickerSpace - SpeakerDisplayBox.MaxWidth);
     }
 
     private void AudioReplayBar_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1376,7 +1417,6 @@ public partial class MainWindow : Window
         currentAudioPath = path;
         foreach (var line in lines) line.CanReplay = path != null;
         AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
-        AudioFileActions.Visibility = AudioReplayBar.Visibility;
         AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {

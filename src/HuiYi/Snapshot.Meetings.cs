@@ -60,6 +60,9 @@ public static partial class Snapshot
             main.ApplyMeetingSelection(Row(live), ModifierKeys.Control);
             Selected(a, b);
             SyncCheck(main.TitleBox.Text == detail && !Row(folded).IsMultiSelected, "Multiselect switched the details or included a folded row.");
+            // The bottom fixture can be outside the virtualized viewport at high interface zoom.
+            var meetingScroll = Descendants(main.SessionList).OfType<ScrollViewer>().First();
+            meetingScroll.ScrollToBottom();
             main.UpdateLayout();
             Descendants(main.SessionList).OfType<TreeViewItem>().Single(item => ReferenceEquals(item.DataContext, Row(b))).BringIntoView();
             Save(main, folder, "records-multiselect", keepOpen: true);

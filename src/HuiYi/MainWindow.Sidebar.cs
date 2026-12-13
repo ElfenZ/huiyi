@@ -74,13 +74,13 @@ public partial class MainWindow
 
     private void RefreshTodoBadge()
     {
-        var count = TodoCenter.Collect(model.Store).Count(t => !t.Done);
+        var count = TodoCenter.CountIncludedPending(model.Store);
         if (pendingTodos != count)
         {
             pendingTodos = count;
             TodoBadgeText.Text = count > 99 ? "99+" : count.ToString();
             UiText.Set(TodoButton, nameof(ToolTip), () =>
-                L.T("全局待办中心：聚合所有会议待办并导出日历") + "\n" + L.F("{0} 项待完成", count));
+                L.T("待办中心：查看已加入的未归档会议待办，可导出日历") + "\n" + L.F("{0} 项待完成", count));
             var name = new UiText(() => L.T("待办中心") + " · " + L.F("{0} 项待完成", count));
             TodoButton.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(UiText.Value)) { Source = name });
         }

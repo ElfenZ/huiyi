@@ -332,10 +332,46 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? project = null, string? choice = null,
-        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null)
+    private TaskCompletionSource<bool>? startingMeeting;
+    private CancellationTokenSource? cancelMeetingStart;
+    private bool shuttingDown;
+    private volatile bool openingMeetingCapture;
+
+    public Task<bool> StartListening(string? project = null, string? choice = null,
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null)
     {
-        if (IsListening) return true;
+        TaskCompletionSource<bool> request;
+        CancellationTokenSource cancellation;
+        lock (transcribeGate)
+        {
+            if (shuttingDown) return Task.FromResult(false);
+            if (IsListening) return Task.FromResult(true);
+            if (startingMeeting != null) return startingMeeting.Task;
+            request = startingMeeting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            cancellation = cancelMeetingStart = new();
+        }
+        return StartAndRelease();
+
+        async Task<bool> StartAndRelease()
+        {
+            var success = false;
+            try { return success = await StartMeeting(project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter, cancellation.Token); }
+            finally
+            {
+                lock (transcribeGate)
+                {
+                    startingMeeting = null;
+                    cancelMeetingStart = null;
+                    cancellation.Dispose();
+                    request.TrySetResult(success);
+                }
+            }
+        }
+    }
+
+    private async Task<bool> StartMeeting(string? project, string? choice, string? resumeSessionId,
+        Func<string, bool>? confirmRefinement, bool? includeInTodoCenter, CancellationToken cancellation)
+    {
         Log.Debug($"listen: start requested (model {choice ?? "default"}, {(resumeSessionId == null ? "new" : "resume")})");
         if (choice != null && !IsAsrChoiceReady(choice))
         {
@@ -349,50 +385,120 @@ public sealed partial class AppModel
             Toast?.Invoke(StartBlockedMessage(choice));
             return false;
         }
+        if (cancellation.IsCancellationRequested) return false;
         if (IsListening) return true;
         var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, project, confirmRefinement);
+        if (cancellation.IsCancellationRequested) return false;
         if (IsListening) return true;
-        IAudioSource source;
-        if (FeedFile != null)
-            source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
-        else
-        {
-            // Listening to the cable would hear only our own interpreted voice, never the meeting.
-            DefaultDevices.KeepRealSpeaker();
-            // Both ends of the meeting, each recognized on its own: the far side in the video and me
-            // in the room can talk at once. While I hold the interpreting key my words become a 我
-            // line of their own, so the microphone is muted for them here.
-            // The microphone can be closed and opened again from the panel or the subtitles mid-meeting;
-            // while closed the device is let go and the channel hears silence, on the same clock.
-            micSwitch = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
-            var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
-            source = new BothEnds(
-                new SteadySource(new LoopbackSource()),
-                mic,
-                muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
-                mutePc: () => Speak?.IsMonitoringPlayback == true);
-        }
+        IAudioSource? source = null;
+        IPreparableAudioSource? loopback = null;
+        SwitchableSource? nextMic = null;
+        var micOnly = false;
+        var ownsSource = true;
         lock (transcribeGate)
         {
             if (separateTranscriber || applyingWindowsAsr || loading != null || loadedRealtimeChoice != (choice ?? RealtimeChoice))
             {
-                source.Dispose();
-                micSwitch = null;
                 Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return false;
             }
-            if (IsListening) { source.Dispose(); return true; }
-            try { Meeting!.Start(source, project, resumeSessionId, refinement); }
-            catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            openingMeetingCapture = true;
+        }
+        try
+        {
+            // Confirm at least one enabled live input before touching the record. A --feed request
+            // checks only its file, never opens a live device, and keeps the first decoded audio.
+            try
             {
-                source.Dispose();
-                micSwitch = null;
-                Toast?.Invoke(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
+                if (FeedFile is { } feed)
+                {
+                    var file = new FileSource(feed);
+                    source = FeedMicFile is { } micFeed ? new BothEnds(file, new FileSource(micFeed)) : file;
+                    await file.PrepareAsync().WaitAsync(cancellation);
+                }
+                else
+                {
+                    var (pc, microphone) = WindowsCaptureSources?.Invoke() ?? CreateWindowsCaptureSources();
+                    loopback = pc;
+                    nextMic = microphone != null ? new SwitchableSource(microphone, Settings.ListenMic) : null;
+                    try { await loopback.PrepareAsync().WaitAsync(cancellation); }
+                    catch (Exception e) when (!cancellation.IsCancellationRequested && nextMic != null && Settings.ListenMic)
+                    {
+                        Log.Debug($"listen: system audio unavailable, checking microphone ({e.GetType().Name})");
+                        loopback.Dispose();
+                        loopback = null;
+                        nextMic.On = true;
+                        await nextMic.PrepareAsync().WaitAsync(cancellation);
+                        micOnly = true;
+                    }
+                    source = new BothEnds(loopback != null ? new SteadySource(loopback) : null,
+                        nextMic != null ? new SteadySource(nextMic) : null,
+                        muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
+                        mutePc: () => Speak?.IsMonitoringPlayback == true);
+                }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return false; }
+            catch (Exception e)
+            {
+                Log.Debug($"listen: capture startup failed ({e.GetType().Name})");
+                Toast?.Invoke(L.T("无法开始收听，请检查音频设备后重试。"));
                 return false;
             }
+            lock (transcribeGate)
+            {
+                if (cancellation.IsCancellationRequested || micOnly && !Settings.ListenMic) return false;
+                bool? participation = string.IsNullOrWhiteSpace(resumeSessionId)
+                    ? includeInTodoCenter ?? Settings.IncludeNewMeetingsInTodoCenter : null;
+                try
+                {
+                    if (nextMic != null) nextMic.On = Settings.ListenMic;
+                    var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation);
+                    ownsSource = false;
+                    if (!started) return IsListening;
+                }
+                catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+                {
+                    Toast?.Invoke(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
+                    return false;
+                }
+                micSwitch = nextMic;
+                // This is the only request that opened a new, confirmed meeting.
+                if (participation is { } included && Settings.IncludeNewMeetingsInTodoCenter != included)
+                {
+                    var previous = Settings.IncludeNewMeetingsInTodoCenter;
+                    Settings.IncludeNewMeetingsInTodoCenter = included;
+                    if (!Settings.TrySave())
+                    {
+                        Settings.IncludeNewMeetingsInTodoCenter = previous;
+                        Toast?.Invoke(L.T("无法保存下次会议的待办偏好。"));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (ownsSource)
+            {
+                if (source != null) source.Dispose();
+                else
+                {
+                    loopback?.Dispose();
+                    nextMic?.Dispose();
+                }
+            }
+            lock (transcribeGate) openingMeetingCapture = false;
         }
         StateChanged?.Invoke();
         return true;
+    }
+
+    internal Func<(IPreparableAudioSource Pc, Func<IPreparableAudioSource>? Microphone)>? WindowsCaptureSources { get; set; }
+
+    private (IPreparableAudioSource Pc, Func<IPreparableAudioSource>? Microphone) CreateWindowsCaptureSources()
+    {
+        // Do not record our own interpreting cable. Keep the microphone unopened until enabled.
+        DefaultDevices.KeepRealSpeaker();
+        return (new LoopbackSource(), DefaultDevices.Mics().Count > 0 ? () => new MicSource(ListenMicId) : null);
     }
 
     private SwitchableSource? micSwitch;
@@ -774,6 +880,11 @@ public sealed partial class AppModel
 
     public void Shutdown()
     {
+        lock (transcribeGate)
+        {
+            shuttingDown = true;
+            cancelMeetingStart?.Cancel();
+        }
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }

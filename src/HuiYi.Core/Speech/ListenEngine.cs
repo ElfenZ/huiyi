@@ -141,7 +141,9 @@ public sealed class ListenEngine : IDisposable
         cancellation = new();
         var token = cancellation.Token;
         var both = audio as BothEnds;
-        var list = new List<Channel> { new(0, both?.Pc ?? audio, vocabulary) };
+        var pc = both == null ? audio : both.Pc;
+        var list = new List<Channel>();
+        if (pc != null) list.Add(new Channel(0, pc, vocabulary));
         if (both?.Mic != null) list.Add(new Channel(1, both.Mic, vocabulary));
         // A meeting ended mid-sentence left its channel holding the live line: a new meeting's
         // channels are new, and that one would never let go (no subtitles in the second meeting).
@@ -180,9 +182,9 @@ public sealed class ListenEngine : IDisposable
         }
         foreach (var c in list)
         {
-            if (c.Index == 1)
+            if (c.Index == 1 && pc != null)
             {
-                // A missing or broken microphone must not stop the meeting: the PC's side carries on.
+                // When the PC carries on, an optional microphone failure is not a meeting error.
                 c.Source.Failed -= OnFailed;
                 c.Source.Failed += m => Log.Debug($"listen: microphone left out ({m})");
             }

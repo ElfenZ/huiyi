@@ -38,6 +38,8 @@ public sealed class AppSettings
     /// Listen to the microphone too, beside what the PC plays: my own words, or a room round one
     /// mic. On by default, as a meeting app records both ends.
     public bool ListenMic { get; set; } = true;
+    /// The last successful new Windows meeting’s Todo Center choice.
+    public bool IncludeNewMeetingsInTodoCenter { get; set; }
     /// The microphone listened to (an endpoint id); null: my real one, never the virtual cable.
     public string? ListenMicId { get; set; }
     /// Keep the live panel and subtitles out of screenshots, recordings and screen shares (with a

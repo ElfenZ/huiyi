@@ -9,7 +9,7 @@ public sealed partial class AppModel
     public string ActiveAsrBackend => AsrBackends.Normalize(AppSettings.AsrChoiceRemoteBackend(EffectiveRealtimeChoice));
     private volatile bool applyingWindowsAsr;
     internal bool AsrBusy => applyingWindowsAsr || LiveAsrBusy || Meeting?.IsRedoing == true || Volatile.Read(ref transcribing) != 0;
-    private bool LiveAsrBusy => IsListening || Speak?.Status is not (null or SpeakEngine.State.Idle);
+    private bool LiveAsrBusy => openingMeetingCapture || IsListening || Speak?.Status is not (null or SpeakEngine.State.Idle);
 
     internal static string AsrBackendName(string backend) => backend switch
     {

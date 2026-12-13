@@ -452,6 +452,7 @@ public sealed partial class SessionStore
             {
                 sessions.RemoveAll(s => s.Id == oldId);
                 dirty.Remove(oldId);
+                todoWrites.Remove(oldId);
                 var oldFolder = Folder(oldId);
                 if (Directory.Exists(oldFolder))
                 {
@@ -474,6 +475,7 @@ public sealed partial class SessionStore
             }
         }
 
+        TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return (merged, audio);
     }

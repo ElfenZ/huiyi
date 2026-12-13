@@ -5914,4 +5914,73 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
     <value>会議の間の空白が合計 2 時間を超えるため、新しい記録には録音を残しません。元の会議と録音はそのまま残ります。統合後に新しい議事録を作成できます。</value>
   </data>
+  <data name="将本次会议待办加入待办中心" xml:space="preserve">
+    <value>今回の会議のタスクをタスクセンターに追加</value>
+  </data>
+  <data name="{0:yyyy年M月d日 HH:mm}" xml:space="preserve">
+    <value>{0:yyyy-MM-dd HH:mm}</value>
+  </data>
+  <data name="时长 {0} · {1} 句{2}" xml:space="preserve">
+    <value>所要時間 {0} · {1} 文{2}</value>
+  </data>
+  <data name="加入待办中心" xml:space="preserve">
+    <value>タスクセンターに追加</value>
+  </data>
+  <data name="已加入待办中心" xml:space="preserve">
+    <value>タスクセンターに追加済み</value>
+  </data>
+  <data name="只加入本场会议的待办，不改动纪要或新建会议的默认选择。" xml:space="preserve">
+    <value>この会議のタスクだけを追加します。議事録や新しい会議の初期設定は変わりません。</value>
+  </data>
+  <data name="再次点击只移出本场会议的待办，保留纪要。" xml:space="preserve">
+    <value>もう一度選ぶと、この会議のタスクだけをタスクセンターから外します。議事録は残ります。</value>
+  </data>
+  <data name="待办中心：查看已加入的未归档会议待办，可导出日历" xml:space="preserve">
+    <value>タスクセンター：追加済みの未アーカイブ会議のタスクを表示・エクスポート</value>
+  </data>
+  <data name="批量完成" xml:space="preserve">
+    <value>一括完了</value>
+  </data>
+  <data name="标为完成" xml:space="preserve">
+    <value>完了にする</value>
+  </data>
+  <data name="全选筛选结果中的未完成项" xml:space="preserve">
+    <value>絞り込み結果の未完了をすべて選択</value>
+  </data>
+  <data name="切换待办完成状态" xml:space="preserve">
+    <value>完了状態を切り替え</value>
+  </data>
+  <data name="选择待办" xml:space="preserve">
+    <value>タスクを選択</value>
+  </data>
+  <data name="在会议详情开启待办汇总，已生成的待办就会显示在这里。" xml:space="preserve">
+    <value>会議の詳細でタスクセンターへの追加をオンにすると、その会議のタスクがここに表示されます。</value>
+  </data>
+  <data name="将选中的 {0} 项待办标为完成？" xml:space="preserve">
+    <value>選択した {0} 件のタスクを完了にしますか？</value>
+  </data>
+  <data name="正在保存待办更改…" xml:space="preserve">
+    <value>タスクの変更を保存中…</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项。" xml:space="preserve">
+    <value>{0} 件を完了し、{1} 件をスキップしました。</value>
+  </data>
+  <data name="已完成 {0} 项，跳过 {1} 项，{2} 项未保存。请检查会议文件后重试。" xml:space="preserve">
+    <value>{0} 件を完了し、{1} 件をスキップしました。{2} 件は保存できませんでした。会議ファイルを確認して再試行してください。</value>
+  </data>
+  <data name="未保存待办更改" xml:space="preserve">
+    <value>タスクの変更が保存されていません</value>
+  </data>
+  <data name="请检查会议文件是否可写，然后重试。" xml:space="preserve">
+    <value>会議ファイルに書き込めるか確認して、再試行してください。</value>
+  </data>
+  <data name="无法保存下次会议的待办偏好。" xml:space="preserve">
+    <value>次回の会議のタスク設定を保存できませんでした。</value>
+  </data>
+  <data name="无法开始收听，请检查音频设备后重试。" xml:space="preserve">
+    <value>聞き取りを開始できませんでした。オーディオデバイスを確認して再試行してください。</value>
+  </data>
+  <data name="已选 {0} 项" xml:space="preserve">
+    <value>{0} 件を選択中</value>
+  </data>
 </root>

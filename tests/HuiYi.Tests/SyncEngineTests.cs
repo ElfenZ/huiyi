@@ -15,6 +15,7 @@ public sealed class SyncEngineTests
         public int DeleteCount { get; private set; }
         public int InjectPreconditionFailuresOnManifestPut { get; set; }
         public Action? BeforeNextManifestPut { get; set; }
+        public Func<Task>? BeforeNextSessionGet { get; set; }
 
         public byte[]? RawFile(string path)
         {
@@ -32,16 +33,21 @@ public sealed class SyncEngineTests
         public Task EnsureDirectoryAsync(string relativeDir, CancellationToken ct = default) =>
             Task.CompletedTask;
 
-        public Task<SyncBlobResult> GetAsync(string relativePath, string? ifNoneMatch = null, CancellationToken ct = default)
+        public async Task<SyncBlobResult> GetAsync(string relativePath, string? ifNoneMatch = null, CancellationToken ct = default)
         {
+            if (relativePath.StartsWith("sessions/", StringComparison.Ordinal) && BeforeNextSessionGet is { } hook)
+            {
+                BeforeNextSessionGet = null;
+                await hook().WaitAsync(ct);
+            }
             lock (gate)
             {
                 GetCount++;
                 if (!files.TryGetValue(relativePath, out var entry))
-                    return Task.FromResult(new SyncBlobResult(SyncBlobStatus.NotFound));
+                    return new(SyncBlobStatus.NotFound);
                 if (!string.IsNullOrEmpty(ifNoneMatch) && string.Equals(ifNoneMatch, entry.ETag, StringComparison.Ordinal))
-                    return Task.FromResult(new SyncBlobResult(SyncBlobStatus.NotModified, ETag: entry.ETag));
-                return Task.FromResult(new SyncBlobResult(SyncBlobStatus.Ok, entry.Data.ToArray(), entry.ETag));
+                    return new(SyncBlobStatus.NotModified, ETag: entry.ETag);
+                return new(SyncBlobStatus.Ok, entry.Data.ToArray(), entry.ETag);
             }
         }
 
@@ -224,6 +230,45 @@ public sealed class SyncEngineTests
         Assert.Contains(win.Glossary.Terms, t => t.Text == "Whisper");
         Assert.Contains(win.Templates, t => t.Id == "tpl-win");
         Assert.Contains(win.Templates, t => t.Id == "tpl-and");
+    }
+
+    [Fact]
+    public async Task DownloadKeepsTodoEditsCommittedWhileTheRemoteSessionIsInFlight()
+    {
+        var transport = new InMemorySyncTransport();
+        using var local = new DeviceFixture(transport);
+        using var remote = new DeviceFixture(transport);
+        var id = local.AddCompletedMeeting("Before download", "Synthetic transcript").Id;
+        local.Store.SetNotes(id, new() { Todos = [new() { Text = "Local" }, new() { Text = "Remote" }] });
+        Assert.True(local.Store.TrySetTodoCenterInclusion(id, true));
+        Assert.True((await local.Engine.SyncNowAsync()).Ok);
+        Assert.True((await remote.Engine.SyncNowAsync()).Ok);
+
+        remote.Store.Rename(id, "Remote title");
+        remote.Store.SetNotes(id, new() { Summary = "Remote summary", Todos = [new() { Text = "Local" }, new() { Text = "Remote", Done = true }] });
+        Assert.True((await remote.Engine.SyncNowAsync()).Ok);
+        var downloading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        transport.BeforeNextSessionGet = () => { downloading.SetResult(); return release.Task; };
+        var pull = local.Engine.SyncNowAsync();
+        try
+        {
+            await downloading.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, local.Store.UpdateIncludedTodos([new(id, TodoCenter.ItemKey("Local", null, null))], done: true).Updated);
+            Assert.True(local.Store.TrySetTodoCenterInclusion(id, false));
+        }
+        finally { release.SetResult(); }
+        Assert.True((await pull).Ok);
+
+        var saved = new SessionStore(Path.Combine(local.Root, "Sessions")).Get(id)!;
+        Assert.False(saved.IncludeInTodoCenter);
+        Assert.Equal("Remote title", saved.Title);
+        Assert.Equal("Remote summary", saved.Notes!.Summary);
+        Assert.All(saved.Notes.Todos, todo => Assert.True(todo.Done));
+        Assert.True((await local.Engine.SyncNowAsync()).Ok);
+        Assert.True((await remote.Engine.SyncNowAsync()).Ok);
+        Assert.False(remote.Store.Get(id)!.IncludeInTodoCenter);
+        Assert.All(remote.Store.Get(id)!.Notes!.Todos, todo => Assert.True(todo.Done));
     }
 
     [Fact]

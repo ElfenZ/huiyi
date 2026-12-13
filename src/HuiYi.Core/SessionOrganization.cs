@@ -210,6 +210,7 @@ public sealed partial class SessionStore
             saved = save.ElapsedMilliseconds;
         }
         var notify = System.Diagnostics.Stopwatch.StartNew();
+        TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         if (total.ElapsedMilliseconds >= 50)
             Log.Debug($"store: organization change {total.ElapsedMilliseconds} ms (lock wait {waited}, save {saved}, Changed handlers {notify.ElapsedMilliseconds})");
@@ -309,6 +310,10 @@ public sealed partial class SessionStore
             SaveOrganization(next);
             changed = true;
         }
-        if (changed) Changed?.Invoke();
+        if (changed)
+        {
+            TodoCenterChanged?.Invoke();
+            Changed?.Invoke();
+        }
     }
 }

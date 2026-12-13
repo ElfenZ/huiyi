@@ -265,11 +265,15 @@ public partial class MainWindow
 
     private bool InLibraryScope(Session session) => MatchesArchiveScope(session.Id);
 
-    private string LibraryMeta(string id, bool includeArchive = true)
+    private void RenderMeetingOrganization(string id)
     {
         var groupId = model.Store.GroupOf(id);
         var group = model.Store.Groups.FirstOrDefault(g => g.Id == groupId);
-        return (group == null ? "" : " · " + group.Name) + (includeArchive && model.Store.IsArchived(id) ? " · " + L.T("已归档") : "");
+        var archived = model.Store.IsArchived(id);
+        MeetingGroup.Text = group?.Name ?? "";
+        MeetingGroup.Visibility = group == null ? Visibility.Collapsed : Visibility.Visible;
+        MeetingArchive.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
+        MeetingOrganization.Visibility = group != null || archived ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderLibraryEmpty(string query)

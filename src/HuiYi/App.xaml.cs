@@ -316,7 +316,7 @@ public partial class App : Application
         notesWindow.ShowReady();
     }
 
-    public async Task StartListening(string? project = null, string? choice = null)
+    public async Task StartListening(string? project = null, string? choice = null, bool? includeInTodoCenter = null)
     {
         if (Model.IsListening) return;
         if (choice == null && !Model.ModelsReady)
@@ -324,7 +324,8 @@ public partial class App : Application
             OpenSetup();
             return;
         }
-        if (await Model.StartListening(project, choice, confirmRefinement: ConfirmMeetingRefinement)) ShowLive();
+        if (await Model.StartListening(project, choice, confirmRefinement: ConfirmMeetingRefinement,
+            includeInTodoCenter: includeInTodoCenter) && Model.IsListening) ShowLive();
     }
 
     internal void RequestEndMeeting(string? sessionId)
@@ -409,7 +410,7 @@ public partial class App : Application
             OpenSetup();
             return;
         }
-        if (await Model.StartListening(resumeSessionId: sessionId, confirmRefinement: ConfirmMeetingRefinement)) ShowLive();
+        if (await Model.StartListening(resumeSessionId: sessionId, confirmRefinement: ConfirmMeetingRefinement) && Model.IsListening) ShowLive();
     }
 
     private bool ConfirmMeetingRefinement(string message) => Dialog.Confirm(Windows.OfType<Window>().FirstOrDefault(w => w.IsActive),
