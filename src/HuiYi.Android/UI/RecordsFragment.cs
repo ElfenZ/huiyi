@@ -2149,6 +2149,9 @@ public sealed class RecordsFragment : Fragment
         if (ex is System.Net.Http.HttpRequestException)
             return L.T("B 站音频下载失败，请检查网络后重试");
 
+        if (ex is MediaImportException known)
+            return known.Localized;
+
         if (ex is InvalidOperationException)
         {
             var msg = ex.Message;

@@ -62,7 +62,7 @@ public sealed class MacPlatformTests : IDisposable
                 finally { File.Delete(wav); }
             }
             File.WriteAllText(Path.Combine(dir, "x.mp3"), "not audio");
-            Assert.ThrowsAny<InvalidDataException>(() => Audio.MacMediaDecoder.ToWav16k(Path.Combine(dir, "x.mp3")));
+            Assert.Throws<HuiYi.Speech.MediaImportException>(() => Audio.MacMediaDecoder.ToWav16k(Path.Combine(dir, "x.mp3")));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -70,8 +70,12 @@ public sealed class MacPlatformTests : IDisposable
     [Fact]
     public async Task VideoLinksMustBeWebAddresses()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => HuiYi.Speech.MacVideoDownload.Download("file:///etc/passwd", Path.GetTempPath(), CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => HuiYi.Speech.MacVideoDownload.Download("--exec x", Path.GetTempPath(), CancellationToken.None));
+        foreach (var link in new[] { "file:///etc/passwd", "--exec x" })
+        {
+            var e = await Assert.ThrowsAsync<HuiYi.Speech.MediaImportException>(
+                () => HuiYi.Speech.MacVideoDownload.Download(link, Path.GetTempPath(), CancellationToken.None));
+            Assert.Equal(HuiYi.Speech.MediaFailure.InvalidLink, e.Failure);
+        }
         Assert.True(HuiYi.Speech.VideoLinkErrors.ShouldRetryDirect(new Uri("https://b23.tv/x"), "HTTP Error 412"));
         Assert.DoesNotContain("secret", HuiYi.Speech.VideoLinkErrors.FailureMessage("https://a.example/?k=secret HTTP Error 403"));
     }

@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using HuiYi.Localization;
 
 namespace HuiYi.Speech;
 
@@ -14,12 +13,15 @@ public static class VideoLinkErrors
         && Regex.IsMatch(error, @"\b(?:HTTP Error|HTTP|server)\D{0,8}412\b", RegexOptions.IgnoreCase);
 
     /// A message for the user that never repeats the (possibly private) link.
-    public static string FailureMessage(string error)
+    public static string FailureMessage(string error) => Failure(error).Localized;
+
+    /// What yt-dlp's error output means, as the exception the download throws; it never repeats the link.
+    public static MediaImportException Failure(string error)
     {
         var status = Regex.Match(error, @"\bHTTP(?: Error)?\s+(\d{3})\b", RegexOptions.IgnoreCase);
-        if (status.Success) return L.F("网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入", status.Groups[1].Value);
+        if (status.Success) return new MediaImportException(MediaFailure.DownloadHttp, status.Groups[1].Value);
         if (error.Contains("ffmpeg", StringComparison.OrdinalIgnoreCase) || error.Contains("ffprobe", StringComparison.OrdinalIgnoreCase))
-            return L.T("音轨转换失败，请检查 FFmpeg 是否安装完整");
-        return L.T("视频下载失败，请检查链接或网络");
+            return new MediaImportException(MediaFailure.AudioConversion);
+        return new MediaImportException(MediaFailure.Download);
     }
 }

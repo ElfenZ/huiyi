@@ -90,10 +90,7 @@ public partial class RecordsWindow
             model.Say(L.T("本地录音已变化，请重新确认删除。"));
             return;
         }
-        if (selected == id) ApplyAudioPath(null);
-        LibraryAction(() => model.Store.Delete(id));
-        if (selected == id && model.Store.Get(id) == null) selected = null;
-        RefreshList();
+        LibraryAction(() => model.DeleteSessions([id]));
     }
 
     /// Asks where each recording goes, then copies them all; false when a pick was cancelled or a copy

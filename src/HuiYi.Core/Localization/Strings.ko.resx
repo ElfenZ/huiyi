@@ -5814,4 +5814,98 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="录制中的会议无法选择" xml:space="preserve">
     <value>녹음 중인 회의는 선택할 수 없습니다</value>
   </data>
+  <data name="命令行工具" xml:space="preserve">
+    <value>명령줄 도구</value>
+  </data>
+  <data name="已添加到 PATH" xml:space="preserve">
+    <value>PATH에 추가됨</value>
+  </data>
+  <data name="未添加到 PATH" xml:space="preserve">
+    <value>PATH에 없음</value>
+  </data>
+  <data name="添加到 PATH" xml:space="preserve">
+    <value>PATH에 추가</value>
+  </data>
+  <data name="从 PATH 移除" xml:space="preserve">
+    <value>PATH에서 제거</value>
+  </data>
+  <data name="在终端或脚本里用 huiyi 命令管理会议，输入 huiyi help 查看用法。重新打开终端后生效。" xml:space="preserve">
+    <value>터미널이나 스크립트에서 huiyi 명령으로 회의를 관리합니다. 사용법은 huiyi help로 확인하세요. 새로 연 터미널부터 적용됩니다.</value>
+  </data>
+  <data name="在终端或脚本里用 huiyi 命令管理会议，输入 huiyi help 查看用法。" xml:space="preserve">
+    <value>터미널이나 스크립트에서 huiyi 명령으로 회의를 관리합니다. 사용법은 huiyi help로 확인하세요.</value>
+  </data>
+  <data name="当前不是安装版（开发版），没有命令行工具。" xml:space="preserve">
+    <value>설치 버전이 아닌 개발 버전이라 명령줄 도구가 없습니다.</value>
+  </data>
+  <data name="安装 huiyi 命令" xml:space="preserve">
+    <value>huiyi 명령 설치</value>
+  </data>
+  <data name="卸载" xml:space="preserve">
+    <value>제거</value>
+  </data>
+  <data name="已安装：{0}" xml:space="preserve">
+    <value>설치됨: {0}</value>
+  </data>
+  <data name="未安装" xml:space="preserve">
+    <value>설치 안 됨</value>
+  </data>
+  <data name="已装到 {0}（没有写入 /usr/local/bin）。请把 ~/.local/bin 加入 PATH。" xml:space="preserve">
+    <value>{0}에 설치했습니다(/usr/local/bin 아님). ~/.local/bin을 PATH에 추가하세요.</value>
+  </data>
+  <data name="命令行工具操作失败：{0}" xml:space="preserve">
+    <value>명령줄 도구 변경 실패: {0}</value>
+  </data>
+  <data name="{0} 已存在，不是 huiyi 命令的链接，没有改动" xml:space="preserve">
+    <value>{0}이(가) 이미 있으며 huiyi 명령의 링크가 아니어서 변경하지 않았습니다</value>
+  </data>
+
+  <data name="分屏" xml:space="preserve">
+    <value>분할 화면</value>
+  </data>
+  <data name="分屏 · 已开启" xml:space="preserve">
+    <value>분할 · 켜짐</value>
+  </data>
+  <data name="清空对话" xml:space="preserve">
+    <value>대화 지우기</value>
+  </data>
+  <data name="我的语言" xml:space="preserve">
+    <value>내 언어</value>
+  </data>
+  <data name="对方语言" xml:space="preserve">
+    <value>상대방 언어</value>
+  </data>
+  <data name="按住下方麦克风开始对话" xml:space="preserve">
+    <value>아래 마이크를 길게 눌러 대화를 시작하세요</value>
+  </data>
+  <data name="松开后手机自动外放译文，点击任意对话气泡可再播一遍；放桌上聊时可点右上角切换面对面分屏。" xml:space="preserve">
+    <value>손을 떼면 번역문을 소리로 읽어 주며, 말풍선을 누르면 다시 들을 수 있습니다. 테이블에 두고 대화할 때는 오른쪽 위 분할 화면을 눌러 보세요.</value>
+  </data>
+  <data name="已就绪 · 按住说话，松开自动外放译文" xml:space="preserve">
+    <value>준비됨 · 길게 눌러 말하고 떼면 번역 재생</value>
+  </data>
+  <data name="松开即可播报译文 · 点击文案重播" xml:space="preserve">
+    <value>손을 떼면 재생 · 텍스트를 눌러 다시 듣기</value>
+  </data>
+  <data name="我说 · 译为 {0}" xml:space="preserve">
+    <value>나 · {0} 번역</value>
+  </data>
+  <data name="对方 · 译为 {0}" xml:space="preserve">
+    <value>상대방 · {0} 번역</value>
+  </data>
+  <data name="再播一遍" xml:space="preserve">
+    <value>다시 듣기</value>
+  </data>
+  <data name="准备就绪 · {0}" xml:space="preserve">
+    <value>준비됨 · {0}</value>
+  </data>
+  <data name="按住下方按钮说话，松开后自动播报译文" xml:space="preserve">
+    <value>아래 버튼을 길게 눌러 말하고 손을 떼면 번역을 읽어 줍니다</value>
+  </data>
+  <data name="选择对方语言" xml:space="preserve">
+    <value>상대방 언어 선택</value>
+  </data>
+  <data name="我 · {0}" xml:space="preserve">
+    <value>나 · {0}</value>
+  </data>
 </root>

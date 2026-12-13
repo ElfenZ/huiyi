@@ -87,6 +87,7 @@ public partial class SettingsWindow : Window
         RenderAsrAbout();
         App.Updates.Changed += () => Dispatcher.BeginInvoke(RenderUpdates);
         RenderUpdates();
+        RenderCli();
 
         model.Ai.Changed += () => Dispatcher.BeginInvoke(() =>
         {

@@ -157,6 +157,28 @@ public sealed class MediaImportWindow : Window
         status.IsVisible = true;
     }
 
+    /// What the status line says as each import step starts.
+    private void ShowStage(ImportStage stage)
+    {
+        switch (stage)
+        {
+            case ImportStage.PreparingModels:
+                Say(L.T("正在准备识别模型…"));
+                break;
+            case ImportStage.Downloading:
+                Say(L.T("正在下载音轨，首次使用会下载 yt-dlp…"));
+                break;
+            case ImportStage.Recognizing:
+                Say(L.T("正在识别音轨…"));
+                progress.IsIndeterminate = false;
+                break;
+            case ImportStage.SavingAudio:
+                Say(L.T("正在保存本地音频…"));
+                progress.IsIndeterminate = true;
+                break;
+        }
+    }
+
     private async Task Run(string input, bool remote)
     {
         if (cancellation != null) return;
@@ -169,51 +191,18 @@ public sealed class MediaImportWindow : Window
         progress.IsIndeterminate = true;
         progress.IsVisible = true;
         progress.Value = 0;
-        string? directory = null;
-        var tempWav = saveAudio ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}.wav") : null;
         try
         {
-            Say(L.T("正在准备识别模型…"));
-            if (!await model.EnsureEngines()) throw new InvalidOperationException(L.T("请先完成识别模型下载"));
-            token.ThrowIfCancellationRequested();
-            var path = input;
-            string? title = null;
-            if (remote)
-            {
-                Say(L.T("正在下载音轨，首次使用会下载 yt-dlp…"));
-                directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HuiYi-import-" + Guid.NewGuid().ToString("N"));
-                var downloaded = await MacVideoDownload.Download(input, directory, token);
-                path = downloaded.Path;
-                title = downloaded.Title;
-            }
-            Say(L.T("正在识别音轨…"));
-            progress.IsIndeterminate = false;
             var reporter = new Progress<double>(value => progress.Value = value);
-            var session = await Task.Run(() => MacMediaImport.Recognize(path, model.Recognizer!, model.Models,
-                model.Settings.SpeakerVoices, reporter, token, tempWav), token);
-            if (title != null) session.Title = title;
-            session.TemplateId = model.Settings.DefaultTemplateId;
-            token.ThrowIfCancellationRequested();
-            ImportedId = await Task.Run(() => model.Store.Import(session));
-            Log.Debug($"import: {session.Lines.Count} lines");
-            if (tempWav != null && File.Exists(tempWav))
-            {
-                Say(L.T("正在保存本地音频…"));
-                progress.IsIndeterminate = true;
-                try
-                {
-                    var folder = model.Store.SessionFolder(ImportedId);
-                    var archived = await Task.Run(() => MacAudioArchive.CompressToLocalArchive(folder, [tempWav]));
-                    if (!string.IsNullOrEmpty(archived)) model.Store.SetHasAudio(ImportedId, true);
-                }
-                catch (Exception e)
-                {
-                    // An imported meeting never fails for its audio; no paths in the log.
-                    Log.Debug($"import: audio archive skipped ({e.GetType().Name})");
-                }
-            }
+            ImportedId = await model.ImportMedia(input, remote, saveAudio, ShowStage, reporter, token);
         }
         catch (OperationCanceledException) { Say(L.T("已取消导入")); }
+        catch (ModelsNotReadyException) { Say(L.T("导入失败") + " · " + L.T("请先完成识别模型下载")); }
+        catch (MediaImportException known)
+        {
+            Log.Debug($"import: failed {known.Failure}");
+            Say(L.T("导入失败") + " · " + known.Localized);
+        }
         catch (Exception e)
         {
             Log.Debug($"import: failed {e.GetType().Name}");
@@ -221,8 +210,6 @@ public sealed class MediaImportWindow : Window
         }
         finally
         {
-            try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
-            if (directory != null) try { Directory.Delete(directory, true); } catch { }
             cancellation.Dispose();
             cancellation = null;
             file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = true;

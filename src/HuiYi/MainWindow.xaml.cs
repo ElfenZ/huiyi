@@ -83,6 +83,16 @@ public partial class MainWindow : Window
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
         model.StateChanged += () => Dispatcher.BeginInvoke(() => { RefreshListeningProject(); RefreshSelectedDetails(); });
         model.NotesChanged += OnNotesChanged;
+        // Deletes also come from the command-line tool: let go of the audio before, refresh after.
+        void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
+        void AfterDelete()
+        {
+            if (selected != null && model.Store.Get(selected) == null) selected = null;
+            RefreshList();
+        }
+        model.MeetingsDeleting += BeforeDelete;
+        model.MeetingsDeleted += AfterDelete;
+        Closed += (_, _) => { model.MeetingsDeleting -= BeforeDelete; model.MeetingsDeleted -= AfterDelete; };
         // 加入词库 buttons in the notes show what the glossary knows.
         model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
         Refresh();

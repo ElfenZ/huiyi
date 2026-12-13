@@ -76,6 +76,15 @@ public partial class RecordsWindow : Window
         model.StateChanged += StateChanged;
         model.NotesChanged += OnNotesChanged;
         model.Glossary.Changed += GlossaryChanged;
+        // Deletes also come from the command-line tool: let go of the audio before, refresh after.
+        void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
+        void AfterDelete()
+        {
+            if (selected != null && model.Store.Get(selected) == null) selected = null;
+            RefreshList();
+        }
+        model.MeetingsDeleting += BeforeDelete;
+        model.MeetingsDeleted += AfterDelete;
         Closed += (_, _) =>
         {
             searchTimer.Stop();
@@ -87,6 +96,8 @@ public partial class RecordsWindow : Window
             model.StateChanged -= StateChanged;
             model.NotesChanged -= OnNotesChanged;
             model.Glossary.Changed -= GlossaryChanged;
+            model.MeetingsDeleting -= BeforeDelete;
+            model.MeetingsDeleted -= AfterDelete;
         };
         PropertyChanged += (_, e) =>
         {

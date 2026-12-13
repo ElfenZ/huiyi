@@ -28,10 +28,7 @@ public partial class MainWindow
             model.Say(L.T("本地录音已变化，请重新确认删除。"));
             return;
         }
-        if (selected == id) ApplyAudioPath(null);
-        LibraryAction(() => model.Store.Delete(id));
-        if (selected == id && model.Store.Get(id) == null) selected = null;
-        RefreshList();
+        LibraryAction(() => model.DeleteSessions([id]));
     }
 
     private async Task<bool> SaveRecordings(string folder, Session session, string[] recordings)

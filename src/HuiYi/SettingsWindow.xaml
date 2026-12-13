@@ -555,6 +555,16 @@
                     </Border>
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
+                            <TextBlock Text="{local:Loc Key='命令行工具'}" Style="{StaticResource DesktopSectionLabel}"/>
+                            <DockPanel>
+                                <Button x:Name="CliBtn" DockPanel.Dock="Right" Style="{StaticResource Btn}" Click="Cli_Click"/>
+                                <TextBlock x:Name="CliState" FontSize="{x:Static local:DesktopType.Detail}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <TextBlock x:Name="CliHelp" Style="{StaticResource DesktopHelper}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
                             <TextBlock Text="{local:Loc Key='本机模型与数据'}" Style="{StaticResource DesktopSectionLabel}"/>
                             <TextBlock x:Name="ModelState" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap"/>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

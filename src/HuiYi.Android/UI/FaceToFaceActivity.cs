@@ -1,4 +1,5 @@
 using Android;
+using Android.Animation;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -7,6 +8,7 @@ using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Runtime;
 using Android.Views;
+using Android.Views.Animations;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.Content;
@@ -14,14 +16,13 @@ using HuiYi.App.Core;
 using HuiYi.Localization;
 using HuiYi.Speak;
 using HuiYi.Speech;
+using AlertDialog = AndroidX.AppCompat.App.AlertDialog;
 using Orientation = Android.Widget.Orientation;
 
 namespace HuiYi.App.UI;
 
-/// 面对面翻译: the desktop's 同声传译 for two people at one phone. Hold my button and speak: the
-/// translation is said out loud for the other person; they hold theirs and the phone answers in my
-/// language. Android lets no app speak into another app's microphone, so this is the phone's way
-/// (README › 安卓端).
+/// 面对面翻译: two-person mobile translator supporting switchable Airy Slate Dialogue (C)
+/// and 180° Symmetrical Face-to-Face Split (A) modes over the same shared conversation state.
 [Activity(
     Name = "io.github.lingyichen.huiyi.UI.FaceToFaceActivity",
     Exported = false,
@@ -35,16 +36,21 @@ public sealed class FaceToFaceActivity : AppCompatActivity
 {
     private static readonly int ColorInk = Color.Rgb(0x1E, 0x22, 0x35);
     private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
-    private static readonly int ColorFaint = Color.Rgb(0x9A, 0xA1, 0xB2);
     private static readonly int ColorLine = Color.Rgb(0xE3, 0xE6, 0xEE);
     private static readonly int ColorGround = Color.Rgb(0xF5, 0xF6, 0xFA);
     private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
-    private static readonly int ColorPrimaryDark = Color.Rgb(0x3E, 0x49, 0xB8);
     private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
-    private static readonly int ColorTeal = Color.Rgb(0x17, 0x9C, 0x86);
-    private static readonly int ColorTealDark = Color.Rgb(0x10, 0x7E, 0x6C);
-    private static readonly int ColorWarnInk = Color.Rgb(0xA4, 0x62, 0x10);
+    private static readonly int ColorPrimaryBubble = Color.Rgb(0xEC, 0xEF, 0xFE);
+    private static readonly int ColorPrimaryBubbleStroke = Color.Rgb(0xD9, 0xDF, 0xFA);
+    private static readonly int ColorGreen = Color.Rgb(0x22, 0xB0, 0x7D);
+    private static readonly int ColorGreenInk = Color.Rgb(0x14, 0x86, 0x5F);
+    private static readonly int ColorGreenSoft = Color.Rgb(0xE6, 0xF7, 0xF0);
+    private static readonly int ColorGreenChip = Color.Rgb(0xDF, 0xF5, 0xEC);
+    private static readonly int ColorWarn = Color.Rgb(0xD9, 0x82, 0x2B);
+
     private const int MicRequest = 41;
+    private const string PrefsName = "huiyi_f2f";
+    private const string KeySplitMode = "split_mode";
 
     /// "Hold to talk" in the other person's language: their button speaks to them, not to me.
     private static readonly Dictionary<string, string> HoldToTalk = new()
@@ -61,15 +67,68 @@ public sealed class FaceToFaceActivity : AppCompatActivity
         ["pt"] = "Segure para falar",
     };
 
+    private static readonly Dictionary<string, string> ReplayLabel = new()
+    {
+        ["zh-CN"] = "再播一遍",
+        ["zh-TW"] = "再播一遍",
+        ["en"] = "Replay",
+        ["ja"] = "もう一度再生",
+        ["ko"] = "다시 듣기",
+        ["ru"] = "Повторить",
+        ["es"] = "Repetir",
+        ["fr"] = "Réécouter",
+        ["de"] = "Nochmal",
+        ["pt"] = "Repetir",
+    };
+
+    private static readonly Dictionary<string, string> ReadyPrompt = new()
+    {
+        ["zh-CN"] = "按住绿色按钮说话",
+        ["zh-TW"] = "按住綠色按鈕說話",
+        ["en"] = "Hold the green button below to speak",
+        ["ja"] = "下の緑のボタンを長押しして話してください",
+        ["ko"] = "아래 초록 버튼을 누른 채로 말씀하세요",
+        ["ru"] = "Удерживайте зелёную кнопку, чтобы говорить",
+        ["es"] = "Mantén el botón verde para hablar",
+        ["fr"] = "Maintenez le bouton vert pour parler",
+        ["de"] = "Grüne Taste gedrückt halten zum Sprechen",
+        ["pt"] = "Segure o botão verde para falar",
+    };
+
+    private sealed record Turn(bool IsMine, string Src, string SrcLang, string Dst, string DstLang);
+
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
-    private LinearLayout? conversation;
-    private ScrollView? scroll;
-    private TextView? emptyHint, statusText, theirChip, modelHint, mineTitle, mineSub, theirTitle, theirSub;
-    private LinearLayout? mineBtn, theirBtn;
+    private readonly List<Turn> turns = [];
+    private bool splitMode;
     private bool held;
-    /// The turn being recorded or translated: mine (true) or theirs (false).
     private bool turnIsMine;
+    private AnimatorSet? pulseAnim;
+    private View? pulsedHalo;
+
+    // Shared header & banner
+    private View? topBar;
+    private TextView? titleText, splitToggleText, modelHint;
+    private ImageView? splitToggleIcon;
+    private ImageButton? backBtn, clearBtn;
+    private View? splitToggle, modelHintCard;
+
+    // Mode C views
+    private View? chatModeView, chatMinePill, chatTheirWrap, emptyCard, emptyIconWrap, chatStatusDot;
+    private ScrollView? chatScroll;
+    private LinearLayout? conversation;
+    private TextView? chatMineRole, chatMineLang, chatTheirRole, chatTheirLang, emptyTitle, emptySub, chatStatus;
+    private View? chatMineBtn, chatMineHalo, chatMineCore, chatTheirBtn, chatTheirHalo, chatTheirCore;
+    private TextView? chatMineTitle, chatMineSub, chatTheirTitle, chatTheirSub;
+
+    // Mode A views
+    private View? splitModeView, splitStatusDot;
+    private TextView? splitStatus;
+    private TextView? splitTheirChip, splitTheirReplayText, splitTheirMain, splitTheirSub, splitTheirBtnText;
+    private TextView? splitMineChip, splitMineReplayText, splitMineMain, splitMineSub, splitMineBtnText;
+    private View? splitTheirReplay, splitTheirContent, splitTheirBtn;
+    private View? splitMineReplay, splitMineContent, splitMineBtn;
+    private ImageView? splitTheirReplayIcon, splitMineReplayIcon;
 
     public static Intent CreateIntent(Context context) => new(context, typeof(FaceToFaceActivity));
 
@@ -89,8 +148,16 @@ public sealed class FaceToFaceActivity : AppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
-        BuildUi();
+        splitMode = GetSharedPreferences(PrefsName, FileCreationMode.Private)?.GetBoolean(KeySplitMode, false) ?? false;
+
+        SetContentView(Resource.Layout.activity_face_to_face);
+        BindViews();
+        WireEvents();
+        ApplyStaticVisuals();
+        ApplyMode();
         RenderLanguages();
+        RenderEmptyAndClear();
+        RenderSplitPanels();
         RenderStatus();
     }
 
@@ -111,9 +178,14 @@ public sealed class FaceToFaceActivity : AppCompatActivity
 
     protected override void OnPause()
     {
-        // Leaving mid-turn: what was said so far is still translated.
         EndHold();
         base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        StopPulse();
+        base.OnDestroy();
     }
 
     private int Dp(float value) => (int)Math.Round(value * Resources!.DisplayMetrics!.Density);
@@ -127,106 +199,127 @@ public sealed class FaceToFaceActivity : AppCompatActivity
         return d;
     }
 
-    private TextView Text(string text, float sp, int color, bool bold = false)
+    private static GradientDrawable AsymmetricBubble(int color, float outer, float tail, bool rightTail, int stroke = 0, int strokeColor = 0)
     {
-        var t = new TextView(this) { Text = text };
-        t.SetTextSize(Android.Util.ComplexUnitType.Sp, sp);
-        t.SetTextColor(new Color(color));
-        if (bold) t.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-        return t;
+        var d = new GradientDrawable();
+        d.SetColor(color);
+        d.SetCornerRadii(rightTail
+            ? [outer, outer, outer, outer, tail, tail, outer, outer]
+            : [outer, outer, outer, outer, outer, outer, tail, tail]);
+        if (stroke > 0) d.SetStroke(stroke, new Color(strokeColor));
+        return d;
     }
 
-    private void BuildUi()
+    private void BindViews()
     {
-        var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        root.SetBackgroundColor(new Color(ColorGround));
-        root.SetFitsSystemWindows(true);
+        topBar = FindViewById(Resource.Id.f2fTopBar);
+        backBtn = FindViewById<ImageButton>(Resource.Id.f2fBackBtn);
+        titleText = FindViewById<TextView>(Resource.Id.f2fTitle);
+        splitToggle = FindViewById(Resource.Id.f2fSplitToggle);
+        splitToggleIcon = FindViewById<ImageView>(Resource.Id.f2fSplitToggleIcon);
+        splitToggleText = FindViewById<TextView>(Resource.Id.f2fSplitToggleText);
+        clearBtn = FindViewById<ImageButton>(Resource.Id.f2fClearBtn);
+        modelHintCard = FindViewById(Resource.Id.f2fModelHintCard);
+        modelHint = FindViewById<TextView>(Resource.Id.f2fModelHint);
 
-        // Top bar
-        var top = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        top.SetGravity(GravityFlags.CenterVertical);
-        top.SetBackgroundColor(Color.White);
-        top.SetPadding(Dp(8), Dp(10), Dp(14), Dp(10));
-        var back = new ImageButton(this) { ContentDescription = L.T("返回") };
-        back.SetBackgroundColor(Color.Transparent);
-        back.SetImageResource(Resource.Drawable.ic_arrow_back);
-        back.Click += (_, _) => Finish();
-        top.AddView(back, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
-        var titles = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        titles.SetPadding(Dp(6), 0, 0, 0);
-        titles.AddView(Text(L.T("面对面翻译"), 18, ColorInk, bold: true));
-        titles.AddView(Text(L.T("按住说话，松开后手机把译文说出来"), 12, ColorMuted));
-        top.AddView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        root.AddView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        var rule = new View(this);
-        rule.SetBackgroundColor(new Color(ColorLine));
-        root.AddView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1)));
+        // Mode C
+        chatModeView = FindViewById(Resource.Id.f2fChatMode);
+        chatMinePill = FindViewById(Resource.Id.f2fChatMinePill);
+        chatMineRole = FindViewById<TextView>(Resource.Id.f2fChatMineRole);
+        chatMineLang = FindViewById<TextView>(Resource.Id.f2fChatMineLang);
+        chatTheirWrap = FindViewById(Resource.Id.f2fChatTheirWrap);
+        chatTheirRole = FindViewById<TextView>(Resource.Id.f2fChatTheirRole);
+        chatTheirLang = FindViewById<TextView>(Resource.Id.f2fChatTheirLang);
+        chatScroll = FindViewById<ScrollView>(Resource.Id.f2fChatScroll);
+        emptyCard = FindViewById(Resource.Id.f2fEmptyCard);
+        emptyIconWrap = FindViewById(Resource.Id.f2fEmptyIconWrap);
+        emptyTitle = FindViewById<TextView>(Resource.Id.f2fEmptyTitle);
+        emptySub = FindViewById<TextView>(Resource.Id.f2fEmptySub);
+        conversation = FindViewById<LinearLayout>(Resource.Id.f2fConversation);
+        chatStatusDot = FindViewById(Resource.Id.f2fChatStatusDot);
+        chatStatus = FindViewById<TextView>(Resource.Id.f2fChatStatus);
+        chatMineBtn = FindViewById(Resource.Id.f2fChatMineBtn);
+        chatMineHalo = FindViewById(Resource.Id.f2fChatMineHalo);
+        chatMineCore = FindViewById(Resource.Id.f2fChatMineCore);
+        chatMineTitle = FindViewById<TextView>(Resource.Id.f2fChatMineTitle);
+        chatMineSub = FindViewById<TextView>(Resource.Id.f2fChatMineSub);
+        chatTheirBtn = FindViewById(Resource.Id.f2fChatTheirBtn);
+        chatTheirHalo = FindViewById(Resource.Id.f2fChatTheirHalo);
+        chatTheirCore = FindViewById(Resource.Id.f2fChatTheirCore);
+        chatTheirTitle = FindViewById<TextView>(Resource.Id.f2fChatTheirTitle);
+        chatTheirSub = FindViewById<TextView>(Resource.Id.f2fChatTheirSub);
 
-        // Languages: mine, and theirs (tap to change)
-        var langs = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        langs.SetGravity(GravityFlags.CenterVertical);
-        langs.SetPadding(Dp(16), Dp(12), Dp(16), Dp(4));
-        var mineChip = Text(L.F("我：{0}", Languages.ChineseName(Mine)), 14, ColorPrimary, bold: true);
-        mineChip.Background = Round(ColorPrimarySoft, Dp(16));
-        mineChip.SetPadding(Dp(14), Dp(7), Dp(14), Dp(7));
-        langs.AddView(mineChip);
-        var arrow = Text("⇄", 16, ColorFaint);
-        arrow.SetPadding(Dp(10), 0, Dp(10), 0);
-        langs.AddView(arrow);
-        theirChip = Text("", 14, ColorTeal, bold: true);
-        theirChip.Background = Round(Color.White, Dp(16), Dp(1), ColorLine);
-        theirChip.SetPadding(Dp(14), Dp(7), Dp(14), Dp(7));
-        theirChip.Click += (_, _) => PickTheirLanguage();
-        langs.AddView(theirChip);
-        root.AddView(langs);
-        modelHint = Text("", 12, ColorWarnInk);
-        modelHint.SetPadding(Dp(18), Dp(4), Dp(18), 0);
-        root.AddView(modelHint);
+        // Mode A
+        splitModeView = FindViewById(Resource.Id.f2fSplitMode);
+        splitStatusDot = FindViewById(Resource.Id.f2fSplitStatusDot);
+        splitStatus = FindViewById<TextView>(Resource.Id.f2fSplitStatus);
+        splitTheirChip = FindViewById<TextView>(Resource.Id.f2fSplitTheirChip);
+        splitTheirReplay = FindViewById(Resource.Id.f2fSplitTheirReplay);
+        splitTheirReplayIcon = FindViewById<ImageView>(Resource.Id.f2fSplitTheirReplayIcon);
+        splitTheirReplayText = FindViewById<TextView>(Resource.Id.f2fSplitTheirReplayText);
+        splitTheirContent = FindViewById(Resource.Id.f2fSplitTheirContent);
+        splitTheirMain = FindViewById<TextView>(Resource.Id.f2fSplitTheirMain);
+        splitTheirSub = FindViewById<TextView>(Resource.Id.f2fSplitTheirSub);
+        splitTheirBtn = FindViewById(Resource.Id.f2fSplitTheirBtn);
+        splitTheirBtnText = FindViewById<TextView>(Resource.Id.f2fSplitTheirBtnText);
 
-        // The conversation
-        scroll = new ScrollView(this) { FillViewport = true };
-        var column = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        column.SetPadding(Dp(14), Dp(8), Dp(14), Dp(12));
-        emptyHint = Text(L.T("按住下面的按钮说话，松开后会译把译文用手机外放说出来。轮到对方时，把手机递过去，让对方按住右边的按钮说。\n\n点一下对话气泡可以再播一遍。"), 14, ColorMuted);
-        emptyHint.SetPadding(Dp(8), Dp(28), Dp(8), 0);
-        emptyHint.SetLineSpacing(Dp(3), 1f);
-        column.AddView(emptyHint);
-        conversation = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        column.AddView(conversation);
-        scroll.AddView(column);
-        root.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
-
-        // What is happening, and the two hold buttons
-        statusText = Text("", 13, ColorMuted);
-        statusText.Gravity = GravityFlags.Center;
-        statusText.SetPadding(Dp(16), Dp(6), Dp(16), Dp(6));
-        root.AddView(statusText, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        var buttons = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        buttons.SetPadding(Dp(14), Dp(4), Dp(14), Dp(16));
-        (mineBtn, mineTitle, mineSub) = HoldButton(true);
-        (theirBtn, theirTitle, theirSub) = HoldButton(false);
-        var left = new LinearLayout.LayoutParams(0, Dp(104), 1f) { RightMargin = Dp(6) };
-        var right = new LinearLayout.LayoutParams(0, Dp(104), 1f) { LeftMargin = Dp(6) };
-        buttons.AddView(mineBtn, left);
-        buttons.AddView(theirBtn, right);
-        root.AddView(buttons);
-
-        SetContentView(root);
+        splitMineChip = FindViewById<TextView>(Resource.Id.f2fSplitMineChip);
+        splitMineReplay = FindViewById(Resource.Id.f2fSplitMineReplay);
+        splitMineReplayIcon = FindViewById<ImageView>(Resource.Id.f2fSplitMineReplayIcon);
+        splitMineReplayText = FindViewById<TextView>(Resource.Id.f2fSplitMineReplayText);
+        splitMineContent = FindViewById(Resource.Id.f2fSplitMineContent);
+        splitMineMain = FindViewById<TextView>(Resource.Id.f2fSplitMineMain);
+        splitMineSub = FindViewById<TextView>(Resource.Id.f2fSplitMineSub);
+        splitMineBtn = FindViewById(Resource.Id.f2fSplitMineBtn);
+        splitMineBtnText = FindViewById<TextView>(Resource.Id.f2fSplitMineBtnText);
     }
 
-    private (LinearLayout, TextView, TextView) HoldButton(bool mine)
+    private void ApplyStaticVisuals()
     {
-        var b = new LinearLayout(this) { Orientation = Orientation.Vertical, Clickable = true, Focusable = true };
-        b.SetGravity(GravityFlags.Center);
-        b.Background = Round(mine ? ColorPrimary : ColorTeal, Dp(20));
-        var title = Text("", 18, Color.White, bold: true);
-        title.Gravity = GravityFlags.Center;
-        var sub = Text("", 12, Color.Argb(0xDD, 0xFF, 0xFF, 0xFF));
-        sub.Gravity = GravityFlags.Center;
-        sub.SetPadding(0, Dp(4), 0, 0);
-        b.AddView(title);
-        b.AddView(sub);
-        b.Touch += (_, e) =>
+        backBtn!.ContentDescription = L.T("返回");
+        clearBtn!.ContentDescription = L.T("清空对话");
+        titleText!.Text = L.T("面对面翻译");
+
+        chatMineRole!.Text = L.T("我的语言");
+        chatTheirRole!.Text = L.T("对方语言");
+        emptyTitle!.Text = L.T("按住下方麦克风开始对话");
+        emptySub!.Text = L.T("松开后手机自动外放译文，点击任意对话气泡可再播一遍；放桌上聊时可点右上角切换面对面分屏。");
+
+        chatMinePill!.Background = Round(Color.Rgb(0xF5, 0xF6, 0xFE), Dp(11));
+        chatTheirWrap!.Background = Round(Color.Rgb(0xEF, 0xFB, 0xF6), Dp(11));
+        emptyIconWrap!.Background = Round(ColorPrimarySoft, Dp(16));
+
+        splitTheirChip!.Background = Round(ColorGreenChip, Dp(18));
+        splitMineChip!.Background = Round(ColorPrimarySoft, Dp(18));
+        splitTheirReplay!.Background = Round(Color.White, Dp(18), Dp(1), ColorLine);
+        splitMineReplay!.Background = Round(Color.White, Dp(18), Dp(1), ColorLine);
+        splitTheirReplayIcon!.SetColorFilter(new Color(ColorGreenInk));
+        splitMineReplayIcon!.SetColorFilter(new Color(ColorPrimary));
+    }
+
+    private void WireEvents()
+    {
+        backBtn!.Click += (_, _) => Finish();
+        clearBtn!.Click += (_, _) => ClearConversation();
+        splitToggle!.Click += (_, _) => ToggleSplitMode();
+
+        chatTheirWrap!.Click += (_, _) => PickTheirLanguage();
+        splitTheirChip!.Click += (_, _) => PickTheirLanguage();
+
+        WireHoldTouch(chatMineBtn!, mine: true);
+        WireHoldTouch(chatTheirBtn!, mine: false);
+        WireHoldTouch(splitMineBtn!, mine: true);
+        WireHoldTouch(splitTheirBtn!, mine: false);
+
+        splitTheirReplay!.Click += (_, _) => ReplayLatestForSide(forTheirHalf: true);
+        splitTheirContent!.Click += (_, _) => ReplayLatestForSide(forTheirHalf: true);
+        splitMineReplay!.Click += (_, _) => ReplayLatestForSide(forTheirHalf: false);
+        splitMineContent!.Click += (_, _) => ReplayLatestForSide(forTheirHalf: false);
+    }
+
+    private void WireHoldTouch(View button, bool mine)
+    {
+        button.Touch += (_, e) =>
         {
             switch (e.Event?.ActionMasked)
             {
@@ -240,38 +333,109 @@ public sealed class FaceToFaceActivity : AppCompatActivity
             }
             e.Handled = true;
         };
-        return (b, title, sub);
+    }
+
+    private void ToggleSplitMode()
+    {
+        if (held) EndHold();
+        splitMode = !splitMode;
+        GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutBoolean(KeySplitMode, splitMode)?.Apply();
+        ApplyMode();
+        RenderSplitPanels();
+        if (!splitMode && turns.Count > 0)
+            chatScroll?.Post(() => chatScroll.FullScroll(FocusSearchDirection.Down));
+    }
+
+    private void ApplyMode()
+    {
+        chatModeView!.Visibility = splitMode ? ViewStates.Gone : ViewStates.Visible;
+        splitModeView!.Visibility = splitMode ? ViewStates.Visible : ViewStates.Gone;
+
+        topBar!.SetBackgroundColor(splitMode ? Color.White : new Color(ColorGround));
+        splitToggle!.Background = splitMode
+            ? Round(ColorPrimary, Dp(18))
+            : Round(ColorPrimarySoft, Dp(18));
+        splitToggleText!.Text = splitMode ? L.T("分屏 · 已开启") : L.T("分屏");
+        splitToggleText.SetTextColor(splitMode ? Color.White : new Color(ColorPrimary));
+        splitToggleIcon!.SetColorFilter(splitMode ? Color.White : new Color(ColorPrimary));
+    }
+
+    private void ClearConversation()
+    {
+        if (turns.Count == 0) return;
+        turns.Clear();
+        conversation!.RemoveAllViews();
+        RenderEmptyAndClear();
+        RenderSplitPanels();
+    }
+
+    private void RenderEmptyAndClear()
+    {
+        var hasTurns = turns.Count > 0;
+        emptyCard!.Visibility = hasTurns ? ViewStates.Gone : ViewStates.Visible;
+        clearBtn!.Enabled = hasTurns;
+        clearBtn.Alpha = hasTurns ? 1f : 0.32f;
     }
 
     private void RenderLanguages()
     {
+        var mine = Mine;
         var theirs = Theirs;
-        theirChip!.Text = L.F("对方：{0}", Languages.TargetName(theirs)) + "  ▾";
-        mineTitle!.Text = L.T("我说");
-        mineSub!.Text = L.F("按住说{0}", Languages.ChineseName(Mine));
-        theirTitle!.Text = Languages.TargetName(theirs);
-        theirSub!.Text = HoldToTalk.GetValueOrDefault(theirs, "Hold to talk");
+        var mineName = Languages.ChineseName(mine);
+        var theirName = Languages.TargetName(theirs);
+        var theirHold = HoldToTalk.GetValueOrDefault(theirs, "Hold to talk");
+
+        // Mode C
+        chatMineLang!.Text = mineName;
+        chatTheirLang!.Text = theirName + " ▾";
+        chatMineTitle!.Text = L.T("我说");
+        chatMineSub!.Text = L.F("按住说{0}", mineName);
+        chatTheirTitle!.Text = theirName;
+        chatTheirSub!.Text = theirHold;
+        chatMineBtn!.ContentDescription = L.F("按住说{0}", mineName);
+        chatTheirBtn!.ContentDescription = $"{theirName}, {theirHold}";
+
+        // Mode A
+        splitMineChip!.Text = L.F("我 · {0}", mineName);
+        splitTheirChip!.Text = theirName + " ▾";
+        splitMineReplayText!.Text = L.T("再播一遍");
+        splitTheirReplayText!.Text = ReplayLabel.GetValueOrDefault(theirs, "Replay");
+        splitMineBtnText!.Text = L.F("按住说{0}", mineName);
+        splitTheirBtnText!.Text = $"{theirHold} · {theirName}";
+        splitMineBtn!.ContentDescription = L.F("按住说{0}", mineName);
+        splitTheirBtn!.ContentDescription = $"{theirHold}, {theirName}";
+
         // SenseVoice hears five languages; the other person's may need Whisper.
         var hears = Model.Settings.UseRemoteAsr || AsrModels.IsWhisper(Model.ActiveAsrModel)
             || Languages.Source.Any(l => Languages.SameLanguage(l.Code, theirs));
         modelHint!.Text = hears ? "" : L.F("当前识别模型听不懂{0}：对方说话前，在「设置 › 语音识别模型」里换成 Whisper", Languages.ChineseName(theirs));
-        modelHint.Visibility = hears ? ViewStates.Gone : ViewStates.Visible;
+        modelHintCard!.Visibility = hears ? ViewStates.Gone : ViewStates.Visible;
+
+        RenderSplitPanels();
     }
 
     private void PickTheirLanguage()
     {
         var mine = Mine;
+        var current = Theirs;
         var choices = Languages.Target.Where(l => !Languages.SameLanguage(l.Code, mine)).ToList();
-        var menu = new PopupMenu(this, theirChip);
-        for (var i = 0; i < choices.Count; i++) menu.Menu!.Add(0, i, i, choices[i].Name);
-        menu.MenuItemClick += (_, e) =>
-        {
-            var pick = choices[e.Item!.ItemId];
-            Model.Settings.SpeakTarget = pick.Code;
-            Model.Settings.Save();
-            RenderLanguages();
-        };
-        menu.Show();
+        var names = choices.Select(c => c.Name).ToArray();
+        var selectedIndex = choices.FindIndex(c => Languages.SameLanguage(c.Code, current));
+
+        new AlertDialog.Builder(this)
+            .SetTitle(L.T("选择对方语言"))!
+            .SetSingleChoiceItems(names, selectedIndex, (sender, e) =>
+            {
+                if (e.Which >= 0 && e.Which < choices.Count)
+                {
+                    Model.Settings.SpeakTarget = choices[e.Which].Code;
+                    Model.Settings.Save();
+                    RenderLanguages();
+                }
+                (sender as IDialogInterface)?.Dismiss();
+            })!
+            .SetNegativeButton(L.T("取消"), (_, _) => { })!
+            .Show();
     }
 
     private void BeginHold(bool mine)
@@ -288,10 +452,30 @@ public sealed class FaceToFaceActivity : AppCompatActivity
             return;
         }
         if (Model.Speak is { Status: not SpeakEngine.State.Idle }) return;
+
         held = true;
         turnIsMine = mine;
-        (mine ? mineBtn : theirBtn)!.Background = Round(mine ? ColorPrimaryDark : ColorTealDark, Dp(20));
-        (mine ? mineBtn : theirBtn)!.PerformHapticFeedback(FeedbackConstants.VirtualKey);
+
+        // Tactile press state across both modes
+        if (mine)
+        {
+            chatMineCore!.SetBackgroundResource(Resource.Drawable.bg_f2f_mic_core_mine_pressed);
+            chatMineCore.ScaleX = chatMineCore.ScaleY = 0.94f;
+            splitMineBtn!.SetBackgroundResource(Resource.Drawable.bg_f2f_pill_mine_pressed);
+            splitMineBtn.ScaleX = splitMineBtn.ScaleY = 0.98f;
+            StartPulse(chatMineHalo!);
+        }
+        else
+        {
+            chatTheirCore!.SetBackgroundResource(Resource.Drawable.bg_f2f_mic_core_their_pressed);
+            chatTheirCore.ScaleX = chatTheirCore.ScaleY = 0.94f;
+            splitTheirBtn!.SetBackgroundResource(Resource.Drawable.bg_f2f_pill_their_pressed);
+            splitTheirBtn.ScaleX = splitTheirBtn.ScaleY = 0.98f;
+            StartPulse(chatTheirHalo!);
+        }
+
+        (splitMode ? (mine ? splitMineBtn : splitTheirBtn) : (mine ? chatMineBtn : chatTheirBtn))!
+            .PerformHapticFeedback(FeedbackConstants.VirtualKey);
         _ = PressWhenReady(mine);
         RenderStatus();
     }
@@ -306,7 +490,7 @@ public sealed class FaceToFaceActivity : AppCompatActivity
                 EndHold();
                 return;
             }
-            statusText!.Text = L.T("正在加载识别模型…");
+            SetStatusDisplay(ColorPrimary, L.T("正在加载识别模型…"));
             if (!await Model.EnsureEnginesAsync())
             {
                 EndHold();
@@ -322,55 +506,266 @@ public sealed class FaceToFaceActivity : AppCompatActivity
     {
         if (!held) return;
         held = false;
-        mineBtn!.Background = Round(ColorPrimary, Dp(20));
-        theirBtn!.Background = Round(ColorTeal, Dp(20));
+        StopPulse();
+
+        chatMineCore!.SetBackgroundResource(Resource.Drawable.bg_f2f_mic_core_mine);
+        chatTheirCore!.SetBackgroundResource(Resource.Drawable.bg_f2f_mic_core_their);
+        chatMineCore.ScaleX = chatMineCore.ScaleY = 1f;
+        chatTheirCore.ScaleX = chatTheirCore.ScaleY = 1f;
+
+        splitMineBtn!.SetBackgroundResource(Resource.Drawable.bg_f2f_pill_mine);
+        splitTheirBtn!.SetBackgroundResource(Resource.Drawable.bg_f2f_pill_their);
+        splitMineBtn.ScaleX = splitMineBtn.ScaleY = 1f;
+        splitTheirBtn.ScaleX = splitTheirBtn.ScaleY = 1f;
+
         Model.Speak?.Release();
         RenderStatus();
     }
 
+    private void StartPulse(View halo)
+    {
+        StopPulse();
+        if (!ValueAnimator.AreAnimatorsEnabled()) return;
+        pulsedHalo = halo;
+        var sx = ObjectAnimator.OfFloat(halo, "scaleX", 1f, 1.15f)!;
+        var sy = ObjectAnimator.OfFloat(halo, "scaleY", 1f, 1.15f)!;
+        var a = ObjectAnimator.OfFloat(halo, "alpha", 1f, 0.45f)!;
+        foreach (var anim in new[] { sx, sy, a })
+        {
+            anim.RepeatCount = ValueAnimator.Infinite;
+            anim.RepeatMode = ValueAnimatorRepeatMode.Reverse;
+            anim.SetDuration(650);
+            anim.SetInterpolator(new AccelerateDecelerateInterpolator());
+        }
+        pulseAnim = new AnimatorSet();
+        pulseAnim.PlayTogether(sx, sy, a);
+        pulseAnim.Start();
+    }
+
+    private void StopPulse()
+    {
+        pulseAnim?.Cancel();
+        pulseAnim = null;
+        if (pulsedHalo != null)
+        {
+            pulsedHalo.ScaleX = 1f;
+            pulsedHalo.ScaleY = 1f;
+            pulsedHalo.Alpha = 1f;
+            pulsedHalo = null;
+        }
+    }
+
+    private void SetStatusDisplay(int dotColor, string message, bool emphasize = false)
+    {
+        var dot = Round(dotColor, Dp(4));
+        chatStatusDot!.Background = dot;
+        splitStatusDot!.Background = Round(dotColor, Dp(4));
+
+        chatStatus!.Text = message;
+        chatStatus.SetTextColor(new Color(emphasize ? dotColor : ColorMuted));
+        splitStatus!.Text = message;
+        splitStatus.SetTextColor(new Color(emphasize ? dotColor : ColorPrimary));
+    }
+
     private void RenderStatus()
     {
-        if (statusText == null || IsFinishing || IsDestroyed) return;
+        if (chatStatus == null || IsFinishing || IsDestroyed) return;
         var state = Model.Speak?.Status ?? SpeakEngine.State.Idle;
-        statusText.Text = state switch
+        switch (state)
         {
-            SpeakEngine.State.Recording => turnIsMine ? L.T("正在听你说…松开就翻译") : L.T("正在听对方说…松开就翻译"),
-            SpeakEngine.State.Working => L.T("正在翻译…"),
-            SpeakEngine.State.Speaking => L.T("正在播报译文…"),
-            _ => held ? L.T("正在准备…") : "",
-        };
+            case SpeakEngine.State.Recording:
+                SetStatusDisplay(
+                    turnIsMine ? ColorPrimary : ColorGreen,
+                    turnIsMine ? L.T("正在听你说…松开就翻译") : L.T("正在听对方说…松开就翻译"),
+                    emphasize: true);
+                break;
+            case SpeakEngine.State.Working:
+                SetStatusDisplay(ColorWarn, L.T("正在翻译…"), emphasize: true);
+                break;
+            case SpeakEngine.State.Speaking:
+                SetStatusDisplay(ColorPrimary, L.T("正在播报译文…"), emphasize: true);
+                break;
+            default:
+                if (held)
+                {
+                    SetStatusDisplay(turnIsMine ? ColorPrimary : ColorGreen, L.T("正在准备…"), emphasize: true);
+                }
+                else
+                {
+                    chatStatusDot!.Background = Round(ColorGreen, Dp(4));
+                    chatStatus.Text = L.T("已就绪 · 按住说话，松开自动外放译文");
+                    chatStatus.SetTextColor(new Color(ColorMuted));
+
+                    splitStatusDot!.Background = Round(ColorPrimary, Dp(4));
+                    splitStatus!.Text = L.T("松开即可播报译文 · 点击文案重播");
+                    splitStatus.SetTextColor(new Color(ColorPrimary));
+                }
+                break;
+        }
+
         var busy = state is SpeakEngine.State.Working or SpeakEngine.State.Speaking;
-        mineBtn!.Alpha = theirBtn!.Alpha = busy ? 0.55f : 1f;
+        var alpha = busy ? 0.55f : 1f;
+        chatMineBtn!.Alpha = chatTheirBtn!.Alpha = alpha;
+        splitMineBtn!.Alpha = splitTheirBtn!.Alpha = alpha;
     }
 
     private void OnSpoke(string src, string srcLang, string dst, string dstLang)
     {
         if (conversation == null || IsFinishing || IsDestroyed) return;
-        emptyHint!.Visibility = ViewStates.Gone;
-        var mine = turnIsMine;
-        var bubble = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        bubble.Background = Round(mine ? ColorPrimarySoft : Color.White, Dp(14), mine ? 0 : Dp(1), ColorLine);
-        bubble.SetPadding(Dp(14), Dp(10), Dp(14), Dp(10));
-        var said = Text(dst, 17, ColorInk);
-        said.SetLineSpacing(Dp(2), 1f);
-        bubble.AddView(said);
-        var heard = Text(src, 13, ColorMuted);
-        heard.SetPadding(0, Dp(4), 0, 0);
-        bubble.AddView(heard);
-        // Again, for whoever missed it.
-        bubble.Click += (_, _) =>
+        var turn = new Turn(turnIsMine, src, srcLang, dst, dstLang);
+        turns.Add(turn);
+        AddChatCard(turn);
+        RenderEmptyAndClear();
+        RenderSplitPanels();
+        if (!splitMode)
+            chatScroll!.Post(() => chatScroll.FullScroll(FocusSearchDirection.Down));
+    }
+
+    private void AddChatCard(Turn turn)
+    {
+        var mine = turn.IsMine;
+        var card = new LinearLayout(this)
         {
-            if (Model.Speak is { Status: SpeakEngine.State.Idle } speak) _ = speak.SayIntoRoom(dst, dstLang);
+            Orientation = Orientation.Vertical,
+            Clickable = true,
+            Focusable = true,
+            Elevation = Dp(1),
         };
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        card.Background = AsymmetricBubble(
+            mine ? ColorPrimaryBubble : Color.White,
+            Dp(20),
+            Dp(6),
+            rightTail: mine,
+            stroke: Dp(1),
+            strokeColor: mine ? ColorPrimaryBubbleStroke : ColorLine);
+        card.SetPadding(Dp(15), Dp(12), Dp(15), Dp(12));
+
+        // Card header: direction pill + circular replay icon button
+        var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        header.SetGravity(GravityFlags.CenterVertical);
+
+        var badgeText = mine
+            ? L.F("我说 · 译为 {0}", Languages.TargetName(turn.DstLang))
+            : L.F("对方 · 译为 {0}", Languages.ChineseName(turn.DstLang));
+        var badge = new TextView(this) { Text = badgeText };
+        badge.SetTextSize(Android.Util.ComplexUnitType.Sp, 11);
+        badge.SetTextColor(new Color(mine ? ColorPrimary : ColorGreenInk));
+        badge.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        badge.Background = Round(mine ? Color.Argb(0x20, 0x4F, 0x5B, 0xD5) : ColorGreenSoft, Dp(12));
+        badge.SetPadding(Dp(9), Dp(3), Dp(9), Dp(3));
+        header.AddView(badge);
+
+        var spacer = new View(this);
+        header.AddView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        var playWrap = new FrameLayout(this)
         {
-            TopMargin = Dp(10),
-            Gravity = mine ? GravityFlags.End : GravityFlags.Start,
-            LeftMargin = mine ? Dp(48) : 0,
-            RightMargin = mine ? 0 : Dp(48),
+            Clickable = true,
+            Focusable = true,
+            ContentDescription = L.T("再播一遍"),
         };
-        conversation.AddView(bubble, lp);
-        scroll!.Post(() => scroll.FullScroll(FocusSearchDirection.Down));
+        playWrap.Background = Round(Color.White, Dp(15), Dp(1), ColorLine);
+        var playIcon = new ImageView(this) { ImportantForAccessibility = ImportantForAccessibility.No };
+        playIcon.SetImageResource(Resource.Drawable.ic_f2f_volume);
+        playIcon.SetColorFilter(new Color(mine ? ColorPrimary : ColorGreenInk));
+        playWrap.AddView(playIcon, new FrameLayout.LayoutParams(Dp(15), Dp(15), GravityFlags.Center));
+        playWrap.Click += (_, _) => Replay(turn);
+        header.AddView(playWrap, new LinearLayout.LayoutParams(Dp(30), Dp(30)));
+        card.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
+        // Primary translation text
+        var dstView = new TextView(this) { Text = turn.Dst };
+        dstView.SetTextSize(Android.Util.ComplexUnitType.Sp, 17);
+        dstView.SetTextColor(new Color(ColorInk));
+        dstView.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+        dstView.SetLineSpacing(Dp(3), 1f);
+        dstView.SetPadding(0, Dp(8), 0, Dp(8));
+        card.AddView(dstView);
+
+        // Subtle divider + original text
+        var divider = new View(this);
+        divider.SetBackgroundColor(new Color(Color.Argb(0x14, 0x1E, 0x22, 0x35)));
+        card.AddView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1)));
+
+        var srcView = new TextView(this) { Text = turn.Src };
+        srcView.SetTextSize(Android.Util.ComplexUnitType.Sp, 13);
+        srcView.SetTextColor(new Color(ColorMuted));
+        srcView.SetLineSpacing(Dp(2), 1f);
+        srcView.SetPadding(0, Dp(7), 0, 0);
+        card.AddView(srcView);
+
+        card.Click += (_, _) => Replay(turn);
+
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = Dp(11),
+            MarginStart = mine ? Dp(36) : 0,
+            MarginEnd = mine ? 0 : Dp(36),
+        };
+        conversation!.AddView(card, lp);
+    }
+
+    private void RenderSplitPanels()
+    {
+        if (splitTheirMain == null || splitMineMain == null) return;
+        // Top half (facing other person): latest turn spoken by ME (translated into their language)
+        var forThem = turns.LastOrDefault(t => t.IsMine);
+        if (forThem != null)
+        {
+            splitTheirMain.Text = forThem.Dst;
+            splitTheirMain.SetTextColor(new Color(ColorInk));
+            splitTheirMain.SetTextSize(Android.Util.ComplexUnitType.Sp, 22);
+            splitTheirMain.Gravity = GravityFlags.Start;
+            splitTheirSub!.Text = forThem.Src;
+            splitTheirSub.Gravity = GravityFlags.Start;
+            splitTheirReplay!.Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            var theirs = Theirs;
+            splitTheirMain.Text = Languages.TargetName(theirs);
+            splitTheirMain.SetTextColor(new Color(ColorGreenInk));
+            splitTheirMain.SetTextSize(Android.Util.ComplexUnitType.Sp, 17);
+            splitTheirMain.Gravity = GravityFlags.CenterHorizontal;
+            splitTheirSub!.Text = ReadyPrompt.GetValueOrDefault(theirs, "Hold the green button below to speak");
+            splitTheirSub.Gravity = GravityFlags.CenterHorizontal;
+            splitTheirReplay!.Visibility = ViewStates.Invisible;
+        }
+
+        // Bottom half (facing me): latest turn spoken by THEM (translated into my language)
+        var forMe = turns.LastOrDefault(t => !t.IsMine);
+        if (forMe != null)
+        {
+            splitMineMain.Text = forMe.Dst;
+            splitMineMain.SetTextColor(new Color(ColorInk));
+            splitMineMain.SetTextSize(Android.Util.ComplexUnitType.Sp, 22);
+            splitMineMain.Gravity = GravityFlags.Start;
+            splitMineSub!.Text = forMe.Src;
+            splitMineSub.Gravity = GravityFlags.Start;
+            splitMineReplay!.Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            splitMineMain.Text = L.F("准备就绪 · {0}", Languages.ChineseName(Mine));
+            splitMineMain.SetTextColor(new Color(ColorPrimary));
+            splitMineMain.SetTextSize(Android.Util.ComplexUnitType.Sp, 17);
+            splitMineMain.Gravity = GravityFlags.CenterHorizontal;
+            splitMineSub!.Text = L.T("按住下方按钮说话，松开后自动播报译文");
+            splitMineSub.Gravity = GravityFlags.CenterHorizontal;
+            splitMineReplay!.Visibility = ViewStates.Invisible;
+        }
+    }
+
+    private void ReplayLatestForSide(bool forTheirHalf)
+    {
+        var turn = turns.LastOrDefault(t => forTheirHalf ? t.IsMine : !t.IsMine);
+        if (turn != null) Replay(turn);
+    }
+
+    private void Replay(Turn turn)
+    {
+        if (Model.Speak is { Status: SpeakEngine.State.Idle } speak)
+            _ = speak.SayIntoRoom(turn.Dst, turn.DstLang);
     }
 
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, [GeneratedEnum] Permission[] grantResults)

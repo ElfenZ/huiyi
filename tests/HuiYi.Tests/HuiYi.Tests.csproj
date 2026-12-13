@@ -33,6 +33,14 @@
     <ProjectReference Include="..\..\src\HuiYi.Core\HuiYi.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The command-line parser, compiled in so it is tested without referencing an executable. -->
+    <Compile Include="..\..\src\HuiYi.CommandLine\AppLauncher.cs" Link="AppLauncher.cs" />
+    <Compile Include="..\..\src\HuiYi.CommandLine\CliArgs.cs" Link="CliArgs.cs" />
+    <Compile Include="..\..\src\HuiYi.CommandLine\CliRequests.cs" Link="CliRequests.cs" />
+    <Compile Include="..\..\src\HuiYi.CommandLine\ExitException.cs" Link="ExitException.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(HuiYiPlatform)' == 'windows'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
   </ItemGroup>

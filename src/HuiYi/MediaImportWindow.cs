@@ -270,6 +270,15 @@ public sealed class MediaImportWindow : Window
             }
         }
         catch (OperationCanceledException) { UiText.Set(status, "Text", () => L.T("已取消导入")); }
+        catch (ModelsNotReadyException)
+        {
+            UiText.Set(status, "Text", () => L.T("导入失败") + " · " + L.T("请先完成识别模型下载"));
+        }
+        catch (MediaImportException known)
+        {
+            Log.Debug($"import: failed {known.Failure}");
+            UiText.Set(status, "Text", () => L.T("导入失败") + " · " + known.Localized);
+        }
         catch (Exception error)
         {
             Log.Debug($"import: failed {error.GetType().Name}");
@@ -278,8 +287,6 @@ public sealed class MediaImportWindow : Window
         }
         finally
         {
-            try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
-            if (directory != null) { try { Directory.Delete(directory, true); } catch { } }
             cancellation.Dispose(); cancellation = null;
             saving = false;
             var retry = ImportedId == null;

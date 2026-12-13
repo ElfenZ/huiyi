@@ -10,7 +10,7 @@ namespace HuiYi.Mac;
 /// The Mac app's model: the Windows AppModel (src/HuiYi/AppModel.cs) with the Mac's audio, archive
 /// and languages. Kept close to it, member for member, so a change there is easy to bring here.
 /// Engines raise events on worker threads; every handler here hops to the UI thread first.
-public sealed class MacAppModel
+public sealed partial class MacAppModel
 {
     public AppSettings Settings { get; } = AppSettings.Load();
     public SessionStore Store { get; } = new();

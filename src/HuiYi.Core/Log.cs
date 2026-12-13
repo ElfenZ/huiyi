@@ -21,9 +21,12 @@ public static class Log
 {
     private static readonly object Gate = new();
     public static Action<string>? Echo;
+    /// Set by the command-line tool: it only reads the data folder, so it neither echoes nor writes the app's debug log.
+    public static bool Disabled { get; set; }
 
     public static void Debug(string message)
     {
+        if (Disabled) return;
         var line = $"{DateTime.Now:HH:mm:ss.fff} {message}";
         Echo?.Invoke(line);
         lock (Gate)

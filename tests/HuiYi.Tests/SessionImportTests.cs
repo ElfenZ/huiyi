@@ -41,7 +41,8 @@ public sealed class SessionImportTests : IDisposable
     [InlineData("javascript:alert(1)")]
     public async Task LinkImportRejectsNonWebInputBeforeStartingTools(string input)
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => HuiYi.Speech.VideoDownload.Download(input, root, CancellationToken.None));
+        await Assert.ThrowsAsync<HuiYi.Speech.MediaImportException>(
+            () => HuiYi.Speech.VideoDownload.Download(input, root, CancellationToken.None));
         Assert.False(Directory.Exists(root));
     }
 

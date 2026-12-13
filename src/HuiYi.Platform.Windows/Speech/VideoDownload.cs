@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Security.Cryptography;
-using HuiYi.Localization;
 
 namespace HuiYi.Speech;
 
@@ -15,9 +14,9 @@ public static class VideoDownload
     {
         token.ThrowIfCancellationRequested();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new ArgumentException(L.T("请输入有效的视频链接"));
+            throw new MediaImportException(MediaFailure.InvalidLink);
         if (Find("ffmpeg.exe") == null)
-            throw new InvalidOperationException(L.T("请先安装 FFmpeg 并将其加入 PATH，再导入视频链接"));
+            throw new MediaImportException(MediaFailure.FfmpegMissing);
         var executable = Find("yt-dlp.exe") ?? await Install(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(directory);
@@ -26,7 +25,7 @@ public static class VideoDownload
             result = await Run(executable, url, directory, direct: true, token).ConfigureAwait(false);
         var output = Path.Combine(directory, "media.wav");
         if (result.Code != 0 || !File.Exists(output))
-            throw new InvalidOperationException(FailureMessage(result.Error));
+            throw VideoLinkErrors.Failure(result.Error);
         var title = uri.Host;
         try { title = System.Text.Json.JsonSerializer.Deserialize<string>(result.Output.Trim()) ?? title; }
         catch (System.Text.Json.JsonException) { }
@@ -56,7 +55,7 @@ public static class VideoDownload
         foreach (var argument in new[] { "--ignore-config", "--no-playlist", "--no-progress", "--no-warnings", "--quiet",
             "--no-cache-dir", "--encoding", "utf-8", "--format", "bestaudio/best", "--extract-audio", "--audio-format", "wav",
             "--output", Path.Combine(directory, "media.%(ext)s"), "--print", "after_move:%(title)j", "--", url }) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException(L.T("视频下载失败，请检查链接或网络"));
+        using var process = Process.Start(start) ?? throw new MediaImportException(MediaFailure.Download);
         using var registration = token.Register(() =>
         {
             try { process.Kill(entireProcessTree: true); }

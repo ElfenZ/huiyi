@@ -301,37 +301,45 @@ public sealed partial class SessionStore
     }
 
     /// Toggles completion state on a meeting's action item (syncing both Todos and todo-style Sections) and saves immediately.
+    /// The item becomes done unless some copy of it already is; returns whether it is done now (false when not found).
     public bool ToggleTodoDone(string id, string text, string? owner, string? due)
     {
-        var nowDone = false;
-        var changed = false;
-        bool Matches(NoteItem item) =>
-            string.Equals(item.Text?.Trim(), text.Trim(), StringComparison.Ordinal)
-            && string.Equals(item.Owner?.Trim() ?? "", owner?.Trim() ?? "", StringComparison.Ordinal)
-            && string.Equals(item.Due?.Trim() ?? "", due?.Trim() ?? "", StringComparison.Ordinal);
+        var key = TodoCenter.ItemKey(text, owner, due);
+        var anyDone = Get(id)?.Notes is { } notes && TodoCopies(notes, key).Any(t => t.Done == true);
+        return SetTodoDone(id, text, owner, due, !anyDone) && !anyDone;
+    }
 
+    /// Marks every copy of a meeting's action item (in Todos and in todo-style Sections, matched by TodoCenter.ItemKey)
+    /// done or not done, and saves at once when something changed. False when the meeting has no such item. Setting
+    /// the state it already has changes nothing.
+    public bool SetTodoDone(string id, string text, string? owner, string? due, bool done)
+    {
+        var key = TodoCenter.ItemKey(text, owner, due);
+        var found = false;
+        var changed = false;
         Mutate(id, s =>
         {
             if (s.Notes == null) return;
-            var targets = new List<NoteItem>();
-            foreach (var t in s.Notes.Todos)
-                if (Matches(t)) targets.Add(t);
-            if (s.Notes.Sections != null)
+            foreach (var t in TodoCopies(s.Notes, key))
             {
-                foreach (var sec in s.Notes.Sections)
-                {
-                    if (!TodoCenter.IsTodoSection(sec)) continue;
-                    foreach (var t in sec.Items)
-                        if (Matches(t)) targets.Add(t);
-                }
+                found = true;
+                if ((t.Done == true) == done) continue;
+                t.Done = done ? true : null;
+                changed = true;
             }
-            if (targets.Count == 0) return;
-            nowDone = !targets.Any(t => t.Done == true);
-            foreach (var t in targets) t.Done = nowDone ? true : null;
-            changed = true;
         });
         if (changed) SaveNow(id);
-        return nowDone;
+        return found;
+    }
+
+    /// Every object in the notes that is a copy of the action item with `key`; one object may be listed twice when
+    /// Todos and the todos section are the same list.
+    private static IEnumerable<NoteItem> TodoCopies(MeetingNotes notes, string key)
+    {
+        var all = notes.Todos.AsEnumerable();
+        if (notes.Sections != null)
+            all = all.Concat(notes.Sections.Where(TodoCenter.IsTodoSection).SelectMany(sec => sec.Items));
+        return all.Where(t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due) == key).ToList();
     }
 
     /// Returns the local directory path for meeting `id` (for resolving attached snapshots or local recordings).

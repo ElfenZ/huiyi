@@ -1544,7 +1544,7 @@ public sealed partial class SettingsWindow : Window
         DockPanel.SetDock(updateBtn, Dock.Right);
         RenderUpdates();
         var about = Panel(Overline(L.T("版本与更新")), new DockPanel { Children = { updateBtn, versionText } }, updateText, github);
-        return Pages(language, startup, data, about,
+        return Pages(language, startup, BuildCli(), data, about,
             new TextBlock { Classes = { "helper" }, Margin = new Thickness(2, 0, 0, 0), Text = L.T("语音识别与发言人区分都在本机完成。开源组件与许可见安装目录里的 NOTICE。") });
     }
 

@@ -27,6 +27,10 @@ Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 & $dotnet publish "$root\src\HuiYi\HuiYi.csproj" -c $Configuration -r win-x64 --self-contained true `
     -p:PublishReadyToRun=true -p:DebugType=none -o $out -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
+# The command-line tool: cli\huiyi.exe beside the app (Settings puts that folder on the user's PATH).
+& $dotnet publish "$root\src\HuiYi.CommandLine\HuiYi.CommandLine.csproj" -c $Configuration -r win-x64 --self-contained true `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -p:DebugType=none -o "$out\cli" -nologo -v q
+if ($LASTEXITCODE -ne 0) { throw "cli publish failed" }
 Copy-Item "$root\LICENSE", "$root\NOTICE" $out
 
 New-Item -ItemType Directory -Force $releases | Out-Null

@@ -54,6 +54,12 @@ for arch in "${arches[@]}"; do
   dotnet publish "$root/src/HuiYi.Mac" -c Release -r "osx-$arch" --self-contained true \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false \
     -p:Version="$version" -p:DebugType=none -o "$pub" -v q --nologo >/dev/null
+  # The command-line tool, single-file and compressed, beside HuiYi: Contents/MacOS/huiyi-cli (Settings links
+  # /usr/local/bin/huiyi to it). Named huiyi-cli because a case-insensitive disk can't hold HuiYi and huiyi.
+  dotnet publish "$root/src/HuiYi.CommandLine" -c Release -r "osx-$arch" --self-contained true \
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false \
+    -p:HuiYiPlatform=mac -p:Version="$version" -p:DebugType=none -o "$work/cli/$arch" -v q --nologo >/dev/null
+  cp "$work/cli/$arch/huiyi-cli" "$pub/huiyi-cli"
   for f in "$pub"/*; do
     file -b "$f" | grep -q '^Mach-O' || { echo "not Mach-O, can't go in Contents/MacOS: $f" >&2; exit 1; }
   done

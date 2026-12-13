@@ -189,7 +189,7 @@ public sealed class TranscriptEditAndImportAudioTests
             });
             using (var eofSource = new StubFiniteAudioSource(finishOnStart: true))
             {
-                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                await Assert.ThrowsAsync<MediaImportException>(() =>
                     MediaImport.Recognize("测试无语音导入", 5.0, eofSource, rec, models, false, progress, CancellationToken.None, emptyWav));
             }
             Assert.True(sawWavDuringImport);

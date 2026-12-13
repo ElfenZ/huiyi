@@ -26,6 +26,49 @@ public static partial class TodoCenter
         string.Equals(section.Style, "todo", StringComparison.OrdinalIgnoreCase)
         || string.Equals(section.Key, "todos", StringComparison.OrdinalIgnoreCase);
 
+    /// The key two copies of one action item share: trimmed text, owner and due ("" for a missing one). The same rule as
+    /// SessionStore.SetTodoDone's match, so an item found here can be marked done by its text.
+    public static string ItemKey(string? text, string? owner, string? due) =>
+        $"{(text ?? "").Trim()}|{owner?.Trim() ?? ""}|{due?.Trim() ?? ""}";
+
+    /// A meeting's action items without repeats: todo-style sections first, then `Todos`. Notes usually hold every item
+    /// twice (NotesEngine points `Todos` at the todos section, and after a reload they are separate copies), so items with
+    /// the same ItemKey count once; the first copy is kept, and it is done when any copy is. Blank items are left out.
+    /// The results are new objects with trimmed text, owner and due (null when blank): changing them changes nothing.
+    public static List<NoteItem> Items(MeetingNotes notes)
+    {
+        var raw = new List<NoteItem>();
+        if (notes.Sections is { Count: > 0 } sections)
+            foreach (var sec in sections.Where(IsTodoSection)) raw.AddRange(sec.Items);
+        raw.AddRange(notes.Todos);
+
+        var items = new List<NoteItem>();
+        var byKey = new Dictionary<string, NoteItem>(StringComparer.Ordinal);
+        foreach (var item in raw)
+        {
+            var text = (item.Text ?? "").Trim();
+            if (text.Length == 0) continue;
+            var key = ItemKey(text, item.Owner, item.Due);
+            if (byKey.TryGetValue(key, out var first))
+            {
+                if (item.Done == true) first.Done = true;
+                continue;
+            }
+            var copy = new NoteItem
+            {
+                Text = text,
+                Owner = string.IsNullOrWhiteSpace(item.Owner) ? null : item.Owner.Trim(),
+                Due = string.IsNullOrWhiteSpace(item.Due) ? null : item.Due.Trim(),
+                Support = item.Support,
+                T = item.T,
+                Done = item.Done == true ? true : null,
+            };
+            byKey[key] = copy;
+            items.Add(copy);
+        }
+        return items;
+    }
+
     /// Aggregates deduplicated action items across meetings (unfinished first, nearest due date first, then newest meeting).
     public static List<TodoEntry> Collect(SessionStore store, bool includeArchived = false)
     {
@@ -41,34 +84,18 @@ public static partial class TodoCenter
             var gName = gid != null && groupNames.TryGetValue(gid, out var gn) ? gn : "";
             var localStart = s.StartedAt.ToLocalTime();
 
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var rawItems = new List<NoteItem>();
-            if (s.Notes.Sections is { Count: > 0 } sections)
+            foreach (var item in Items(s.Notes))
             {
-                foreach (var sec in sections)
-                    if (IsTodoSection(sec)) rawItems.AddRange(sec.Items);
-            }
-            rawItems.AddRange(s.Notes.Todos);
-
-            foreach (var item in rawItems)
-            {
-                var cleanText = (item.Text ?? "").Trim();
-                if (cleanText.Length == 0) continue;
-                var cleanOwner = string.IsNullOrWhiteSpace(item.Owner) ? null : item.Owner.Trim();
-                var cleanDue = string.IsNullOrWhiteSpace(item.Due) ? null : item.Due.Trim();
-                var dedupKey = $"{cleanText}|{cleanOwner ?? ""}|{cleanDue ?? ""}";
-                if (!seen.Add(dedupKey)) continue;
-
-                var dueDate = ParseDueDate(cleanDue, localStart);
+                var dueDate = ParseDueDate(item.Due, localStart);
                 list.Add(new TodoEntry(
                     s.Id,
                     s.DisplayTitle,
                     s.StartedAt,
                     gid,
                     gName,
-                    cleanText,
-                    cleanOwner,
-                    cleanDue,
+                    item.Text,
+                    item.Owner,
+                    item.Due,
                     dueDate,
                     item.Done == true,
                     item.T));

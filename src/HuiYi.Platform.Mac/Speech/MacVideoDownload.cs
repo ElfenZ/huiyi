@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Security.Cryptography;
 using HuiYi.Audio;
-using HuiYi.Localization;
 
 namespace HuiYi.Speech;
 
@@ -21,7 +20,7 @@ public static class MacVideoDownload
     {
         token.ThrowIfCancellationRequested();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new ArgumentException(L.T("请输入有效的视频链接"));
+            throw new MediaImportException(MediaFailure.InvalidLink);
         var executable = MacMediaDecoder.Tool("yt-dlp") ?? await Install(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(directory);
@@ -32,7 +31,7 @@ public static class MacVideoDownload
         if (result.Code != 0 || output == null)
         {
             Log.Debug($"link: yt-dlp exit {result.Code}");
-            throw new InvalidOperationException(VideoLinkErrors.FailureMessage(result.Error));
+            throw VideoLinkErrors.Failure(result.Error);
         }
         var title = uri.Host;
         var first = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
@@ -62,7 +61,7 @@ public static class MacVideoDownload
         foreach (var argument in new[] { "--ignore-config", "--no-playlist", "--no-progress", "--no-warnings", "--quiet",
             "--no-cache-dir", "--encoding", "utf-8", "--format", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best[ext=mp4]/best",
             "--output", Path.Combine(directory, "media.%(ext)s"), "--print", "after_move:%(title)j", "--", url }) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException(L.T("视频下载失败，请检查链接或网络"));
+        using var process = Process.Start(start) ?? throw new MediaImportException(MediaFailure.Download);
         using var registration = token.Register(() =>
         {
             try { process.Kill(entireProcessTree: true); }

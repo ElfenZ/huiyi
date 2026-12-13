@@ -1,5 +1,4 @@
 using HuiYi.Audio;
-using HuiYi.Localization;
 
 namespace HuiYi.Speech;
 
@@ -15,7 +14,7 @@ public static class MediaImport
     {
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();
-        if (duration <= 0) throw new InvalidOperationException(L.T("文件没有可识别的音轨"));
+        if (duration <= 0) throw new MediaImportException(MediaFailure.NoAudioTrack);
         using var prints = distinguishVoices ? new Voiceprints(models) : null;
         var tagger = new SpeakerTagger(() => prints);
         var result = new Session
@@ -75,7 +74,7 @@ public static class MediaImport
         }
         token.ThrowIfCancellationRequested();
         if (failure != null) throw new InvalidOperationException(failure);
-        if (result.Lines.Count == 0) throw new InvalidOperationException(L.T("文件中未识别到语音"));
+        if (result.Lines.Count == 0) throw new MediaImportException(MediaFailure.NoSpeech);
         // File sources append ~2 s of trailing silence for VAD flush; prefer actual decoded length over header estimate.
         var lastSegmentEnd = result.Lines.Max(l => l.End ?? l.T);
         var actualDuration = ResolveImportedDuration(estimatedDuration, engine.FedSeconds, lastSegmentEnd);

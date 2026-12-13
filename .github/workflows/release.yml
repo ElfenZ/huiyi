@@ -40,6 +40,8 @@ jobs:
         run: |
           dotnet publish src/HuiYi/HuiYi.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishReadyToRun=true -p:DebugType=none -p:Version=$env:VERSION -o publish
+          dotnet publish src/HuiYi.CommandLine/HuiYi.CommandLine.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:Version=$env:VERSION -o publish/cli
           Copy-Item LICENSE, NOTICE publish
 
       # Same version as the Velopack package in src/HuiYi/HuiYi.csproj.

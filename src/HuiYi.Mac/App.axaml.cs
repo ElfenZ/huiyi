@@ -60,6 +60,7 @@ public partial class App : Application
         // A version the user already downloaded goes in once we have quit.
         lifetime.Exit += (_, _) =>
         {
+            Model.StopCli();
             Model.Shutdown();
             ApplyUpdateOnExit();
         };
@@ -97,6 +98,8 @@ public partial class App : Application
                 else OpenRecords();
             };
         Log.Debug("app: started");
+        // The command-line tool talks to this app: also when started in the menu bar.
+        Model.StartCli();
 
         var show = Arg("--show");
         if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
@@ -439,6 +442,7 @@ public partial class App : Application
     public void RestartToUpdate()
     {
         if (Updates.ReadyVersion == null) return;
+        Model.StopCli();
         Model.Shutdown();
         if (tray != null) tray.IsVisible = false;
         Interlocked.Exchange(ref appliedOnExit, 1);
@@ -453,6 +457,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        Model.StopCli();
         Model.Shutdown();
         if (tray != null) tray.IsVisible = false;
         desktop?.Shutdown();

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using HuiYi.Localization;
+using HuiYi.Speech;
 
 namespace HuiYi.Audio;
 
@@ -26,9 +26,9 @@ public static class MacMediaDecoder
             if (Run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@16000", "-c", "1", path, wav]) && HasAudio(wav)) return wav;
             if (Ffmpeg() is { } ffmpeg && Run(ffmpeg, ["-nostdin", "-v", "error", "-y", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav]) && HasAudio(wav)) return wav;
             var apple = Apple.Contains(Path.GetExtension(path).ToLowerInvariant());
-            throw new InvalidDataException(!apple && Ffmpeg() == null ? L.T("这种格式需要 FFmpeg 才能读取：在「终端」里运行 brew install ffmpeg 后再试")
-                : native == 1 ? L.T("文件没有可识别的音轨")
-                : L.T("无法读取这个音频文件：") + Path.GetExtension(path));
+            if (!apple && Ffmpeg() == null) throw new MediaImportException(MediaFailure.FormatNeedsFfmpeg);
+            if (native == 1) throw new MediaImportException(MediaFailure.NoAudioTrack);
+            throw new MediaImportException(MediaFailure.Unreadable, Path.GetExtension(path));
         }
         catch
         {

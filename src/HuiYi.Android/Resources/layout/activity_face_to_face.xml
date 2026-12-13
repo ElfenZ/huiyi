@@ -1,0 +1,788 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/huiyi_ground"
+              android:fitsSystemWindows="true"
+              android:orientation="vertical">
+
+  <!-- Unified Top Bar -->
+  <LinearLayout
+      android:id="@+id/f2fTopBar"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:background="@color/huiyi_ground"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingHorizontal="8dp">
+
+    <ImageButton
+        android:id="@+id/f2fBackBtn"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="返回"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_back" />
+
+    <TextView
+        android:id="@+id/f2fTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="面对面翻译"
+        android:textColor="@color/huiyi_ink"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/f2fSplitToggle"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_marginEnd="4dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp">
+
+      <ImageView
+          android:id="@+id/f2fSplitToggleIcon"
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:contentDescription="@null"
+          android:importantForAccessibility="no"
+          android:src="@drawable/ic_f2f_split" />
+
+      <TextView
+          android:id="@+id/f2fSplitToggleText"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="5dp"
+          android:text="分屏"
+          android:textColor="@color/huiyi_primary"
+          android:textSize="12.5sp"
+          android:textStyle="bold" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/f2fClearBtn"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="清空对话"
+        android:padding="14dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_delete" />
+  </LinearLayout>
+
+  <!-- Optional ASR model hint banner -->
+  <com.google.android.material.card.MaterialCardView
+      android:id="@+id/f2fModelHintCard"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginHorizontal="16dp"
+      android:layout_marginBottom="8dp"
+      android:visibility="gone"
+      app:cardBackgroundColor="#FFF8EC"
+      app:cardCornerRadius="12dp"
+      app:cardElevation="0dp"
+      app:strokeColor="#F2D8AE"
+      app:strokeWidth="1dp">
+
+    <TextView
+        android:id="@+id/f2fModelHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingExtra="2dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
+        android:textColor="#9A5B13"
+        android:textSize="12sp" />
+  </com.google.android.material.card.MaterialCardView>
+
+  <!-- Mode Container: C (Airy Slate Dialogue) vs A (180° Symmetrical Split) -->
+  <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1">
+
+    <!-- ==================== MODE C: AIRY SLATE DIALOGUE ==================== -->
+    <LinearLayout
+        android:id="@+id/f2fChatMode"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+      <!-- Three-column Language Switcher Card -->
+      <com.google.android.material.card.MaterialCardView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginHorizontal="16dp"
+          android:layout_marginTop="2dp"
+          android:layout_marginBottom="8dp"
+          app:cardBackgroundColor="@color/huiyi_surface"
+          app:cardCornerRadius="16dp"
+          app:cardElevation="1dp"
+          app:strokeColor="@color/huiyi_line"
+          app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="6dp">
+
+          <LinearLayout
+              android:id="@+id/f2fChatMinePill"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:gravity="center"
+              android:minHeight="48dp"
+              android:orientation="vertical"
+              android:paddingHorizontal="8dp"
+              android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/f2fChatMineRole"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="我的语言"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fChatMineLang"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="中文"
+                android:textColor="@color/huiyi_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+          </LinearLayout>
+
+          <ImageView
+              android:layout_width="28dp"
+              android:layout_height="28dp"
+              android:layout_marginHorizontal="4dp"
+              android:contentDescription="@null"
+              android:importantForAccessibility="no"
+              android:padding="5dp"
+              android:src="@drawable/ic_f2f_swap" />
+
+          <LinearLayout
+              android:id="@+id/f2fChatTheirWrap"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center"
+              android:minHeight="48dp"
+              android:orientation="vertical"
+              android:paddingHorizontal="8dp"
+              android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/f2fChatTheirRole"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="对方语言"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fChatTheirLang"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="English ▾"
+                android:textColor="#14865F"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+          </LinearLayout>
+        </LinearLayout>
+      </com.google.android.material.card.MaterialCardView>
+
+      <!-- Conversation Stream -->
+      <ScrollView
+          android:id="@+id/f2fChatScroll"
+          android:layout_width="match_parent"
+          android:layout_height="0dp"
+          android:layout_weight="1"
+          android:clipToPadding="false"
+          android:fillViewport="true"
+          android:paddingHorizontal="16dp"
+          android:paddingTop="4dp"
+          android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+          <!-- Empty State Card -->
+          <LinearLayout
+              android:id="@+id/f2fEmptyCard"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginHorizontal="8dp"
+              android:layout_marginTop="36dp"
+              android:background="@drawable/bg_f2f_empty_card"
+              android:gravity="center"
+              android:orientation="vertical"
+              android:paddingHorizontal="20dp"
+              android:paddingVertical="26dp">
+
+            <FrameLayout
+                android:id="@+id/f2fEmptyIconWrap"
+                android:layout_width="52dp"
+                android:layout_height="52dp">
+
+              <ImageView
+                  android:layout_width="26dp"
+                  android:layout_height="26dp"
+                  android:layout_gravity="center"
+                  android:contentDescription="@null"
+                  android:importantForAccessibility="no"
+                  android:src="@drawable/ic_ready_translate" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/f2fEmptyTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="按住下方麦克风开始对话"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fEmptySub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:text="松开后手机自动外放译文，点击任意对话气泡可再播一遍；放桌上聊时可点右上角切换面对面分屏。"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="13sp" />
+          </LinearLayout>
+
+          <LinearLayout
+              android:id="@+id/f2fConversation"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="vertical" />
+        </LinearLayout>
+      </ScrollView>
+
+      <!-- Floating White Bottom Control Tray -->
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="@drawable/bg_f2f_tray"
+          android:elevation="12dp"
+          android:orientation="vertical"
+          android:paddingHorizontal="20dp"
+          android:paddingTop="12dp"
+          android:paddingBottom="18dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+          <View
+              android:id="@+id/f2fChatStatusDot"
+              android:layout_width="7dp"
+              android:layout_height="7dp"
+              android:layout_marginEnd="6dp" />
+
+          <TextView
+              android:id="@+id/f2fChatStatus"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:gravity="center"
+              android:text="已就绪 · 按住说话，松开自动外放译文"
+              android:textColor="@color/huiyi_muted"
+              android:textSize="12sp"
+              android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+          <!-- My circular mic button -->
+          <LinearLayout
+              android:id="@+id/f2fChatMineBtn"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_horizontal"
+              android:orientation="vertical"
+              android:paddingVertical="2dp">
+
+            <FrameLayout
+                android:layout_width="86dp"
+                android:layout_height="86dp">
+
+              <View
+                  android:id="@+id/f2fChatMineHalo"
+                  android:layout_width="82dp"
+                  android:layout_height="82dp"
+                  android:layout_gravity="center"
+                  android:background="@drawable/bg_f2f_mic_halo_mine" />
+
+              <View
+                  android:id="@+id/f2fChatMineCore"
+                  android:layout_width="64dp"
+                  android:layout_height="64dp"
+                  android:layout_gravity="center"
+                  android:background="@drawable/bg_f2f_mic_core_mine"
+                  android:elevation="6dp" />
+
+              <ImageView
+                  android:layout_width="28dp"
+                  android:layout_height="28dp"
+                  android:layout_gravity="center"
+                  android:contentDescription="@null"
+                  android:elevation="7dp"
+                  android:importantForAccessibility="no"
+                  android:src="@drawable/ic_notification_mic" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/f2fChatMineTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="我说"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fChatMineSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="按住说中文"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="11.5sp" />
+          </LinearLayout>
+
+          <!-- Their circular mic button -->
+          <LinearLayout
+              android:id="@+id/f2fChatTheirBtn"
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_horizontal"
+              android:orientation="vertical"
+              android:paddingVertical="2dp">
+
+            <FrameLayout
+                android:layout_width="86dp"
+                android:layout_height="86dp">
+
+              <View
+                  android:id="@+id/f2fChatTheirHalo"
+                  android:layout_width="82dp"
+                  android:layout_height="82dp"
+                  android:layout_gravity="center"
+                  android:background="@drawable/bg_f2f_mic_halo_their" />
+
+              <View
+                  android:id="@+id/f2fChatTheirCore"
+                  android:layout_width="64dp"
+                  android:layout_height="64dp"
+                  android:layout_gravity="center"
+                  android:background="@drawable/bg_f2f_mic_core_their"
+                  android:elevation="6dp" />
+
+              <ImageView
+                  android:layout_width="28dp"
+                  android:layout_height="28dp"
+                  android:layout_gravity="center"
+                  android:contentDescription="@null"
+                  android:elevation="7dp"
+                  android:importantForAccessibility="no"
+                  android:src="@drawable/ic_notification_mic" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/f2fChatTheirTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="English"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fChatTheirSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Hold to talk"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="11.5sp" />
+          </LinearLayout>
+        </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+
+    <!-- ==================== MODE A: 180° SYMMETRICAL FACE-TO-FACE SPLIT ==================== -->
+    <LinearLayout
+        android:id="@+id/f2fSplitMode"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+      <!-- Top half: 180° rotated for the person sitting opposite -->
+      <LinearLayout
+          android:id="@+id/f2fSplitTopHalf"
+          android:layout_width="match_parent"
+          android:layout_height="0dp"
+          android:layout_weight="1"
+          android:background="@drawable/bg_f2f_split_top"
+          android:orientation="vertical"
+          android:paddingHorizontal="18dp"
+          android:paddingTop="14dp"
+          android:paddingBottom="16dp"
+          android:rotation="180">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+          <TextView
+              android:id="@+id/f2fSplitTheirChip"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:minHeight="36dp"
+              android:paddingHorizontal="12dp"
+              android:paddingVertical="6dp"
+              android:text="English ▾"
+              android:textColor="#137A56"
+              android:textSize="13sp"
+              android:textStyle="bold" />
+
+          <View
+              android:layout_width="0dp"
+              android:layout_height="1dp"
+              android:layout_weight="1" />
+
+          <LinearLayout
+              android:id="@+id/f2fSplitTheirReplay"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:minHeight="36dp"
+              android:orientation="horizontal"
+              android:paddingHorizontal="11dp"
+              android:paddingVertical="6dp"
+              android:visibility="invisible">
+
+            <ImageView
+                android:id="@+id/f2fSplitTheirReplayIcon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_f2f_volume" />
+
+            <TextView
+                android:id="@+id/f2fSplitTheirReplayText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="Replay"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+          </LinearLayout>
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginVertical="8dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+          <LinearLayout
+              android:id="@+id/f2fSplitTheirContent"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:orientation="vertical"
+              android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/f2fSplitTheirMain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="4dp"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fSplitTheirSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="13.5sp" />
+          </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/f2fSplitTheirBtn"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_f2f_pill_their"
+            android:clickable="true"
+            android:elevation="4dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:importantForAccessibility="no"
+              android:src="@drawable/ic_notification_mic" />
+
+          <TextView
+              android:id="@+id/f2fSplitTheirBtnText"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginStart="8dp"
+              android:text="Hold to talk · English"
+              android:textColor="#FFFFFF"
+              android:textSize="15sp"
+              android:textStyle="bold" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <!-- Center Divider Status Bar -->
+      <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:background="@color/huiyi_line" />
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="34dp"
+          android:background="@color/huiyi_surface"
+          android:gravity="center"
+          android:orientation="horizontal"
+          android:paddingHorizontal="16dp">
+
+        <View
+            android:id="@+id/f2fSplitStatusDot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/f2fSplitStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="松开即可播报译文 · 点击文案重播"
+            android:textColor="@color/huiyi_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+      </LinearLayout>
+
+      <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:background="@color/huiyi_line" />
+
+      <!-- Bottom half: upright facing me -->
+      <LinearLayout
+          android:id="@+id/f2fSplitBottomHalf"
+          android:layout_width="match_parent"
+          android:layout_height="0dp"
+          android:layout_weight="1"
+          android:background="@drawable/bg_f2f_split_bottom"
+          android:orientation="vertical"
+          android:paddingHorizontal="18dp"
+          android:paddingTop="14dp"
+          android:paddingBottom="18dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+          <TextView
+              android:id="@+id/f2fSplitMineChip"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:gravity="center_vertical"
+              android:minHeight="36dp"
+              android:paddingHorizontal="12dp"
+              android:paddingVertical="6dp"
+              android:text="我 · 中文"
+              android:textColor="@color/huiyi_primary"
+              android:textSize="13sp"
+              android:textStyle="bold" />
+
+          <View
+              android:layout_width="0dp"
+              android:layout_height="1dp"
+              android:layout_weight="1" />
+
+          <LinearLayout
+              android:id="@+id/f2fSplitMineReplay"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:minHeight="36dp"
+              android:orientation="horizontal"
+              android:paddingHorizontal="11dp"
+              android:paddingVertical="6dp"
+              android:visibility="invisible">
+
+            <ImageView
+                android:id="@+id/f2fSplitMineReplayIcon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_f2f_volume" />
+
+            <TextView
+                android:id="@+id/f2fSplitMineReplayText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="再播一遍"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+          </LinearLayout>
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginVertical="8dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+          <LinearLayout
+              android:id="@+id/f2fSplitMineContent"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:clickable="true"
+              android:focusable="true"
+              android:gravity="center_vertical"
+              android:orientation="vertical"
+              android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/f2fSplitMineMain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="4dp"
+                android:textColor="@color/huiyi_ink"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/f2fSplitMineSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/huiyi_muted"
+                android:textSize="13.5sp" />
+          </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/f2fSplitMineBtn"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_f2f_pill_mine"
+            android:clickable="true"
+            android:elevation="4dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+          <ImageView
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:contentDescription="@null"
+              android:importantForAccessibility="no"
+              android:src="@drawable/ic_notification_mic" />
+
+          <TextView
+              android:id="@+id/f2fSplitMineBtnText"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginStart="8dp"
+              android:text="按住说中文"
+              android:textColor="#FFFFFF"
+              android:textSize="15sp"
+              android:textStyle="bold" />
+        </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+  </FrameLayout>
+</LinearLayout>

@@ -96,6 +96,8 @@ public partial class App : Application
         Log.Debug("app: started");
         if (!e.Args.Contains("--snapshot")) UiWatch.Start(Dispatcher);
 
+        // The command-line tool talks to this app: also when started in the tray, never for the off-screen snapshots.
+        if (!e.Args.Contains("--snapshot")) Model.StartCli();
         var background = e.Args.Contains("--background");
         // Developer switches, for checking the app without clicking: --listen, --show main|settings|setup,
         // --feed <audio> (listen to a file instead of the PC, silently).
@@ -604,6 +606,7 @@ public partial class App : Application
         meetingDetectTimer?.Dispose();
         meetingDetectTimer = null;
         meetingPromptWindow?.Close();
+        Model.StopCli();
         Model.Shutdown();
         Updates.ApplyOnExit();
         tray?.Dispose();
