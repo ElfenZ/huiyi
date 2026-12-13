@@ -52,6 +52,31 @@ public static class WindowsAudioArchive
         }
     }
 
+    /// Encodes one existing recording without copying its PCM data or retaining a WAV fallback.
+    public static TimeSpan ImportToM4a(string input, string output, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        EnsureMediaFoundation();
+        using var reader = OpenRecording(input);
+        if (reader.TotalTime <= TimeSpan.Zero) throw new InvalidDataException("Missing audio track");
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(output))!);
+        var bytesNeeded = reader.TotalTime.TotalSeconds * AacBitRate / 8 * 1.1 + 1_048_576;
+        if (drive.AvailableFreeSpace < bytesNeeded) throw new InsufficientAudioSpaceException();
+        // Some sample rates expose only 32 kbps for mono, even when the caller requests 48 kbps.
+        int sampleRate = MediaFoundationEncoder.GetOutputMediaTypes(AudioSubtypes.MFAudioFormat_AAC)
+            .Where(t => t.ChannelCount == 1 && t.AverageBytesPerSecond * 8 == AacBitRate)
+            .Select(t => t.SampleRate).OrderBy(rate => Math.Abs(rate - 16_000)).FirstOrDefault();
+        if (sampleRate == 0) throw new NotSupportedException("48 kbps mono AAC is unavailable");
+        using var mono = new MediaFoundationResampler(reader, new WaveFormat(sampleRate, 16, 1));
+        EncodeAac(new CancellableWaveProvider(mono, token), output);
+        token.ThrowIfCancellationRequested();
+        using var encoded = new MediaFoundationReader(output);
+        return encoded.TotalTime;
+    }
+
+    private static WaveStream OpenRecording(string path) => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+        ? new WaveFileReader(path) : new MediaFoundationReader(path);
+
     /// Places local recordings on the merged wall-clock timeline and encodes the archive once.
     public sealed class MeetingMerger : IMeetingAudioMerger
     {
@@ -212,6 +237,57 @@ public static class WindowsAudioArchive
             return new MediaFoundationReader(path);
         }
     }
+
+    public sealed class VoiceClipReader : VoiceHistoryLearning.IAudio
+    {
+        private readonly WaveStream source;
+
+        public VoiceClipReader(string path)
+        {
+            EnsureMediaFoundation();
+            source = OpenRecording(path);
+        }
+
+        public float[] Read(double start, double seconds, CancellationToken token)
+        {
+            const int rate = 16000;
+            if (start >= source.TotalTime.TotalSeconds) return [];
+            var length = (int)Math.Ceiling(Math.Min(seconds, source.TotalTime.TotalSeconds - start) * rate);
+            source.CurrentTime = TimeSpan.FromSeconds(start);
+            using var pcm = new MediaFoundationResampler(source, new WaveFormat(rate, 16, 1));
+            var samples = new float[length];
+            var buffer = new byte[4096];
+            var offset = 0;
+            while (offset < length)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = pcm.Read(buffer, 0, Math.Min(buffer.Length, (length - offset) * 2));
+                if (count < 2) break;
+                for (int i = 0; i + 1 < count; i += 2) samples[offset++] = BitConverter.ToInt16(buffer, i) / 32768f;
+            }
+            return offset == length ? samples : samples[..offset];
+        }
+
+        public void Dispose() => source.Dispose();
+    }
+
+    private const int AacBitRate = 48_000;
+
+    private static void EncodeAac(IWaveProvider pcm, string path) =>
+        MediaFoundationEncoder.EncodeToAac(pcm, path, desiredBitRate: AacBitRate);
+
+    private sealed class CancellableWaveProvider(IWaveProvider source, CancellationToken token) : IWaveProvider
+    {
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            token.ThrowIfCancellationRequested();
+            return source.Read(buffer, offset, count);
+        }
+    }
+
+    private sealed class InsufficientAudioSpaceException : IOException;
 
     private static void EnsureMediaFoundation()
     {

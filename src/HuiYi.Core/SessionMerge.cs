@@ -261,7 +261,7 @@ public sealed partial class SessionStore
         var plan = BuildSpeakerMergePlan(ordered);
         var sources = ordered.Select(s => new SessionMergeSource(s.Id, s.DisplayTitle, s.StartedAt, s.EndedAt, s.Lines.Count)
         {
-            HasLocalAudio = AudioArchive.FindAudioFile(Folder(s.Id)) != null,
+            HasLocalAudio = AudioArchive.Identify(Folder(s.Id)) != null,
         }).ToList();
         var summaries = plan.Buckets.Select(b => new MergedSpeakerSummary(
             b.MergedVoiceId,
@@ -284,12 +284,20 @@ public sealed partial class SessionStore
     /// Irreversibly merges 2+ ended meetings in chronological order into a single meeting record,
     /// preserving real wall-clock timestamps, snapshots, user notes, and anti-collision speaker alignment.
     public Session MergeSessions(IReadOnlyList<string> sessionIds, string? title = null) =>
-        MergeSessions(sessionIds, title, audioMerger: null).Session;
+        MergeSessionsCore(sessionIds, title, removeSources: true, audioMerger: null).Session;
 
-    /// Preserves local audio through a platform stitcher when possible.
-    /// Aborts on a stitch failure before removing any source records.
+    /// Preserves local audio through a platform stitcher when possible, then removes the source records.
+    /// Aborts on a stitch failure before removing any source record.
     public (Session Session, MergeAudioStatus Audio) MergeSessions(IReadOnlyList<string> sessionIds,
-        string? title, IMeetingAudioMerger? audioMerger)
+        string? title, IMeetingAudioMerger? audioMerger) => MergeSessionsCore(sessionIds, title, removeSources: true, audioMerger);
+
+    /// Creates a new record and leaves the sources and their recordings untouched. A failed stitch only leaves the
+    /// new record without audio, because nothing is lost.
+    public (Session Session, MergeAudioStatus Audio) MergeSessionsKeepingSources(IReadOnlyList<string> sessionIds,
+        string? title, IMeetingAudioMerger? audioMerger) => MergeSessionsCore(sessionIds, title, removeSources: false, audioMerger);
+
+    private (Session Session, MergeAudioStatus Audio) MergeSessionsCore(IReadOnlyList<string> sessionIds, string? title,
+        bool removeSources, IMeetingAudioMerger? audioMerger)
     {
         List<Session> ordered;
         string? inheritedGroupId;
@@ -332,18 +340,9 @@ public sealed partial class SessionStore
         var mergedFolder = Folder(merged.Id);
         Directory.CreateDirectory(mergedFolder);
 
-        var offsets = ordered.Select(src => Math.Max(0, (src.StartedAt.ToUniversalTime() - merged.StartedAt).TotalSeconds)).ToArray();
-        var audio = PrepareMergedAudio(ordered, offsets, mergedFolder, audioMerger, out var timeline);
-        if (timeline != null)
+        foreach (var src in ordered)
         {
-            merged.HasAudio = true;
-            merged.EndedAt = merged.StartedAt.AddSeconds(timeline.DurationSeconds);
-        }
-
-        for (var index = 0; index < ordered.Count; index++)
-        {
-            var src = ordered[index];
-            var offsetSec = timeline?.Offsets[index] ?? offsets[index];
+            var offsetSec = Math.Max(0, (src.StartedAt.ToUniversalTime() - merged.StartedAt).TotalSeconds);
             foreach (var l in src.Lines)
             {
                 var lineId = !string.IsNullOrWhiteSpace(l.Id) && usedLineIds.Add(l.Id)
@@ -430,7 +429,7 @@ public sealed partial class SessionStore
         }
 
         var audio = PrepareMergedAudio(ordered, merged, mergedFolder, audioMerger);
-        if (audio == MergeAudioStatus.Failed)
+        if (audio == MergeAudioStatus.Failed && removeSources)
         {
             Directory.Delete(mergedFolder, recursive: true);
             throw new IOException("Could not stitch the original recordings.");
@@ -487,9 +486,9 @@ public sealed partial class SessionStore
         var parts = new List<MeetingAudioPart>(ordered.Count);
         foreach (var source in ordered)
         {
-            var recording = AudioArchive.FindAudioFile(Folder(source.Id));
+            var recording = AudioArchive.Identify(Folder(source.Id));
             if (recording == null) return MergeAudioStatus.Missing;
-            parts.Add(new(recording, (source.StartedAt.ToUniversalTime() - merged.StartedAt).TotalSeconds));
+            parts.Add(new(recording.Path, (source.StartedAt.ToUniversalTime() - merged.StartedAt).TotalSeconds));
         }
         try
         {

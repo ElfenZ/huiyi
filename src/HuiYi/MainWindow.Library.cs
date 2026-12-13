@@ -150,28 +150,26 @@ public partial class MainWindow
 
     private bool mergingMeetings;
 
-    private async void ExecuteMergeChecked()
+    private async void ExecuteMergeChecked(IEnumerable<string> selection)
     {
         if (mergingMeetings) return;
-        var ids = mergeCheckedIds.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
+        var ids = selection.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
         if (ids.Count < 2) return;
-        mergingMeetings = true;
         try
         {
-            // Stop may still be writing an archive. Wait before checking which recordings exist.
+            // A meeting that just ended may still be writing its archive; check for recordings only after it is done.
             if (model.Meeting is { } meeting)
             {
                 IsEnabled = false;
-                await meeting.WaitPostProcessAsync();
-                IsEnabled = true;
+                try { await meeting.WaitPostProcessAsync(); }
+                finally { IsEnabled = true; }
             }
             var preview = model.Store.ComputeMergePreview(ids);
             var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
             if (choice == null) return;
-            if (selected is { } id && ids.Contains(id)) ApplyAudioPath(null);
-            IsEnabled = false;
-            var audioMerger = new WindowsAudioArchive.MeetingMerger();
-            var (merged, audio) = await Task.Run(() => model.Store.MergeSessions(ids, choice.Title, audioMerger));
+            mergingMeetings = true;
+            var audioMerger = preview.Sources.All(source => source.HasLocalAudio) ? new WindowsAudioArchive.MeetingMerger() : null;
+            var (merged, audio) = await Task.Run(() => model.Store.MergeSessionsKeepingSources(ids, choice.Title, audioMerger));
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
@@ -182,23 +180,18 @@ public partial class MainWindow
                 ShowDetail(merged.Id, keepTab: false);
                 TabNotes.IsChecked = true;
             }
-            if (audio is MergeAudioStatus.Missing or MergeAudioStatus.GapLimitExceeded)
-                model.Say(L.T("会议已合并，但新记录未能保留录音。"));
-            else if (generate)
-                model.Say(L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count));
-            else
-                model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
+            model.Say(audio is MergeAudioStatus.Failed or MergeAudioStatus.Missing or MergeAudioStatus.GapLimitExceeded
+                ? L.T("会议已合并，但录音未能拼接。原会议和录音仍保留。")
+                : generate
+                    ? L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count)
+                    : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));
             LibraryError.Visibility = Visibility.Visible;
         }
-        finally
-        {
-            if (mergingMeetings) IsEnabled = true;
-            mergingMeetings = false;
-        }
+        finally { mergingMeetings = false; }
     }
 
     private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)

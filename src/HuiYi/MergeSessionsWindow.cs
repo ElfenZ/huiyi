@@ -44,11 +44,6 @@ public sealed class MergeSessionsWindow : Window
         var body = new StackPanel { Width = 492 };
         var missingAudio = preview.Sources.Any(src => !src.HasLocalAudio);
         var omitAudio = missingAudio || preview.AudioGapLimitExceeded;
-        var audioWarning = L.T("将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。");
-        if (preview.AudioGapLimitExceeded)
-            audioWarning = L.T("会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。");
-        else if (missingAudio)
-            audioWarning = L.T("有会议缺少本地录音，本次只合并文字，不保留录音。");
 
         body.Children.Add(new TextBlock
         {
@@ -61,7 +56,7 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = L.F("将按时间顺序拼接为 1 场完整会议（共 {0} 句逐字稿）。", preview.TotalLines),
-            FontSize = DesktopType.Supporting,
+            FontSize = DesktopType.Detail,
             Foreground = muted,
             Margin = new Thickness(0, 4, 0, 12),
             TextWrapping = TextWrapping.Wrap,
@@ -86,7 +81,7 @@ public sealed class MergeSessionsWindow : Window
             var meta = new TextBlock
             {
                 Text = $"{local:MM-dd HH:mm} · {L.F("{0} 句", src.LineCount)}",
-                FontSize = DesktopType.Caption,
+                FontSize = DesktopType.Detail,
                 Foreground = muted,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
@@ -98,7 +93,7 @@ public sealed class MergeSessionsWindow : Window
             row.Children.Add(new TextBlock
             {
                 Text = $"{i + 1}. {src.Title}",
-                FontSize = DesktopType.Body,
+                FontSize = DesktopType.Detail,
                 Foreground = ink,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -118,7 +113,7 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = L.T("合并后的会议标题"),
-            FontSize = DesktopType.Supporting,
+            FontSize = DesktopType.Detail,
             FontWeight = FontWeights.SemiBold,
             Foreground = muted,
             Margin = new Thickness(0, 0, 0, 6),
@@ -145,7 +140,7 @@ public sealed class MergeSessionsWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = spNote,
-            FontSize = DesktopType.Supporting,
+            FontSize = DesktopType.Detail,
             Foreground = muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10),
@@ -159,7 +154,7 @@ public sealed class MergeSessionsWindow : Window
                 : L.T("合并后立即生成完整 AI 纪要（需先在设置中配置 AI 服务）"),
             IsChecked = hasAiKey,
             IsEnabled = hasAiKey,
-            FontSize = DesktopType.Body,
+            FontSize = DesktopType.Detail,
             Foreground = hasAiKey ? ink : muted,
             Margin = new Thickness(0, 0, 0, 12),
         };
@@ -176,16 +171,17 @@ public sealed class MergeSessionsWindow : Window
             Margin = new Thickness(0, 0, 0, 16),
             Child = new TextBlock
             {
-                Text = audioWarning + "\n" + L.T("合并成功后将删除原会议和录音，无法撤销。")
-                    + "\n" + L.T("合并后可重新生成完整纪要。"),
-                FontSize = DesktopType.Supporting,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xB5, 0x47, 0x08)),
+                Text = "",
+                FontSize = DesktopType.Detail,
+                Foreground = DesktopTheme.Brush("PaperWarning"),
                 TextWrapping = TextWrapping.Wrap,
             },
         };
-        UiText.Set((TextBlock)warnBox.Child, "Text", () => L.T(missingAudio
-            ? "有会议缺少录音。继续将新建一条不带录音的会议记录，原会议和录音仍保留。"
-            : "合并会新建一条记录，原会议和录音仍保留。合并后可生成新的纪要。"));
+        UiText.Set((TextBlock)warnBox.Child, "Text", () => L.T(preview.AudioGapLimitExceeded
+            ? "会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。"
+            : missingAudio
+                ? "有会议缺少录音。继续将新建一条不带录音的会议记录，原会议和录音仍保留。"
+                : "合并会新建一条记录，原会议和录音仍保留。合并后可生成新的纪要。"));
         body.Children.Add(warnBox);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };

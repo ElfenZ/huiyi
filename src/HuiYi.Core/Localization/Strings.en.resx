@@ -5908,28 +5908,10 @@ Tap a bubble to hear it again.</value>
   <data name="我 · {0}" xml:space="preserve">
     <value>Me · {0}</value>
   </data>
-  <data name="无本地录音" xml:space="preserve">
-    <value>No local recording</value>
-  </data>
-  <data name="仍然合并（不带录音）" xml:space="preserve">
-    <value>Merge without audio</value>
-  </data>
   <data name="会议已合并，但新记录未能保留录音。" xml:space="preserve">
     <value>The meetings were merged, but the new record has no recording.</value>
   </data>
-  <data name="合并后可重新生成完整纪要。" xml:space="preserve">
-    <value>You can generate new notes after merging.</value>
-  </data>
-  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
-    <value>Local recordings will be joined on the original timeline. If that fails, the original meetings and recordings will be kept.</value>
-  </data>
-  <data name="会议之间的空档累计超过 2 小时，本次只合并文字，不保留录音。" xml:space="preserve">
-    <value>Gaps between meetings total more than 2 hours. Only text will be merged; recordings won’t be kept.</value>
-  </data>
-  <data name="有会议缺少本地录音，本次只合并文字，不保留录音。" xml:space="preserve">
-    <value>Some meetings have no local recording. Only text will be merged; recordings won’t be kept.</value>
-  </data>
-  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
-    <value>After a successful merge, the original meetings and recordings will be deleted. This cannot be undone.</value>
+  <data name="会议之间的空档累计超过 2 小时，新记录不保留录音。原会议和录音仍保留。合并后可生成新的纪要。" xml:space="preserve">
+    <value>The gaps between these meetings add up to more than 2 hours, so the new record keeps no recording. The original meetings and recordings stay. You can generate new notes after merging.</value>
   </data>
 </root>

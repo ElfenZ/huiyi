@@ -3,9 +3,6 @@ using NAudio.Wave;
 #endif
 using HuiYi.Audio;
 using HuiYi.Speech;
-#if WINDOWS
-using NAudio.Wave;
-#endif
 
 namespace HuiYi.Tests;
 
@@ -453,14 +450,13 @@ public sealed class SessionMergeTests : IDisposable
         var ctrl = new MeetingController(settings, store, new TranslationService(ai), new NotesEngine(ai, store), listen, () => ["zh-CN"]);
 
         var refinedDone = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ctrl.RefineLine = (_, _) => Task.FromResult<Recognized?>(new Recognized("使用阿里云百炼部署模型。", "zh-CN"));
         ctrl.LineChanged += lineId =>
         {
             if (ctrl.SessionId is { } sid && store.Get(sid)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Src == "使用阿里云百炼部署模型。")
                 refinedDone.TrySetResult(lineId);
         };
 
-        ctrl.RefineLine = (_, _) =>
-            Task.FromResult<Recognized?>(new Recognized("使用阿里云百炼部署模型。", "zh-CN"));
         ctrl.Start(new DummyAudioSource());
         var sid = ctrl.SessionId!;
 
@@ -476,6 +472,35 @@ public sealed class SessionMergeTests : IDisposable
 
         ctrl.Stop();
     }
+
+#if WINDOWS
+    [Fact]
+    public void WindowsMergeKeepingSourcesLeavesRecordingsAndStillFailsSoftly()
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var ids = new List<string>();
+        foreach (var wall in new[] { 0, 30 })
+        {
+            var source = CreateEndedSession(store, start.AddSeconds(wall), start.AddSeconds(wall + 1), $"Part {wall}",
+                [new TranscriptLine { Id = $"keep-{wall}", T = 0.25, Src = $"Part {wall}" }]);
+            ids.Add(source.Id);
+            using var writer = new Pcm16WavWriter(Path.Combine(store.SessionFolder(source.Id), "audio.wav"));
+            writer.Write(new float[16_000]);
+        }
+        var kept = store.MergeSessionsKeepingSources(ids, "Kept", new WindowsAudioArchive.MeetingMerger());
+        Assert.Equal(MergeAudioStatus.Included, kept.Audio);
+        Assert.All(ids, id => Assert.True(File.Exists(Path.Combine(store.SessionFolder(id), "audio.wav"))));
+        Assert.NotNull(AudioArchive.FindAudioFile(store.SessionFolder(kept.Session.Id)));
+
+        File.WriteAllBytes(Path.Combine(store.SessionFolder(ids[1]), "audio.wav"), new byte[128]);
+        var failed = store.MergeSessionsKeepingSources(ids, "Bad", new WindowsAudioArchive.MeetingMerger());
+        Assert.Equal(MergeAudioStatus.Failed, failed.Audio);
+        Assert.All(ids, id => Assert.NotNull(store.Get(id)));
+        Assert.Throws<IOException>(() => store.MergeSessions(ids, "Aborted", new WindowsAudioArchive.MeetingMerger()));
+        Assert.All(ids, id => Assert.NotNull(store.Get(id)));
+    }
+#endif
 
     [Fact]
     public async Task Refinement_IsQueuedOnlyForTheAuthorizedCapture_AndRetainsItsDispatcher()
