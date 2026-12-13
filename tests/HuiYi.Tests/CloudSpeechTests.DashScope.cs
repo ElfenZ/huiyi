@@ -60,19 +60,26 @@ public sealed partial class CloudSpeechTests
     [InlineData(false, 401, "InvalidApiKey")]
     [InlineData(false, 429, "Throttling.AllocationQuota")]
     [InlineData(true, 429, "Throttling.RateQuota")]
-    public async Task DashScopeRetriesTimeoutAndRateLimitsButNotAuthOrExhaustedQuota(bool timeoutFirst, int httpStatus, string code)
+    public async Task DashScopeHandlesTimeoutRateLimitsAuthAndExhaustedQuota(bool timeoutFirst, int httpStatus, string code)
     {
         using var listener = Listen(out var endpoint);
+        var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handled = Task.Run(async () =>
         {
             var first = await listener.GetContextAsync();
-            var final = timeoutFirst ? await listener.GetContextAsync() : first;
+            if (timeoutFirst)
+            {
+                await timedOut.Task;
+                first.Response.Abort();
+                return;
+            }
+            var final = first;
             await Reply(final, httpStatus, $$"""{"code":"{{code}}","message":"fixture error body"}""");
-            if (timeoutFirst) first.Response.Abort();
         });
         var fallback = new Local();
         using var recognizer = new DashScopeSpeechRecognizer(endpoint, "fixture", null, null, fallback, null, TimeSpan.FromMilliseconds(700));
         Assert.Equal("local", (await Task.Run(() => recognizer.Recognize(Clip))).Text);
+        timedOut.TrySetResult();
         await handled.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(1, fallback.Count);
         Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);

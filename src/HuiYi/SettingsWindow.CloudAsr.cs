@@ -66,7 +66,7 @@ internal sealed class AsrRouteForm : StackPanel
         termsHelp = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = DesktopType.Detail };
         fields.Children.Add(termsHelp);
         Row("超时时间", timeout);
-        Help(fields, "超时按单次请求计算，失败时最多再试一次。");
+        Help(fields, "超时按单次请求计算，超时后不会重发同一片段。");
         test.Style = (Style)Application.Current.FindResource("Btn");
         apply.Style = (Style)Application.Current.FindResource("PrimaryBtn");
         UiText.Set(test, "Content", () => L.T(testing ? "取消" : "测试连接"));
@@ -123,13 +123,16 @@ internal sealed class AsrRouteForm : StackPanel
     }
     private Func<bool>? keyHelpVisibility;
 
+    /// Refreshes translated labels without losing the current region or timeout selection.
     internal void Localize()
     {
         var chosenRegion = SelectedTag(region);
         var seconds = SelectedTag(timeout);
         loading = true;
         Fill(region, [(DashScopeSpeechRecognizer.Beijing, L.T("北京")), (DashScopeSpeechRecognizer.Singapore, L.T("新加坡"))], chosenRegion);
-        Fill(timeout, [("0", L.T("默认")), .. new[] { 5, 10, 15, 20, 30, 45, 60 }.Select(i => (i.ToString(), L.F("{0} 秒", i)))], seconds);
+        int[] choices = [CloudSpeechRecognizer.MinimumTimeoutSeconds, 20, CloudSpeechRecognizer.DefaultTimeoutSeconds,
+            45, CloudSpeechRecognizer.MaximumTimeoutSeconds];
+        Fill(timeout, [("0", L.T("默认")), .. choices.Select(i => (i.ToString(), L.F("{0} 秒", i)))], seconds);
         loading = false;
     }
 
@@ -153,7 +156,8 @@ internal sealed class AsrRouteForm : StackPanel
         modelBox.Text = !string.IsNullOrWhiteSpace(stored.Model) ? stored.Model : preset?.DefaultModel ?? stored.ModelLabel;
         language.Text = stored.Language is null or "auto" ? "" : stored.Language;
         var configuredTimeout = model.Settings.AsrTimeout(backend);
-        var sec = configuredTimeout.ToString();
+        var sec = configuredTimeout == 0 ? "0" : Math.Clamp(configuredTimeout,
+            CloudSpeechRecognizer.MinimumTimeoutSeconds, CloudSpeechRecognizer.MaximumTimeoutSeconds).ToString();
         timeout.SelectedItem = timeout.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, sec)) ?? timeout.Items[0];
         modelRow.Visibility = HasModel ? Visibility.Visible : Visibility.Collapsed;
         addressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;

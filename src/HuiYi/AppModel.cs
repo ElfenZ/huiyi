@@ -484,14 +484,17 @@ public sealed partial class AppModel
         return fixes;
     }
 
-    // NotesEngine calls this on a worker while the generated notes input is still current.
     private Task ExportFinalNotesAsync(string id)
     {
         var group = Store.GroupOf(id);
-        if (group != null && Store.GroupExportFolder(group) is { } folder && Store.Snapshot(id) is { EndedAt: not null } session
-            && !SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
-            Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
-        return Task.CompletedTask;
+        if (group == null || Store.GroupExportFolder(group) is not { } folder ||
+            Store.Snapshot(id) is not { EndedAt: not null } session) return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            if (!Store.IsCurrentNotesInput(session)) return;
+            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
+                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
+        });
     }
 
     /// A short message at the corner of the screen.

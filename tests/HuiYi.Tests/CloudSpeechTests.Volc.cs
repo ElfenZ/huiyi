@@ -59,18 +59,24 @@ public sealed partial class CloudSpeechTests
     public async Task VolcHonorsHttpAndProviderStatusIncludingTimeoutAndSilence(bool timeoutFirst, int httpStatus, string? code, string text)
     {
         using var listener = Listen(out var endpoint);
+        var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handled = Task.Run(async () =>
         {
             var first = await listener.GetContextAsync();
-            var final = timeoutFirst ? await listener.GetContextAsync() : first;
-            if (timeoutFirst) Assert.NotEqual(first.Request.Headers["X-Api-Request-Id"], final.Request.Headers["X-Api-Request-Id"]);
+            if (timeoutFirst)
+            {
+                await timedOut.Task;
+                first.Response.Abort();
+                return;
+            }
+            var final = first;
             if (code != null) final.Response.Headers["X-Api-Status-Code"] = code;
             await Reply(final, httpStatus, "fixture error body");
-            if (timeoutFirst) first.Response.Abort();
         });
         var fallback = new Local();
         using var recognizer = new VolcSpeechRecognizer(endpoint, "fixture", null, null, fallback, null, TimeSpan.FromMilliseconds(700));
         Assert.Equal(text, (await Task.Run(() => recognizer.Recognize(Clip))).Text);
+        timedOut.TrySetResult();
         await handled.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(text.Length > 0 ? 1 : 0, fallback.Count);
         Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);

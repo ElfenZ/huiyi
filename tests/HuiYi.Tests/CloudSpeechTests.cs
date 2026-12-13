@@ -57,6 +57,18 @@ public sealed partial class CloudSpeechTests
         Assert.Equal(TimeSpan.Zero, engine.PartialEvery);
     }
 
+    [Fact]
+    public void LegacyPaidDecoderRemainsAvailableForEchoAndTurnSplits()
+    {
+        using var remote = new RemoteAsrRecognizer(new RemoteAsrSettings());
+        using var free = new Local();
+        using var legacy = new ListenEngine(remote, new ModelStore());
+        using var windows = new ListenEngine(remote, new ModelStore(), echoRecognizer: free);
+        Assert.Same(remote, legacy.EchoRecognizer);
+        Assert.Same(free, windows.EchoRecognizer);
+        Assert.True(legacy.CanSplitTurns);
+    }
+
     [Theory]
     [InlineData(401, 1)]
     [InlineData(503, 2)]
@@ -84,23 +96,39 @@ public sealed partial class CloudSpeechTests
     }
 
     [Fact]
-    public async Task SonioxTimesOutAndRetriesWithoutReturningPartialText()
+    public async Task SonioxTimesOutWithoutResendingOrReturningPartialText()
     {
         using var listener = Listen(out var endpoint);
-        var handled = Task.Run(async () =>
+        var first = listener.GetContextAsync();
+        using var recognizer = Soniox(endpoint, new Local(), timeout: TimeSpan.FromSeconds(1));
+        var result = Task.Run(() => recognizer.Recognize(Clip));
+        var request = await first.WaitAsync(TimeSpan.FromSeconds(3));
+        using var socket = (await request.AcceptWebSocketAsync(null)).WebSocket;
+        await Drain(socket);
+        await Send(socket, """{"tokens":[{"text":"not finished","is_final":true}]}""");
+        Assert.Equal("local", (await result.WaitAsync(TimeSpan.FromSeconds(3))).Text);
+        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task DefaultDeadlineAllowsProcessingBeyondTheFormerFourSeconds()
+    {
+        using var recognizer = new SlowCloudRecognizer();
+        var result = await Task.Run(() => recognizer.Recognize(Clip));
+        Assert.Equal("completed", result.Text);
+        Assert.InRange(CloudSpeechRecognizer.DefaultTimeoutSeconds,
+            CloudSpeechRecognizer.MinimumTimeoutSeconds, CloudSpeechRecognizer.MaximumTimeoutSeconds);
+    }
+
+    private sealed class SlowCloudRecognizer() : CloudSpeechRecognizer("fixture", null, null, null)
+    {
+        public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered;
+        protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token,
+            SpeechVocabulary? vocabulary)
         {
-            var first = await listener.GetContextAsync();
-            using var firstSocket = (await first.AcceptWebSocketAsync(null)).WebSocket;
-            await Drain(firstSocket);
-            await Send(firstSocket, """{"tokens":[{"text":"not finished","is_final":true}]}""");
-            var second = await listener.GetContextAsync();
-            using var secondSocket = (await second.AcceptWebSocketAsync(null)).WebSocket;
-            await Drain(secondSocket);
-            await Send(secondSocket, """{"tokens":[{"text":"retry","is_final":true}],"finished":true}""");
-        });
-        using var recognizer = Soniox(endpoint, timeout: TimeSpan.FromMilliseconds(700));
-        Assert.Equal("retry", recognizer.Recognize(Clip).Text);
-        await handled.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(TimeSpan.FromSeconds(4.25), token);
+            return new("completed", "en");
+        }
     }
 
     [Fact]

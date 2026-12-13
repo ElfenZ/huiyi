@@ -5629,7 +5629,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="连接超时" xml:space="preserve"><value>接続がタイムアウトしました</value></data>
   <data name="设置未保存，请重试" xml:space="preserve"><value>設定を保存できませんでした。もう一度お試しください</value></data>
   <data name="已取消" xml:space="preserve"><value>キャンセルしました</value></data>
-  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>タイムアウトはリクエストごとに適用され、失敗時は最大１回再試行します。</value></data>
+  <data name="超时按单次请求计算，超时后不会重发同一片段。" xml:space="preserve"><value>タイムアウトはリクエストごとに適用され、時間切れの音声断片は再送されません。</value></data>
   <data name="语音识别" xml:space="preserve"><value>音声認識</value></data>
   <data name="实时识别" xml:space="preserve"><value>リアルタイム認識</value></data>
   <data name="转录（导入音视频、会后重转）" xml:space="preserve"><value>文字起こし（音声・動画の取り込み、会議後の再処理）</value></data>

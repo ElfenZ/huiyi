@@ -5629,7 +5629,7 @@ Tap a bubble to hear it again.</value>
   <data name="连接超时" xml:space="preserve"><value>Connection timed out</value></data>
   <data name="设置未保存，请重试" xml:space="preserve"><value>Settings were not saved. Try again.</value></data>
   <data name="已取消" xml:space="preserve"><value>Cancelled</value></data>
-  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>The timeout is per request. A failed request may be retried once.</value></data>
+  <data name="超时按单次请求计算，超时后不会重发同一片段。" xml:space="preserve"><value>The timeout applies to each request. A timed-out clip is not sent again.</value></data>
   <data name="语音识别" xml:space="preserve"><value>Speech recognition</value></data>
   <data name="实时识别" xml:space="preserve"><value>Live recognition</value></data>
   <data name="转录（导入音视频、会后重转）" xml:space="preserve"><value>Transcription (imports and re-transcription)</value></data>

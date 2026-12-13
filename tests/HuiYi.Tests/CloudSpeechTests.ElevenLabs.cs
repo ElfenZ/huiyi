@@ -58,20 +58,27 @@ public sealed partial class CloudSpeechTests
     [Theory]
     [InlineData(false, 401)]
     [InlineData(true, 429)]
-    public async Task ElevenLabsDoesNotRetryAuthButRetriesTimeoutThenFallsBack(bool timeoutFirst, int status)
+    public async Task ElevenLabsDoesNotRetryAuthOrTimeout(bool timeoutFirst, int status)
     {
         using var listener = Listen(out var endpoint);
+        var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handled = Task.Run(async () =>
         {
             var first = await listener.GetContextAsync();
-            var final = timeoutFirst ? await listener.GetContextAsync() : first;
+            if (timeoutFirst)
+            {
+                await timedOut.Task;
+                first.Response.Abort();
+                return;
+            }
+            var final = first;
             await Reply(final, status, "fixture error body");
-            if (timeoutFirst) first.Response.Abort();
         });
         var fallback = new Local();
         using var recognizer = new ElevenLabsRecognizer(endpoint, "fixture", "scribe_v3", null, null, fallback, null,
             TimeSpan.FromMilliseconds(700));
         Assert.Equal("local", (await Task.Run(() => recognizer.Recognize(Clip))).Text);
+        timedOut.TrySetResult();
         await handled.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(1, fallback.Count);
         Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);

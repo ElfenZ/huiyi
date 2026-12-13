@@ -53,6 +53,8 @@ public sealed partial class AppModel
     {
         // Kept only in the confirmed in-memory route; never serialized or formatted by the record.
         internal Func<string?>? ConfirmedKey { get; init; }
+        /// Original remote HTTP settings, only set when importing with the older service configuration.
+        internal RemoteAsrSettings? Legacy { get; init; }
         internal bool AutoFallback { get; init; }
         internal TimeSpan? Timeout { get; init; }
         internal string? PresetId { get; init; }
@@ -82,19 +84,32 @@ public sealed partial class AppModel
             _ => null,
         };
 
-        internal string Destination => CredentialDestination is { } endpoint
-            ? $"{AsrBackendName(Backend)} ({endpoint})" : AsrBackendName(Backend);
+        /// Displays the configured server before sending audio, without showing credentials or URL queries.
+        internal string Destination
+        {
+            get
+            {
+                if (Legacy is { } legacy)
+                {
+                    var endpoint = new Uri(RemoteAsrRecognizer.ResolveEndpoint(legacy.BaseUrl, legacy.Protocol));
+                    return endpoint.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+                }
+                return CredentialDestination is { } address ? $"{AsrBackendName(Backend)} ({address})" : AsrBackendName(Backend);
+            }
+        }
     }
 
     private static CloudAsrRoute CaptureCloudAsrRoute(AppSettings settings, string backend, string? preset = null)
     {
         var route = DescribeCloudAsrRoute(settings, backend, preset);
         var key = ReadBoundKey(settings, route);
+        var seconds = settings.AsrTimeout(backend);
         return route with
         {
             ConfirmedKey = () => key,
             AutoFallback = settings.WindowsAsrFallback,
-            Timeout = settings.AsrTimeout(backend) is var seconds && seconds != 0 ? TimeSpan.FromSeconds(Math.Clamp(seconds, 5, 60)) : null,
+            Timeout = seconds == 0 ? null : TimeSpan.FromSeconds(Math.Clamp(seconds,
+                CloudSpeechRecognizer.MinimumTimeoutSeconds, CloudSpeechRecognizer.MaximumTimeoutSeconds)),
         };
     }
 
@@ -279,14 +294,41 @@ public sealed partial class AppModel
         return true;
     }
 
-    // Saving a provider does not select it or replace an engine in use.
+    // Keep references from both the preset slots and the legacy mirror used by personal installations.
+    private static HashSet<string> ReferencedAsrKeys(AppSettings settings)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal) { RemoteAsrSettings.KeyId };
+        if (settings.WindowsAsrCredentials != null)
+            foreach (var binding in settings.WindowsAsrCredentials.Values) ids.Add(binding.KeyId);
+        if (settings.WindowsOpenAiSlots != null)
+            foreach (var slot in settings.WindowsOpenAiSlots.Values)
+                if (slot.Credential is { } binding) ids.Add(binding.KeyId);
+        foreach (var backend in AsrBackends.Remote)
+        {
+            if (settings.WindowsAsrCredentials?.ContainsKey(backend) == true) continue;
+            if (backend == AsrBackends.OpenAi && settings.WindowsOpenAiSlots != null) continue;
+            if (LegacyWindowsAsrKeyId(backend) is { } legacy) ids.Add(legacy);
+        }
+        return ids;
+    }
+
+    private static void RemoveSupersededAsrKeys(HashSet<string> previous, AppSettings current)
+    {
+        previous.ExceptWith(ReferencedAsrKeys(current));
+        foreach (var id in previous) AIKey.Remove(id);
+    }
+
+    /// Stores a configured provider without switching live recognition; retires unused keys only after saving.
     internal bool TrySaveAsrProvider(CloudAsrRoute route, string? typedKey, bool selectOpenAiPreset = false)
     {
         if (applyingWindowsAsr || !AsrBackends.Remote.Contains(route.Backend) || route.CredentialDestination == null) return false;
-        var key = string.IsNullOrWhiteSpace(typedKey) ? ReadBoundKey(Settings, route) : typedKey;
-        if (key == null && !route.AllowsAnonymous || route.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(route.Model)) return false;
-        var id = !string.IsNullOrWhiteSpace(typedKey) || route.AllowsAnonymous && key == null ? $"asr-{route.Backend}-{Guid.NewGuid():N}" : null;
-        if (!string.IsNullOrWhiteSpace(typedKey) && !AIKey.Save(id!, typedKey)) return false;
+        var hasNewKey = !string.IsNullOrWhiteSpace(typedKey);
+        var key = hasNewKey ? typedKey : ReadBoundKey(Settings, route);
+        if ((key == null && !route.AllowsAnonymous) ||
+            (route.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(route.Model))) return false;
+        var id = hasNewKey || route.AllowsAnonymous && key == null ? $"asr-{route.Backend}-{Guid.NewGuid():N}" : null;
+        if (hasNewKey && !AIKey.Save(id!, typedKey!)) return false;
+        var previousKeys = ReferencedAsrKeys(Settings);
         var next = Settings.CopyForAsrEdit();
         ConfigureAsr(next, route, id, selectRealtime: false, selectOpenAiPreset);
         if (!next.TrySave())
@@ -295,6 +337,7 @@ public sealed partial class AppModel
             return false;
         }
         ConfigureAsr(Settings, route, id, selectRealtime: false, selectOpenAiPreset);
+        RemoveSupersededAsrKeys(previousKeys, Settings);
         if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == route.Backend
             && (route.Backend != AsrBackends.OpenAi || AppSettings.AsrChoiceOpenAiPreset(RealtimeChoice) == route.OpenAiSlot))
         {
@@ -305,6 +348,7 @@ public sealed partial class AppModel
         return true;
     }
 
+    /// Prepares and saves the new live engine before publishing it, retaining any keys still referenced by another route.
     internal async Task<bool> ApplyWindowsAsr(CloudAsrRoute? route, string? typedKey, CancellationToken token)
     {
         lock (transcribeGate)
@@ -334,6 +378,7 @@ public sealed partial class AppModel
                 // An explicitly selected anonymous destination must not inherit the legacy key.
                 newId = $"asr-{route.Backend}-{Guid.NewGuid():N}";
             }
+            var previousKeys = ReferencedAsrKeys(Settings);
             next = Settings.CopyForAsrEdit();
             ConfigureAsr(next, route, newId);
             if (route != null) next.WindowsAsrFallback = route.AutoFallback;
@@ -341,6 +386,7 @@ public sealed partial class AppModel
             saved = true;
             ConfigureAsr(Settings, route, newId);
             Settings.WindowsAsrFallback = next.WindowsAsrFallback;
+            RemoveSupersededAsrKeys(previousKeys, Settings);
             UnloadEngines();
             if (candidate != null) InstallEngines(candidate);
             candidate = null;

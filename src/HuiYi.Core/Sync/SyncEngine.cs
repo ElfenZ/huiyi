@@ -443,7 +443,7 @@ public sealed class SyncEngine : IDisposable
                         manifestChanged = true;
                         uploadedSessions++;
                     }
-                    else if (!localModified && remoteModified && locItem.Session.LocalTranscript == null)
+                    else if (!localModified && remoteModified && locItem.Session.LocalTranscript?.OriginalTranscriptHash == null)
                     {
                         var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
                         if (pulled != null && store.UpsertSynced(pulled))
@@ -997,6 +997,7 @@ public sealed class SyncEngine : IDisposable
                 : winner;
     }
 
+    /// Merges concurrent meeting edits, using the unmodified remote transcript to resolve local adoption protection.
     internal static Session MergeSessions(Session local, Session remote, bool preferLocal)
     {
         var primary = preferLocal ? local : remote;
@@ -1013,15 +1014,14 @@ public sealed class SyncEngine : IDisposable
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
         if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
             copy.UserNotes = secondary.UserNotes;
-        // Only a locally adopted/restored session has known provenance. With different rows or
-        // speaker assignments, keep its transcript, speakers and notes together regardless of length.
-        if (local.LocalTranscript != null)
+        if (local.LocalTranscript?.OriginalTranscriptHash != null)
         {
-            SessionStore.PreserveLocalTranscript(copy, local);
-            if (!SessionStore.SameTranscript(local, remote)) return copy;
+            SessionStore.PreserveLocalTranscript(copy, local, remote);
+            return copy;
         }
-        else if (secondary.Lines.Count > copy.Lines.Count)
-            copy.Lines = JsonSerializer.Deserialize<List<TranscriptLine>>(JsonSerializer.Serialize(secondary.Lines, Json.Options), Json.Options)!;
+        if (secondary.Lines.Count > copy.Lines.Count)
+            copy.Lines = JsonSerializer.Deserialize<List<TranscriptLine>>(JsonSerializer.Serialize(secondary.Lines, Json.Options),
+                Json.Options)!;
 
         var staleNotes = local.LocalTranscript?.NotesStale == true;
         if (!staleNotes && copy.Notes is null or { IsEmpty: true } && secondary.Notes is { IsEmpty: false })
@@ -1074,6 +1074,7 @@ public sealed class SyncEngine : IDisposable
             foreach (var (k, v) in secondary.VoiceVectors)
                 copy.VoiceVectors.TryAdd(k, (float[])v.Clone());
         }
+        SessionStore.PreserveLocalTranscript(copy, local, remote);
         return copy;
     }
 

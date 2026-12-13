@@ -50,7 +50,11 @@ public sealed class ListenEngine : IDisposable
     private const int PartialSeconds = 6;
 
     private readonly ISpeechRecognizer recognizer;
-    private readonly ISpeechRecognizer? echoRecognizer;
+    /// Decoder used for the overlapping playback check, even when no free model is available.
+    internal ISpeechRecognizer EchoRecognizer { get; }
+
+    /// Keep the legacy remote turn splitting without scheduling extra decodes for new cloud adapters.
+    internal bool CanSplitTurns => CanRedecodeWithTimestamps || recognizer is RemoteAsrRecognizer;
     private readonly ModelStore models;
     internal TimeSpan PartialEvery { get; }
     private bool CanRedecodeWithTimestamps => recognizer.Capabilities.HasFlag(
@@ -112,13 +116,15 @@ public sealed class ListenEngine : IDisposable
         public string Partial = "", PartialLang = "";
     }
 
+    /// Builds live recognition with an optional free decoder for echo checks.
     public ListenEngine(ISpeechRecognizer recognizer, ModelStore models, TimeSpan? partialEvery = null,
         float vadThreshold = 0.5f, float maxSpeech = MaxSpeech, ISpeechRecognizer? echoRecognizer = null)
     {
         this.recognizer = recognizer;
-        this.echoRecognizer = recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered)
-            ? echoRecognizer is not null && !echoRecognizer.Capabilities.HasFlag(SpeechCapabilities.Metered) ? echoRecognizer : null
-            : recognizer;
+        EchoRecognizer = recognizer;
+        if (recognizer.Capabilities.HasFlag(SpeechCapabilities.Metered) &&
+            echoRecognizer?.Capabilities.HasFlag(SpeechCapabilities.Metered) == false)
+            EchoRecognizer = echoRecognizer;
         this.models = models;
         PartialEvery = recognizer.Capabilities.HasFlag(SpeechCapabilities.RepeatedDecoding)
             ? partialEvery ?? DefaultPartialEvery : TimeSpan.Zero;
@@ -726,9 +732,9 @@ public sealed class ListenEngine : IDisposable
 
     /// The microphone hearing the speakers: the PC played the same words a moment before, so it is
     /// the far side again, not someone in the room.
-    private bool IsEcho(Channel c, long start, int length, string heard)
+    private bool IsEcho(Channel c, long start, int length, string heard, CancellationToken token)
     {
-        if (echoRecognizer == null || c.Index == 0 || channels.Count < 2) return false;
+        if (c.Index == 0 || channels.Count < 2) return false;
         var pc = channels[0];
         var rate = Recognizer.SampleRate;
         var from = Math.Max(0, start - (long)(EchoCheck.MaxLag * rate));
@@ -740,7 +746,7 @@ public sealed class ListenEngine : IDisposable
         if (to - from > pc.History.Length || to - from < rate / 2) return false;
         var played = Slice(pc.History, from, to);
         if (!EchoCheck.Playing(played)) return false;
-        var said = HeardText.Clean(echoRecognizer.Recognize(played, CancellationToken.None, c.Vocabulary?.Invoke()).Text);
+        var said = HeardText.Clean(EchoRecognizer.Recognize(played, token, c.Vocabulary?.Invoke()).Text);
         var overlap = EchoCheck.Overlap(heard, said);
         Log.Debug($"listen: microphone {length / (double)rate:F1} s, {overlap:P0} of its words also played on the PC");
         return EchoCheck.IsEcho(heard, said);
@@ -757,7 +763,7 @@ public sealed class ListenEngine : IDisposable
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
         // recognizer, tag the whole utterance and let the after-meeting check refine it.
-        if (Turns != null && CanRedecodeWithTimestamps && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        if (Turns != null && CanSplitTurns && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }
@@ -779,7 +785,7 @@ public sealed class ListenEngine : IDisposable
             if (!text.Any(char.IsLetter)) continue;
             // Each part on its own: one stretch on the microphone can be the speakers' echo and then
             // me answering over it.
-            if (IsEcho(c, start + edges[k], piece.Length, text))
+            if (IsEcho(c, start + edges[k], piece.Length, text, token))
             {
                 Log.Debug($"listen: {piece.Length / (double)rate:F1} s on the microphone is the speakers' echo, left out");
                 continue;

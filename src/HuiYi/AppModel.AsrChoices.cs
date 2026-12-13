@@ -1,3 +1,4 @@
+using HuiYi.Localization;
 using HuiYi.Speech;
 
 namespace HuiYi.App;
@@ -11,6 +12,14 @@ public sealed partial class AppModel
 
     public string RealtimeChoice => Settings.RealtimeAsrChoice();
     public string TranscribeChoice => Settings.TranscribeAsrChoice();
+
+    /// Offers the old single-service configuration only for imports, without changing either scene default.
+    internal const string LegacyImportAsrChoice = "remote:configured";
+
+    /// Selects the existing remote service when the default file model cannot run.
+    internal string ImportAsrChoice => !IsAsrChoiceReady(TranscribeChoice) && IsAsrChoiceReady(LegacyImportAsrChoice)
+        ? LegacyImportAsrChoice : TranscribeChoice;
+
     public string EffectiveRealtimeChoice => loadedRealtimeChoice ?? RealtimeChoice;
 
     internal CloudAsrRoute? LoadedCloudAsrRoute => loadedCloudAsrRoute;
@@ -30,8 +39,10 @@ public sealed partial class AppModel
         return true;
     }
 
+    /// Checks a selected model, including the old remote configuration exposed by the import picker.
     public bool IsAsrChoiceReady(string choice)
     {
+        if (choice == LegacyImportAsrChoice) return Settings.RemoteAsr.IsConfigured();
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return Models.IsReady(local);
         if (AppSettings.AsrChoiceRemoteBackend(choice) is not { } backend) return false;
         return IsAsrProviderReady(backend, AppSettings.AsrChoiceOpenAiPreset(choice));
@@ -142,7 +153,11 @@ public sealed partial class AppModel
             catch (Exception e)
             {
                 Log.Debug($"asr: waiting recognizer load failed ({e.GetType().Name})");
-                if (owner) return false;
+                if (owner)
+                {
+                    Say(L.T("识别模型加载失败"));
+                    return false;
+                }
             }
         }
     }

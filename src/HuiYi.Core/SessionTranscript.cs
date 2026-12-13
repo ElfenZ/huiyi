@@ -1,24 +1,33 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace HuiYi;
 
 public sealed partial class SessionStore
 {
-    // Stored only by the local store; sync and ordinary exports serialize Session without this metadata.
-    internal sealed record TranscriptState(Guid Revision, Guid? Backup, bool NotesStale, Dictionary<int, string>? NotesNames = null);
+    /// Local-only edit generation, backup, and the original transcript hash used on the first divergent sync.
+    internal sealed record TranscriptState(Guid Revision, Guid? Backup, bool NotesStale,
+        Dictionary<int, string>? NotesNames = null, string? OriginalTranscriptHash = null);
     private sealed record TranscriptData(List<TranscriptLine> Lines, Dictionary<string, string>? Names,
         Dictionary<string, VoiceGuess>? Guesses, Dictionary<string, float[]>? Vectors);
 
+    /// Snapshot and revision shown before the user swaps or restores the transcript.
     public sealed class TranscriptPreview
     {
+        /// Original meeting object, used to reject application after replacement or deletion.
         internal Session Owner { get; }
+        /// Edit generation visible when the preview was captured.
         internal Guid Revision { get; }
+        /// Original serialized transcript bundle used for backup and conflict checks.
         internal string Original { get; }
+        /// Detached meeting snapshot for preview rendering.
         public Session Meeting { get; }
+        /// Snapshot and revision shown before the user swaps or restores the transcript.
         internal TranscriptPreview(Session owner, Guid revision, string original, Session meeting) =>
             (Owner, Revision, Original, Meeting) = (owner, revision, original, meeting);
     }
 
+    /// Outcome of adopting or restoring the transcript; failures leave the displayed meeting unchanged.
     public enum TranscriptChange { Success, Conflict, SyncEnabled, NoRecording, Empty, NoBackup, SaveFailed }
 
     private static TranscriptData TranscriptOf(Session s) => new(s.Lines, s.VoiceNames, s.VoiceGuesses, s.VoiceVectors);
@@ -26,6 +35,7 @@ public sealed partial class SessionStore
     private static void PutTranscript(Session s, TranscriptData data) =>
         (s.Lines, s.VoiceNames, s.VoiceGuesses, s.VoiceVectors) = (data.Lines, data.Names, data.Guesses, data.Vectors);
 
+    /// Captures the transcript and revision of a completed meeting for an editable preview.
     public TranscriptPreview? PreviewTranscript(string id)
     {
         lock (gate)
@@ -35,23 +45,49 @@ public sealed partial class SessionStore
         }
     }
 
-    internal static bool SameTranscript(Session a, Session b) => a.Lines.Count == b.Lines.Count && a.Lines.Zip(b.Lines)
-        .All(pair => pair.First.Id == pair.Second.Id && pair.First.Src == pair.Second.Src
-            && pair.First.T == pair.Second.T && pair.First.End == pair.Second.End
-            && pair.First.Speaker == pair.Second.Speaker && pair.First.Voice == pair.Second.Voice);
-
-    internal static void PreserveLocalTranscript(Session destination, Session current)
+    // Hash the words and their speaker assignments, not decorations such as stars or meeting notes.
+    private static string TranscriptHash(Session session)
     {
-        if (!SameTranscript(destination, current))
+        var lines = session.Lines.Select(line => new
+        {
+            line.Id, line.Src, line.Dst, line.T, line.End, line.Speaker, line.Voice,
+        });
+        var names = session.VoiceNames?.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray() ?? [];
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { lines, names }, Json.Options)));
+    }
+
+    /// Keeps the adopted local bundle only when the raw remote draft is still the pre-adoption transcript.
+    internal static void PreserveLocalTranscript(Session destination, Session current, Session remote)
+    {
+        if (current.LocalTranscript is not { } state) return;
+        var remoteHash = TranscriptHash(remote);
+        if (state.OriginalTranscriptHash == remoteHash)
         {
             PutTranscript(destination, TranscriptOf(current));
             destination.Notes = current.Notes;
+            destination.LocalTranscript = state;
+            return;
         }
-        else if (current.LocalTranscript?.NotesStale == true)
-            destination.Notes = current.Notes;
-        destination.LocalTranscript = current.LocalTranscript;
+
+        // A different remote draft is newer information, even if it has fewer lines. Keep the backup only locally.
+        if (state.OriginalTranscriptHash != null)
+        {
+            PutTranscript(destination, TranscriptOf(remote));
+            destination.Notes = remote.Notes;
+        }
+        var transcriptChanged = TranscriptHash(destination) != TranscriptHash(current);
+        var notesChanged = destination.Notes != current.Notes &&
+            JsonSerializer.Serialize(destination.Notes, Json.Options) != JsonSerializer.Serialize(current.Notes, Json.Options);
+        destination.LocalTranscript = state with
+        {
+            OriginalTranscriptHash = null,
+            Revision = transcriptChanged ? Guid.NewGuid() : state.Revision,
+            NotesStale = !transcriptChanged && !notesChanged && state.NotesStale,
+            NotesNames = !transcriptChanged && !notesChanged ? state.NotesNames : null,
+        };
     }
 
+    /// Checks whether the preview still corresponds to the stored transcript.
     public bool IsCurrentTranscript(TranscriptPreview expected)
     {
         lock (gate) return MatchTranscript(expected) != null;
@@ -61,9 +97,15 @@ public sealed partial class SessionStore
         Get(expected.Owner.Id) is { EndedAt: not null } s && LiveId != s.Id && ReferenceEquals(s, expected.Owner)
             && (s.LocalTranscript?.Revision ?? Guid.Empty) == expected.Revision && TranscriptJson(s) == expected.Original ? s : null;
 
+    /// Reports whether an original transcript backup is available.
     public bool CanRestoreTranscript(string id) { lock (gate) return Get(id)?.LocalTranscript?.Backup != null; }
-    public bool NotesUseOldTranscript(string id) { lock (gate) return Get(id) is { Notes: { IsEmpty: false }, LocalTranscript.NotesStale: true }; }
+    /// Reports whether the current notes still describe the original transcript.
+    public bool NotesUseOldTranscript(string id)
+    {
+        lock (gate) return Get(id) is { Notes: { IsEmpty: false }, LocalTranscript.NotesStale: true };
+    }
 
+    /// Applies or restores a transcript and publishes its backup only after the disk swap succeeds.
     public TranscriptChange ChangeTranscript(TranscriptPreview expected, Session? replacement,
         Func<bool> syncBlocked, AudioArchive.Identity? archive = null)
     {
@@ -88,7 +130,7 @@ public sealed partial class SessionStore
                     fresh.Lines.RemoveAll(l => string.IsNullOrWhiteSpace(l.Src));
                     PutTranscript(next, fresh);
                     WriteDurable(BackupPath(id, revision), expected.Original);
-                    next.LocalTranscript = new(revision, revision, s.Notes is { IsEmpty: false }, notesNames);
+                    next.LocalTranscript = new(revision, revision, s.Notes is { IsEmpty: false }, notesNames, TranscriptHash(s));
                 }
                 else
                 {
@@ -96,7 +138,7 @@ public sealed partial class SessionStore
                     var data = JsonSerializer.Deserialize<TranscriptData>(File.ReadAllText(BackupPath(id, backup)), Json.Options)
                         ?? throw new JsonException();
                     PutTranscript(next, data);
-                    next.LocalTranscript = new(revision, null, s.Notes is { IsEmpty: false }, notesNames);
+                    next.LocalTranscript = new(revision, null, s.Notes is { IsEmpty: false }, notesNames, TranscriptHash(s));
                 }
                 WriteDurable(Path.Combine(Folder(id), "session.json"), LocalSessionJson(next));
                 PutTranscript(s, TranscriptOf(next));
@@ -151,6 +193,7 @@ public sealed partial class SessionStore
         File.Move(temp, path, overwrite: true);
     }
 
+    /// Saves notes only if they were generated for the same transcript revision.
     public bool TrySetGeneratedNotes(Session expected, MeetingNotes notes)
     {
         lock (gate)
@@ -166,15 +209,16 @@ public sealed partial class SessionStore
         return true;
     }
 
-    public void WithCurrentNotesInput(Session expected, Action action)
+    /// Checks whether a snapshot can still be exported without holding the store lock during disk I/O.
+    public bool IsCurrentNotesInput(Session expected)
     {
-        lock (gate)
-            if (Get(expected.Id) is { } s && CurrentNotesInput(s, expected)) action();
+        lock (gate) return Get(expected.Id) is { } current && CurrentNotesInput(current, expected);
     }
 
     private static bool CurrentNotesInput(Session s, Session expected) => s.StartedAt == expected.StartedAt
         && s.LocalTranscript?.Revision == expected.LocalTranscript?.Revision;
 
+    /// Discards guesses collected against an earlier transcript revision.
     public bool TrySetSpeakerGuesses(Session expected, Dictionary<int, VoiceGuess> found, Dictionary<int, string> refuted)
     {
         lock (gate)

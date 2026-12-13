@@ -46,16 +46,16 @@ public sealed partial class CloudSpeechTests
     }
 
     [Fact]
-    public async Task CompatibleEndpointTimesOutRetriesAndFallsBackWithoutLoggingResponseBody()
+    public async Task CompatibleEndpointTimesOutAndFallsBackWithoutResending()
     {
         using var listener = Listen(out var endpoint);
+        var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handled = Task.Run(async () =>
         {
             var first = await listener.GetContextAsync();
             using var drain = new StreamReader(first.Request.InputStream);
             Assert.DoesNotContain("name=language", await drain.ReadToEndAsync());
-            var second = await listener.GetContextAsync();
-            await Reply(second, 503, "fixture, never return this body");
+            await timedOut.Task;
             first.Response.Abort();
         });
         var fallback = new Local();
@@ -63,7 +63,9 @@ public sealed partial class CloudSpeechTests
         using var recognizer = new OpenAiSpeechRecognizer(endpoint.AbsoluteUri, "fixture", "model", "auto", fallback,
             notices.Add, TimeSpan.FromMilliseconds(700));
         var result = await Task.Run(() => recognizer.Recognize(Clip));
+        timedOut.SetResult();
         await handled.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
         Assert.Equal("local", result.Text);
         Assert.Equal(1, fallback.Count);
         Assert.Equal(new[] { true }, notices);

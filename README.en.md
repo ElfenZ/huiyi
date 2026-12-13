@@ -63,6 +63,14 @@ Most AI meeting assistants join your calls as an awkward bot, lock basic feature
 
 On Windows, meeting merges keep the original timeline and fill gaps with silence. If AAC encoding is unavailable, the merged recording is saved as WAV. If stitching fails, the original meetings and recordings are kept. If a recording is missing or the gaps total more than two hours, the confirmation dialog warns that only text will be merged. A successful merge deletes the original meetings and recordings; the merged recording inherits the last source recording’s modification time.
 
+### Speech recognition on Windows
+
+Choose separate models for live meetings and file transcription. The first-run local model is SenseVoice; downloaded Qwen models are available in Settings. File import can use an existing legacy remote service without setting it up again, and preselects it if the default transcription model is unavailable. Audio is sent to the selected service only after import confirmation.
+
+Cloud recognition waits 30 seconds per request by default, with settings from 15 to 60 seconds. A timed-out clip is not sent again. Echo checks prefer an on-device model and use the live recognizer when no free model is available, which may incur another cloud request. Replacing a key removes the old one from the system key store only after settings are saved and no configuration still references it.
+
+After adopting a fresh transcription offline, sync keeps it only if the remote transcript still matches the version it replaced. Edits to words or speakers on another device take precedence; the original transcript backup stays on this PC.
+
 ## Screenshots
 
 ### macOS Native Desktop (Apple Silicon &amp; Intel)

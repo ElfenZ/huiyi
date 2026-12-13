@@ -59,10 +59,22 @@ public sealed partial class AppModel
         };
     }
 
+    /// Freezes the selected decoder and credential for the duration of an import.
     internal static MediaRecognitionRoute CaptureMediaRecognitionRoute(AppSettings settings, string? choice = null)
     {
-        choice = choice == null ? settings.TranscribeAsrChoice() : settings.ResolveAsrChoice(choice);
         var baseline = AsrModels.Parse(settings.AsrModel);
+        if (choice == LegacyImportAsrChoice)
+        {
+            var legacy = settings.RemoteAsr.Clone();
+            var key = AIKey.Read(RemoteAsrSettings.KeyId);
+            var model = string.IsNullOrWhiteSpace(legacy.Model) ? legacy.Protocol : legacy.Model;
+            var remote = new CloudAsrRoute(LegacyImportAsrChoice, legacy.Language, model)
+            {
+                Legacy = legacy, ConfirmedKey = () => key, AutoFallback = legacy.FallbackToLocal,
+            };
+            return new(baseline, settings.AsrLanguage, remote);
+        }
+        choice = choice == null ? settings.TranscribeAsrChoice() : settings.ResolveAsrChoice(choice);
         var target = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
         var backend = AppSettings.AsrChoiceRemoteBackend(choice);
         return new(target, target == baseline ? settings.AsrLanguage : null,
@@ -93,6 +105,7 @@ public sealed partial class AppModel
         return recognizer.Recognize(samples, token, vocabulary);
     }
 
+    /// Transcribes the confirmed route while keeping live recognition and model ownership separate.
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
         CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null)
     {
@@ -101,7 +114,9 @@ public sealed partial class AppModel
         bool separate;
         lock (transcribeGate)
         {
-            reusable = !archived && route.Cloud == null && Recognizer is Recognizer local && local.Matches(route.LocalModel, route.LocalLanguage) ? local : null;
+            reusable = null;
+            if (!archived && route.Cloud == null && Recognizer is Recognizer local &&
+                local.Matches(route.LocalModel, route.LocalLanguage)) reusable = local;
             separate = (route.Cloud == null && reusable == null) || fallbackTarget != null;
             if (applyingWindowsAsr || loading != null || transcribing != 0 || separate && LiveAsrBusy)
                 throw new InvalidOperationException(L.T("请在会议、同声传译和其他转录结束后重试。"));
@@ -118,13 +133,26 @@ public sealed partial class AppModel
             {
                 token.ThrowIfCancellationRequested();
                 // Use the route the user confirmed, even if live settings changed during a download.
-                using ISpeechRecognizer? owned = route.Cloud is { } cloud
-                    ? LoadCloudRecognizer(cloud, fallbackTarget is { } fallback ? LoadLocal(fallback, fallback == route.LocalModel ? route.LocalLanguage : null) : null, failed: hasFallback =>
+                Recognizer? LoadFallback() => fallbackTarget is { } fallback
+                    ? LoadLocal(fallback, fallback == route.LocalModel ? route.LocalLanguage : null) : null;
+                ISpeechRecognizer? decoder = null;
+                if (route.Cloud is { Legacy: { } legacy } previous)
+                {
+                    decoder = new RemoteAsrRecognizer(legacy, LoadFallback, onRemoteFailure: Say, keyReader: previous.ConfirmedKey)
+                    {
+                        Fix = vocabulary.Fix,
+                    };
+                }
+                else if (route.Cloud is { } cloud)
+                {
+                    decoder = LoadCloudRecognizer(cloud, LoadFallback(), failed: hasFallback =>
                     {
                         if (hasFallback) LiveCloudFailed(true);
                         else throw new InvalidOperationException(L.T("云识别失败，请检查设置或网络。"));
-                    })
-                    : separate ? LoadLocal(route.LocalModel, route.LocalLanguage) : null;
+                    });
+                }
+                else if (separate) decoder = LoadLocal(route.LocalModel, route.LocalLanguage);
+                using var owned = decoder;
                 return await WindowsMediaImport.Recognize(path, reusable ?? owned!, Models,
                     Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary, extractor);
             }, token);

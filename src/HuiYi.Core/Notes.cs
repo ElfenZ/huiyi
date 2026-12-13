@@ -663,15 +663,8 @@ public sealed class NotesEngine
             next.Final = final;
             if (!store.TrySetGeneratedNotes(session, next)) { Status = State.Idle; return; }
             if (id == ShownId) Notes = next;
-            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
-            {
-                await Task.Run(() =>
-                {
-                    Task export = Task.CompletedTask;
-                    store.WithCurrentNotesInput(session, () => export = onFinalNotes(id));
-                    return export;
-                });
-            }
+            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes && store.IsCurrentNotesInput(session))
+                await onFinalNotes(id);
             Status = State.Idle;
             if (LastFailedId == id) { LastFailedId = null; LastError = null; }
             Log.Debug($"notes: {(final ? "final" : "live")} update {lines.Count - from} new lines → {next.Topics.Count} topics in {(int)(DateTime.Now - started).TotalSeconds} s");

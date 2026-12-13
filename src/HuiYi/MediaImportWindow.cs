@@ -49,7 +49,8 @@ public sealed class MediaImportWindow : Window
         modelLabel.Margin = new(0, 8, 0, 0);
         panel.Children.Add(modelLabel);
         panel.Children.Add(ModelPicker);
-        ModelPicker.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
+        ModelPicker.Refresh(model, model.ImportAsrChoice,
+            explicitChoice: model.Settings.AsrTranscribeChoice != null, includeLegacy: true);
         ModelPicker.Picked += _ => PreviewRoute();
         PreviewRoute();
         panel.Children.Add(routeHint);
@@ -186,13 +187,15 @@ public sealed class MediaImportWindow : Window
 
     internal static Window PreviewFfmpegConsent(long bytes) => Dialog.ForSnapshot(L.T(FfmpegTitle), FfmpegMessage(bytes), L.T(FfmpegApprove), false);
 
+    /// Runs one import with its chosen recognizer and confirms any audio upload first.
     internal async Task Run(string input, bool remote, Func<string, bool>? confirmation = null,
         Func<AppModel.MediaRecognitionRoute, string, IProgress<double>, CancellationToken, string?, Task<Session>>? recognize = null)
     {
         if (cancellation != null || ImportedId != null) return;
         if (ModelPicker.Choice is not { } choice || !model.IsAsrChoiceReady(choice))
         {
-            ModelPicker.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
+            ModelPicker.Refresh(model, model.ImportAsrChoice,
+                explicitChoice: model.Settings.AsrTranscribeChoice != null, includeLegacy: true);
             PreviewRoute();
             status.Visibility = Visibility.Visible;
             UiText.Set(status, "Text", () => L.T("请选择一个已就绪的识别模型。"));

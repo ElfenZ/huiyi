@@ -53,13 +53,17 @@ internal sealed class AsrChoicePicker : ComboBox
             ("Content", () => L.T(key)));
     }
 
-    internal void Refresh(AppModel model, string desired, bool explicitChoice = true)
+    /// Refreshes the ready models; the old single-service configuration is only offered for file import.
+    internal void Refresh(AppModel model, string desired, bool explicitChoice = true, bool includeLegacy = false)
     {
         var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
             .Concat(AsrBackends.Remote.Where(id => id != AsrBackends.OpenAi).Select(id => AppSettings.RemoteAsrChoice(id)))
-            .Concat(RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, p.Id)))
+            .Concat(RemoteAsrPresets.All.Where(preset => preset.Id != RemoteAsrPresets.DeepSeek)
+                .Select(preset => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, preset.Id)))
+            .Concat(includeLegacy ? [AppModel.LegacyImportAsrChoice] : Array.Empty<string>())
             .Where(model.IsAsrChoiceReady)
-            .Select(choice => new Option(choice, ModelNameOf(model, choice), L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
+            .Select(choice => new Option(choice, ModelNameOf(model, choice),
+                L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
             .ToArray();
         updating = true;
         try
@@ -75,7 +79,8 @@ internal sealed class AsrChoicePicker : ComboBox
             else SelectedIndex = -1;
 
             // This is presentation only: never insert an unavailable choice into the list.
-            var knownChoice = AppSettings.AsrChoiceLocalModel(desired) != null || AppSettings.AsrChoiceRemoteBackend(desired) != null;
+            var knownChoice = desired == AppModel.LegacyImportAsrChoice || AppSettings.AsrChoiceLocalModel(desired) != null ||
+                AppSettings.AsrChoiceRemoteBackend(desired) != null;
             var text = new UiText(() => knownChoice && (explicitChoice || options.Length != 0)
                 ? L.F("{0}（未就绪）", NameOf(model, desired)) : L.T("尚无可用模型"));
             SetBinding(EmptySelectionTextProperty, new Binding(nameof(UiText.Value)) { Source = text });
@@ -84,8 +89,10 @@ internal sealed class AsrChoicePicker : ComboBox
         finally { updating = false; }
     }
 
+    /// Returns the localized name of a local model or remote service.
     internal static string NameOf(AppModel model, string choice)
     {
+        if (choice == AppModel.LegacyImportAsrChoice) return L.T(RemoteAsrPresets.Find(model.Settings.RemoteAsr.Provider).NameKey);
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return L.T(AsrModels.InfoOf(local).NameKey);
         return AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
             ? ProviderName(backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : choice;

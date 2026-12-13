@@ -5629,7 +5629,7 @@
   <data name="连接超时" xml:space="preserve"><value>連線逾時</value></data>
   <data name="设置未保存，请重试" xml:space="preserve"><value>設定未儲存，請重試</value></data>
   <data name="已取消" xml:space="preserve"><value>已取消</value></data>
-  <data name="超时按单次请求计算，失败时最多再试一次。" xml:space="preserve"><value>逾時按單次請求計算，失敗時最多再試一次。</value></data>
+  <data name="超时按单次请求计算，超时后不会重发同一片段。" xml:space="preserve"><value>逾時按單次請求計算，逾時後不會重傳同一片段。</value></data>
   <data name="语音识别" xml:space="preserve"><value>語音辨識</value></data>
   <data name="实时识别" xml:space="preserve"><value>即時辨識</value></data>
   <data name="转录（导入音视频、会后重转）" xml:space="preserve"><value>轉錄（匯入影音、會後重轉）</value></data>

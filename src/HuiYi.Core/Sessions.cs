@@ -625,6 +625,7 @@ public sealed partial class SessionStore
 
     /// Inserts or replaces a completed meeting from cloud sync while preserving its exact ID.
     /// Never overwrites an active live meeting.
+    /// Persists a synced meeting while keeping its eligible local transcript backup.
     public bool UpsertSynced(Session session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -637,7 +638,9 @@ public sealed partial class SessionStore
         lock (gate)
         {
             if (LiveId == copy.Id) return false;
-            if (Get(copy.Id) is { LocalTranscript: not null } current) PreserveLocalTranscript(copy, current);
+            // MergeSessions already resolved provenance against the raw remote draft. A direct pull resolves it here.
+            if (session.LocalTranscript != null) copy.LocalTranscript = session.LocalTranscript;
+            else if (Get(copy.Id) is { LocalTranscript: not null } current) PreserveLocalTranscript(copy, current, copy);
             Directory.CreateDirectory(Folder(copy.Id));
             var file = Path.Combine(Folder(copy.Id), "session.json");
             File.WriteAllText(file + ".tmp", LocalSessionJson(copy));

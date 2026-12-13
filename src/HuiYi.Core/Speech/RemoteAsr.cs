@@ -159,7 +159,7 @@ public sealed class RemoteAsrRecognizer : ISpeechRecognizer
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = true }) { Timeout = Timeout.InfiniteTimeSpan };
         var ver = typeof(RemoteAsrRecognizer).Assembly.GetName().Version?.ToString(3) ?? "0.6.0";
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"HuiYi/{ver}");
         return client;
@@ -604,7 +604,7 @@ public sealed class DeepSeekSpeechRecognizer : CloudSpeechRecognizer
 
     public DeepSeekSpeechRecognizer(string key, string? language, ISpeechRecognizer? fallback = null,
         Action<bool>? failed = null, TimeSpan? timeout = null)
-        : base("deepseek", fallback, failed, timeout ?? TimeSpan.FromSeconds(15))
+        : base("deepseek", fallback, failed, timeout)
     {
         this.key = key;
         this.language = language;

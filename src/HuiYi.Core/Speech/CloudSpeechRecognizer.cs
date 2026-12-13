@@ -8,6 +8,13 @@ namespace HuiYi.Speech;
 /// A paid whole-clip decoder. Owns the optional local fallback; does not use it for successful empty results.
 public abstract class CloudSpeechRecognizer : ISpeechRecognizer
 {
+    /// Shortest configurable cloud request budget; input clips can take up to 12 seconds.
+    public const int MinimumTimeoutSeconds = 15;
+    /// Default budget for upload and processing in the remote service.
+    public const int DefaultTimeoutSeconds = 30;
+    /// Upper limit offered by the cloud settings.
+    public const int MaximumTimeoutSeconds = 60;
+
     private readonly string service;
     private readonly TimeSpan timeout;
     private readonly ISpeechRecognizer? fallback;
@@ -22,7 +29,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         this.service = service;
         this.fallback = fallback;
         this.failed = failed;
-        this.timeout = timeout ?? TimeSpan.FromSeconds(4);
+        this.timeout = timeout ?? TimeSpan.FromSeconds(DefaultTimeoutSeconds);
         stopping = lifetime.Token;
     }
 
@@ -33,6 +40,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
 
     public Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples, token, null);
 
+    /// Decodes a clip within its request budget, using the scoped vocabulary and optional local fallback.
     public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
     {
         token.ThrowIfCancellationRequested();
@@ -63,8 +71,9 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             }
             catch (CloudRequestException e)
             {
-                Log.Debug($"asr: {service} failed ({e.Kind}{(e.Status is { } status ? $", {status}" : "")}) in {watch.ElapsedMilliseconds} ms");
-                if (!e.Retryable) break;
+                var status = e.Status is { } code ? $", {code}" : "";
+                Log.Debug($"asr: {service} failed ({e.Kind}{status}) in {watch.ElapsedMilliseconds} ms");
+                if (!e.Retryable || e.Status == 408) break;
             }
             catch (Exception e) when (e is OperationCanceledException or HttpRequestException or WebSocketException
                 or IOException or JsonException)
@@ -72,6 +81,8 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
                 token.ThrowIfCancellationRequested();
                 var kind = e is OperationCanceledException && !stopping.IsCancellationRequested ? "timeout" : e.GetType().Name;
                 Log.Debug($"asr: {service} failed ({kind}) in {watch.ElapsedMilliseconds} ms");
+                // The service may already have billed the clip; do not resend on an ambiguous failure.
+                break;
             }
         }
         token.ThrowIfCancellationRequested();

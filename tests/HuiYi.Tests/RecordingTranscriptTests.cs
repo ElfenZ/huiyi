@@ -44,7 +44,7 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.Equal(SessionStore.TranscriptChange.Success, store.ChangeTranscript(preview, replacement, () => false, identity));
         store.Flush();
         Assert.False(store.TrySetGeneratedNotes(notesInput, new() { Summary = "Outdated in-flight result" }));
-        store.WithCurrentNotesInput(notesInput, () => throw new Exception("An outdated result triggered export"));
+        Assert.False(store.IsCurrentNotesInput(notesInput));
         var restarted = new SessionStore(root);
         var current = Assert.Single(restarted.All);
         Assert.Equal(before.Id, current.Id);
@@ -216,9 +216,7 @@ public sealed class RecordingTranscriptTests : IDisposable
             AudioArchive.Identify(store.SessionFolder(id))));
         var local = store.Snapshot(id)!;
         var remote = old;
-        remote.Lines.Add(new() { Id = "longer", Src = "old longer draft" });
         remote.UserNotes = "metadata from another device";
-        remote.VoiceNames = new() { ["2"] = "wrong generation" };
         remote.Notes = new() { Summary = "different generation notes" };
         var merged = SyncEngine.MergeSessions(local, remote, preferLocal: false);
         Assert.Equal("new", Assert.Single(merged.Lines).Id);
@@ -232,6 +230,34 @@ public sealed class RecordingTranscriptTests : IDisposable
         Assert.Equal(sameDraft.UserNotes, reloaded.Get(id)!.UserNotes);
         Assert.True(reloaded.CanRestoreTranscript(id));
         Assert.True(reloaded.NotesUseOldTranscript(id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemoteEditsSupersedeAdoptionAndClearProtectionWithoutLosingBackup(bool speakerOnly)
+    {
+        var id = original.Id;
+        Assert.Equal(SessionStore.TranscriptChange.Success, store.ChangeTranscript(store.PreviewTranscript(id)!, replacement,
+            () => false, AudioArchive.Identify(store.SessionFolder(id))));
+        var restarted = new SessionStore(root);
+        var local = restarted.Snapshot(id)!;
+        Assert.NotNull(local.LocalTranscript!.OriginalTranscriptHash);
+        var remote = System.Text.Json.JsonSerializer.Deserialize<Session>(
+            System.Text.Json.JsonSerializer.Serialize(local, Json.Options), Json.Options)!;
+        if (speakerOnly) remote.Lines[0].Voice = 5;
+        else remote.Lines[0].Src = "corrected on another device";
+        remote.Notes = new() { Summary = "Remote notes" };
+
+        var merged = SyncEngine.MergeSessions(local, remote, preferLocal: true);
+        Assert.True(restarted.UpsertSynced(merged));
+        var reloaded = new SessionStore(root);
+        var saved = reloaded.Snapshot(id)!;
+        Assert.Equal(remote.Lines[0].Src, saved.Lines[0].Src);
+        Assert.Equal(remote.Lines[0].Voice, saved.Lines[0].Voice);
+        Assert.Equal("Remote notes", saved.Notes!.Summary);
+        Assert.Null(saved.LocalTranscript!.OriginalTranscriptHash);
+        Assert.True(reloaded.CanRestoreTranscript(id));
     }
 
     [Fact]
@@ -263,9 +289,7 @@ public sealed class RecordingTranscriptTests : IDisposable
         store.UpdateLineText(id, "new", "new transcript", "late translation");
         store.SetVoiceGuess(id, 5, new("late guess", "fixture"));
         Assert.True(store.TrySetGeneratedNotes(current, new() { Summary = "Current result" }));
-        var exported = false;
-        store.WithCurrentNotesInput(current, () => exported = true);
-        Assert.True(exported);
+        Assert.True(store.IsCurrentNotesInput(current));
         Assert.False(store.NotesUseOldTranscript(id));
     }
 
