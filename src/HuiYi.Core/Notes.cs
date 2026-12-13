@@ -548,7 +548,7 @@ public sealed class NotesEngine
     {
         try
         {
-            var session = store.Get(id);
+            var session = store.Snapshot(id);
             if (session == null || session.Lines.Count == 0)
             {
                 if (final)
@@ -578,9 +578,9 @@ public sealed class NotesEngine
             }
             Changed?.Invoke();
 
-            var lines = store.LinesOf(id);
+            var lines = session.Lines;
             var template = Template(session);
-            var based = final ? new MeetingNotes() : (id == ShownId ? Notes : session.Notes ?? new MeetingNotes());
+            var based = final || session.LocalTranscript?.NotesStale == true ? new MeetingNotes() : (id == ShownId ? Notes : session.Notes ?? new MeetingNotes());
             // Notes written with another template start over: their parts don't fit this one.
             if (!based.IsEmpty && (based.TemplateId ?? NoteTemplates.DefaultId) != template.Id) based = new MeetingNotes();
             var from = final ? 0 : Math.Min(based.Covered, lines.Count);
@@ -657,9 +657,9 @@ public sealed class NotesEngine
             next.Covered = lines.Count;
             next.UpdatedAt = DateTime.UtcNow;
             next.Final = final;
+            if (!store.TrySetGeneratedNotes(session, next)) { Status = State.Idle; return; }
             if (id == ShownId) Notes = next;
-            store.SetNotes(id, next);
-            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
+            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes && store.IsCurrentNotesInput(session))
                 await onFinalNotes(id);
             Status = State.Idle;
             if (LastFailedId == id) { LastFailedId = null; LastError = null; }

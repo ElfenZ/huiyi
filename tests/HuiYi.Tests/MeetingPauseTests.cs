@@ -17,6 +17,15 @@ public sealed class MeetingPauseTests
         public void Fail(string msg) => Failed?.Invoke(msg);
     }
 
+    private sealed class SilenceRecognizer : ISpeechRecognizer
+    {
+        public AsrModel Model => AsrModel.SenseVoice;
+        public bool IsRemote => false;
+        public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
+        public Recognized Recognize(float[] samples) => new("", "");
+        public void Dispose() { }
+    }
+
     [Fact]
     public void MeetingController_PauseFreezesElapsedAndResumesCleanly()
     {
@@ -32,7 +41,8 @@ public sealed class MeetingPauseTests
             var translator = new TranslationService(ai);
             var notes = new NotesEngine(ai, store);
             var models = new ModelStore();
-            using var listen = new ListenEngine(new SilentRecognizer(), models);
+            using var recognizer = new SilenceRecognizer();
+            using var listen = new ListenEngine(recognizer, models);
             var controller = new MeetingController(settings, store, translator, notes, listen, () => ["zh-CN"]);
 
             var stateChanges = 0;
@@ -80,14 +90,5 @@ public sealed class MeetingPauseTests
             Paths.Roaming = prevRoaming;
             try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
         }
-    }
-    private sealed class SilentRecognizer : ISpeechRecognizer
-    {
-        public AsrModel Model => AsrModel.SenseVoice;
-        public bool IsRemote => false;
-        public SpeechCapabilities Capabilities => SpeechCapabilities.RepeatedDecoding | SpeechCapabilities.WordTimestamps;
-        public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
-        public Recognized Recognize(float[] samples) => new("", "");
-        public void Dispose() { }
     }
 }

@@ -86,6 +86,44 @@ public sealed partial class AppModel
         return new(target, target == baseline ? settings.AsrLanguage : null, cloud);
     }
 
+    /// Captures the user-approved destination and vocabulary for this meeting only.
+    internal Func<float[], CancellationToken, Task<Recognized?>>? CaptureMeetingRefinement(string? effectiveRealtime,
+        string? sessionId, Func<string, bool> confirm,
+        Func<CloudAsrRoute, float[], CancellationToken, SpeechVocabulary?, Recognized>? recognize = null)
+    {
+        if (!Settings.RefineWithRemoteAsr || AppSettings.AsrChoiceLocalModel(effectiveRealtime) == null) return null;
+        if (AppSettings.AsrChoiceRemoteBackend(TranscribeChoice) == null)
+        {
+            // The original provider configuration remains usable without converting or copying its key.
+            var config = Settings.RemoteAsr.Clone();
+            if (!config.IsConfigured()) return null;
+            var key = AIKey.Read(RemoteAsrSettings.KeyId);
+            var destination = RemoteAsrRecognizer.ResolveEndpoint(config.BaseUrl, config.Protocol);
+            var model = string.IsNullOrWhiteSpace(config.Model) ? config.Protocol : config.Model;
+            if (!confirm(L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。",
+                destination, model))) return null;
+            var vocabulary = Vocabulary(GlossaryTemplate(sessionId), config.Language, freeze: true);
+            return (samples, token) => RemoteAsrRecognizer.TranscribeOnceAsync(config, samples,
+                text => { var (fixedText, fixes) = vocabulary.Fix(text); return (fixedText, fixes); }, keyReader: () => key, ct: token);
+        }
+        var route = CaptureMediaRecognitionRoute(sessionId: sessionId);
+        if (route.Cloud is not { CredentialDestination: not null } cloud
+            || !cloud.AllowsAnonymous && string.IsNullOrWhiteSpace(cloud.ConfirmedKey?.Invoke())
+            || cloud.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(cloud.Model)) return null;
+        if (!confirm(L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。",
+            cloud.Destination, cloud.ModelLabel))) return null;
+
+        return (samples, token) => Task.FromResult<Recognized?>(recognize == null
+            ? RecognizeForRefinement(cloud, samples, token, route.Vocabulary)
+            : recognize(cloud, samples, token, route.Vocabulary));
+    }
+
+    private Recognized RecognizeForRefinement(CloudAsrRoute cloud, float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    {
+        using var recognizer = LoadCloudRecognizer(cloud);
+        return recognizer.Recognize(samples, token, vocabulary);
+    }
+
     /// Runs file recognition using the captured route, reusing an idle matching model where possible.
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
         CancellationToken token, string? saveAudioWavPath, bool archived = false)

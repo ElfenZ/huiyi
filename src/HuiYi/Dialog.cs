@@ -15,9 +15,9 @@ public sealed class Dialog : Window
     private bool alternateChosen;
 
     /// Asks a yes/no question over `owner`. `danger`: the action can't be undone (red button).
-    public static bool Confirm(Window? owner, string title, string message, string confirm = "确定", bool danger = false)
+    public static bool Confirm(Window? owner, string title, string message, string confirm = "确定", bool danger = false, bool defaultCancel = false)
     {
-        var d = new Dialog(title, message, confirm, danger) { Owner = owner?.IsVisible == true ? owner : null };
+        var d = new Dialog(title, message, confirm, danger, defaultCancel: defaultCancel) { Owner = owner?.IsVisible == true ? owner : null };
         if (d.Owner == null) d.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         d.ShowDialog();
         return d.confirmed;
@@ -34,7 +34,7 @@ public sealed class Dialog : Window
     internal static Dialog MeetingDeletion(string title, string message) => new(title, message,
         L.T("另存录音并删除会议"), danger: true, alternate: L.T("连录音一起删除"));
 
-    private Dialog(string title, string message, string confirm, bool danger, string? alternate = null)
+    private Dialog(string title, string message, string confirm, bool danger, string? alternate = null, bool defaultCancel = false)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -79,13 +79,13 @@ public sealed class Dialog : Window
         var ok = new Button
         {
             Content = confirm, Style = (Style)Application.Current.FindResource(danger && alternate == null ? "DangerBtn" : "PrimaryBtn"),
-            Padding = new Thickness(18, 6, 18, 6), IsDefault = alternate == null,
+            Padding = new Thickness(18, 6, 18, 6), IsDefault = alternate == null && !defaultCancel,
         };
         ok.Click += (_, _) => { confirmed = true; Close(); };
         var cancel = UiText.Bind(new Button
         {
             Content = L.T("取消"), Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(18, 6, 18, 6),
-            Margin = new Thickness(0, 0, 8, 0), IsCancel = true, IsDefault = alternate != null,
+            Margin = new Thickness(0, 0, 8, 0), IsCancel = true, IsDefault = alternate != null || defaultCancel,
         }, ("Content", () => L.T("取消")));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
         buttons.Children.Add(cancel);
@@ -113,7 +113,7 @@ public sealed class Dialog : Window
         };
         // Drag it by the card, like any window.
         MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        Loaded += (_, _) => (alternate == null ? ok : cancel).Focus();
+        Loaded += (_, _) => (defaultCancel || alternate != null ? cancel : ok).Focus();
     }
 
     /// Developer snapshot: the box as it would open.

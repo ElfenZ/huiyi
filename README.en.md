@@ -47,6 +47,8 @@ Remote speech recognition sends audio clips to the configured service. The legac
 
 On Windows, choose separate recognition models for live meetings and file transcription in Settings. Qwen 0.6B and 1.7B are available on-device. File import can still use an existing legacy remote service. Cloud recognition allows 30 seconds by default (15–60 seconds in Settings) and does not resend a clip after timing out.
 
+On Windows, cloud refinement asks for permission before sending each meeting’s locally recognized audio. Open a completed meeting with a local recording to preview a fresh transcription, keep the current version or adopt the new one. The previous transcript stays available as a local backup; syncing does not overwrite transcript edits from another device.
+
 Most AI meeting assistants join your calls as an awkward bot, lock basic features behind $20/mo subscriptions, or upload raw meeting audio to third-party servers. On macOS, listening to system audio also typically requires configuring virtual audio drivers first.
 
 **HuiYi** runs speech recognition and speaker separation locally on your device, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.

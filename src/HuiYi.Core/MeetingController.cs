@@ -37,6 +37,7 @@ public sealed class MeetingController
     /// Optional background remote ASR refinement for finished local-ASR segments (off unless enabled in settings).
     /// Runs asynchronously without blocking local subtitles; when text improves, updates transcript, translation and notes.
     public Func<float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
+    private Func<float[], CancellationToken, Task<Recognized?>>? meetingRefinement;
     private readonly SemaphoreSlim refineSlots = new(2, 2);
     private int refinePending;
     private const int MaxRefinePending = 12;
@@ -184,7 +185,8 @@ public sealed class MeetingController
     /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
     public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
 
-    public void Start(IAudioSource source, string? resumeSessionId = null)
+    public void Start(IAudioSource source, string? resumeSessionId = null,
+        Func<float[], CancellationToken, Task<Recognized?>>? authorizedRefinement = null, Func<SpeechVocabulary>? vocabulary = null)
     {
         lock (lifecycleGate)
         {
@@ -212,6 +214,7 @@ public sealed class MeetingController
             lock (gate)
             {
                 SessionId = s.Id;
+                meetingRefinement = authorizedRefinement;
                 startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
                 timeOffsetSeconds = offsetSec;
                 priorDurationSeconds = priorSec;
@@ -233,7 +236,7 @@ public sealed class MeetingController
             if (!resuming) StartRecording(s.Id);
             notes.Language = NotesLanguage;
             notes.Begin(s.Id);
-            listen.Start(source);
+            listen.Start(source, vocabulary);
             endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
             endTimer = new Timer(_ => TickEnd(), null, 5000, 5000);
             Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
@@ -806,8 +809,8 @@ public sealed class MeetingController
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
         if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
-        if (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr && RefineLine is { } refine
-            && seg.Samples is { Length: >= 4800 })
+        var refinement = meetingRefinement ?? (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr ? RefineLine : null);
+        if (refinement is { } refine && seg.Samples is { Length: >= 4800 })
             QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null);
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
         namer?.OnLine(id, seg.Text, voice != null);
