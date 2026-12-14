@@ -936,6 +936,40 @@ public partial class MainWindow : Window
         finally { if (File.Exists(temporary)) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
 
+    private void Detail_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        // Reserve a readable title and metadata line when the translated controls need most of the width.
+        var compact = e.NewSize.Width < 640;
+        Grid.SetColumnSpan(TitleBox, compact ? 2 : 1);
+        TitleBox.Margin = compact ? new Thickness(-7, 0, 0, 0) : new Thickness(-7, 0, 16, 0);
+        if (compact)
+        {
+            TitleBox.TextWrapping = TextWrapping.Wrap;
+            TitleBox.MaxLines = 2;
+        }
+        else if (TitleBox.ReadLocalValue(TextBox.MaxLinesProperty) != DependencyProperty.UnsetValue)
+        {
+            TitleBox.ClearValue(TextBox.TextWrappingProperty);
+            TitleBox.ClearValue(TextBox.MaxLinesProperty);
+            // WPF leaves the template scroll viewer capped when MaxLines returns to its default.
+            if (TitleBox.Template.FindName("PART_ContentHost", TitleBox) is ScrollViewer host)
+                host.ClearValue(MaxHeightProperty);
+        }
+        Grid.SetRow(MeetingActions, compact ? 1 : 0);
+        Grid.SetColumn(MeetingActions, compact ? 0 : 1);
+        Grid.SetColumnSpan(MeetingActions, compact ? 2 : 1);
+        MeetingActions.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(0);
+
+        Grid.SetColumnSpan(MetaText, compact ? 2 : 1);
+        MetaText.TextWrapping = compact ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        MetaText.TextTrimming = compact ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        Grid.SetRow(SpeakersPanel, compact ? 1 : 0);
+        Grid.SetColumn(SpeakersPanel, compact ? 0 : 1);
+        SpeakersPanel.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SpeakersPanel.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(16, 0, 0, 0);
+    }
+
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
@@ -944,6 +978,12 @@ public partial class MainWindow : Window
         Grid.SetColumn(NotesTools, compact ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
         NotesTools.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+    }
+
+    private void Title_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        var isClipped = TitleBox.ExtentWidth > TitleBox.ViewportWidth || TitleBox.ExtentHeight > TitleBox.ViewportHeight;
+        TitleTipText.Visibility = isClipped ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();

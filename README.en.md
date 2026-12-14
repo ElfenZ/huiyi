@@ -81,6 +81,8 @@ You can pause during a meeting. Speech already captured is kept in the transcrip
 
 ### Windows Desktop
 
+In a narrow meeting records window, the title, action buttons, date and duration, and speaker controls appear on separate rows. Hover over a clipped title to read it in full.
+
 <p align="center">
   <img src="docs/images/panel-lines.png" width="380" alt="Windows dark live panel bilingual transcript">
   &nbsp;&nbsp;
