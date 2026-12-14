@@ -5232,4 +5232,95 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 · かなり速い (1.30x)</value>
   </data>
+
+  <data name="会议便签" xml:space="preserve">
+    <value>会議メモ帳</value>
+  </data>
+  <data name="便签" xml:space="preserve">
+    <value>メモ</value>
+  </data>
+  <data name="便签 {0}" xml:space="preserve">
+    <value>メモ {0}</value>
+  </data>
+  <data name="独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到" xml:space="preserve">
+    <value>Markdown 表示対応の独立メモ帳（画面共有では相手に見えません）</value>
+  </data>
+  <data name="预览" xml:space="preserve">
+    <value>プレビュー</value>
+  </data>
+  <data name="窗口置顶" xml:space="preserve">
+    <value>常に最前面に表示</value>
+  </data>
+  <data name="已置顶（点击取消置顶）" xml:space="preserve">
+    <value>最前面固定中（クリックで解除）</value>
+  </data>
+  <data name="减小字号" xml:space="preserve">
+    <value>文字を小さく</value>
+  </data>
+  <data name="增大字号" xml:space="preserve">
+    <value>文字を大きく</value>
+  </data>
+  <data name="复制当前便签内容" xml:space="preserve">
+    <value>現在のメモをコピー</value>
+  </data>
+  <data name="共享中可见" xml:space="preserve">
+    <value>画面共有に表示</value>
+  </data>
+  <data name="共享屏幕、录屏和截图时对方看不到此便签；点击可临时允许捕获" xml:space="preserve">
+    <value>画面共有・録画・スクリーンショットに映りません。クリックで一時的に表示を許可します</value>
+  </data>
+  <data name="当前共享屏幕和截图可见；点击重新对对方隐藏" xml:space="preserve">
+    <value>現在、画面共有やスクリーンショットに映ります。クリックで再び非表示にします</value>
+  </data>
+  <data name="新建便签" xml:space="preserve">
+    <value>新しいメモ</value>
+  </data>
+  <data name="清空此便签" xml:space="preserve">
+    <value>このメモをクリア</value>
+  </data>
+  <data name="删除此便签" xml:space="preserve">
+    <value>このメモを削除</value>
+  </data>
+  <data name="重命名便签" xml:space="preserve">
+    <value>メモ名を変更</value>
+  </data>
+  <data name="透明度" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="粘贴文字或 Markdown 提词稿…\n支持 # 标题、**加粗**、- [ ] 待办、代码块、表格，按 Ctrl+E 切换渲染预览。" xml:space="preserve">
+    <value>テキストや Markdown メモを貼り付け…\n# 見出し、**太字**、- [ ] タスク、コードブロック、表に対応。Ctrl+E でプレビュー切替。</value>
+  </data>
+  <data name="暂无内容，点击「编辑」粘贴文字或 Markdown。" xml:space="preserve">
+    <value>内容がありません。「編集」からテキストまたは Markdown を入力してください。</value>
+  </data>
+  <data name="已自动保存" xml:space="preserve">
+    <value>自動保存済み</value>
+  </data>
+  <data name="保存中…" xml:space="preserve">
+    <value>保存中…</value>
+  </data>
+  <data name="Ctrl+E 切预览" xml:space="preserve">
+    <value>Ctrl+E プレビュー</value>
+  </data>
+  <data name="Ctrl+E 切编辑" xml:space="preserve">
+    <value>Ctrl+E 編集</value>
+  </data>
+  <data name="目录" xml:space="preserve">
+    <value>目次</value>
+  </data>
+  <data name="展开目录" xml:space="preserve">
+    <value>目次を開く</value>
+  </data>
+  <data name="收起目录" xml:space="preserve">
+    <value>目次を閉じる</value>
+  </data>
+  <data name="最小化" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="切换浅色外观" xml:space="preserve">
+    <value>ライトテーマに切替</value>
+  </data>
+  <data name="切换深色外观" xml:space="preserve">
+    <value>ダークテーマに切替</value>
+  </data>
 </root>

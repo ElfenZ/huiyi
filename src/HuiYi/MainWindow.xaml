@@ -16,6 +16,13 @@
             <DockPanel Margin="14,16,8,12">
                 <StackPanel DockPanel.Dock="Top" Margin="4,0,6,10">
                     <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Padding="8,4" VerticalAlignment="Center"
+                                ToolTip="{local:Loc Key='独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到'}" Click="StickyNotes_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#4F5BD5" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock Text="{local:Loc Key='便签'}" FontSize="12" Foreground="#4F5BD5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
                         <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>

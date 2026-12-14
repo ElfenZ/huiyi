@@ -5232,4 +5232,95 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5단계 · 매우 빠르게 (1.30x)</value>
   </data>
+
+  <data name="会议便签" xml:space="preserve">
+    <value>회의 메모장</value>
+  </data>
+  <data name="便签" xml:space="preserve">
+    <value>메모</value>
+  </data>
+  <data name="便签 {0}" xml:space="preserve">
+    <value>메모 {0}</value>
+  </data>
+  <data name="独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到" xml:space="preserve">
+    <value>마크다운 렌더링을 지원하는 독립 메모장 (화면 공유 시 상대방에게 숨김)</value>
+  </data>
+  <data name="预览" xml:space="preserve">
+    <value>미리보기</value>
+  </data>
+  <data name="窗口置顶" xml:space="preserve">
+    <value>항상 위에 표시</value>
+  </data>
+  <data name="已置顶（点击取消置顶）" xml:space="preserve">
+    <value>상단 고정됨 (클릭하여 해제)</value>
+  </data>
+  <data name="减小字号" xml:space="preserve">
+    <value>글자 작게</value>
+  </data>
+  <data name="增大字号" xml:space="preserve">
+    <value>글자 크게</value>
+  </data>
+  <data name="复制当前便签内容" xml:space="preserve">
+    <value>현재 메모 복사</value>
+  </data>
+  <data name="共享中可见" xml:space="preserve">
+    <value>공유 시 표시</value>
+  </data>
+  <data name="共享屏幕、录屏和截图时对方看不到此便签；点击可临时允许捕获" xml:space="preserve">
+    <value>화면 공유, 녹화, 스크린샷에서 숨겨집니다. 클릭하여 일시적으로 표시할 수 있습니다</value>
+  </data>
+  <data name="当前共享屏幕和截图可见；点击重新对对方隐藏" xml:space="preserve">
+    <value>현재 화면 공유 및 스크린샷에 표시됩니다. 클릭하여 다시 숨기세요</value>
+  </data>
+  <data name="新建便签" xml:space="preserve">
+    <value>새 메모</value>
+  </data>
+  <data name="清空此便签" xml:space="preserve">
+    <value>이 메모 비우기</value>
+  </data>
+  <data name="删除此便签" xml:space="preserve">
+    <value>이 메모 삭제</value>
+  </data>
+  <data name="重命名便签" xml:space="preserve">
+    <value>메모 이름 변경</value>
+  </data>
+  <data name="透明度" xml:space="preserve">
+    <value>불투명도</value>
+  </data>
+  <data name="粘贴文字或 Markdown 提词稿…\n支持 # 标题、**加粗**、- [ ] 待办、代码块、表格，按 Ctrl+E 切换渲染预览。" xml:space="preserve">
+    <value>텍스트나 마크다운 메모를 붙여 넣으세요…\n# 제목, **굵게**, - [ ] 할 일, 코드 블록, 표를 지원합니다. Ctrl+E로 미리보기를 전환하세요.</value>
+  </data>
+  <data name="暂无内容，点击「编辑」粘贴文字或 Markdown。" xml:space="preserve">
+    <value>내용이 없습니다. '편집'을 눌러 텍스트나 마크다운을 입력하세요.</value>
+  </data>
+  <data name="已自动保存" xml:space="preserve">
+    <value>자동 저장됨</value>
+  </data>
+  <data name="保存中…" xml:space="preserve">
+    <value>저장 중…</value>
+  </data>
+  <data name="Ctrl+E 切预览" xml:space="preserve">
+    <value>Ctrl+E 미리보기</value>
+  </data>
+  <data name="Ctrl+E 切编辑" xml:space="preserve">
+    <value>Ctrl+E 편집</value>
+  </data>
+  <data name="目录" xml:space="preserve">
+    <value>목차</value>
+  </data>
+  <data name="展开目录" xml:space="preserve">
+    <value>목차 열기</value>
+  </data>
+  <data name="收起目录" xml:space="preserve">
+    <value>목차 접기</value>
+  </data>
+  <data name="最小化" xml:space="preserve">
+    <value>최소화</value>
+  </data>
+  <data name="切换浅色外观" xml:space="preserve">
+    <value>라이트 테마로 전환</value>
+  </data>
+  <data name="切换深色外观" xml:space="preserve">
+    <value>다크 테마로 전환</value>
+  </data>
 </root>

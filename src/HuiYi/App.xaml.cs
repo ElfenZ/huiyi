@@ -107,6 +107,7 @@ public partial class App : Application
         }
         if (show == "main") OpenMain();
         else if (show == "settings") OpenSettings();
+        else if (show == "sticky") OpenStickyNotes();
         else if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
         // Opened from the shortcut: show the meeting records. Started with Windows: stay in the tray.
         else if (!background) OpenMain();
@@ -248,6 +249,7 @@ public partial class App : Application
         translate.IsChecked = Model.Settings.TranslationOn;
         menu.Items.Add(new Separator());
         Item(L.T("会议记录"), OpenMain);
+        Item(L.T("会议便签"), OpenStickyNotes);
         Item(L.T("纪要模板"), () => OpenTemplates());
         Item(L.T("词库"), () => OpenGlossary());
         Item(L.T("设置"), OpenSettings);
@@ -384,6 +386,17 @@ public partial class App : Application
 
     private TemplateWindow? templateWindow;
     private GlossaryWindow? glossaryWindow;
+    private StickyNotesWindow? stickyNotesWindow;
+
+    public void OpenStickyNotes()
+    {
+        if (stickyNotesWindow == null)
+        {
+            stickyNotesWindow = new StickyNotesWindow();
+            stickyNotesWindow.Closed += (_, _) => stickyNotesWindow = null;
+        }
+        Bring(stickyNotesWindow);
+    }
 
     public void OpenGlossary()
     {
@@ -477,6 +490,7 @@ public partial class App : Application
         meetingDetectTimer?.Dispose();
         meetingDetectTimer = null;
         meetingPromptWindow?.Close();
+        stickyNotesWindow?.Close();
         Model.StopCli();
         Model.Shutdown();
         Updates.ApplyOnExit();

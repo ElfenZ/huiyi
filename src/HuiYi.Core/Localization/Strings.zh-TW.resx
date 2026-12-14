@@ -5232,4 +5232,95 @@
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 檔 · 很快 (1.30x)</value>
   </data>
+
+  <data name="会议便签" xml:space="preserve">
+    <value>會議便籤</value>
+  </data>
+  <data name="便签" xml:space="preserve">
+    <value>便籤</value>
+  </data>
+  <data name="便签 {0}" xml:space="preserve">
+    <value>便籤 {0}</value>
+  </data>
+  <data name="独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到" xml:space="preserve">
+    <value>獨立會議便籤：支援 Markdown 渲染，共享螢幕時對方看不到</value>
+  </data>
+  <data name="预览" xml:space="preserve">
+    <value>預覽</value>
+  </data>
+  <data name="窗口置顶" xml:space="preserve">
+    <value>視窗置頂</value>
+  </data>
+  <data name="已置顶（点击取消置顶）" xml:space="preserve">
+    <value>已置頂（點擊取消置頂）</value>
+  </data>
+  <data name="减小字号" xml:space="preserve">
+    <value>減小字號</value>
+  </data>
+  <data name="增大字号" xml:space="preserve">
+    <value>增大字號</value>
+  </data>
+  <data name="复制当前便签内容" xml:space="preserve">
+    <value>複製目前便籤內容</value>
+  </data>
+  <data name="共享中可见" xml:space="preserve">
+    <value>共享中可見</value>
+  </data>
+  <data name="共享屏幕、录屏和截图时对方看不到此便签；点击可临时允许捕获" xml:space="preserve">
+    <value>共享螢幕、錄影和截圖時對方看不到此便籤；點擊可暫時允許擷取</value>
+  </data>
+  <data name="当前共享屏幕和截图可见；点击重新对对方隐藏" xml:space="preserve">
+    <value>目前共享螢幕和截圖可見；點擊重新對對方隱藏</value>
+  </data>
+  <data name="新建便签" xml:space="preserve">
+    <value>新增便籤</value>
+  </data>
+  <data name="清空此便签" xml:space="preserve">
+    <value>清空此便籤</value>
+  </data>
+  <data name="删除此便签" xml:space="preserve">
+    <value>刪除此便籤</value>
+  </data>
+  <data name="重命名便签" xml:space="preserve">
+    <value>重新命名便籤</value>
+  </data>
+  <data name="透明度" xml:space="preserve">
+    <value>透明度</value>
+  </data>
+  <data name="粘贴文字或 Markdown 提词稿…\n支持 # 标题、**加粗**、- [ ] 待办、代码块、表格，按 Ctrl+E 切换渲染预览。" xml:space="preserve">
+    <value>貼上文字或 Markdown 提詞稿…\n支援 # 標題、**粗體**、- [ ] 待辦、程式碼區塊、表格，按 Ctrl+E 切換渲染預覽。</value>
+  </data>
+  <data name="暂无内容，点击「编辑」粘贴文字或 Markdown。" xml:space="preserve">
+    <value>暫無內容，點擊「編輯」貼上文字或 Markdown。</value>
+  </data>
+  <data name="已自动保存" xml:space="preserve">
+    <value>已自動儲存</value>
+  </data>
+  <data name="保存中…" xml:space="preserve">
+    <value>儲存中…</value>
+  </data>
+  <data name="Ctrl+E 切预览" xml:space="preserve">
+    <value>Ctrl+E 切預覽</value>
+  </data>
+  <data name="Ctrl+E 切编辑" xml:space="preserve">
+    <value>Ctrl+E 切編輯</value>
+  </data>
+  <data name="目录" xml:space="preserve">
+    <value>目錄</value>
+  </data>
+  <data name="展开目录" xml:space="preserve">
+    <value>展開目錄</value>
+  </data>
+  <data name="收起目录" xml:space="preserve">
+    <value>收起目錄</value>
+  </data>
+  <data name="最小化" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="切换浅色外观" xml:space="preserve">
+    <value>切換淺色外觀</value>
+  </data>
+  <data name="切换深色外观" xml:space="preserve">
+    <value>切換深色外觀</value>
+  </data>
 </root>

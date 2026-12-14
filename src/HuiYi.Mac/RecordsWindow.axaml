@@ -109,6 +109,10 @@
             <DockPanel Margin="14,16,8,12">
                 <StackPanel DockPanel.Dock="Top" Margin="4,0,6,10">
                     <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="ghost" Padding="8,4" VerticalAlignment="Center"
+                                ToolTip.Tip="{local:Loc 独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到}" Click="StickyNotes_Click">
+                            <TextBlock Text="{local:Loc 便签}" FontSize="12" Foreground="#4F5BD5" FontWeight="SemiBold"/>
+                        </Button>
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
                         <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>

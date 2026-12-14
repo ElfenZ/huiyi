@@ -720,6 +720,8 @@ public partial class MainWindow : Window
 
     private void Glossary_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenGlossary();
 
+    private void StickyNotes_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenStickyNotes();
+
     /// Under a name or term the AI found misheard: add it to the glossary, or say it is there.
     private UIElement? LearnButton(NoteTerm t)
     {

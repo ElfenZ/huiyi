@@ -136,6 +136,7 @@ public partial class RecordsWindow : Window
     private void Templates_Click(object? sender, RoutedEventArgs e) =>
         App.Instance.OpenTemplates(selected is { } id ? model.TemplateFor(model.Store.Get(id)).Id : null);
     private void Glossary_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenGlossary();
+    private void StickyNotes_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenStickyNotes();
     private void Settings_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenSettings();
 
     private void Translate_Click(object? sender, RoutedEventArgs e) => model.SetTranslation(TranslateOn.IsChecked == true);

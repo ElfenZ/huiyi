@@ -24,6 +24,7 @@ public partial class App : Application
     private RecordsWindow? records;
     private TemplateWindow? templates;
     private GlossaryWindow? glossary;
+    private StickyNotesWindow? stickyNotes;
     private SettingsWindow? settings;
     private ToastWindow? toast;
     private IClassicDesktopStyleApplicationLifetime? desktop;
@@ -104,6 +105,7 @@ public partial class App : Application
         var show = Arg("--show");
         if (show == "setup" || !Model.Settings.OnboardingDone || !Model.ModelsReady) OpenSetup();
         else if (show == "main") OpenRecords();
+        else if (show == "sticky") OpenStickyNotes();
         else if (show == "settings") OpenSettings();
         else if (show == "interpreting") OpenSettings(SettingsWindow.Interpreting);
         else if (show == "ready") ShowReady();
@@ -210,6 +212,7 @@ public partial class App : Application
         speak.IsChecked = Model.Settings.SpeakEnabled;
         menu.Items.Add(new NativeMenuItemSeparator());
         Item(L.T("会议记录"), () => OpenRecords());
+        Item(L.T("会议便签"), OpenStickyNotes);
         Item(L.T("纪要模板"), () => OpenTemplates());
         Item(L.T("词库"), OpenGlossary);
         Item(L.T("设置"), () => OpenSettings());
@@ -385,6 +388,16 @@ public partial class App : Application
             glossary.Closed += (_, _) => glossary = null;
         }
         Bring(glossary);
+    }
+
+    public void OpenStickyNotes()
+    {
+        if (stickyNotes == null)
+        {
+            stickyNotes = new StickyNotesWindow();
+            stickyNotes.Closed += (_, _) => stickyNotes = null;
+        }
+        Bring(stickyNotes);
     }
 
     /// A normal window, in front.

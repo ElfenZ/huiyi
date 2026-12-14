@@ -5232,4 +5232,95 @@ Tap a bubble to hear it again.</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 · Very fast (1.30x)</value>
   </data>
+
+  <data name="会议便签" xml:space="preserve">
+    <value>Meeting Notes Pad</value>
+  </data>
+  <data name="便签" xml:space="preserve">
+    <value>Notes Pad</value>
+  </data>
+  <data name="便签 {0}" xml:space="preserve">
+    <value>Note {0}</value>
+  </data>
+  <data name="独立会议便签：支持 Markdown 渲染，共享屏幕时对方看不到" xml:space="preserve">
+    <value>Standalone sticky note with Markdown preview, hidden from screen sharing</value>
+  </data>
+  <data name="预览" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="窗口置顶" xml:space="preserve">
+    <value>Always on top</value>
+  </data>
+  <data name="已置顶（点击取消置顶）" xml:space="preserve">
+    <value>Pinned on top (click to unpin)</value>
+  </data>
+  <data name="减小字号" xml:space="preserve">
+    <value>Smaller text</value>
+  </data>
+  <data name="增大字号" xml:space="preserve">
+    <value>Larger text</value>
+  </data>
+  <data name="复制当前便签内容" xml:space="preserve">
+    <value>Copy current note</value>
+  </data>
+  <data name="共享中可见" xml:space="preserve">
+    <value>Visible in share</value>
+  </data>
+  <data name="共享屏幕、录屏和截图时对方看不到此便签；点击可临时允许捕获" xml:space="preserve">
+    <value>Hidden from screen sharing, recordings, and screenshots; click to allow capture temporarily</value>
+  </data>
+  <data name="当前共享屏幕和截图可见；点击重新对对方隐藏" xml:space="preserve">
+    <value>Currently visible in screen sharing and screenshots; click to hide again</value>
+  </data>
+  <data name="新建便签" xml:space="preserve">
+    <value>New note</value>
+  </data>
+  <data name="清空此便签" xml:space="preserve">
+    <value>Clear this note</value>
+  </data>
+  <data name="删除此便签" xml:space="preserve">
+    <value>Delete this note</value>
+  </data>
+  <data name="重命名便签" xml:space="preserve">
+    <value>Rename note</value>
+  </data>
+  <data name="透明度" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="粘贴文字或 Markdown 提词稿…\n支持 # 标题、**加粗**、- [ ] 待办、代码块、表格，按 Ctrl+E 切换渲染预览。" xml:space="preserve">
+    <value>Paste text or Markdown notes…\nSupports # headings, **bold**, - [ ] tasks, code blocks, and tables. Press Ctrl+E to toggle preview.</value>
+  </data>
+  <data name="暂无内容，点击「编辑」粘贴文字或 Markdown。" xml:space="preserve">
+    <value>Nothing here yet. Switch to Edit to paste text or Markdown.</value>
+  </data>
+  <data name="已自动保存" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="保存中…" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="Ctrl+E 切预览" xml:space="preserve">
+    <value>Ctrl+E Preview</value>
+  </data>
+  <data name="Ctrl+E 切编辑" xml:space="preserve">
+    <value>Ctrl+E Edit</value>
+  </data>
+  <data name="目录" xml:space="preserve">
+    <value>Outline</value>
+  </data>
+  <data name="展开目录" xml:space="preserve">
+    <value>Open outline</value>
+  </data>
+  <data name="收起目录" xml:space="preserve">
+    <value>Collapse outline</value>
+  </data>
+  <data name="最小化" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="切换浅色外观" xml:space="preserve">
+    <value>Switch to light theme</value>
+  </data>
+  <data name="切换深色外观" xml:space="preserve">
+    <value>Switch to dark theme</value>
+  </data>
 </root>
