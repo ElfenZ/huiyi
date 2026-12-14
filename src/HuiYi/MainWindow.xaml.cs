@@ -53,7 +53,9 @@ public partial class MainWindow : Window
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
         audioTimer.Tick += (_, _) => RefreshAudioBar();
         audioPlayer.StateChanged += () => Dispatcher.BeginInvoke(RefreshAudioBar);
-        Closed += (_, _) => { searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose(); };
+        Action onThemeChanged = () => Dispatcher.BeginInvoke(() => { notesKey = null; Refresh(); });
+        Theme.Changed += onThemeChanged;
+        Closed += (_, _) => { Theme.Changed -= onThemeChanged; searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose(); };
         StateChanged += (_, _) => { if (WindowState != WindowState.Minimized && listPending) RefreshList(); };
         UiText.Set(this, "Title", () => L.F("{0} · 会议记录", L.T("会译")));
         Icon = Icons.Mark(64, false);
@@ -92,6 +94,7 @@ public partial class MainWindow : Window
         ListenBtn.Style = (Style)FindResource(model.IsListening ? "OnAirBtn" : "PrimaryBtn");
         LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
+        RefreshThemeToggle();
         RequestList();
     }
 
@@ -113,6 +116,15 @@ public partial class MainWindow : Window
     private void Live_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowLive();
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenSettings();
+
+    private void ThemeToggle_Click(object sender, RoutedEventArgs e) =>
+        model.SetTheme(Theme.IsDark ? AppTheme.Light : AppTheme.Dark);
+
+    private void RefreshThemeToggle()
+    {
+        ThemeToggleIcon.Text = Theme.IsDark ? "\uE706" : "\uE708";
+        ThemeToggleBtn.ToolTip = Theme.IsDark ? L.T("切换浅色外观") : L.T("切换深色外观");
+    }
 
     private void Translate_Click(object sender, RoutedEventArgs e) => model.SetTranslation(TranslateOn.IsChecked == true);
 
@@ -209,7 +221,7 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
+        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, Theme.IsDark, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }

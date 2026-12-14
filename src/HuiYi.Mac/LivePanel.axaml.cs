@@ -218,7 +218,7 @@ public partial class LivePanel : FloatingWindow
 
     private void ApplyTextSizeValue()
     {
-        var pct = Math.Round(AppSettings.ClampReadingScale(Model.Settings.ReadingScale) * 100);
+        var pct = Math.Round(Model.Settings.EffectiveLivePanelReadingScale() * 100);
         syncingTextSize = true;
         QuickTextSizeSlider.Value = pct;
         QuickTextSizeValue.Text = $"{pct:0}%";
@@ -229,7 +229,7 @@ public partial class LivePanel : FloatingWindow
     {
         QuickTextSizeValue.Text = $"{QuickTextSizeSlider.Value:0}%";
         if (syncingTextSize || Model == null) return;
-        Model.SetReadingScale(QuickTextSizeSlider.Value / 100.0);
+        Model.SetLivePanelReadingScale(QuickTextSizeSlider.Value / 100.0);
     }
 
     private void QuickOpacityChanged()

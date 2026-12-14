@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using HuiYi.Localization;
 
@@ -57,6 +58,8 @@ public partial class App : Application
         };
         Model = new MacAppModel();
         if (Arg("--ui-language") is { } language) L.SetLanguage(language);
+        ActualThemeVariantChanged += (_, _) => Palette.ApplyTheme(ActualThemeVariant == ThemeVariant.Dark);
+        ApplyTheme();
         // However the app quits (the menu, the Dock, ⌘Q, logging out, the system reopening it after a
         // permission): the meeting ends, the records are written and the system mic is given back.
         lifetime.ShutdownRequested += (_, _) => Model.Shutdown();
@@ -126,6 +129,17 @@ public partial class App : Application
         else StartUpdateChecks();
         // --say <text> [--say-language en]: 同声传译's voice says it, in my ears (--into-room: into BlackHole).
         if (Arg("--say") is { } say) _ = SayForDeveloper(say, Arg("--say-language") ?? "en", args.Contains("--into-room"));
+    }
+
+    public void ApplyTheme()
+    {
+        RequestedThemeVariant = Model.Settings.Theme switch
+        {
+            AppTheme.Light => ThemeVariant.Light,
+            AppTheme.Dark => ThemeVariant.Dark,
+            _ => ThemeVariant.Default,
+        };
+        Palette.ApplyTheme(ActualThemeVariant == ThemeVariant.Dark);
     }
 
     private async Task SayForDeveloper(string text, string language, bool intoRoom)

@@ -95,6 +95,14 @@ public partial class App : Application
         Model.FeedFile = Arg("--feed");
         Model.FeedMicFile = Arg("--feed-mic");
         if (Arg("--ui-language") is { } language) L.SetLanguage(language);
+        var themeArg = Arg("--theme");
+        var initialTheme = themeArg?.ToLowerInvariant() switch
+        {
+            "dark" => AppTheme.Dark,
+            "light" => AppTheme.Light,
+            _ => Model.Settings.Theme,
+        };
+        Theme.Apply(initialTheme);
         L.Changed += RefreshLanguage;
         if (Arg("--snapshot") is { } shots)
         {
@@ -546,6 +554,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        Theme.Shutdown();
         meetingDetectTimer?.Dispose();
         meetingDetectTimer = null;
         meetingPromptWindow?.Close();

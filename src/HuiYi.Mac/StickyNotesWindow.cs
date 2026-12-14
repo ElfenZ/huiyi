@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using HuiYi.Localization;
 
@@ -103,7 +104,8 @@ public sealed class StickyNotesWindow : Window
     private readonly DispatcherTimer saveTimer;
     private bool loading;
 
-    private NotePalette P => store.State.DarkTheme ? DarkPalette : LightPalette;
+    private bool IsDark => store.State.EffectiveDark(Palette.IsDark);
+    private NotePalette P => IsDark ? DarkPalette : LightPalette;
 
     private readonly Border header;
     private readonly Border modeWrap;
@@ -176,7 +178,9 @@ public sealed class StickyNotesWindow : Window
 
         themeBtn = MakeToolButton("☀", L.T("切换浅色外观"), () =>
         {
-            store.State.DarkTheme = !store.State.DarkTheme;
+            var next = !IsDark;
+            store.State.ThemeOverride = next;
+            store.State.DarkTheme = next;
             store.Save();
             ApplyTheme();
         });
@@ -409,6 +413,18 @@ public sealed class StickyNotesWindow : Window
             }
         };
 
+        Action onGlobalThemeChanged = () => Dispatcher.UIThread.Post(() =>
+        {
+            if (store.State.ThemeOverride != null)
+            {
+                store.State.ThemeOverride = null;
+                store.Save();
+            }
+            ApplyTheme();
+        });
+        Palette.ThemeChanged += onGlobalThemeChanged;
+        Closed += (_, _) => Palette.ThemeChanged -= onGlobalThemeChanged;
+
         LoadActiveNote(focusEditor: false);
         ApplyTheme();
         ApplyModeVisibility();
@@ -537,8 +553,8 @@ public sealed class StickyNotesWindow : Window
         StyleModeButton(editModeBtn, !preview);
         StyleModeButton(previewModeBtn, preview);
 
-        themeBtn.Content = store.State.DarkTheme ? "☀" : "🌙";
-        ToolTip.SetTip(themeBtn, store.State.DarkTheme ? L.T("切换浅色外观") : L.T("切换深色外观"));
+        themeBtn.Content = IsDark ? "☀" : "🌙";
+        ToolTip.SetTip(themeBtn, IsDark ? L.T("切换浅色外观") : L.T("切换深色外观"));
 
         pinBtn.Background = store.State.Topmost ? p.AccentSoft : Brushes.Transparent;
         pinBtn.Foreground = store.State.Topmost ? p.Accent : p.Muted;
@@ -582,7 +598,19 @@ public sealed class StickyNotesWindow : Window
                 e.Handled = true;
                 FlushActiveNote();
                 store.Remove(noteId);
-                LoadActiveNote(focusEditor: false);
+                Action onGlobalThemeChanged = () => Dispatcher.UIThread.Post(() =>
+        {
+            if (store.State.ThemeOverride != null)
+            {
+                store.State.ThemeOverride = null;
+                store.Save();
+            }
+            ApplyTheme();
+        });
+        Palette.ThemeChanged += onGlobalThemeChanged;
+        Closed += (_, _) => Palette.ThemeChanged -= onGlobalThemeChanged;
+
+        LoadActiveNote(focusEditor: false);
                 RenderTabs();
             };
 
@@ -642,7 +670,9 @@ public sealed class StickyNotesWindow : Window
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Topmost = Topmost,
-            Background = LightPalette.BgGround,
+            RequestedThemeVariant = IsDark ? ThemeVariant.Dark : ThemeVariant.Light,
+            Background = P.BgGround,
+            Foreground = P.Ink,
             Content = new StackPanel
             {
                 Margin = new Thickness(18, 16),

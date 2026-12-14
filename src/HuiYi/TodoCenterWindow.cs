@@ -14,12 +14,12 @@ namespace HuiYi.App;
 /// one-click jump back to the source meeting, and RFC 5545 (.ics) calendar export.
 public sealed class TodoCenterWindow : Window
 {
-    private static readonly SolidColorBrush BgGround = Frozen(0xF5, 0xF6, 0xFA);
-    private static readonly SolidColorBrush BorderSubtle = Frozen(0xE6, 0xE9, 0xF2);
-    private static readonly SolidColorBrush WarnBg = Frozen(0xFF, 0xF8, 0xEB);
-    private static readonly SolidColorBrush WarnBorder = Frozen(0xF5, 0xDE, 0xB3);
-    private static readonly SolidColorBrush WarnInk = Frozen(0xA4, 0x62, 0x10);
-    private static readonly SolidColorBrush DoneBg = Frozen(0xF8, 0xF9, 0xFC);
+    private static Brush BgGround => Theme.Ground;
+    private static Brush BorderSubtle => Theme.Line;
+    private static Brush WarnBg => Theme.WarnSoft;
+    private static Brush WarnBorder => Theme.WarnBorder;
+    private static Brush WarnInk => Theme.Warn;
+    private static Brush DoneBg => Theme.SurfaceRaised;
 
     private readonly AppModel model;
     private readonly Action<string> onJumpSession;
@@ -52,7 +52,7 @@ public sealed class TodoCenterWindow : Window
         Foreground = Theme.Ink;
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
-        var root = new DockPanel();
+        var root = new DockPanel { LayoutTransform = (Transform)Application.Current.FindResource("UiScaleTransform") };
 
         // 1. Elevated White Header Bar
         var headerBar = new Border
@@ -86,10 +86,7 @@ public sealed class TodoCenterWindow : Window
             CornerRadius = new CornerRadius(10),
             Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new LinearGradientBrush(
-                Color.FromRgb(0xEC, 0xEE, 0xFC),
-                Color.FromRgb(0xDF, 0xE4, 0xFF),
-                45),
+            Background = Theme.PrimarySoft,
             Child = new TextBlock
             {
                 Text = "✓",

@@ -94,6 +94,8 @@ public sealed partial class MacAppModel
     {
         L.SetLanguage(Settings.UiLanguage);
         ReadingScale.Factor = Settings.ReadingScale;
+        ReadingScale.LivePanelFactor = Settings.EffectiveLivePanelReadingScale();
+        ReadingScale.UiFactor = Settings.UiScale;
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
         {
@@ -726,12 +728,38 @@ public sealed partial class MacAppModel
         return removed;
     }
 
-    /// Reading text size (transcript lines and notes) for every open window; saved at once.
+    /// Reading text size for the records window (independent of the live panel); saved at once.
     public void SetReadingScale(double value)
     {
         Settings.ReadingScale = AppSettings.ClampReadingScale(value);
         ReadingScale.Factor = Settings.ReadingScale;
         SaveSettings();
+    }
+
+    /// Independent reading text size for the live panel; saved at once.
+    public void SetLivePanelReadingScale(double value)
+    {
+        var clamped = AppSettings.ClampReadingScale(value);
+        Settings.LivePanelReadingScale = clamped;
+        ReadingScale.LivePanelFactor = clamped;
+        SaveSettings();
+    }
+
+    /// Overall desktop UI scale (80%–200%, 5% steps).
+    public void SetUiScale(double value)
+    {
+        var clamped = AppSettings.ClampUiScale(value);
+        Settings.UiScale = clamped;
+        ReadingScale.UiFactor = clamped;
+        SaveSettings();
+    }
+
+    /// Persists and applies the selected Day / Night / Follow-System theme immediately.
+    public void SetTheme(AppTheme mode)
+    {
+        Settings.Theme = mode;
+        SaveSettings();
+        App.Instance.ApplyTheme();
     }
 
     /// The picked translation source was an AI service since deleted: settings shows it fell back to 自动.

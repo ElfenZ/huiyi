@@ -59,7 +59,7 @@ public sealed class MediaImportWindow : Window
         UiText.Set(hint, "Text", () => L.T("也可以把文件拖到这里 · 支持 WAV、MP3、M4A、MP4、FLAC 等"));
         inside.Children.Add(hint);
         drop.Child = inside;
-        drop.Background = System.Windows.Media.Brushes.White;
+        drop.Background = Theme.Surface;
         drop.CornerRadius = new CornerRadius(12);
         drop.Padding = new Thickness(20, 24, 20, 22);
         drop.AllowDrop = true;
@@ -129,7 +129,7 @@ public sealed class MediaImportWindow : Window
 
     private void Light(bool on)
     {
-        drop.Background = on ? Theme.PrimarySoft : System.Windows.Media.Brushes.White;
+        drop.Background = on ? Theme.PrimarySoft : Theme.Surface;
         outline.Stroke = on ? Theme.Primary : Theme.Line;
     }
 

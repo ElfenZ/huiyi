@@ -72,10 +72,12 @@ public partial class RecordsWindow : Window
         void StoreChanged() => Dispatcher.UIThread.Post(RequestList);
         void StateChanged() => Dispatcher.UIThread.Post(() => { Refresh(); RefreshSelectedDetails(); });
         void GlossaryChanged() => Dispatcher.UIThread.Post(() => { glossaryRevision++; RefreshSelectedDetails(); });
+        void ThemeChanged() => Dispatcher.UIThread.Post(() => { notesKey = null; RefreshThemeToggle(); RefreshSelectedDetails(); });
         model.Store.Changed += StoreChanged;
         model.StateChanged += StateChanged;
         model.NotesChanged += OnNotesChanged;
         model.Glossary.Changed += GlossaryChanged;
+        Palette.ThemeChanged += ThemeChanged;
         // Deletes also come from the command-line tool: let go of the audio before, refresh after.
         void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
         void AfterDelete()
@@ -96,6 +98,7 @@ public partial class RecordsWindow : Window
             model.StateChanged -= StateChanged;
             model.NotesChanged -= OnNotesChanged;
             model.Glossary.Changed -= GlossaryChanged;
+            Palette.ThemeChanged -= ThemeChanged;
             model.MeetingsDeleting -= BeforeDelete;
             model.MeetingsDeleted -= AfterDelete;
         };
@@ -114,6 +117,7 @@ public partial class RecordsWindow : Window
         ListenBtn.Classes.Set("onair", model.IsListening);
         LiveBtn.IsVisible = model.IsListening;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
+        RefreshThemeToggle();
         RefreshListeningProject();
         RequestList();
     }
@@ -140,6 +144,15 @@ public partial class RecordsWindow : Window
         App.Instance.OpenGlossary(selected is { } id ? model.Store.GroupOf(id) : null);
     private void StickyNotes_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenStickyNotes();
     private void Settings_Click(object? sender, RoutedEventArgs e) => App.Instance.OpenSettings();
+
+    private void ThemeToggle_Click(object? sender, RoutedEventArgs e) =>
+        model.SetTheme(Palette.IsDark ? AppTheme.Light : AppTheme.Dark);
+
+    private void RefreshThemeToggle()
+    {
+        ThemeToggleBtn.Content = Palette.IsDark ? "☀" : "🌙";
+        ToolTip.SetTip(ThemeToggleBtn, Palette.IsDark ? L.T("切换浅色外观") : L.T("切换深色外观"));
+    }
 
     private void Translate_Click(object? sender, RoutedEventArgs e) => model.SetTranslation(TranslateOn.IsChecked == true);
 
@@ -277,7 +290,7 @@ public partial class RecordsWindow : Window
         ToolTip.SetTip(NotesBtn, generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : null);
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
+        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, Palette.IsDark, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key != notesKey || NotesHost.Content == null)
@@ -329,11 +342,11 @@ public partial class RecordsWindow : Window
             stack.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 8, 0, 0) });
             return new Border
             {
-                Background = Palette.Solid(0xF3, 0xF5, 0xFF), BorderBrush = Palette.Solid(0xD5, 0xDA, 0xFA), BorderThickness = new Thickness(1),
+                Background = Palette.PrimarySoft, BorderBrush = Palette.LineStrong, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 0, 12), Child = stack,
             };
         }
-        stack.Children.Add(new TextBlock { Text = L.T("纪要生成未完成"), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Palette.Solid(0xB5, 0x47, 0x08) });
+        stack.Children.Add(new TextBlock { Text = L.T("纪要生成未完成"), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Palette.Warn });
         stack.Children.Add(new TextBlock { Text = notesErr ?? L.T("纪要这次没刷新"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var retry = new Button { Content = L.T("重试生成"), Classes = { "primary" }, Padding = new Thickness(14, 5) };
@@ -348,7 +361,7 @@ public partial class RecordsWindow : Window
         stack.Children.Add(actions);
         return new Border
         {
-            Background = Palette.Solid(0xFF, 0xF5, 0xF0), BorderBrush = Palette.Solid(0xF5, 0xC6, 0xB3), BorderThickness = new Thickness(1),
+            Background = Palette.WarnSoft, BorderBrush = Palette.WarnBorder, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Margin = new Thickness(0, 0, 0, 12), Child = stack,
         };
     }

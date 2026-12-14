@@ -246,8 +246,8 @@ public partial class SetupWindow : Window
         row.Children.Add(badge);
         var radio = new Ellipse
         {
-            Width = 14, Height = 14, Stroke = selected ? Palette.Primary : Palette.Solid(0xB8, 0xBE, 0xCE),
-            StrokeThickness = selected ? 4.5 : 1.5, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+            Width = 14, Height = 14, Stroke = selected ? Palette.Primary : Palette.LineStrong,
+            StrokeThickness = selected ? 4.5 : 1.5, Fill = Palette.Surface, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
         };
         DockPanel.SetDock(radio, Dock.Left);
         row.Children.Add(radio);
@@ -257,8 +257,8 @@ public partial class SetupWindow : Window
         row.Children.Add(text);
         var card = new Border
         {
-            Background = selected ? Palette.Solid(0xF3, 0xF5, 0xFF) : Brushes.White,
-            BorderBrush = selected ? Palette.Primary : Palette.Solid(0xE2, 0xE5, 0xEF),
+            Background = selected ? Palette.PrimarySoft : Palette.Surface,
+            BorderBrush = selected ? Palette.Primary : Palette.Line,
             BorderThickness = new Thickness(selected ? 1.5 : 1), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 7), Cursor = new Cursor(StandardCursorType.Hand),
             Child = row,

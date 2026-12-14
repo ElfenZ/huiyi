@@ -173,8 +173,8 @@ public partial class SetupWindow : Window
     {
         var card = new Border
         {
-            Background = selected ? new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xFF)) : Brushes.White,
-            BorderBrush = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xE2, 0xE5, 0xEF)),
+            Background = selected ? Theme.PrimarySoft : Theme.Surface,
+            BorderBrush = selected ? Theme.Primary : Theme.Line,
             BorderThickness = new Thickness(selected ? 1.5 : 1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 8, 12, 8),
@@ -196,9 +196,9 @@ public partial class SetupWindow : Window
         var radio = new Ellipse
         {
             Width = 14, Height = 14,
-            Stroke = selected ? Theme.Primary : new SolidColorBrush(Color.FromRgb(0xB8, 0xBE, 0xCE)),
+            Stroke = selected ? Theme.Primary : Theme.LineStrong,
             StrokeThickness = selected ? 4.5 : 1.5,
-            Fill = Brushes.White,
+            Fill = Theme.Surface,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0),
         };

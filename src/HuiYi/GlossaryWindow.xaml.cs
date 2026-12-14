@@ -192,7 +192,7 @@ public partial class GlossaryWindow : Window
             Background = selected ? Theme.PrimarySoft : Brushes.Transparent, CornerRadius = new CornerRadius(5),
             Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 1, 6, 1), Cursor = Cursors.Hand, Child = body,
         };
-        row.MouseEnter += (_, _) => { if (t.Id != current.Id) row.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xFA)); };
+        row.MouseEnter += (_, _) => { if (t.Id != current.Id) row.Background = Theme.SurfaceHover; };
         row.MouseLeave += (_, _) => { if (t.Id != current.Id) row.Background = Brushes.Transparent; };
         row.MouseLeftButtonUp += (_, _) => { if (ConfirmLeave()) Show(t); };
         return row;

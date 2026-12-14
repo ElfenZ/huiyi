@@ -43,7 +43,7 @@ public abstract class CardWindow<T> : Window
     /// The card around `body`.
     protected void SetBody(Control body, double padding = 22) => Content = new Border
     {
-        Background = Brushes.White, CornerRadius = new CornerRadius(12), Padding = new Thickness(padding, 20, padding, 18),
+        Background = Palette.Surface, CornerRadius = new CornerRadius(12), Padding = new Thickness(padding, 20, padding, 18),
         Margin = new Thickness(18), BorderBrush = Palette.Line, BorderThickness = new Thickness(1),
         BoxShadow = new BoxShadows(new BoxShadow { OffsetY = 6, Blur = 26, Color = Color.FromArgb(0x30, 0x1B, 0x14, 0x60) }),
         Child = body,
@@ -92,7 +92,7 @@ public abstract class CardWindow<T> : Window
     protected static TextBlock Note(Func<string> text, double top = 6, double bottom = 0) =>
         UiText.Bind(new TextBlock
         {
-            FontSize = 12.5, Foreground = Palette.Solid(0x5A, 0x5F, 0x6B), TextWrapping = TextWrapping.Wrap, LineHeight = 20,
+            FontSize = 12.5, Foreground = Palette.Grey, TextWrapping = TextWrapping.Wrap, LineHeight = 20,
             Margin = new Thickness(0, top, 0, bottom),
         }, (TextBlock.TextProperty, text));
 

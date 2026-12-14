@@ -107,7 +107,9 @@ public sealed partial class AppModel
     public AppModel(bool preview = false)
     {
         L.SetLanguage(Settings.UiLanguage);
-        ReadingScale.Instance.Factor = Settings.ReadingScale;
+        ReadingScale.Instance.RecordsFactor = Settings.ReadingScale;
+        ReadingScale.Instance.LivePanelFactor = Settings.EffectiveLivePanelReadingScale();
+        ReadingScale.Instance.UiFactor = Settings.UiScale;
         Routing = new MicRouting(Settings);
         // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
         if (!preview)
@@ -713,11 +715,41 @@ public sealed partial class AppModel
         StateChanged?.Invoke();
     }
 
-    /// Reading text size (transcript lines and notes) for every open window; saved at once.
+    /// Reading text size for the records window (independent of the live panel); saved at once.
     public void SetReadingScale(double value)
     {
         Settings.ReadingScale = AppSettings.ClampReadingScale(value);
-        ReadingScale.Instance.Factor = Settings.ReadingScale;
+        ReadingScale.Instance.RecordsFactor = Settings.ReadingScale;
+        SaveSettings();
+    }
+
+    /// Independent reading text size for the floating live panel; saved at once.
+    public void SetLivePanelReadingScale(double value)
+    {
+        var clamped = AppSettings.ClampReadingScale(value);
+        Settings.LivePanelReadingScale = clamped;
+        ReadingScale.Instance.LivePanelFactor = clamped;
+        SaveSettings();
+    }
+
+    /// Overall desktop UI scale (80%–200%, 5% steps) for Records, Settings, and secondary windows.
+    public void SetUiScale(double value)
+    {
+        var clamped = AppSettings.ClampUiScale(value);
+        Settings.UiScale = clamped;
+        ReadingScale.Instance.UiFactor = clamped;
+        SaveSettings();
+        if (System.Windows.Application.Current is { } app)
+            foreach (System.Windows.Window w in app.Windows)
+                if (w is MainWindow or SettingsWindow or GlossaryWindow or TemplateWindow or TodoCenterWindow)
+                    Theme.ClampWindowToWorkArea(w);
+    }
+
+    /// Applies and persists the selected Light / Dark / Follow-System theme immediately.
+    public void SetTheme(AppTheme mode)
+    {
+        Settings.Theme = mode;
+        Theme.Apply(mode);
         SaveSettings();
     }
 

@@ -14,10 +14,10 @@ namespace HuiYi.Mac;
 public sealed class ScratchpadWindow : Window
 {
     private static readonly IBrush BorderSubtle = Palette.Solid(0xE6, 0xE9, 0xF2);
-    private static readonly IBrush StarBg = Palette.Solid(0xFF, 0xF8, 0xEB);
-    private static readonly IBrush StarBorder = Palette.Solid(0xF5, 0xDE, 0xB3);
-    private static readonly IBrush StarInk = Palette.Solid(0xA4, 0x62, 0x10);
-    private static readonly IBrush ChipHover = Palette.Solid(0xE0, 0xE5, 0xFF);
+    private static readonly IBrush StarBg = Palette.WarnSoft;
+    private static readonly IBrush StarBorder = Palette.WarnBorder;
+    private static readonly IBrush StarInk = Palette.Warn;
+    private static readonly IBrush ChipHover = Palette.PrimarySoft;
 
     private readonly TextBox editor;
     private readonly TextBlock charCount = new() { FontSize = 11.5, Foreground = Palette.Grey, VerticalAlignment = VerticalAlignment.Center };

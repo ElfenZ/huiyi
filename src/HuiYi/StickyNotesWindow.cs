@@ -111,7 +111,8 @@ public sealed class StickyNotesWindow : Window
     private readonly DispatcherTimer saveTimer;
     private bool loading;
 
-    private NotePalette P => store.State.DarkTheme ? DarkPalette : LightPalette;
+    private bool IsDark => store.State.EffectiveDark(Theme.IsDark);
+    private NotePalette P => IsDark ? DarkPalette : LightPalette;
 
     private readonly Border shell;
     private readonly Border titleBar;
@@ -279,7 +280,9 @@ public sealed class StickyNotesWindow : Window
 
         themeBtn = MakeToolIconButton("☀", L.T("切换浅色外观"), () =>
         {
-            store.State.DarkTheme = !store.State.DarkTheme;
+            var next = !IsDark;
+            store.State.ThemeOverride = next;
+            store.State.DarkTheme = next;
             store.Save();
             ApplyTheme();
         });
@@ -666,6 +669,18 @@ public sealed class StickyNotesWindow : Window
             }
         };
 
+        Action onGlobalThemeChanged = () => Dispatcher.BeginInvoke(() =>
+        {
+            if (store.State.ThemeOverride != null)
+            {
+                store.State.ThemeOverride = null;
+                store.Save();
+            }
+            ApplyTheme();
+        });
+        Theme.Changed += onGlobalThemeChanged;
+        Closed += (_, _) => Theme.Changed -= onGlobalThemeChanged;
+
         LoadActiveNote(focusEditor: false);
         ApplyTheme();
         ApplyModeVisibility();
@@ -720,7 +735,7 @@ public sealed class StickyNotesWindow : Window
         opacityLabel.Foreground = p.Muted;
         footerInfo.Foreground = p.Muted;
 
-        if (store.State.DarkTheme && Application.Current.TryFindResource("NightScrollBar") is Style nightSb)
+        if (IsDark && Application.Current.TryFindResource("NightScrollBar") is Style nightSb)
             Resources[typeof(ScrollBar)] = new Style(typeof(ScrollBar), nightSb);
         else
             Resources.Remove(typeof(ScrollBar));
@@ -894,8 +909,8 @@ public sealed class StickyNotesWindow : Window
         StyleModeButton(editModeBtn, !preview);
         StyleModeButton(previewModeBtn, preview);
 
-        themeBtn.Content = store.State.DarkTheme ? "☀" : "🌙";
-        themeBtn.ToolTip = store.State.DarkTheme ? L.T("切换浅色外观") : L.T("切换深色外观");
+        themeBtn.Content = IsDark ? "☀" : "🌙";
+        themeBtn.ToolTip = IsDark ? L.T("切换浅色外观") : L.T("切换深色外观");
 
         pinBtn.Background = store.State.Topmost ? p.AccentSoft : Brushes.Transparent;
         pinBtn.Foreground = store.State.Topmost ? p.Accent : p.Muted;
@@ -963,7 +978,19 @@ public sealed class StickyNotesWindow : Window
                 e.Handled = true;
                 FlushActiveNote();
                 store.Remove(noteId);
-                LoadActiveNote(focusEditor: false);
+                Action onGlobalThemeChanged = () => Dispatcher.BeginInvoke(() =>
+        {
+            if (store.State.ThemeOverride != null)
+            {
+                store.State.ThemeOverride = null;
+                store.Save();
+            }
+            ApplyTheme();
+        });
+        Theme.Changed += onGlobalThemeChanged;
+        Closed += (_, _) => Theme.Changed -= onGlobalThemeChanged;
+
+        LoadActiveNote(focusEditor: false);
                 RenderTabs();
             };
             row.Children.Add(closeBtn);
@@ -988,24 +1015,32 @@ public sealed class StickyNotesWindow : Window
 
     private void RenameTab(string noteId, string current)
     {
+        var dark = IsDark;
+        var p = P;
         var dlg = new Window
         {
             Title = L.T("重命名便签"),
+            Tag = "custom-theme",
             Width = 340,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this,
             Topmost = Topmost,
-            Background = LightPalette.BgGround,
+            Background = p.BgGround,
+            Foreground = p.Ink,
             FontFamily = FontFamily,
         };
-        dlg.SourceInitialized += (_, _) => Native.SetCapturable(dlg, !store.State.HideFromCaptures);
+        dlg.SourceInitialized += (_, _) =>
+        {
+            Native.SetCapturable(dlg, !store.State.HideFromCaptures);
+            Native.SetDarkTitleBar(dlg, dark);
+        };
         var stack = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
         var box = new TextBox
         {
             Text = current,
-            Style = (Style)Application.Current.FindResource("Field"),
+            Style = (Style)Application.Current.FindResource(dark ? "NightField" : "Field"),
             FontSize = 13.5,
         };
         stack.Children.Add(box);
@@ -1015,7 +1050,7 @@ public sealed class StickyNotesWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 14, 0, 0),
         };
-        var cancel = new Button { Content = L.T("取消"), Style = (Style)Application.Current.FindResource("Btn"), Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = L.T("取消"), Style = (Style)Application.Current.FindResource(dark ? "NightBtn" : "Btn"), Margin = new Thickness(0, 0, 8, 0) };
         var ok = new Button { Content = L.T("保存"), Style = (Style)Application.Current.FindResource("PrimaryBtn") };
         cancel.Click += (_, _) => dlg.Close();
         void Commit()

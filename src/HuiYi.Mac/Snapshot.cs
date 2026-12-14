@@ -265,7 +265,7 @@ public static class Snapshot
 
     private static Window Plain(Control content) => new()
     {
-        SizeToContent = SizeToContent.WidthAndHeight, Background = Avalonia.Media.Brushes.White,
+        SizeToContent = SizeToContent.WidthAndHeight, Background = Palette.Surface,
         Content = new Border { Padding = new Thickness(6), Child = content },
     };
 
