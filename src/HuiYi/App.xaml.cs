@@ -289,7 +289,7 @@ public partial class App : Application
         notesWindow.ShowReady();
     }
 
-    public async Task StartListening()
+    public async Task StartListening(string? project = null)
     {
         if (Model.IsListening) return;
         if (!Model.ModelsReady)
@@ -297,7 +297,7 @@ public partial class App : Application
             OpenSetup();
             return;
         }
-        if (await Model.StartListening()) ShowLive();
+        if (await Model.StartListening(project: project)) ShowLive();
     }
 
     internal void RequestEndMeeting(object? run)

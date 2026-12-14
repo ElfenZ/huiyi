@@ -27,7 +27,9 @@
                         <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
                     <!-- One wide action, then four compact 2x2 tools with icons. -->
-                    <Button x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,14,0,0" Click="Listen_Click"/>
+                    <ComboBox x:Name="ListenProjectBox" Margin="0,14,0,0" MinHeight="32" SelectedValuePath="Tag"
+                              AutomationProperties.Name="{local:Loc Key='本次会议分组'}"/>
+                    <Button x:Name="ListenBtn" Content="{local:Loc Key='开始收听'}" Style="{StaticResource PrimaryBtn}" Padding="0,9" Margin="0,8,0,0" Click="Listen_Click"/>
                     <UniformGrid Columns="2" Margin="0,8,0,0">
                         <Button Style="{StaticResource Btn}" Padding="8,7" Margin="0,0,4,4" HorizontalContentAlignment="Left" ToolTip="{local:Loc Key='导入本地录音、视频或视频链接'}" Click="ImportMedia_Click">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

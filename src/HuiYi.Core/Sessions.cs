@@ -197,7 +197,9 @@ public sealed partial class SessionStore
         sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
     }
 
-    public Session Begin()
+    public Session Begin() => Begin(null);
+
+    public Session Begin(string? groupId)
     {
         var now = DateTime.UtcNow;
         var s = new Session
@@ -211,10 +213,17 @@ public sealed partial class SessionStore
         {
             // Two meetings in one second: keep ids unique.
             while (sessions.Any(x => x.Id == s.Id)) s.Id += "b";
+            Directory.CreateDirectory(Folder(s.Id));
+            try { BindNewMeeting(s.Id, groupId); }
+            catch
+            {
+                Directory.Delete(Folder(s.Id));
+                throw;
+            }
             sessions.Insert(0, s);
             LiveId = s.Id;
+            liveGlossaryProject = groupId;
         }
-        Directory.CreateDirectory(Folder(s.Id));
         Changed?.Invoke();
         return s;
     }
@@ -227,6 +236,7 @@ public sealed partial class SessionStore
         {
             id = LiveId;
             LiveId = null;
+            liveGlossaryProject = null;
             var s = id == null ? null : sessions.FirstOrDefault(x => x.Id == id);
             if (s == null) return;
             var now = DateTime.UtcNow;

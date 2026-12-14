@@ -5329,4 +5329,39 @@ Tap a bubble to hear it again.</value>
   <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
     <value>This will stop listening and save this meeting’s record.</value>
   </data>
+  <data name="全局词库" xml:space="preserve"><value>Global glossary</value></data>
+  <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve"><value>The matching global entry is disabled. The project entry was kept.</value></data>
+  <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve"><value>The matching global entry is limited to certain notes templates. The project entry was kept.</value></data>
+  <data name="已保存到{0}" xml:space="preserve"><value>Saved to {0}</value></data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve"><value>Saved to the target glossary, but the source term could not be removed. Try again.</value></data>
+  <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve"><value>A term with this spelling exists, or the entry has changed. Reselect it or change the spelling.</value></data>
+  <data name="所属范围" xml:space="preserve"><value>Term scope</value></data>
+  <data name="提升为全局…" xml:space="preserve"><value>Move to global…</value></data>
+  <data name="提升为全局词条？" xml:space="preserve"><value>Move to the global glossary?</value></data>
+  <data name="提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。" xml:space="preserve"><value>The term will apply to all meetings and sync if global glossary sync is enabled. Matching project entries still take precedence.</value></data>
+  <data name="放弃修改" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="放弃未保存的修改？" xml:space="preserve"><value>Discard unsaved changes?</value></data>
+  <data name="目标词库已有同名词条" xml:space="preserve"><value>The target glossary already has this term</value></data>
+  <data name="确认提升" xml:space="preserve"><value>Move to global</value></data>
+  <data name="移到项目词库？" xml:space="preserve"><value>Move to the project glossary?</value></data>
+  <data name="移动" xml:space="preserve"><value>Move</value></data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve"><value>After moving, this term applies only to the target project and no longer syncs or follows a notes template.</value></data>
+  <data name="词库范围" xml:space="preserve"><value>Glossary scope</value></data>
+  <data name="请输入正确写法。" xml:space="preserve"><value>Enter the correct spelling.</value></data>
+  <data name="限定的纪要模板已不存在" xml:space="preserve"><value>The linked notes templates no longer exist</value></data>
+  <data name="项目已不存在" xml:space="preserve"><value>Project no longer exists</value></data>
+  <data name="项目已不存在，请另选保存范围。" xml:space="preserve"><value>This project no longer exists. Choose another scope.</value></data>
+  <data name="项目词只保存在本机。" xml:space="preserve"><value>Project terms are stored on this device only.</value></data>
+  <data name="项目词条已停用。启用后才能提升为全局。" xml:space="preserve"><value>This project entry is disabled. Enable it before moving it to the global glossary.</value></data>
+  <data name="项目：{0}" xml:space="preserve"><value>Project: {0}</value></data>
+  <data name="目标词条：&#xA;{0}&#xA;&#xA;要移动的词条：&#xA;{1}&#xA;&#xA;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve"><value>Target term:
+{0}
+
+Term to move:
+{1}
+
+Merge misheard forms and keep the target translations and note if they conflict.</value></data>
+  <data name="本次会议分组" xml:space="preserve"><value>Group for this meeting</value></data>
+  <data name="请先确认合并。" xml:space="preserve"><value>Confirm the merge first.</value></data>
+  <data name="会议已不存在。" xml:space="preserve"><value>This meeting no longer exists.</value></data>
 </root>

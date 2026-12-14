@@ -5329,4 +5329,39 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
     <value>終了すると、聞き取りを停止し、この会議の記録を保存します。</value>
   </data>
+  <data name="全局词库" xml:space="preserve"><value>共通用語集</value></data>
+  <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve"><value>同じ表記の共通用語が無効のため、プロジェクトの用語を残しました。</value></data>
+  <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve"><value>同じ表記の共通用語は特定の議事録テンプレート専用のため、プロジェクトの用語を残しました。</value></data>
+  <data name="已保存到{0}" xml:space="preserve"><value>保存先：{0}</value></data>
+  <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve"><value>移動先に保存しましたが、元の用語を削除できませんでした。再試行してください。</value></data>
+  <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve"><value>同じ表記の用語があるか、用語が変更されました。選び直すか、表記を変えてください。</value></data>
+  <data name="所属范围" xml:space="preserve"><value>用語の範囲</value></data>
+  <data name="提升为全局…" xml:space="preserve"><value>共通用語集へ移動…</value></data>
+  <data name="提升为全局词条？" xml:space="preserve"><value>共通用語集へ移動しますか？</value></data>
+  <data name="提升后适用于所有会议；启用全局词库同步时，此词条也会同步。其他项目的同名词仍优先。" xml:space="preserve"><value>移動後はすべての会議に適用され、共通用語集の同期が有効なら同期されます。同じ表記のプロジェクト用語がある場合はそちらが優先されます。</value></data>
+  <data name="放弃修改" xml:space="preserve"><value>変更を破棄</value></data>
+  <data name="放弃未保存的修改？" xml:space="preserve"><value>未保存の変更を破棄しますか？</value></data>
+  <data name="目标词库已有同名词条" xml:space="preserve"><value>移動先に同じ用語があります</value></data>
+  <data name="确认提升" xml:space="preserve"><value>共通用語集へ移動</value></data>
+  <data name="移到项目词库？" xml:space="preserve"><value>プロジェクト用語集に移動しますか？</value></data>
+  <data name="移动" xml:space="preserve"><value>移動</value></data>
+  <data name="移动后只在目标项目生效，不再随全局词库同步，也不再限定纪要模板。" xml:space="preserve"><value>移動後は移動先のプロジェクトのみで有効になり、同期や議事録テンプレートの制限はなくなります。</value></data>
+  <data name="词库范围" xml:space="preserve"><value>用語集の範囲</value></data>
+  <data name="请输入正确写法。" xml:space="preserve"><value>正しい表記を入力してください。</value></data>
+  <data name="限定的纪要模板已不存在" xml:space="preserve"><value>対象の議事録テンプレートは削除されています</value></data>
+  <data name="项目已不存在" xml:space="preserve"><value>プロジェクトは削除されています</value></data>
+  <data name="项目已不存在，请另选保存范围。" xml:space="preserve"><value>プロジェクトが削除されました。別の保存先を選んでください。</value></data>
+  <data name="项目词只保存在本机。" xml:space="preserve"><value>プロジェクトの用語はこの端末にのみ保存されます。</value></data>
+  <data name="项目词条已停用。启用后才能提升为全局。" xml:space="preserve"><value>プロジェクトの用語が無効です。有効にしてから共通用語集へ移動してください。</value></data>
+  <data name="项目：{0}" xml:space="preserve"><value>プロジェクト：{0}</value></data>
+  <data name="目标词条：&#xA;{0}&#xA;&#xA;要移动的词条：&#xA;{1}&#xA;&#xA;合并误听写法，冲突时保留目标词条的译法和说明。" xml:space="preserve"><value>移動先の用語：
+{0}
+
+移動する用語：
+{1}
+
+誤認識の表記を統合します。競合する訳語や説明は移動先を優先します。</value></data>
+  <data name="本次会议分组" xml:space="preserve"><value>今回の会議グループ</value></data>
+  <data name="请先确认合并。" xml:space="preserve"><value>先に統合を確認してください。</value></data>
+  <data name="会议已不存在。" xml:space="preserve"><value>会議はすでに存在しません。</value></data>
 </root>

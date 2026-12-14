@@ -33,10 +33,11 @@ public sealed class MeetingController
     private static readonly SemaphoreSlim RedoGate = new(1, 1);
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
     /// or null. Runs in the background; the line is updated when it answers.
-    public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
+    public Func<string, GlossaryContext>? VocabularyContext { get; set; }
+    public Func<string, string, Task<List<LineFix>?>>? CheckLine { get; set; }
     /// Optional background remote ASR refinement for finished local-ASR segments (off unless enabled in settings).
     /// Runs asynchronously without blocking local subtitles; when text improves, updates transcript, translation and notes.
-    public Func<float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
+    public Func<string, float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
     private readonly SemaphoreSlim refineSlots = new(2, 2);
     private int refinePending;
     private const int MaxRefinePending = 12;
@@ -186,7 +187,7 @@ public sealed class MeetingController
     /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
     public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
 
-    public void Start(IAudioSource source, string? resumeSessionId = null)
+    public void Start(IAudioSource source, string? resumeSessionId = null, string? project = null)
     {
         lock (lifecycleGate)
         {
@@ -209,7 +210,7 @@ public sealed class MeetingController
             }
             else
             {
-                s = store.Begin();
+                s = store.Begin(project);
             }
             lock (gate)
             {
@@ -632,16 +633,17 @@ public sealed class MeetingController
         if (!settings.TranslationOn || text.Length < 2 || translator.MachineResting) return;
         var target = TargetFor(lang);
         if (Languages.SameLanguage(lang, target)) return;
-        string keptSrc, keptDst, ended, going, nextSrc;
+        string keptSrc, keptDst, ended, going, nextSrc, id;
         lock (gate)
         {
             // One draft at a time, at most one a second: the free endpoint blocks eager clients.
-            if (IsPaused || epoch != partialEpoch || draftInFlight || text == lastDraftSent
+            if (IsPaused || epoch != partialEpoch || SessionId is not { } sessionId || draftInFlight || text == lastDraftSent
                 || DateTime.Now - lastDraftAt < TimeSpan.FromSeconds(1)) return;
             // Where the kept pieces end in the text now (its punctuation, a word or two, may have been
             // redone). Lost: what is on screen stays, and the line's end fills in the rest.
             var at = frozenSrc.Length == 0 ? 0 : StableDraft.After(frozenSrc, text);
             if (at < 0) return;
+            id = sessionId;
             keptSrc = frozenSrc;
             keptDst = frozenDst;
             var rest = text[at..];
@@ -656,12 +658,14 @@ public sealed class MeetingController
             lastDraftSent = text;
             lastDraftAt = DateTime.Now;
         }
+        var context = VocabularyContext?.Invoke(id);
+        var names = NamesFor(id);
         _ = Task.Run(async () =>
         {
             // Pieces that just ended, then the one being said: shown together, in one change.
-            string? endedOut = ended.Any(char.IsLetterOrDigit) ? await translator.Translate(ended, lang, target, TranslationService.Kind.Draft) : "";
+            string? endedOut = ended.Any(char.IsLetterOrDigit) ? await translator.Translate(ended, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
             string? goingOut = endedOut != null && going.Any(char.IsLetterOrDigit)
-                ? await translator.Translate(going, lang, target, TranslationService.Kind.Draft) : "";
+                ? await translator.Translate(going, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
             bool again;
             lock (gate)
             {
@@ -862,11 +866,11 @@ public sealed class MeetingController
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the
     /// misheard words still are), marked like the glossary's own, and the line is translated again.
-    private async Task Check(Func<string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
+    private async Task Check(Func<string, string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
     {
         try
         {
-            if (await check(heard) is not { Count: > 0 } fixes) return;
+            if (await check(sessionId, heard) is not { Count: > 0 } fixes) return;
             var changed = false;
             store.Mutate(sessionId, s =>
             {
@@ -890,7 +894,7 @@ public sealed class MeetingController
         catch (Exception e) { Log.Debug($"glossary: AI check failed {e.Message}"); }
     }
 
-    private void QueueRefine(Func<float[], CancellationToken, Task<Recognized?>> refine, string sessionId, string lineId,
+    private void QueueRefine(Func<string, float[], CancellationToken, Task<Recognized?>> refine, string sessionId, string lineId,
         string localSegmentText, float[] samples, bool hasVoice)
     {
         // Cap queued audio segments so a slow network can never accumulate unbounded PCM buffers.
@@ -907,7 +911,7 @@ public sealed class MeetingController
             {
                 await refineSlots.WaitAsync().ConfigureAwait(false);
                 acquired = true;
-                var refined = await refine(samples, CancellationToken.None).ConfigureAwait(false);
+                var refined = await refine(sessionId, samples, CancellationToken.None).ConfigureAwait(false);
                 if (refined == null || string.IsNullOrWhiteSpace(refined.Text)) return;
 
                 var cleanRefined = refined.Text.Trim();
@@ -985,7 +989,8 @@ public sealed class MeetingController
     /// Failing, the line's own translation shows instead when it comes.
     private async Task AddMissing(string sessionId, string lineId, string missing, string lang, string target, string expect)
     {
-        var outText = await translator.Translate(missing, lang, target, TranslationService.Kind.Draft);
+        var outText = await translator.Translate(missing, lang, target, TranslationService.Kind.Draft,
+            context: VocabularyContext?.Invoke(sessionId), names: NamesFor(sessionId));
         lock (gate)
         {
             if (!standIns.TryGetValue(lineId, out var now) || now != expect || !settled.Contains(lineId)) return;
@@ -1008,6 +1013,8 @@ public sealed class MeetingController
         lock (gate) return standIns.GetValueOrDefault(lineId);
     }
 
+    private IReadOnlyList<string>? NamesFor(string id) => VocabularyContext == null ? null : NotesEngine.GlossaryFrom(store.Get(id)?.Notes);
+
     private void TranslateLine(string sessionId, string lineId, int attempt = 0)
     {
         var line = store.Get(sessionId)?.Lines.FirstOrDefault(l => l.Id == lineId);
@@ -1018,7 +1025,8 @@ public sealed class MeetingController
         lock (gate) shown = standIns.GetValueOrDefault(lineId);
         _ = Task.Run(async () =>
         {
-            var outText = await translator.Translate(src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence, shown);
+            var outText = await translator.Translate(src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence, shown,
+                VocabularyContext?.Invoke(sessionId), NamesFor(sessionId));
             if (outText == null)
             {
                 // No translator answered: try again later so the record ends up bilingual.

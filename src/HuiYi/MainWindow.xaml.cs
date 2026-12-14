@@ -122,6 +122,7 @@ public partial class MainWindow : Window
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
+        RefreshListeningProject();
         RefreshTodoBadge();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -208,7 +209,7 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
+        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
@@ -223,7 +224,7 @@ public partial class MainWindow : Window
         if (s.Notes is { IsEmpty: false } n)
         {
             var rendered = NotesRenderer.Build(n, s.StartedAt, 14, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: LearnButton, displayMode: displayMode);
+                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode);
             if (!generating && string.IsNullOrEmpty(notesErr)) return rendered;
 
             var wrap = new StackPanel();
@@ -599,11 +600,31 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void RefreshListeningProject()
+    {
+        var groups = model.Store.Groups;
+        ListenProjectBox.Visibility = !model.IsListening && groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ListenBtn.Margin = new Thickness(0, ListenProjectBox.Visibility == Visibility.Visible ? 8 : 14, 0, 0);
+        var selectedProject = ListenProjectBox.SelectedValue as string;
+        var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(groups).ToArray();
+        if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
+            old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
+        ListenProjectBox.ItemsSource = options.Select(g => new ComboBoxItem { Tag = g.Id, Content = g.Name }).ToArray();
+        ListenProjectBox.SelectedValue = options.Any(g => g.Id == selectedProject) ? selectedProject : "";
+    }
+
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (model.ListeningRun is { } run) app.RequestEndMeeting(run);
-        else await app.StartListening();
+        if (model.ListeningRun is { } run)
+        {
+            app.RequestEndMeeting(run);
+        }
+        else
+        {
+            await app.StartListening(GlossaryScopeUi.Project(ListenProjectBox));
+            if (model.IsListening) ListenProjectBox.SelectedValue = "";
+        }
         Refresh();
     }
 
@@ -725,10 +746,11 @@ public partial class MainWindow : Window
     private void StickyNotes_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenStickyNotes();
 
     /// Under a name or term the AI found misheard: add it to the glossary, or say it is there.
-    private UIElement? LearnButton(NoteTerm t)
+    private UIElement? LearnButton(string meetingId, NoteTerm t)
     {
         if (t.Heard.Count == 0 || t.Name.Trim().Length == 0) return null;
-        if (model.Glossary.Knows(t.Name, t.Heard))
+        if (!model.Store.TryGroupOf(meetingId, out var project)) return null;
+        if (model.Glossary.KnowsIn(project, t.Name, t.Heard))
             return new TextBlock { Text = L.T("✓ 已在词库"), FontSize = 11, Foreground = Theme.OnAir, Margin = new Thickness(0, 4, 0, 0) };
         var b = new Button
         {
@@ -738,8 +760,8 @@ public partial class MainWindow : Window
         };
         b.Click += (_, _) =>
         {
-            model.Glossary.Learn(t.Name, t.Heard, t.Note);
-            model.Say(L.F("「{0}」已加入词库", t.Name));
+            if (LearnForMeeting(meetingId, t.Name, t.Heard, t.Note))
+                model.Say(L.F("「{0}」已加入词库", t.Name));
         };
         return b;
     }
@@ -751,13 +773,14 @@ public partial class MainWindow : Window
         var picked = box.Selection.Text.Trim();
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { Header = L.T("复制"), Command = ApplicationCommands.Copy, CommandTarget = box });
-        var usable = picked.Length is > 0 and <= 30 && !picked.Contains('\n');
+        var meetingId = selected;
+        var usable = meetingId != null && picked.Length is > 0 and <= 30 && !picked.Contains('\n');
         var fix = new MenuItem
         {
             Header = usable ? L.F("改正「{0}」并加入词库…", picked) : L.T("选中认错的字，可以改正并加入词库"),
             IsEnabled = usable,
         };
-        fix.Click += (_, _) => FixWord(picked);
+        if (meetingId != null) fix.Click += (_, _) => FixWord(meetingId, picked);
         menu.Items.Add(fix);
         if (box.DataContext is LineVM vm && selected != null)
         {
@@ -817,21 +840,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FixWord(string heard)
+    private void FixWord(string id, string heard)
     {
-        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
+        if (model.Store.Get(id) is not { } s) return;
         var count = s.Lines.Sum(l => Glossary.CountOf(l.Src, heard));
         if (TermFixWindow.Ask(this, heard, count) is not { } answer) return;
-        if (answer.Text == heard)
-        {
-            // Written right already: keep the spelling, so sound-alikes are corrected to it.
-            model.Glossary.Learn(heard, []);
-            model.Say(L.F("「{0}」已加入词库", heard));
-            return;
-        }
-        model.Glossary.Learn(answer.Text, [heard]);
-        var changed = answer.Everywhere ? model.CorrectMeeting(id, heard, answer.Text) : 0;
+        var unchanged = answer.Text == heard;
+        if (!LearnForMeeting(id, answer.Text, unchanged ? [] : [heard])) return;
+        var changed = !unchanged && answer.Everywhere ? model.CorrectMeeting(id, heard, answer.Text) : 0;
         model.Say(changed > 0 ? L.F("已加入词库，这场会议改正了 {0} 处", changed) : L.F("「{0}」已加入词库", answer.Text));
+    }
+
+    private bool LearnForMeeting(string id, string text, IEnumerable<string> misheard, string note = "")
+    {
+        if (!model.Store.TryGroupOf(id, out var project))
+        {
+            model.Say(L.T("会议已不存在。"));
+            return false;
+        }
+        var result = model.Glossary.LearnIn(project, text, misheard, note);
+        if (result == GlossaryWriteResult.Saved) return true;
+        model.Say(GlossaryScopeUi.Error(result));
+        return false;
     }
 
     private void Templates_Click(object sender, RoutedEventArgs e) =>
