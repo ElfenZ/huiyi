@@ -71,6 +71,8 @@ public sealed class Session
     public bool HasAudio { get; set; }
     public MeetingNotes? Notes { get; set; }
     public bool? Renamed { get; set; }
+    /// UTC timestamp of the last explicit title rename, enabling field-level LWW merge during sync (omitted when null).
+    public DateTime? TitleUpdatedAt { get; set; }
     /// The notes template picked for this meeting; nil follows the default.
     public string? TemplateId { get; set; }
     /// Names the user gave voices, keyed by voice id. An empty name means "not the AI's guess": the
@@ -272,7 +274,11 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void SetNotes(string id, MeetingNotes notes) => Mutate(id, s => s.Notes = notes);
+    public void SetNotes(string id, MeetingNotes notes)
+    {
+        EnsureTodoIds(notes);
+        Mutate(id, s => s.Notes = notes);
+    }
 
     /// The notes template for one meeting (nil: the default).
     public void SetTemplate(string id, string? templateId) => Mutate(id, s => s.TemplateId = templateId);
@@ -317,16 +323,75 @@ public sealed partial class SessionStore
         Mutate(id, s =>
         {
             if (s.Notes == null) return;
-            foreach (var t in TodoCopies(s.Notes, key))
+            var copies = TodoCopies(s.Notes, key).ToList();
+            if (copies.Count == 0) return;
+            found = true;
+            var stableId = copies.Select(c => c.Id).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                ?? Guid.NewGuid().ToString("N")[..12];
+            var prevDoneAt = copies.Where(c => c.DoneAt.HasValue).Select(c => c.DoneAt!.Value).DefaultIfEmpty().Max();
+            var stamp = MonotonicUtcSecond(prevDoneAt == default ? null : prevDoneAt);
+            foreach (var t in copies)
             {
-                found = true;
+                if (string.IsNullOrWhiteSpace(t.Id)) t.Id = stableId;
                 if ((t.Done == true) == done) continue;
                 t.Done = done ? true : null;
+                t.DoneAt = stamp;
                 changed = true;
+            }
+            if (changed)
+            {
+                // Keep all duplicate copies (Todos + todo-style Sections) aligned on both Done and DoneAt.
+                foreach (var t in copies)
+                {
+                    t.Done = done ? true : null;
+                    t.DoneAt = stamp;
+                }
             }
         });
         if (changed) SaveNow(id);
         return found;
+    }
+
+    /// Assigns a stable ID to every todo item lacking one, keeping matching copies across Todos and todo-style Sections aligned.
+    internal static void EnsureTodoIds(MeetingNotes? notes)
+    {
+        if (notes == null) return;
+        var all = new List<NoteItem>();
+        all.AddRange(notes.Todos);
+        if (notes.Sections != null)
+            foreach (var sec in notes.Sections.Where(TodoCenter.IsTodoSection))
+                all.AddRange(sec.Items);
+        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in all)
+        {
+            var key = TodoCenter.ItemKey(item.Text, item.Owner, item.Due);
+            if (!string.IsNullOrWhiteSpace(item.Id)) byKey.TryAdd(key, item.Id);
+        }
+        foreach (var item in all)
+        {
+            if (!string.IsNullOrWhiteSpace(item.Id)) continue;
+            var key = TodoCenter.ItemKey(item.Text, item.Owner, item.Due);
+            if (!byKey.TryGetValue(key, out var assigned))
+            {
+                assigned = Guid.NewGuid().ToString("N")[..12];
+                byKey[key] = assigned;
+            }
+            item.Id = assigned;
+        }
+    }
+
+    /// Whole-second UTC timestamp strictly advancing past `previous` so rapid toggles stay ordered after ISO-8601 serialization.
+    internal static DateTime MonotonicUtcSecond(DateTime? previous)
+    {
+        var raw = DateTime.UtcNow;
+        var now = new DateTime(raw.Year, raw.Month, raw.Day, raw.Hour, raw.Minute, raw.Second, DateTimeKind.Utc);
+        if (previous is { } prev)
+        {
+            var p = prev.ToUniversalTime();
+            var prevSec = new DateTime(p.Year, p.Month, p.Day, p.Hour, p.Minute, p.Second, DateTimeKind.Utc);
+            if (now <= prevSec) return prevSec.AddSeconds(1);
+        }
+        return now;
     }
 
     /// Every object in the notes that is a copy of the action item with `key`; one object may be listed twice when
@@ -427,6 +492,7 @@ public sealed partial class SessionStore
     {
         s.Title = title.Trim();
         s.Renamed = true;
+        s.TitleUpdatedAt = MonotonicUtcSecond(s.TitleUpdatedAt);
     });
 
     /// The user named a voice ("" = plain 发言人 N, turning down the AI's guess).
@@ -567,7 +633,7 @@ public sealed partial class SessionStore
             return s == null ? null : new Session
             {
                 Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt, Lines = s.Lines.ToList(),
-                HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TemplateId = s.TemplateId,
+                HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,

@@ -70,6 +70,8 @@ public sealed class FishboneBranch
 
 public sealed class NoteItem
 {
+    /// Stable identifier for action items so completion toggles survive speaker merges and sync merges (omitted when null).
+    public string? Id { get; set; }
     public string Text { get; set; } = "";
     public string? Owner { get; set; }
     /// The deadline as a real date ("11月6日（周三）"), resolved from what was said against the meeting's date.
@@ -78,6 +80,8 @@ public sealed class NoteItem
     public double? T { get; set; }
     /// User completion check for action items (omitted from JSON when false/null to stay Cicada-compatible).
     public bool? Done { get; set; }
+    /// UTC timestamp of the last completion toggle (check or uncheck) for field-level LWW sync merges (omitted when null).
+    public DateTime? DoneAt { get; set; }
 }
 
 public sealed class NoteTerm

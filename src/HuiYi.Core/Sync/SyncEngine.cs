@@ -288,6 +288,8 @@ public sealed class SyncEngine : IDisposable
             var downloadedSessions = 0;
             var deletedSessions = 0;
             var manifestChanged = forceReencrypt || manifestBlob.Status == SyncBlobStatus.NotFound;
+            var stagedUploads = new List<string>();
+            var supersededPaths = new List<string>();
 
             // 3. Reconcile completed sessions.
             var allSessionIds = local.Sessions.Keys
@@ -315,7 +317,7 @@ public sealed class SyncEngine : IDisposable
                 {
                     if (remoteExists && remEntry!.UpdatedAt <= locDeletedAt.AddSeconds(2))
                     {
-                        await transport.DeleteAsync(remEntry.Path, ct).ConfigureAwait(false);
+                        if (!string.IsNullOrEmpty(remEntry.Path)) supersededPaths.Add(remEntry.Path);
                         nextManifest.Sessions[id] = new SyncSessionEntry
                         {
                             Id = id,
@@ -330,7 +332,7 @@ public sealed class SyncEngine : IDisposable
                     else if (remoteExists && remEntry!.UpdatedAt > locDeletedAt.AddSeconds(2))
                     {
                         // Remote was modified more recently than local delete: restore remote version.
-                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
+                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, remEntry.Sha256, ct).ConfigureAwait(false);
                         if (pulled != null && store.UpsertSynced(pulled))
                         {
                             local.DeletedSessions.Remove(id);
@@ -360,8 +362,9 @@ public sealed class SyncEngine : IDisposable
                         if (localModified && locItem.UpdatedAt > remEntry!.UpdatedAt.AddSeconds(2))
                         {
                             // Local was edited after remote delete: re-upload.
-                            var path = SessionRemotePath(locItem.Session);
+                            var path = SessionRemotePath(locItem.Session, locItem.Sha256);
                             await UploadBytesAsync(transport, path, locItem.Bytes, key, ct).ConfigureAwait(false);
+                            stagedUploads.Add(path);
                             nextManifest.Sessions[id] = new SyncSessionEntry
                             {
                                 Id = id,
@@ -389,8 +392,9 @@ public sealed class SyncEngine : IDisposable
                 if (locItem != null && !remoteExists)
                 {
                     // New local session -> upload.
-                    var path = SessionRemotePath(locItem.Session);
+                    var path = SessionRemotePath(locItem.Session, locItem.Sha256);
                     await UploadBytesAsync(transport, path, locItem.Bytes, key, ct).ConfigureAwait(false);
+                    stagedUploads.Add(path);
                     nextManifest.Sessions[id] = new SyncSessionEntry
                     {
                         Id = id,
@@ -405,7 +409,7 @@ public sealed class SyncEngine : IDisposable
                 else if (locItem == null && remoteExists)
                 {
                     // New remote session -> download.
-                    var pulled = await DownloadSessionAsync(transport, remEntry!.Path, key, ct).ConfigureAwait(false);
+                    var pulled = await DownloadSessionAsync(transport, remEntry!.Path, key, remEntry.Sha256, ct).ConfigureAwait(false);
                     if (pulled != null && store.UpsertSynced(pulled))
                     {
                         local.Sessions[id] = SerializeSession(pulled, remEntry.UpdatedAt);
@@ -418,8 +422,13 @@ public sealed class SyncEngine : IDisposable
                     {
                         if (forceReencrypt)
                         {
-                            var path = string.IsNullOrEmpty(remEntry.Path) ? SessionRemotePath(locItem.Session) : remEntry.Path;
+                            var path = SessionRemotePath(locItem.Session, locItem.Sha256);
                             await UploadBytesAsync(transport, path, locItem.Bytes, key, ct).ConfigureAwait(false);
+                            if (!string.Equals(path, remEntry.Path, StringComparison.Ordinal))
+                            {
+                                stagedUploads.Add(path);
+                                if (!string.IsNullOrEmpty(remEntry.Path)) supersededPaths.Add(remEntry.Path);
+                            }
                             nextManifest.Sessions[id] = new SyncSessionEntry
                             {
                                 Id = id,
@@ -435,8 +444,14 @@ public sealed class SyncEngine : IDisposable
 
                     if (localModified && !remoteModified)
                     {
-                        var path = string.IsNullOrEmpty(remEntry.Path) ? SessionRemotePath(locItem.Session) : remEntry.Path;
+                        // Upload to a new content-addressed path so concurrent syncs never overwrite another device's blob before manifest commit.
+                        var path = SessionRemotePath(locItem.Session, locItem.Sha256);
                         await UploadBytesAsync(transport, path, locItem.Bytes, key, ct).ConfigureAwait(false);
+                        if (!string.Equals(path, remEntry.Path, StringComparison.Ordinal))
+                        {
+                            stagedUploads.Add(path);
+                            if (!string.IsNullOrEmpty(remEntry.Path)) supersededPaths.Add(remEntry.Path);
+                        }
                         nextManifest.Sessions[id] = new SyncSessionEntry
                         {
                             Id = id,
@@ -450,7 +465,7 @@ public sealed class SyncEngine : IDisposable
                     }
                     else if (!localModified && remoteModified)
                     {
-                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
+                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, remEntry.Sha256, ct).ConfigureAwait(false);
                         if (pulled != null && store.UpsertSynced(pulled))
                         {
                             local.Sessions[id] = SerializeSession(pulled, remEntry.UpdatedAt);
@@ -460,15 +475,20 @@ public sealed class SyncEngine : IDisposable
                     else
                     {
                         // Both sides modified the same completed session -> merge fields so nothing is lost.
-                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, ct).ConfigureAwait(false);
+                        var pulled = await DownloadSessionAsync(transport, remEntry.Path, key, remEntry.Sha256, ct).ConfigureAwait(false);
                         if (pulled != null)
                         {
                             var merged = MergeSessions(locItem.Session, pulled, locItem.UpdatedAt >= remEntry.UpdatedAt);
                             store.UpsertSynced(merged);
                             var mergedItem = SerializeSession(merged, now);
                             local.Sessions[id] = mergedItem;
-                            var path = string.IsNullOrEmpty(remEntry.Path) ? SessionRemotePath(merged) : remEntry.Path;
+                            var path = SessionRemotePath(merged, mergedItem.Sha256);
                             await UploadBytesAsync(transport, path, mergedItem.Bytes, key, ct).ConfigureAwait(false);
+                            if (!string.Equals(path, remEntry.Path, StringComparison.Ordinal))
+                            {
+                                stagedUploads.Add(path);
+                                if (!string.IsNullOrEmpty(remEntry.Path)) supersededPaths.Add(remEntry.Path);
+                            }
                             nextManifest.Sessions[id] = new SyncSessionEntry
                             {
                                 Id = id,
@@ -519,6 +539,10 @@ public sealed class SyncEngine : IDisposable
                 var put = await transport.PutAsync(ManifestPath, encodedManifest, "application/octet-stream", remoteManifestETag, ct).ConfigureAwait(false);
                 if (put.Status == SyncPutStatus.PreconditionFailed)
                 {
+                    foreach (var staged in stagedUploads)
+                    {
+                        try { await transport.DeleteAsync(staged, ct).ConfigureAwait(false); } catch { }
+                    }
                     Log.Debug($"sync: manifest 412 conflict, retrying ({attempt + 1}/{MaxConflictRetries})");
                     continue;
                 }
@@ -528,6 +552,10 @@ public sealed class SyncEngine : IDisposable
                     // Nutstore PUT does not return ETag header; read fresh ETag on next sync or leave null.
                     var check = await transport.GetAsync(ManifestPath, null, ct).ConfigureAwait(false);
                     finalETag = check.ETag;
+                }
+                foreach (var oldPath in supersededPaths)
+                {
+                    try { await transport.DeleteAsync(oldPath, ct).ConfigureAwait(false); } catch { }
                 }
             }
 
@@ -1018,10 +1046,29 @@ public sealed class SyncEngine : IDisposable
         if (secondary.Lines.Count > copy.Lines.Count)
             copy.Lines = JsonSerializer.Deserialize<List<TranscriptLine>>(JsonSerializer.Serialize(secondary.Lines, Json.Options), Json.Options)!;
 
+        MeetingNotes? otherNotesForTodoMerge = secondary.Notes;
         if (copy.Notes is null or { IsEmpty: true } && secondary.Notes is { IsEmpty: false })
-            copy.Notes = secondary.Notes;
+        {
+            copy.Notes = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(secondary.Notes, Json.Options), Json.Options);
+            otherNotesForTodoMerge = primary.Notes;
+        }
+        else if (copy.Notes != null && secondary.Notes is { IsEmpty: false } && secondary.Notes.UpdatedAt > copy.Notes.UpdatedAt)
+        {
+            // Keep the newer notes generation while still carrying forward any post-regeneration todo toggles.
+            otherNotesForTodoMerge = copy.Notes;
+            copy.Notes = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(secondary.Notes, Json.Options), Json.Options);
+        }
 
-        if (copy.Renamed != true && secondary.Renamed == true)
+        // Field-level LWW for explicit meeting renames so a todo toggle on the other device never reverts a newer title.
+        if (secondary.TitleUpdatedAt is { } secTitleAt
+            && (copy.TitleUpdatedAt == null || secTitleAt > copy.TitleUpdatedAt.Value))
+        {
+            copy.Title = secondary.Title;
+            copy.Renamed = secondary.Renamed ?? true;
+            copy.TitleUpdatedAt = secTitleAt;
+        }
+        else if (copy.TitleUpdatedAt == null && secondary.TitleUpdatedAt == null
+            && copy.Renamed != true && secondary.Renamed == true)
         {
             copy.Title = secondary.Title;
             copy.Renamed = true;
@@ -1038,27 +1085,9 @@ public sealed class SyncEngine : IDisposable
             foreach (var l in copy.Lines)
                 if (secondaryStarred.Contains(l.Id)) l.Starred = true;
         }
-        // Preserve completed todo checkmarks from either side.
-        if (copy.Notes != null && secondary.Notes != null)
-        {
-            static string TodoKey(NoteItem x) => $"{x.Text?.Trim()}|{x.Owner?.Trim()}|{x.Due?.Trim()}";
-            var doneKeys = secondary.Notes.Todos.Where(t => t.Done == true).Select(TodoKey).ToHashSet(StringComparer.Ordinal);
-            if (secondary.Notes.Sections != null)
-            {
-                foreach (var sec in secondary.Notes.Sections.Where(TodoCenter.IsTodoSection))
-                    foreach (var t in sec.Items.Where(t => t.Done == true))
-                        doneKeys.Add(TodoKey(t));
-            }
-            if (doneKeys.Count > 0)
-            {
-                foreach (var t in copy.Notes.Todos)
-                    if (doneKeys.Contains(TodoKey(t))) t.Done = true;
-                if (copy.Notes.Sections != null)
-                    foreach (var sec in copy.Notes.Sections.Where(TodoCenter.IsTodoSection))
-                        foreach (var t in sec.Items)
-                            if (doneKeys.Contains(TodoKey(t))) t.Done = true;
-            }
-        }
+        // Field-level LWW for todo checkmarks (check & uncheck), matched by stable Id first then content key.
+        if (copy.Notes != null && otherNotesForTodoMerge != null)
+            MergeTodoStates(copy.Notes, otherNotesForTodoMerge);
 
         if (secondary.VoiceNames != null)
         {
@@ -1079,6 +1108,76 @@ public sealed class SyncEngine : IDisposable
                 copy.VoiceVectors.TryAdd(k, (float[])v.Clone());
         }
         return copy;
+    }
+
+    private static void MergeTodoStates(MeetingNotes target, MeetingNotes other)
+    {
+        static IEnumerable<NoteItem> AllTodos(MeetingNotes notes)
+        {
+            foreach (var t in notes.Todos) yield return t;
+            if (notes.Sections != null)
+                foreach (var sec in notes.Sections.Where(TodoCenter.IsTodoSection))
+                    foreach (var t in sec.Items)
+                        yield return t;
+        }
+
+        static bool IsNewerState(NoteItem candidate, NoteItem existing)
+        {
+            if (candidate.DoneAt is { } cAt)
+                return existing.DoneAt == null || cAt > existing.DoneAt.Value;
+            return existing.DoneAt == null && candidate.Done == true && existing.Done != true;
+        }
+
+        var byId = new Dictionary<string, NoteItem>(StringComparer.Ordinal);
+        var byKey = new Dictionary<string, NoteItem>(StringComparer.Ordinal);
+        foreach (var item in AllTodos(other))
+        {
+            if (!string.IsNullOrWhiteSpace(item.Id))
+            {
+                if (!byId.TryGetValue(item.Id, out var cur) || IsNewerState(item, cur))
+                    byId[item.Id] = item;
+            }
+            var key = TodoCenter.ItemKey(item.Text, item.Owner, item.Due);
+            if (!byKey.TryGetValue(key, out var curKey) || IsNewerState(item, curKey))
+                byKey[key] = item;
+        }
+
+        // If `target` was regenerated more recently than `other`, do not let pre-regeneration checkmarks bleed into fresh todos.
+        var targetRegenerated = other.UpdatedAt != default && target.UpdatedAt > other.UpdatedAt;
+
+        foreach (var t in AllTodos(target))
+        {
+            NoteItem? match = null;
+            if (!string.IsNullOrWhiteSpace(t.Id))
+                byId.TryGetValue(t.Id, out match);
+            if (match == null)
+            {
+                var key = TodoCenter.ItemKey(t.Text, t.Owner, t.Due);
+                if (byKey.TryGetValue(key, out var byK)
+                    && (string.IsNullOrWhiteSpace(t.Id) || string.IsNullOrWhiteSpace(byK.Id) || string.Equals(t.Id, byK.Id, StringComparison.Ordinal)))
+                {
+                    match = byK;
+                }
+            }
+            if (match == null) continue;
+
+            if (string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(match.Id))
+                t.Id = match.Id;
+
+            if (match.DoneAt is { } matchAt)
+            {
+                if (targetRegenerated && matchAt <= target.UpdatedAt) continue;
+                if (t.DoneAt == null || matchAt > t.DoneAt.Value)
+                {
+                    t.Done = match.Done == true ? true : null;
+                    t.DoneAt = matchAt;
+                }
+            }
+            else if (t.DoneAt == null && !targetRegenerated && match.Done == true)
+            {
+                t.Done = true;
+            }
+        }
     }
 
     private sealed record SerializedSession(Session Session, byte[] Bytes, string Sha256, DateTime UpdatedAt);
@@ -1227,9 +1326,11 @@ public sealed class SyncEngine : IDisposable
         return new(s, bytes, SyncCodec.Sha256Hex(bytes), updatedAt);
     }
 
-    private static string SessionRemotePath(Session s)
+    private static string SessionRemotePath(Session s, string? sha256 = null)
     {
         var bucket = s.StartedAt.ToUniversalTime().ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        if (!string.IsNullOrEmpty(sha256) && sha256.Length >= 8)
+            return $"sessions/{bucket}/{s.Id}-{sha256[..8]}.dat";
         return $"sessions/{bucket}/{s.Id}.dat";
     }
 
@@ -1239,12 +1340,18 @@ public sealed class SyncEngine : IDisposable
         await transport.PutAsync(path, encoded, "application/octet-stream", null, ct).ConfigureAwait(false);
     }
 
-    private static async Task<Session?> DownloadSessionAsync(ISyncTransport transport, string path, byte[]? key, CancellationToken ct)
+    private static async Task<Session?> DownloadSessionAsync(ISyncTransport transport, string path, byte[]? key, string? expectedSha256, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         var blob = await transport.GetAsync(path, null, ct).ConfigureAwait(false);
         if (blob.Status != SyncBlobStatus.Ok || blob.Data is not { Length: > 0 }) return null;
         var plain = SyncCodec.Decode(blob.Data, key);
+        if (!string.IsNullOrEmpty(expectedSha256)
+            && !string.Equals(SyncCodec.Sha256Hex(plain), expectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Debug("sync: session hash mismatch, isolating entry");
+            return null;
+        }
         var session = Deserialize<Session>(plain);
         return session.EndedAt == null || session.Lines.Count == 0 ? null : session;
     }

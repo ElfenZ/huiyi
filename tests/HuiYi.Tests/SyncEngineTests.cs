@@ -350,6 +350,133 @@ public sealed class SyncEngineTests
         var res = await dev.Engine.SyncNowAsync();
         Assert.True(res.Ok);
         Assert.Equal(0, remote.InjectPreconditionFailuresOnManifestPut);
+        Assert.Single(remote.Paths.Where(p => p.StartsWith("sessions/")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TodoUncheckAndTitleRename_PreservedInBothSyncOrders(bool uncheckSyncsFirst)
+    {
+        var remote = new InMemorySyncTransport();
+        using var a = new DeviceFixture(remote);
+        using var b = new DeviceFixture(remote);
+
+        var m = a.AddCompletedMeeting("初始标题", "请发言人1周五前提交方案");
+        a.Store.SetNotes(m.Id, new MeetingNotes
+        {
+            Summary = "初始纪要",
+            UpdatedAt = DateTime.UtcNow.AddMinutes(-10),
+            Todos = [new NoteItem { Text = "提交方案", Owner = "发言人1", Due = "周五" }],
+        });
+        a.Store.SetTodoDone(m.Id, "提交方案", "发言人1", "周五", true);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+
+        // Device A unchecks the todo; Device B renames the meeting without touching the todo.
+        Assert.True(a.Store.SetTodoDone(m.Id, "提交方案", "发言人1", "周五", false));
+        b.Store.Rename(m.Id, "更新后的正式标题");
+        b.Store.SaveNow(m.Id);
+
+        if (uncheckSyncsFirst)
+        {
+            Assert.True((await a.Engine.SyncNowAsync()).Ok);
+            Assert.True((await b.Engine.SyncNowAsync()).Ok);
+            Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        }
+        else
+        {
+            Assert.True((await b.Engine.SyncNowAsync()).Ok);
+            Assert.True((await a.Engine.SyncNowAsync()).Ok);
+            Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        }
+
+        foreach (var store in new[] { a.Store, b.Store })
+        {
+            var final = store.Get(m.Id)!;
+            Assert.Equal("更新后的正式标题", final.Title);
+            Assert.False(final.Notes!.Todos[0].Done == true);
+        }
+    }
+
+    [Fact]
+    public async Task TodoUncheck_SurvivesSpeakerMergeOnOtherDevice()
+    {
+        var remote = new InMemorySyncTransport();
+        using var a = new DeviceFixture(remote);
+        using var b = new DeviceFixture(remote);
+
+        var m = a.AddCompletedMeeting("合并发言人测试", "这是发言人一的第一句完整发言内容");
+        a.Store.Mutate(m.Id, s =>
+        {
+            s.Lines[0].Voice = 1;
+            s.Lines.Add(new TranscriptLine { Id = "l1b", Speaker = "them", Voice = 1, Src = "这是发言人一的第二句完整发言内容", T = 2 });
+            s.Lines.Add(new TranscriptLine { Id = "l2a", Speaker = "them", Voice = 2, Src = "这是发言人二的第一句完整发言内容", T = 3 });
+            s.Lines.Add(new TranscriptLine { Id = "l2b", Speaker = "them", Voice = 2, Src = "这是发言人二的第二句完整发言内容", T = 4 });
+            s.Lines.Add(new TranscriptLine { Id = "l3a", Speaker = "them", Voice = 3, Src = "这是发言人三的第一句完整发言内容", T = 5 });
+            s.Lines.Add(new TranscriptLine { Id = "l3b", Speaker = "them", Voice = 3, Src = "这是发言人三的第二句完整发言内容", T = 6 });
+        });
+        a.Store.SetNotes(m.Id, new MeetingNotes
+        {
+            Summary = "纪要",
+            UpdatedAt = DateTime.UtcNow.AddMinutes(-10),
+            Todos = [new NoteItem { Text = "发言人3跟进合同", Owner = "发言人3" }],
+        });
+        a.Store.SetTodoDone(m.Id, "发言人3跟进合同", "发言人3", null, true);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+
+        // Device A unchecks the todo; Device B merges voice 2 into voice 1 (renumbering 发言人3 -> 发言人2 in notes).
+        Assert.True(a.Store.SetTodoDone(m.Id, "发言人3跟进合同", "发言人3", null, false));
+        b.Store.Mutate(m.Id, s => SpeakerLabels.MergeVoice(s, from: 2, into: 1));
+        b.Store.SaveNow(m.Id);
+        Assert.Equal("发言人2", b.Store.Get(m.Id)!.Notes!.Todos[0].Owner);
+
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+
+        Assert.False(a.Store.Get(m.Id)!.Notes!.Todos[0].Done == true);
+        Assert.False(b.Store.Get(m.Id)!.Notes!.Todos[0].Done == true);
+    }
+
+    [Fact]
+    public async Task RegeneratedNotes_DoNotInheritStaleTodoCheckmarks()
+    {
+        var remote = new InMemorySyncTransport();
+        using var a = new DeviceFixture(remote);
+        using var b = new DeviceFixture(remote);
+
+        var m = a.AddCompletedMeeting("重生成纪要测试", "原句");
+        a.Store.SetNotes(m.Id, new MeetingNotes
+        {
+            Summary = "旧纪要",
+            UpdatedAt = DateTime.UtcNow.AddMinutes(-20),
+            Todos = [new NoteItem { Text = "发送会议纪要", Owner = "张三" }],
+        });
+        a.Store.SetTodoDone(m.Id, "发送会议纪要", "张三", null, true);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+
+        // Device A regenerates notes (newer UpdatedAt, fresh todo IDs, unchecked); Device B renames title.
+        a.Store.SetNotes(m.Id, new MeetingNotes
+        {
+            Summary = "全新纪要",
+            UpdatedAt = DateTime.UtcNow.AddSeconds(5),
+            Todos = [new NoteItem { Text = "发送会议纪要", Owner = "张三" }],
+        });
+        a.Store.SaveNow(m.Id);
+        b.Store.Rename(m.Id, "新标题");
+        b.Store.SaveNow(m.Id);
+
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+        Assert.True((await a.Engine.SyncNowAsync()).Ok);
+        Assert.True((await b.Engine.SyncNowAsync()).Ok);
+
+        var final = a.Store.Get(m.Id)!;
+        Assert.Equal("新标题", final.Title);
+        Assert.Equal("全新纪要", final.Notes!.Summary);
+        Assert.False(final.Notes.Todos[0].Done == true);
     }
 
     [Fact]
