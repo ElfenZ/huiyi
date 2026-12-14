@@ -483,7 +483,7 @@ public partial class App : Application
     {
         if (!ReferenceEquals(endMeetingRun, Model.ListeningRun)) endMeetingDialog?.Close();
         if (tray == null) return;
-        var live = sessionId != null;
+        var live = Model.IsListening;
         tray.Icon = Icons.Tray(live);
         UpdateTrayText();
         if (!live)

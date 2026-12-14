@@ -126,6 +126,7 @@ public sealed partial class AppModel
         translationAi = Ai.CreateSibling(Settings.SelectedTranslationProvider);
         translationAiProviderId = Settings.SelectedTranslationProvider()?.Id;
         Translator = new TranslationService(Ai, translationAi);
+        Glossary = new(projectExists: Store.HasGroup);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,

@@ -142,7 +142,7 @@ public sealed class MeetingStopTests
             meeting.Stop();
             Assert.False(meeting.TryStop(firstRun));
 
-            meeting.Start(new SilentSource(), resumeSameMeeting ? firstId : null);
+            meeting.Start(new SilentSource(), resumeSessionId: resumeSameMeeting ? firstId : null);
             try
             {
                 var currentId = Assert.IsType<string>(meeting.SessionId);

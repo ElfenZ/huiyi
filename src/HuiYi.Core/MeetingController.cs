@@ -309,7 +309,7 @@ public sealed class MeetingController
         string stoppingId;
         lock (lifecycleGate)
         {
-            if (!IsListening || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
+            if (SessionId == null || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stoppingId = SessionId;
 
             // Keep WaitPostProcessAsync() / IsRedoing active before clearing SessionId so callers
@@ -894,8 +894,8 @@ public sealed class MeetingController
             UpdateVoiceProfile(id, v, centroid);
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
-        if (CheckMeetingLine is { } scopedCheck) _ = Check(text => scopedCheck(id, text), id, lineId, seg.Text);
-        else if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
+        if (CheckMeetingLine is { } scopedCheck) _ = Check(scopedCheck, id, lineId, seg.Text);
+        else if (CheckLine is { } check) _ = Check((_, text) => check(text), id, lineId, seg.Text);
         if (refine is not null && seg.Samples is { Length: >= 4800 })
             QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null);
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
@@ -978,11 +978,11 @@ public sealed class MeetingController
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the
     /// misheard words still are), marked like the glossary's own, and the line is translated again.
-    private async Task Check(Func<string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
+    private async Task Check(Func<string, string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
     {
         try
         {
-            if (await check(heard) is not { Count: > 0 } fixes) return;
+            if (await check(sessionId, heard) is not { Count: > 0 } fixes) return;
             var changed = false;
             store.Mutate(sessionId, s =>
             {

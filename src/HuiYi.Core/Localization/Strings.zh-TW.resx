@@ -6043,10 +6043,7 @@
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 檔 · 很快 (1.30x)</value>
   </data>
-  <data name="结束当前会议？" xml:space="preserve">
-    <value>結束目前的會議？</value>
-  </data>
-  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
-    <value>確認後將停止收聽並儲存本場會議的記錄。</value>
-  </data>
+  <data name="本次会议分组" xml:space="preserve"><value>本次會議分組</value></data>
+  <data name="请先确认合并。" xml:space="preserve"><value>請先確認合併。</value></data>
+  <data name="会议已不存在。" xml:space="preserve"><value>會議已不存在。</value></data>
 </root>

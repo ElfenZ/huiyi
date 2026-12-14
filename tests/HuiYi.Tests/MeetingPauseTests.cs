@@ -109,7 +109,6 @@ public sealed class MeetingPauseTests
             var ai = new AiClient();
             var translator = new TranslationService(ai);
             var notes = new NotesEngine(ai, store);
-            var models = new ModelStore();
             using var recognizer = new SilentRecognizer();
             using var listen = new ListenEngine(recognizer, models);
             var controller = new MeetingController(settings, store, translator, notes, listen, () => ["zh-CN"]);

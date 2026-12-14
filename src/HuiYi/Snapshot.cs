@@ -505,7 +505,8 @@ public static partial class Snapshot
         if (!model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || model.Glossary.Terms.Any(t => t.Id == word.Id))
             throw new InvalidOperationException("Rejected promotion changed the glossary.");
         Respond(true);
-        if (model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || !model.Glossary.Terms.Any(t => t.Id == word.Id && t.Enabled))
+        var promoted = model.Glossary.Terms.Single(t => t.Text == word.Text && t.Enabled);
+        if (model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || promoted.Id == word.Id)
             throw new InvalidOperationException("Confirmed promotion did not move the enabled word.");
         var other = model.Store.CreateGroup("验收项目");
         editor.TermScopeBox.SelectedValue = project;
@@ -513,12 +514,12 @@ public static partial class Snapshot
         SaveDropDown(editor.TermScopeBox, folder, "glossary-move-scope-options");
         DriveModal<Dialog>(editor.SaveBtn, dialog => Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("移动")))));
         SyncCheck(Equals(editor.ScopeBox.SelectedValue, project) && editor.TextBox.Text == word.Text
-            && model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) && model.Glossary.Terms.All(t => t.Id != word.Id),
+            && model.Glossary.TermsIn(project).Any(t => t.Id == promoted.Id) && model.Glossary.Terms.All(t => t.Id != promoted.Id),
             "Moving a global term did not select it in the destination project");
         editor.TermScopeBox.SelectedValue = other.Id;
         Click(editor.SaveBtn);
         SyncCheck(Equals(editor.ScopeBox.SelectedValue, other.Id) && editor.TextBox.Text == word.Text
-            && model.Glossary.TermsIn(other.Id).Any(t => t.Id == word.Id) && model.Glossary.TermsIn(project).All(t => t.Id != word.Id),
+            && model.Glossary.TermsIn(other.Id).Any(t => t.Id == promoted.Id) && model.Glossary.TermsIn(project).All(t => t.Id != promoted.Id),
             "Moving a term between projects did not select the saved term");
         Save(editor, folder, "glossary-move-saved");
     }
