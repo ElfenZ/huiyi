@@ -5232,4 +5232,37 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5단계 · 매우 빠르게 (1.30x)</value>
   </data>
+  <data name="未下载 FFmpeg。可重新导入并同意下载，或先将文件转换为 MP4、WAV 等常见格式。" xml:space="preserve">
+    <value>FFmpeg를 다운로드하지 않았습니다. 다시 가져와서 다운로드를 허용하거나 MP4, WAV 등 일반적인 형식으로 변환하세요.</value>
+  </data>
+  <data name="无法下载 FFmpeg，请检查网络连接后重试。" xml:space="preserve">
+    <value>FFmpeg를 다운로드할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요.</value>
+  </data>
+  <data name="FFmpeg 文件校验失败，未安装。请重新导入后重试。" xml:space="preserve">
+    <value>FFmpeg 검증에 실패하여 설치하지 않았습니다. 파일을 다시 가져와 보세요.</value>
+  </data>
+  <data name="FFmpeg 无法提取音轨，请确认文件可播放并含有音轨。" xml:space="preserve">
+    <value>FFmpeg로 오디오를 추출할 수 없습니다. 파일이 재생되고 오디오 트랙이 있는지 확인하세요.</value>
+  </data>
+  <data name="提取音轨超时，请尝试较短的文件。" xml:space="preserve">
+    <value>오디오 추출 시간이 초과되었습니다. 더 짧은 파일로 시도하세요.</value>
+  </data>
+  <data name="下载 FFmpeg？" xml:space="preserve">
+    <value>FFmpeg를 다운로드할까요?</value>
+  </data>
+  <data name="Windows 无法解码此文件。下载约 {0} MB 的 FFmpeg 后，即可在本机提取音轨。" xml:space="preserve">
+    <value>Windows에서 이 파일을 디코딩할 수 없습니다. 약 {0} MB의 FFmpeg를 다운로드하면 이 PC에서 오디오를 추출할 수 있습니다.</value>
+  </data>
+  <data name="下载并继续" xml:space="preserve">
+    <value>다운로드하고 계속</value>
+  </data>
+  <data name="正在下载并校验 FFmpeg…" xml:space="preserve">
+    <value>FFmpeg 다운로드 및 검증 중…</value>
+  </data>
+  <data name="正在提取音轨…" xml:space="preserve">
+    <value>오디오 추출 중…</value>
+  </data>
+  <data name="读取音轨中途失败，已停止识别。请先转换文件格式，再重新导入。" xml:space="preserve">
+    <value>오디오 디코딩 중 오류가 발생해 음성 인식을 중지했습니다. 파일 형식을 변환한 후 다시 가져오세요.</value>
+  </data>
 </root>
