@@ -5323,4 +5323,10 @@
   <data name="切换深色外观" xml:space="preserve">
     <value>切換深色外觀</value>
   </data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>結束目前的會議？</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>確認後將停止收聽並儲存本場會議的記錄。</value>
+  </data>
 </root>

@@ -601,7 +601,9 @@ public partial class MainWindow : Window
 
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
-        await ((App)Application.Current).ToggleListening();
+        var app = (App)Application.Current;
+        if (model.ListeningRun is { } run) app.RequestEndMeeting(run);
+        else await app.StartListening();
         Refresh();
     }
 

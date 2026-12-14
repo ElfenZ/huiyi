@@ -55,6 +55,8 @@ public sealed class MeetingController
     private readonly object finalGate = new();
 
     public string? SessionId { get; private set; }
+    /// A resumed meeting keeps its stored ID but gets a new listening run.
+    public object? ListeningRun { get; private set; }
     public bool IsListening => SessionId != null;
     public bool IsPaused { get; private set; }
     /// Active meeting duration in seconds, excluding any paused intervals.
@@ -212,6 +214,7 @@ public sealed class MeetingController
             lock (gate)
             {
                 SessionId = s.Id;
+                ListeningRun = new object();
                 startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
                 timeOffsetSeconds = offsetSec;
                 priorDurationSeconds = priorSec;
@@ -241,13 +244,17 @@ public sealed class MeetingController
         StateChanged?.Invoke();
     }
 
-    public void Stop(DateTime? at = null)
+    public void Stop(DateTime? at = null) => StopCore(at, expectedRun: null);
+
+    /// A delayed confirmation can only stop the run for which it was opened.
+    public bool TryStop(object expectedRun) => StopCore(at: null, expectedRun);
+
+    private bool StopCore(DateTime? at, object? expectedRun)
     {
-        var emitted = false;
         string? savedSessionId = null;
         lock (lifecycleGate)
         {
-            if (!IsListening) return;
+            if (!IsListening || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
 
             // Keep WaitPostProcessAsync() / IsRedoing active before clearing SessionId so callers
             // never observe a false idle gap while Stop() drains audio and queues RedoSpeakers.
@@ -275,6 +282,7 @@ public sealed class MeetingController
                 lock (gate)
                 {
                     SessionId = null;
+                    ListeningRun = null;
                     IsPaused = false;
                     pausedSinceUtc = null;
                     totalPausedDuration = TimeSpan.Zero;
@@ -339,7 +347,6 @@ public sealed class MeetingController
                         }
                     }
                 }
-                emitted = true;
             }
             finally
             {
@@ -347,13 +354,11 @@ public sealed class MeetingController
                 stopSentinel.TrySetResult();
             }
         }
-        if (emitted)
-        {
-            SubtitleChanged?.Invoke(new Subtitle("", "", false));
-            StateChanged?.Invoke();
-            EndPending?.Invoke(null);
-            if (savedSessionId != null) MeetingEnded?.Invoke(savedSessionId);
-        }
+        SubtitleChanged?.Invoke(new Subtitle("", "", false));
+        StateChanged?.Invoke();
+        EndPending?.Invoke(null);
+        if (savedSessionId != null) MeetingEnded?.Invoke(savedSessionId);
+        return true;
     }
 
     // MARK: The recording for the after-meeting check
