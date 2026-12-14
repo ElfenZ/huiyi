@@ -227,16 +227,18 @@ public sealed class SyncEngine : IDisposable
         // 1. Resolve optional E2EE key and check remote encryption header.
         var key = await ResolveEncryptionKeyAsync(cfg, passphrase, transport, ct).ConfigureAwait(false);
 
+        var observedGlossaryIds = new HashSet<string>(StringComparer.Ordinal);
         for (var attempt = 0; attempt < MaxConflictRetries; attempt++)
         {
-            var local = CaptureLocalSnapshot(state, now);
+            var local = CaptureLocalSnapshot(state, now, observedGlossaryIds);
+            observedGlossaryIds.UnionWith(local.GlossaryIds);
             var hasLocalDiff = HasLocalChanges(local, state);
 
             // 2. Fetch remote manifest with conditional If-None-Match on first attempt.
             var etagToCheck = attempt == 0 ? state.LastManifestETag : null;
             var manifestBlob = await transport.GetAsync(ManifestPath, etagToCheck, ct).ConfigureAwait(false);
 
-            if (manifestBlob.Status == SyncBlobStatus.NotModified && !hasLocalDiff)
+            if (manifestBlob.Status == SyncBlobStatus.NotModified && !hasLocalDiff && glossary.TryApplySynced(local.GlossaryRevision, null))
             {
                 state.LastSyncAt = now;
                 SaveState(state);
@@ -491,7 +493,7 @@ public sealed class SyncEngine : IDisposable
 
             // 4. Reconcile glossary, custom templates, and session organization.
             var metaUpdated = false;
-            var (glChanged, glRef, glHash, glIds, glDeleted) = await SyncGlossaryAsync(transport, key, local, remoteManifest.Glossary, state, now, forceReencrypt, ct).ConfigureAwait(false);
+            var (glChanged, glRef, glHash, glIds, glDeleted) = await SyncGlossaryAsync(transport, key, local, remoteManifest.Glossary, state, observedGlossaryIds, now, forceReencrypt, ct).ConfigureAwait(false);
             if (glChanged) { nextManifest.Glossary = glRef; manifestChanged = true; metaUpdated = true; }
             else if (glRef != null) nextManifest.Glossary = glRef;
 
@@ -603,6 +605,7 @@ public sealed class SyncEngine : IDisposable
         LocalSnapshot local,
         SyncBlobRef? remoteRef,
         LocalSyncState state,
+        HashSet<string> observedGlossaryIds,
         DateTime now,
         bool forceReencrypt,
         CancellationToken ct)
@@ -611,7 +614,7 @@ public sealed class SyncEngine : IDisposable
         var remoteExists = remoteRef != null && !string.IsNullOrEmpty(remoteRef.Path);
         var remoteModified = remoteExists && !string.Equals(remoteRef!.Sha256, state.KnownGlossaryHash, StringComparison.Ordinal);
 
-        if (!localModified && !remoteModified && remoteExists && !forceReencrypt)
+        if (!localModified && !remoteModified && remoteExists && !forceReencrypt && glossary.TryApplySynced(local.GlossaryRevision, null))
             return (false, remoteRef, local.GlossaryHash, local.GlossaryIds, local.DeletedGlossaryIds);
 
         SyncGlossaryPayload? remotePayload = null;
@@ -622,12 +625,25 @@ public sealed class SyncEngine : IDisposable
                 remotePayload = Deserialize<SyncGlossaryPayload>(SyncCodec.Decode(blob.Data, key));
         }
 
-        var merged = MergeGlossary(local.Glossary, remotePayload, localModified, remoteModified);
-        var mergedBytes = JsonSerializer.SerializeToUtf8Bytes(merged, Json.Options);
-        var mergedHash = SyncCodec.Sha256Hex(mergedBytes);
+        var current = (Payload: local.Glossary, Hash: local.GlossaryHash, Ids: local.GlossaryIds, Revision: local.GlossaryRevision);
+        SyncGlossaryPayload merged;
+        byte[] mergedBytes;
+        string mergedHash;
+        while (true)
+        {
+            localModified = !string.Equals(current.Hash, state.KnownGlossaryHash, StringComparison.Ordinal);
+            merged = MergeGlossary(current.Payload, remotePayload, localModified, remoteModified);
+            mergedBytes = JsonSerializer.SerializeToUtf8Bytes(merged, Json.Options);
+            mergedHash = SyncCodec.Sha256Hex(mergedBytes);
+            var replacement = remotePayload != null && mergedHash != current.Hash ? merged : null;
+            if (glossary.TryApplySynced(current.Revision, replacement)) break;
 
-        if (remotePayload != null && !string.Equals(mergedHash, local.GlossaryHash, StringComparison.Ordinal))
-            glossary.ApplySynced(merged.Terms, merged.Scopes);
+            // Rebase after the network wait. Removed IDs from the old snapshot become tombstones,
+            // including a global term moved into a project. No project terms enter this payload.
+            ct.ThrowIfCancellationRequested();
+            current = CaptureGlossary(state, now, observedGlossaryIds);
+            observedGlossaryIds.UnionWith(current.Ids);
+        }
 
         var needsUpload = forceReencrypt || !remoteExists || !string.Equals(mergedHash, remoteRef!.Sha256, StringComparison.Ordinal);
         SyncBlobRef? finalRef = remoteRef;
@@ -638,6 +654,7 @@ public sealed class SyncEngine : IDisposable
         }
 
         var finalIds = merged.Terms.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        observedGlossaryIds.UnionWith(finalIds);
         return (needsUpload || remoteModified, finalRef, mergedHash, finalIds, merged.DeletedIds);
     }
 
@@ -1072,6 +1089,7 @@ public sealed class SyncEngine : IDisposable
         public Dictionary<string, DateTime> DeletedSessions { get; init; } = new(StringComparer.Ordinal);
         public SyncGlossaryPayload Glossary { get; init; } = new();
         public string GlossaryHash { get; init; } = "";
+        public long GlossaryRevision { get; init; }
         public HashSet<string> GlossaryIds { get; init; } = new(StringComparer.Ordinal);
         public Dictionary<string, DateTime> DeletedGlossaryIds { get; init; } = new(StringComparer.Ordinal);
         public SyncTemplatesPayload Templates { get; init; } = new();
@@ -1088,7 +1106,7 @@ public sealed class SyncEngine : IDisposable
         public Dictionary<string, DateTime> DeletedVoiceIds { get; init; } = new(StringComparer.Ordinal);
     }
 
-    private LocalSnapshot CaptureLocalSnapshot(LocalSyncState state, DateTime now)
+    private LocalSnapshot CaptureLocalSnapshot(LocalSyncState state, DateTime now, HashSet<string> observedGlossaryIds)
     {
         var liveId = store.LiveId;
         var sessions = new Dictionary<string, SerializedSession>(StringComparer.Ordinal);
@@ -1112,14 +1130,7 @@ public sealed class SyncEngine : IDisposable
         foreach (var activeId in sessions.Keys)
             deletedSessions.Remove(activeId);
 
-        var (terms, scopes) = glossary.ExportSnapshot();
-        var glIds = terms.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-        var glDeleted = new Dictionary<string, DateTime>(state.DeletedGlossaryIds, StringComparer.Ordinal);
-        foreach (var oldId in state.KnownGlossaryIds)
-            if (!glIds.Contains(oldId) && !glDeleted.ContainsKey(oldId)) glDeleted[oldId] = now;
-        foreach (var id in glIds) glDeleted.Remove(id);
-        var glPayload = new SyncGlossaryPayload { Terms = terms, Scopes = scopes, DeletedIds = glDeleted };
-        var glHash = SyncCodec.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(glPayload, Json.Options));
+        var (glPayload, glHash, glIds, glRevision) = CaptureGlossary(state, now, observedGlossaryIds);
 
         var customTemplates = getTemplates().Where(t => !t.BuiltIn).ToList();
         var tplIds = customTemplates.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
@@ -1166,7 +1177,8 @@ public sealed class SyncEngine : IDisposable
             Glossary = glPayload,
             GlossaryHash = glHash,
             GlossaryIds = glIds,
-            DeletedGlossaryIds = glDeleted,
+            DeletedGlossaryIds = glPayload.DeletedIds,
+            GlossaryRevision = glRevision,
             Templates = tplPayload,
             TemplatesHash = tplHash,
             TemplateIds = tplIds,
@@ -1180,6 +1192,20 @@ public sealed class SyncEngine : IDisposable
             VoiceIds = voiceIds,
             DeletedVoiceIds = voiceDeleted,
         };
+    }
+
+    private (SyncGlossaryPayload Payload, string Hash, HashSet<string> Ids, long Revision) CaptureGlossary(
+        LocalSyncState state, DateTime now, IEnumerable<string> observedIds)
+    {
+        var (terms, scopes) = glossary.ExportSnapshot(out var revision);
+        var glIds = terms.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var glDeleted = new Dictionary<string, DateTime>(state.DeletedGlossaryIds, StringComparer.Ordinal);
+        foreach (var oldId in state.KnownGlossaryIds.Concat(observedIds))
+            if (!glIds.Contains(oldId) && !glDeleted.ContainsKey(oldId)) glDeleted[oldId] = now;
+        foreach (var id in glIds) glDeleted.Remove(id);
+        var glPayload = new SyncGlossaryPayload { Terms = terms, Scopes = scopes, DeletedIds = glDeleted };
+        var glHash = SyncCodec.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(glPayload, Json.Options));
+        return (glPayload, glHash, glIds, revision);
     }
 
     private bool HasLocalChanges(LocalSnapshot local, LocalSyncState state)

@@ -15,6 +15,7 @@ public sealed class SyncEngineTests
         public int DeleteCount { get; private set; }
         public int InjectPreconditionFailuresOnManifestPut { get; set; }
         public Action? BeforeNextManifestPut { get; set; }
+        public Func<Task>? BeforeNextGlossaryGet { get; set; }
 
         public byte[]? RawFile(string path)
         {
@@ -32,16 +33,21 @@ public sealed class SyncEngineTests
         public Task EnsureDirectoryAsync(string relativeDir, CancellationToken ct = default) =>
             Task.CompletedTask;
 
-        public Task<SyncBlobResult> GetAsync(string relativePath, string? ifNoneMatch = null, CancellationToken ct = default)
+        public async Task<SyncBlobResult> GetAsync(string relativePath, string? ifNoneMatch = null, CancellationToken ct = default)
         {
+            if (relativePath == "meta/glossary.dat" && BeforeNextGlossaryGet is { } hook)
+            {
+                BeforeNextGlossaryGet = null;
+                await hook().WaitAsync(ct);
+            }
             lock (gate)
             {
                 GetCount++;
                 if (!files.TryGetValue(relativePath, out var entry))
-                    return Task.FromResult(new SyncBlobResult(SyncBlobStatus.NotFound));
+                    return new SyncBlobResult(SyncBlobStatus.NotFound);
                 if (!string.IsNullOrEmpty(ifNoneMatch) && string.Equals(ifNoneMatch, entry.ETag, StringComparison.Ordinal))
-                    return Task.FromResult(new SyncBlobResult(SyncBlobStatus.NotModified, ETag: entry.ETag));
-                return Task.FromResult(new SyncBlobResult(SyncBlobStatus.Ok, entry.Data.ToArray(), entry.ETag));
+                    return new SyncBlobResult(SyncBlobStatus.NotModified, ETag: entry.ETag);
+                return new SyncBlobResult(SyncBlobStatus.Ok, entry.Data.ToArray(), entry.ETag);
             }
         }
 
@@ -102,7 +108,7 @@ public sealed class SyncEngineTests
             Root = Path.Combine(Path.GetTempPath(), "huiyi-sync-test-" + Guid.NewGuid().ToString("N")[..10]);
             Directory.CreateDirectory(Root);
             Store = new SessionStore(Path.Combine(Root, "Sessions"));
-            Glossary = new Glossary(Path.Combine(Root, "glossary.json"));
+            Glossary = new Glossary(Path.Combine(Root, "glossary.json"), Store.HasGroup);
             Passphrase = passphrase;
             Settings = new SyncSettings
             {
@@ -161,6 +167,86 @@ public sealed class SyncEngineTests
         Assert.Equal(SyncValidationError.MissingPassphrase, cfg.Validate("pwd", "").Error);
 
         Assert.True(cfg.Validate("pwd", "my-secret").Ok);
+    }
+
+    [Fact]
+    public async Task MovingBackToGlobalSurvivesTheOriginalIdsDeletionAcrossSyncs()
+    {
+        var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var second = new DeviceFixture(remote);
+        var project = first.Store.CreateGroup("Synthetic round trip");
+        var original = new GlossaryTerm { Text = "Round trip", Misheard = ["roundtrip"], Note = "Original note" };
+        Assert.Equal(GlossaryWriteResult.Saved, first.Glossary.SaveIn(null, original));
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(original.Id, Assert.Single(second.Glossary.Terms).Id);
+
+        Assert.Equal((GlossaryWriteResult.Saved, original.Id), first.Glossary.MoveTerm(original.Id, null, project.Id));
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.Empty(first.Glossary.Terms);
+        Assert.Empty(second.Glossary.Terms);
+        var projectTerm = Assert.Single(first.Glossary.TermsIn(project.Id));
+        Assert.Equal(original.Id, projectTerm.Id);
+
+        var (result, targetId) = first.Glossary.MoveTerm(projectTerm.Id, project.Id, null);
+        Assert.Equal(GlossaryWriteResult.Saved, result);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.True((await first.Engine.SyncNowAsync()).Ok);
+            Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        }
+        var restored = Assert.Single(first.Glossary.Terms);
+        Assert.NotEqual(original.Id, restored.Id);
+        Assert.Equal(targetId, restored.Id);
+        Assert.Equal((restored.Id, original.Text, original.Note),
+            Assert.Single(second.Glossary.Terms.Select(t => (t.Id, t.Text, t.Note))));
+        Assert.Equal(original.Misheard, Assert.Single(second.Glossary.Terms).Misheard);
+        Assert.Empty(first.Glossary.TermsIn(project.Id));
+        var payload = System.Text.Json.JsonSerializer.Deserialize<SyncGlossaryPayload>(
+            SyncCodec.Decode(remote.RawFile("meta/glossary.dat")!, null), Json.Options)!;
+        Assert.Contains(original.Id, payload.DeletedIds.Keys);
+        Assert.Equal(restored.Id, Assert.Single(payload.Terms).Id);
+    }
+
+    [Fact]
+    public async Task MoveToProjectDuringRemoteReadDoesNotRestoreOrUploadProjectTerms()
+    {
+        var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var second = new DeviceFixture(remote);
+        var project = first.Store.CreateGroup("Synthetic project");
+        var term = new GlossaryTerm { Text = "Moving term" };
+        var projectTerm = new GlossaryTerm { Text = term.Text, Note = "Project-only note" };
+        Assert.Equal(GlossaryWriteResult.Saved, first.Glossary.SaveIn(null, term));
+        Assert.Equal(GlossaryWriteResult.Saved, first.Glossary.SaveIn(project.Id, projectTerm));
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(term.Id, Assert.Single(second.Glossary.Terms).Id);
+        second.Glossary.Save(new() { Text = "Remote addition" });
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        remote.BeforeNextGlossaryGet = () => { waiting.SetResult(); return resume.Task; };
+        var syncing = first.Engine.SyncNowAsync();
+        try
+        {
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal((GlossaryWriteResult.Saved, projectTerm.Id), first.Glossary.MoveTerm(term.Id, null, project.Id, confirmedTarget: projectTerm));
+        }
+        finally { resume.TrySetResult(); }
+        Assert.True((await syncing).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.All(new[] { first, second }, device => Assert.Equal("Remote addition", Assert.Single(device.Glossary.Terms).Text));
+        Assert.Equal(projectTerm.Id, Assert.Single(first.Glossary.TermsIn(project.Id)).Id);
+        Assert.Empty(second.Glossary.TermsIn(project.Id));
+        var payload = System.Text.Json.JsonSerializer.Deserialize<SyncGlossaryPayload>(
+            SyncCodec.Decode(remote.RawFile("meta/glossary.dat")!, null), Json.Options)!;
+        Assert.Contains(term.Id, payload.DeletedIds.Keys);
+        Assert.Equal("Remote addition", Assert.Single(payload.Terms).Text);
     }
 
     [Fact]

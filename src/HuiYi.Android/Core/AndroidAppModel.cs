@@ -325,8 +325,8 @@ public sealed class AndroidAppModel
                 var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
                 return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
             };
-            meeting.CheckLine = CheckLine;
-            meeting.RefineLine = RefineLineAsync;
+            meeting.CheckLine = (_, text) => CheckLine(text);
+            meeting.RefineLine = (_, samples, ct) => RefineLineAsync(samples, ct);
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
                 L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",
                     relabelled + split,

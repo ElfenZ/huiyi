@@ -283,7 +283,7 @@ public partial class App : Application
         notesWindow.ShowReady();
     }
 
-    public async Task ToggleListening()
+    public async Task ToggleListening(string? project = null)
     {
         if (Model.IsListening)
         {
@@ -297,7 +297,7 @@ public partial class App : Application
             OpenSetup();
             return;
         }
-        if (await Model.StartListening()) ShowLive();
+        if (await Model.StartListening(project: project)) ShowLive();
     }
 
     public async Task ResumeMeeting(string sessionId)

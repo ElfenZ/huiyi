@@ -245,8 +245,8 @@ public sealed partial class MacAppModel
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => MacAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
-        meeting.CheckLine = CheckLine;
-        meeting.RefineLine = RefineLineAsync;
+        meeting.CheckLine = (_, text) => CheckLine(text);
+        meeting.RefineLine = (_, samples, ct) => RefineLineAsync(samples, ct);
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
