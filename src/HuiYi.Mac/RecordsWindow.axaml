@@ -116,8 +116,10 @@
                         <Image x:Name="Logo" Width="26" Height="26" Margin="0,0,10,0"/>
                         <TextBlock x:Name="AppName" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <ComboBox x:Name="ListenProjectBox" Margin="0,14,0,0" HorizontalAlignment="Stretch" MinHeight="32"
+                              AutomationProperties.Name="{local:Loc 本次会议分组}"/>
                     <Button x:Name="ListenBtn" Classes="primary" Content="{local:Loc 开始收听}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Padding="0,9" Margin="0,14,0,0" Click="Listen_Click"/>
+                            Padding="0,9" Margin="0,8,0,0" Click="Listen_Click"/>
                     <UniformGrid Columns="2" Margin="0,8,0,0">
                         <Button Classes="tool" Margin="0,0,4,4" ToolTip.Tip="{local:Loc 导入本地录音、视频或视频链接}" Click="Import_Click">
                             <StackPanel Orientation="Horizontal">
@@ -234,12 +236,12 @@
                 <TextBlock x:Name="EmptyTitle" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                 <TextBlock x:Name="EmptyHint" Classes="helper" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </StackPanel>
-            <DockPanel x:Name="Detail" IsVisible="False" Margin="28,20,28,16">
+            <DockPanel x:Name="Detail" IsVisible="False" Margin="28,20,28,16" SizeChanged="Detail_SizeChanged">
                 <StackPanel DockPanel.Dock="Top">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
                         <TextBox x:Name="TitleBox" Classes="title" FontSize="22" FontWeight="SemiBold" Margin="-7,0,16,0" ToolTip.Tip="{local:Loc 点击修改标题}"
                                  LostFocus="Title_LostFocus" KeyDown="Title_KeyDown"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel x:Name="MeetingActions" Grid.Column="1" VerticalAlignment="Center">
                             <Button x:Name="ResumeBtn" Content="{local:Loc 继续会议}" Foreground="#22B07D" Background="#EDF9F3" BorderBrush="#CBEEDD" Padding="10,5" Margin="0,0,8,0"
                                     Click="ResumeMeeting_Click" ToolTip.Tip="{local:Loc 在当前会议记录基础上继续录音与转写}" IsVisible="False"/>
                             <Button x:Name="AskBtn" Content="{local:Loc AI 追问}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA" Padding="10,5" Margin="0,0,8,0"
@@ -262,9 +264,9 @@
                                 </Button.Flyout>
                             </Button>
                             <Button Classes="ghost" Content="{local:Loc 导出 ▾}" Click="Export_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </Grid>
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,14">
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Margin="0,4,0,14">
                         <TextBlock x:Name="MetaText" Foreground="#9AA1B2" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         <Button x:Name="SpeakersPanel" Grid.Column="1" Classes="ghost" Padding="6,3" Margin="16,0,0,0" MaxWidth="270" IsVisible="False"
                                 Click="Speakers_Click" AutomationProperties.Name="{local:Loc 管理发言人}" ToolTip.Tip="{local:Loc 管理发言人}">

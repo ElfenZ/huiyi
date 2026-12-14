@@ -27,7 +27,7 @@ public sealed partial class MacAppModel
     /// The user's own notes templates (built-in ones are in `NoteTemplates.BuiltIn`).
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
-    public Glossary Glossary { get; } = new();
+    public Glossary Glossary { get; }
     /// Cross-meeting voiceprint library (stores normalized embeddings only, never raw audio).
     public VoiceLibrary Voices { get; } = new();
     /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
@@ -82,6 +82,7 @@ public sealed partial class MacAppModel
     public bool IsListening => Meeting?.IsListening == true;
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    public object? ListeningRun => Meeting?.ListeningRun;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
     public bool ModelsReady => Settings.UseRemoteAsr
         ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
@@ -108,11 +109,14 @@ public sealed partial class MacAppModel
         translationAi = Ai.CreateSibling(Settings.SelectedTranslationProvider);
         translationAiProviderId = Settings.SelectedTranslationProvider()?.Id;
         Translator = new TranslationService(Ai, translationAi);
+        Glossary = new(projectExists: Store.HasGroup);
         Notes = new NotesEngine(Ai, Store)
         {
             Template = TemplateFor,
             SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
+            UseGlossary = () => Settings.GlossaryOn,
+            GlossaryProject = s => Store.GroupOf(s.Id),
             Live = () => Settings.LiveNotes,
             Language = () => Languages.EnglishName(
                 Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
@@ -120,10 +124,9 @@ public sealed partial class MacAppModel
             OnFinalNotes = ExportFinalNotesAsync,
         };
         Translator.Terms = Glossary;
+        Translator.UseGlossary = () => Settings.GlossaryOn;
         Translator.Machine = () => Settings.MachineTranslator;
-        // Groups limited to some templates count only in those meetings: the one being heard now,
-        // else (imports, the try-it box) the default template.
-        Glossary.CurrentTemplate = () => LiveSessionId is { } live ? TemplateFor(Store.Get(live)).Id : Settings.DefaultTemplateId;
+        Glossary.CurrentTemplate = () => TemplateFor(null).Id;
         Ai.Changed += () => Ui(() => StateChanged?.Invoke());
         Sync = new SyncEngine(() => Settings.Sync, Store, Glossary, () => MyTemplates.ToList(), ApplySyncedTemplates, voices: Voices);
         Sync.Changed += () => Ui(() => StateChanged?.Invoke());
@@ -188,7 +191,7 @@ public sealed partial class MacAppModel
                     : null,
                 onRemoteFailure: Say)
             {
-                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
+                Fix = FixLiveText,
             };
             // Remote HTTP ASR runs once per completed sentence (or ~10 s acoustic energy valley) to avoid
             // 0.6 s draft request storms while keeping latency ~0.5-1.2 s and local CPU near zero.
@@ -199,7 +202,7 @@ public sealed partial class MacAppModel
         {
             rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
             {
-                Fix = text => Settings.GlossaryOn ? Glossary.FixWithDetails(text) : (text, []),
+                Fix = FixLiveText,
             };
             // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
             // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
@@ -238,6 +241,8 @@ public sealed partial class MacAppModel
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new MacSpeakPlatform());
+        meeting.VocabularyContext = GlossaryFor;
+        speak.GlossaryContextFor = () => GlossaryFor(meeting.SessionId);
         meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
@@ -245,8 +250,8 @@ public sealed partial class MacAppModel
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => MacAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
-        meeting.CheckLine = (_, text) => CheckLine(text);
-        meeting.RefineLine = (_, samples, ct) => RefineLineAsync(samples, ct);
+        meeting.CheckLine = CheckLine;
+        meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
@@ -375,7 +380,7 @@ public sealed partial class MacAppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? resumeSessionId = null)
+    public async Task<bool> StartListening(string? resumeSessionId = null, string? project = null)
     {
         if (IsListening) return true;
         if (!await EnsureEngines()) return false;
@@ -402,7 +407,18 @@ public sealed partial class MacAppModel
         }
         // Starting a Core Audio tap or device can take a moment: never on the UI thread.
         var meeting = Meeting!;
-        await Task.Run(() => meeting.Start(source, resumeSessionId));
+        try
+        {
+            await Task.Run(() => meeting.Start(source, resumeSessionId, project));
+        }
+        catch (Exception e)
+        {
+            source.Dispose();
+            micSwitch = null;
+            Log.Debug($"listen: start failed ({e.GetType().Name})");
+            Toast?.Invoke(L.T("会议或分组已变更，请重新选择。"));
+            return false;
+        }
         StateChanged?.Invoke();
         return true;
     }
@@ -448,6 +464,14 @@ public sealed partial class MacAppModel
         Sync.RequestAutoSync(4000);
     }
 
+    public bool StopListening(object expectedRun)
+    {
+        if (Meeting?.TryStop(expectedRun) != true) return false;
+        StateChanged?.Invoke();
+        Sync.RequestAutoSync(4000);
+        return true;
+    }
+
     public void SetPaused(bool paused) => Meeting?.SetPaused(paused);
     public void TogglePaused() => Meeting?.TogglePaused();
 
@@ -480,15 +504,26 @@ public sealed partial class MacAppModel
         return (label, number);
     }
 
+    private GlossaryContext GlossaryFor(string? sessionId) => new(
+        TemplateFor(sessionId == null ? null : Store.Get(sessionId)).Id,
+        sessionId == null ? null : Store.GroupOf(sessionId));
+
+    private (string Text, IReadOnlyList<TermFix> Fixes) FixLiveText(string text)
+    {
+        if (!Settings.GlossaryOn) return (text, []);
+        var context = GlossaryFor(LiveSessionId);
+        return Glossary.FixWithDetails(text, context.Template, context.Project);
+    }
+
     /// The glossary's AI check: only for a line with words that sound close to a term, and only
     /// corrections into the glossary's spellings are taken.
-    private async Task<List<LineFix>?> CheckLine(string text)
+    private async Task<List<LineFix>?> CheckLine(string sessionId, string text)
     {
         if (!Settings.GlossaryAiCheck || !Settings.GlossaryOn || !Ai.Usable) return null;
-        var template = Glossary.CurrentTemplate();
-        var suspects = Glossary.Suspects(text, template);
+        var context = GlossaryFor(sessionId);
+        var suspects = Glossary.Suspects(text, context.Template, context.Project);
         if (suspects.Count == 0) return null;
-        var terms = Glossary.ActiveTerms(template);
+        var terms = Glossary.ActiveTerms(context.Template, context.Project);
         var reply = await Ai.Chat(GlossaryAiCheck.Prompt(text, suspects, terms), "Judge each word.", AiClient.Priority.Notes,
             json: true, maxTokens: null, timeout: TimeSpan.FromSeconds(20), temperature: 0);
         var fixes = GlossaryAiCheck.Corrections(reply, suspects);
@@ -496,12 +531,13 @@ public sealed partial class MacAppModel
         return fixes;
     }
 
-    private Task<Recognized?> RefineLineAsync(float[] samples, CancellationToken ct)
+    private Task<Recognized?> RefineLineAsync(string sessionId, float[] samples, CancellationToken ct)
     {
         if (Settings.UseRemoteAsr || !Settings.RefineWithRemoteAsr || !Settings.RemoteAsr.IsConfigured())
             return Task.FromResult<Recognized?>(null);
+        var context = GlossaryFor(sessionId);
         Func<string, (string Text, IReadOnlyList<TermFix>? Fixes)>? fix = Settings.GlossaryOn
-            ? text => Glossary.FixWithDetails(text)
+            ? text => Glossary.FixWithDetails(text, context.Template, context.Project)
             : null;
         return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
     }
@@ -545,7 +581,8 @@ public sealed partial class MacAppModel
             var line = l;
             _ = Task.Run(async () =>
             {
-                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence);
+                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence,
+                    context: GlossaryFor(sessionId), names: NotesEngine.GlossaryFrom(Store.Get(sessionId)?.Notes));
                 if (dst != null) Store.Mutate(sessionId, _ => line.Dst = dst);
             });
         }

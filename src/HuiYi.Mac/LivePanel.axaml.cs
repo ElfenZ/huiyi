@@ -318,7 +318,7 @@ public partial class LivePanel : FloatingWindow
     private async void Start_Click(object? sender, RoutedEventArgs e)
     {
         if (Model.IsListening) return;
-        await App.Instance.ToggleListening();
+        await App.Instance.StartListening();
     }
 
     /// The meeting's view: a new meeting starts from an empty page.
@@ -509,10 +509,8 @@ public partial class LivePanel : FloatingWindow
         NotesScroll.IsVisible = notes;
     }
 
-    private async void Stop_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Model.IsListening) await App.Instance.ToggleListening();
-    }
+    private void Stop_Click(object? sender, RoutedEventArgs e) =>
+        App.Instance.RequestEndMeeting(Model.ListeningRun);
 
     private void Hide_Click(object? sender, RoutedEventArgs e)
     {

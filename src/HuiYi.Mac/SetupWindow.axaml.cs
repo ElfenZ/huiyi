@@ -44,6 +44,7 @@ public partial class SetupWindow : Window
         Icon = Icons.Window();
         Logo.Source = Icons.Mark(80, true);
         model.Subtitle += OnSubtitle;
+        model.StateChanged += OnStateChanged;
         model.Ai.Changed += () => Dispatcher.UIThread.Post(RenderKey);
         FillPresets();
         // Back from System Settings with a permission switched on: show it.
@@ -55,6 +56,7 @@ public partial class SetupWindow : Window
         Closed += (_, _) =>
         {
             model.Subtitle -= OnSubtitle;
+            model.StateChanged -= OnStateChanged;
             L.Changed -= LanguageChanged;
             download?.Cancel();
         };
@@ -210,7 +212,7 @@ public partial class SetupWindow : Window
             ModelBtn.IsVisible = !localReady && download == null;
         }
 
-        TryBtn.IsEnabled = ready;
+        RenderTryButton();
         NextBtn.IsEnabled = page != 0 || ready;
         UiText.Set(DoneHint, TextBlock.TextProperty, () => page == 0 && !ready
             ? (selectingRemote ? L.T("保存并启用远程 ASR 后即可继续") : L.T("下载完成后才能继续"))
@@ -500,12 +502,25 @@ public partial class SetupWindow : Window
 
     // MARK: A try
 
+    private void OnStateChanged() => Dispatcher.UIThread.Post(RenderTryButton);
+
+    private void RenderTryButton()
+    {
+        var listening = model.IsListening;
+        TryBtn.IsEnabled = listening || model.ModelsReady;
+        UiText.Set(TryBtn, ContentProperty, () => L.T(listening ? "停止收听" : "开始收听"));
+        TryBtn.Classes.Set("primary", !listening);
+        TryBtn.Classes.Set("onair", listening);
+    }
+
     private async void Try_Click(object? sender, RoutedEventArgs e)
     {
-        await App.Instance.ToggleListening(showLive: false);
-        UiText.Set(TryBtn, ContentProperty, () => model.IsListening ? L.T("停止收听") : L.T("开始收听"));
-        TryBtn.Classes.Set("primary", !model.IsListening);
-        TryBtn.Classes.Set("onair", model.IsListening);
+        if (model.ListeningRun is { } run)
+        {
+            App.Instance.RequestEndMeeting(run);
+            return;
+        }
+        await App.Instance.StartListening(showLive: false);
         if (model.IsListening) UiText.Set(TryDst, TextBlock.TextProperty, () => L.T("收听中…现在播放一段视频"));
         RenderPermissions();
     }

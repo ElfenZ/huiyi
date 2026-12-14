@@ -27,6 +27,8 @@ public partial class App : Application
     private StickyNotesWindow? stickyNotes;
     private SettingsWindow? settings;
     private ToastWindow? toast;
+    private Dialog? endMeetingDialog;
+    private object? endMeetingRun;
     private IClassicDesktopStyleApplicationLifetime? desktop;
     private readonly MeetingStartWatch meetingStartWatch = new();
     private Timer? meetingDetectTimer;
@@ -115,7 +117,7 @@ public partial class App : Application
             ShowReady();
             OpenRecords();
         }
-        if (args.Contains("--listen")) _ = ToggleListening();
+        if (args.Contains("--listen")) _ = StartListening();
         StartMeetingDetection();
         MacLoginItem.Refresh();
         Updates.Changed += () => Dispatcher.UIThread.Post(UpdateTray);
@@ -169,7 +171,7 @@ public partial class App : Application
         if (Model.IsListening || meetingPrompt is { IsVisible: true }) return;
         Log.Debug($"detect: {appName} in a call");
         meetingPrompt = new MeetingPromptWindow(Model, appName,
-            onStart: () => _ = ToggleListening(),
+            onStart: () => _ = StartListening(),
             onDismiss: () => meetingStartWatch.Dismiss(appId));
         meetingPrompt.Closed += (_, _) => meetingPrompt = null;
         meetingPrompt.ShowPrompt();
@@ -200,8 +202,10 @@ public partial class App : Application
         // The Windows tray's menu, item for item. A click on the Mac's menu-bar icon opens this menu
         // (Windows starts listening or opens the panel on a left click), so 打开实时面板 also works
         // before a meeting: it opens the panel waiting for 开始会议.
-        var listening = Model.IsListening;
-        Item(listening ? L.T("结束本场会议") : L.T("开始收听"), () => _ = ToggleListening());
+        var run = Model.ListeningRun;
+        var listening = run != null;
+        if (run != null) Item(L.T("结束本场会议"), () => RequestEndMeeting(run));
+        else Item(L.T("开始收听"), () => _ = StartListening());
         if (listening) Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), Model.TogglePaused);
         Item(Model.Settings.Display == DisplayMode.Notes || !listening ? L.T("打开实时面板") : L.T("打开悬浮字幕"), listening ? ShowLive : ShowReady);
         var translate = Item(L.T("翻译字幕"), () => Model.SetTranslation(!Model.Settings.TranslationOn));
@@ -224,6 +228,7 @@ public partial class App : Application
 
     private void UpdateTray()
     {
+        if (!ReferenceEquals(endMeetingRun, Model.ListeningRun)) endMeetingDialog?.Close();
         if (tray == null) return;
         var live = Model.IsListening;
         tray.Icon = new WindowIcon(Icons.MenuBar(live));
@@ -254,21 +259,47 @@ public partial class App : Application
     }
 
     /// `showLive`: false from the setup's try, which shows the words itself.
-    public async Task ToggleListening(bool showLive = true)
+    public async Task StartListening(string? project = null, bool showLive = true)
     {
-        if (Model.IsListening)
-        {
-            // The panel stays: it shows the full notes being written for the meeting.
-            Model.StopListening();
-            subtitles?.Hide();
-            return;
-        }
+        if (Model.IsListening) return;
         if (!Model.ModelsReady)
         {
             OpenSetup();
             return;
         }
-        if (await Model.StartListening() && showLive) ShowLive();
+        if (await Model.StartListening(project: project) && showLive) ShowLive();
+    }
+
+    internal void RequestEndMeeting(object? run)
+    {
+        if (run == null || !ReferenceEquals(run, Model.ListeningRun)) return;
+        if (endMeetingDialog is { } open)
+        {
+            if (ReferenceEquals(endMeetingRun, run))
+            {
+                MacWindows.ActivateApp();
+                open.Activate();
+                return;
+            }
+            open.Close();
+        }
+
+        // Stay independent of the opening window so the menu bar can bring the confirmation back.
+        // Keep it modeless: the user can still cancel an automatic end on the live panel.
+        var dialog = Dialog.EndMeeting(() => Model.StopListening(run));
+        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.Topmost = true;
+        dialog.Opened += (_, _) => ApplyCapturable(dialog);
+        endMeetingRun = run;
+        endMeetingDialog = dialog;
+        dialog.Closed += (_, _) =>
+        {
+            endMeetingDialog = null;
+            endMeetingRun = null;
+        };
+        dialog.Show();
+        MacWindows.ActivateApp();
+        dialog.Activate();
     }
 
     /// Continues an ended meeting: its record grows on.
@@ -307,6 +338,7 @@ public partial class App : Application
         Model.Settings.Save();
         Log.Debug($"display: {mode}");
         if (Model.IsListening) ShowLive();
+        ApplyCapturable();
     }
 
     /// Shown or hidden in screenshots and screen sharing, as the setting now says.
@@ -314,6 +346,13 @@ public partial class App : Application
     {
         livePanel?.ApplyCapturable();
         subtitles?.ApplyCapturable();
+        if (endMeetingDialog is { } dialog) ApplyCapturable(dialog);
+    }
+
+    private void ApplyCapturable(Window window)
+    {
+        if (window.TryGetPlatformHandle() is { HandleDescriptor: "NSWindow" } h && h.Handle != IntPtr.Zero)
+            MacWindows.SetCapturable(h.Handle, !Model.Settings.HideFromCaptures);
     }
 
     /// Applies the saved opacity to the live panel and the subtitles at once.
@@ -380,12 +419,18 @@ public partial class App : Application
         Bring(templates);
     }
 
-    public void OpenGlossary()
+    public void OpenGlossary() => OpenGlossary(null);
+
+    public void OpenGlossary(string? project)
     {
         if (glossary == null)
         {
-            glossary = new GlossaryWindow(Model);
+            glossary = new GlossaryWindow(Model, project: project);
             glossary.Closed += (_, _) => glossary = null;
+        }
+        else if (project != null)
+        {
+            _ = glossary.SelectProjectAsync(project);
         }
         Bring(glossary);
     }
@@ -470,6 +515,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        endMeetingDialog?.Close();
         Model.StopCli();
         Model.Shutdown();
         if (tray != null) tray.IsVisible = false;
