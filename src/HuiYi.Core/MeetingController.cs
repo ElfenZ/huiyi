@@ -188,7 +188,7 @@ public sealed class MeetingController
         this.notes = notes;
         this.listen = listen;
         this.systemLanguages = systemLanguages;
-        listen.Partial += OnPartial;
+        listen.PartialWithEpoch += OnPartial;
         listen.Final += OnFinal;
         listen.Failed += m => Error?.Invoke(m);
         listen.Audio += Record;
@@ -672,14 +672,14 @@ public sealed class MeetingController
 
     // MARK: Listening
 
-    private void OnPartial(string text, string lang)
+    private void OnPartial(string text, string lang, int inputEpoch)
     {
         int epoch;
         string shown;
         string? id;
         lock (gate)
         {
-            if (IsPaused || SessionId == null) return;
+            if (SessionId == null || IsPaused || inputEpoch != listen.InputEpoch) return;
             partial = shown = HeardText.Stitch(partial, text);
             partialLang = lang;
             if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
@@ -779,20 +779,27 @@ public sealed class MeetingController
         {
             if (SessionId != id) return;
             refine = refineLine ?? (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr ? RefineLine : null);
-            draft = partialTranslation;
-            draftFrom = partialTranslatedFrom;
-            endedSrc = frozenSrc;
-            endedDst = frozenDst;
-            partial = "";
-            partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
-            lastDraftSent = "";
-            partialEpoch++;
+            draft = draftFrom = endedSrc = endedDst = "";
+            // A delayed final is still valid for the transcript, but cannot consume the live draft
+            // from a newer interval (the other audio channel may already have resumed).
+            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
+            {
+                draft = partialTranslation;
+                draftFrom = partialTranslatedFrom;
+                endedSrc = frozenSrc;
+                endedDst = frozenDst;
+                partial = "";
+                partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+                lastDraftSent = "";
+                partialEpoch++;
+            }
             // A piece joins only the line before it on its own channel: the PC and the microphone
             // are two people, never one line.
             var ch = Math.Clamp(seg.Channel, 0, 1);
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
             var prevCut = lastCut[ch];
-            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang && (voice == null || prev.Voice == null || voice == prev.Voice)
+            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang
+                     && (voice == null || prev.Voice == null || voice == prev.Voice)
                      && HeardText.Continues(prev.Src, seg.Text, t - lastEnd[ch], prevCut);
             lastCut[ch] = seg.Cut;
             lastEnd[ch] = segEnd;
