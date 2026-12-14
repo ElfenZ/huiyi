@@ -47,6 +47,8 @@ Most AI meeting assistants join your calls as an awkward bot, lock basic feature
 
 **HuiYi** runs speech recognition and speaker separation locally on your device, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.
 
+You can pause during a meeting. Speech already captured is kept in the transcript, and speech after resuming starts a new segment.
+
 | Capability | What HuiYi Does |
 | --- | --- |
 | 🎧 **Driver-Free Capture** | Captures Zoom, Microsoft Teams, Google Meet, Feishu, DingTalk, browsers, and videos alongside your microphone with echo cancellation — via **Core Audio Process Tap** on macOS 14.2+ and **WASAPI loopback** on Windows. Zero virtual drivers needed to listen. |
