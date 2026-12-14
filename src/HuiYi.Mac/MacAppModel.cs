@@ -402,7 +402,7 @@ public sealed partial class MacAppModel
         }
         // Starting a Core Audio tap or device can take a moment: never on the UI thread.
         var meeting = Meeting!;
-        await Task.Run(() => meeting.Start(source, resumeSessionId));
+        await Task.Run(() => meeting.Start(source, resumeSessionId: resumeSessionId));
         StateChanged?.Invoke();
         return true;
     }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using HuiYi.Audio;
 using HuiYi.Speech;
 
 namespace HuiYi.Tests;
@@ -34,13 +35,15 @@ public sealed class MeetingStopTests
                 var session = store.Begin();
                 store.Mutate(session.Id, s => s.Lines.Add(new TranscriptLine { Src = "合成测试记录", SrcLang = "zh" }));
                 typeof(MeetingController).GetProperty(nameof(MeetingController.SessionId))!.SetValue(controller, session.Id);
+                typeof(MeetingController).GetProperty(nameof(MeetingController.ListeningRun))!.SetValue(controller, new object());
                 typeof(MeetingController).GetField("lastStartedSessionId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(controller, session.Id);
                 typeof(MeetingController).GetField("partial", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(controller, "");
                 return session.Id;
             }
 
             var first = Begin();
-            partial.Invoke(controller, ["旧场原文", "zh"]);
+            var firstRun = controller.ListeningRun!;
+            partial.Invoke(controller, ["旧场原文", "zh", listen.InputEpoch]);
             var firstFrame = Assert.Single(frames);
             Assert.Equal(first, firstFrame.SessionId);
             Assert.True(controller.AcceptsSubtitle(firstFrame));
@@ -55,24 +58,24 @@ public sealed class MeetingStopTests
                 return new();
             };
             var tick = typeof(MeetingController).GetMethod("TickEnd", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var delayedTimer = Task.Run(() => tick.Invoke(controller, [watch, first]));
+            var delayedTimer = Task.Run(() => tick.Invoke(controller, [watch, first, firstRun]));
             string next;
             try
             {
                 Assert.True(timerEntered.Wait(TimeSpan.FromSeconds(5)));
-                Assert.True(controller.TryStop(first));
+                Assert.True(controller.TryStop(firstRun));
                 var firstClear = frames[^1];
                 Assert.True(firstClear.Ended);
                 Assert.Equal(first, firstClear.SessionId);
                 Assert.True(controller.AcceptsSubtitle(firstClear));
                 next = Begin();
-                partial.Invoke(controller, ["新场原文", "zh"]);
+                partial.Invoke(controller, ["新场原文", "zh", listen.InputEpoch]);
                 var nextFrame = frames[^1];
                 Assert.Equal(next, nextFrame.SessionId);
                 Assert.True(controller.AcceptsSubtitle(nextFrame));
                 Assert.False(controller.AcceptsSubtitle(firstFrame));
                 Assert.False(controller.AcceptsSubtitle(firstClear));
-                Assert.False(controller.TryStop(first));
+                Assert.False(controller.TryStop(firstRun));
             }
             finally
             {
@@ -84,10 +87,11 @@ public sealed class MeetingStopTests
             Assert.Equal([first], ended);
             Assert.NotNull(store.Get(first)?.EndedAt);
             Assert.Null(store.Get(next)?.EndedAt);
-            Assert.True(controller.TryStop(next));
+            var nextRun = controller.ListeningRun!;
+            Assert.True(controller.TryStop(nextRun));
             Assert.True(controller.AcceptsSubtitle(frames[^1]));
             Assert.Equal(next, frames[^1].SessionId);
-            Assert.False(controller.TryStop(next));
+            Assert.False(controller.TryStop(nextRun));
             Assert.Equal([first, next], ended);
             store.Flush();
         }
@@ -104,5 +108,62 @@ public sealed class MeetingStopTests
         public SpeechCapabilities Capabilities => default;
         public Recognized Recognize(float[] samples) => throw new InvalidOperationException("No audio should be recognized in this test.");
         public void Dispose() { }
+    }
+
+    private sealed class SilentSource : IAudioSource
+    {
+        public event Action<float[]>? Samples { add { } remove { } }
+        public event Action<string>? Failed { add { } remove { } }
+        public void Start() { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "huiyi-stop-" + Guid.NewGuid());
+        var previousLocal = Paths.Local;
+        Paths.Local = root;
+        try
+        {
+            var store = new SessionStore(Path.Combine(root, "sessions"));
+            var ai = new AiClient();
+            using var listen = new ListenEngine(new UnusedRecognizer(), new ModelStore(Path.Combine(root, "models")));
+            var meeting = new MeetingController(new AppSettings(), store, new TranslationService(ai),
+                new NotesEngine(ai, store), listen, () => ["zh-CN"]);
+
+            meeting.Start(new SilentSource());
+            var firstRun = Assert.IsType<object>(meeting.ListeningRun);
+            var firstId = Assert.IsType<string>(meeting.SessionId);
+            store.Mutate(firstId, s => s.Lines.Add(new TranscriptLine { Id = "synthetic", Src = "合成测试文本。" }));
+            meeting.Stop();
+            Assert.False(meeting.TryStop(firstRun));
+
+            meeting.Start(new SilentSource(), resumeSessionId: resumeSameMeeting ? firstId : null);
+            try
+            {
+                var currentId = Assert.IsType<string>(meeting.SessionId);
+                Assert.Equal(resumeSameMeeting, currentId == firstId);
+                var currentRun = Assert.IsType<object>(meeting.ListeningRun);
+                var states = 0;
+                meeting.StateChanged += () => states++;
+                Assert.False(meeting.TryStop(firstRun));
+                Assert.Equal(currentId, meeting.SessionId);
+                Assert.Equal(0, states);
+
+                Assert.True(meeting.TryStop(currentRun));
+                Assert.False(meeting.IsListening);
+                Assert.Equal(1, states);
+            }
+            finally { meeting.Stop(); }
+        }
+        finally
+        {
+            Paths.Local = previousLocal;
+            Directory.Delete(root, true);
+        }
     }
 }

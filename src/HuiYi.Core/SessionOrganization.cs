@@ -30,18 +30,23 @@ public sealed partial class SessionStore
 
     private void BindNewMeeting(string sessionId, string? groupId)
     {
-        if (groupId == null || !HasGroup(groupId)) return;
+        if (groupId == null) return;
         var next = CopyOrganization();
+        RequireGroup(next, groupId);
         next.Sessions[sessionId] = new(GroupId: groupId);
         SaveOrganization(next);
     }
 
-    public string? GroupOf(string sessionId)
+    public string? GroupOf(string sessionId) => TryGroupOf(sessionId, out var groupId) ? groupId : null;
+
+    public bool TryGroupOf(string sessionId, out string? groupId)
     {
         lock (gate)
         {
-            if (!sessions.Any(s => s.Id == sessionId)) return null;
-            return organization.Sessions.GetValueOrDefault(sessionId)?.GroupId;
+            groupId = null;
+            if (!sessions.Any(s => s.Id == sessionId)) return false;
+            groupId = organization.Sessions.GetValueOrDefault(sessionId)?.GroupId;
+            return true;
         }
     }
 

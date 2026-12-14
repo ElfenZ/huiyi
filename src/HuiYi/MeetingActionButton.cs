@@ -6,20 +6,20 @@ namespace HuiYi.App;
 /// A dual-purpose start/end button: a release must never execute a different action from its press.
 public sealed class MeetingActionButton : Button
 {
-    internal string? SessionId { get; set; }
-    private string? mouseSessionId;
-    private string? spaceSessionId;
+    internal object? ListeningRun { get; set; }
+    private object? mouseListeningRun;
+    private object? spaceListeningRun;
     private bool suppressClick;
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
-        mouseSessionId = SessionId;
+        mouseListeningRun = ListeningRun;
         base.OnMouseLeftButtonDown(e);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        suppressClick = mouseSessionId != SessionId;
+        suppressClick = mouseListeningRun != ListeningRun;
         try { base.OnMouseLeftButtonUp(e); }
         finally { suppressClick = false; }
     }
@@ -30,14 +30,14 @@ public sealed class MeetingActionButton : Button
         {
             // A held Enter would otherwise run the new action as soon as the label changes.
             if (e.IsRepeat) { e.Handled = true; return; }
-            if (e.Key == Key.Space) spaceSessionId = SessionId;
+            if (e.Key == Key.Space) spaceListeningRun = ListeningRun;
         }
         base.OnKeyDown(e);
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        suppressClick = e.Key == Key.Space && spaceSessionId != SessionId;
+        suppressClick = e.Key == Key.Space && spaceListeningRun != ListeningRun;
         try { base.OnKeyUp(e); }
         finally { suppressClick = false; }
     }

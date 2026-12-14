@@ -80,6 +80,12 @@
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
                                        Text="{local:Loc Key='翻译时固定这样译。直接写的是英文译法，其他语言写成「ja=…」，用分号隔开。'}"/>
 
+                            <StackPanel x:Name="LegacyGroupPanel">
+                                <TextBlock Text="{local:Loc Key='分组'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
+                                <ComboBox x:Name="GroupBox" IsEditable="True" Margin="0,6,0,0" MinHeight="32"
+                                          TextBoxBase.TextChanged="Field_Changed"/>
+                            </StackPanel>
+
                             <TextBlock Text="{local:Loc Key='说明'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="NoteBox" Tag="{local:Loc Key='比如：支付请求的入口服务（写纪要时 AI 会参考）'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
 

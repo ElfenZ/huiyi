@@ -78,6 +78,8 @@ public sealed class MeetingController
     public string? SessionId { get; private set; }
     public SessionGroupBinding? LiveProject { get; private set; }
     public sealed record SessionGroupBinding(string SessionId, string? Project);
+    /// A resumed meeting keeps its stored ID but gets a new listening run.
+    public object? ListeningRun { get; private set; }
     public bool IsListening => SessionId != null;
     public bool IsPaused { get; private set; }
     /// Active meeting duration in seconds, excluding any paused intervals.
@@ -188,7 +190,7 @@ public sealed class MeetingController
         this.notes = notes;
         this.listen = listen;
         this.systemLanguages = systemLanguages;
-        listen.Partial += OnPartial;
+        listen.PartialWithEpoch += OnPartial;
         listen.Final += OnFinal;
         listen.Failed += m => Error?.Invoke(m);
         listen.Audio += Record;
@@ -263,6 +265,7 @@ public sealed class MeetingController
                 LiveProject = new(s.Id, boundProject);
                 SessionId = lastStartedSessionId = s.Id;
                 refineLine = refinement;
+                ListeningRun = new object();
                 startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
                 timeOffsetSeconds = offsetSec;
                 priorDurationSeconds = priorSec;
@@ -287,26 +290,26 @@ public sealed class MeetingController
             notes.Begin(s.Id);
             listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null);
             var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
-            endTimer = new Timer(_ => TickEnd(watch, s.Id), null, 5000, 5000);
+            var run = ListeningRun!;
+            endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
             Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
         }
         StateChanged?.Invoke();
         return true;
     }
 
-    public void Stop(DateTime? at = null) => StopCore(at, expectedSessionId: null);
+    public void Stop(DateTime? at = null) => StopCore(at, expectedRun: null);
 
-    /// Stops only the meeting that the caller acted on, even if another thread stopped it first.
-    public bool TryStop(string expectedSessionId) => StopCore(at: null, expectedSessionId);
+    /// A delayed confirmation can only stop the run for which it was opened.
+    public bool TryStop(object expectedRun) => StopCore(at: null, expectedRun);
 
-    private bool StopCore(DateTime? at, string? expectedSessionId)
+    private bool StopCore(DateTime? at, object? expectedRun)
     {
         string? savedSessionId = null;
         string stoppingId;
         lock (lifecycleGate)
         {
-            if (SessionId == null || (expectedSessionId != null && SessionId != expectedSessionId)) return false;
-
+            if (SessionId == null || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stoppingId = SessionId;
 
             // Keep WaitPostProcessAsync() / IsRedoing active before clearing SessionId so callers
@@ -337,6 +340,7 @@ public sealed class MeetingController
                     SessionId = null;
                     refineLine = null;
                     LiveProject = null;
+                    ListeningRun = null;
                     IsPaused = false;
                     pausedSinceUtc = null;
                     totalPausedDuration = TimeSpan.Zero;
@@ -654,7 +658,7 @@ public sealed class MeetingController
         EndPending?.Invoke(null);
     }
 
-    private void TickEnd(MeetingEndWatch w, string id)
+    private void TickEnd(MeetingEndWatch w, string id, object run)
     {
         if (w != endWatch || id != SessionId || IsPaused) return;
         w.Settings = EndConfig();
@@ -663,7 +667,7 @@ public sealed class MeetingController
         var reason = w.Tick(DateTime.Now, (ActiveMeetingApps ?? DefaultMeetingApps)(), said);
         if (reason != null)
         {
-            if (StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, id))
+            if (StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, run))
                 Log.Debug($"meeting: ended by itself ({reason.GetType().Name})");
             return;
         }
@@ -672,14 +676,14 @@ public sealed class MeetingController
 
     // MARK: Listening
 
-    private void OnPartial(string text, string lang)
+    private void OnPartial(string text, string lang, int inputEpoch)
     {
         int epoch;
         string shown;
         string? id;
         lock (gate)
         {
-            if (IsPaused || SessionId == null) return;
+            if (SessionId == null || IsPaused || inputEpoch != listen.InputEpoch) return;
             partial = shown = HeardText.Stitch(partial, text);
             partialLang = lang;
             if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
@@ -779,20 +783,27 @@ public sealed class MeetingController
         {
             if (SessionId != id) return;
             refine = refineLine ?? (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr ? RefineLine : null);
-            draft = partialTranslation;
-            draftFrom = partialTranslatedFrom;
-            endedSrc = frozenSrc;
-            endedDst = frozenDst;
-            partial = "";
-            partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
-            lastDraftSent = "";
-            partialEpoch++;
+            draft = draftFrom = endedSrc = endedDst = "";
+            // A delayed final is still valid for the transcript, but cannot consume the live draft
+            // from a newer interval (the other audio channel may already have resumed).
+            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
+            {
+                draft = partialTranslation;
+                draftFrom = partialTranslatedFrom;
+                endedSrc = frozenSrc;
+                endedDst = frozenDst;
+                partial = "";
+                partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+                lastDraftSent = "";
+                partialEpoch++;
+            }
             // A piece joins only the line before it on its own channel: the PC and the microphone
             // are two people, never one line.
             var ch = Math.Clamp(seg.Channel, 0, 1);
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
             var prevCut = lastCut[ch];
-            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang && (voice == null || prev.Voice == null || voice == prev.Voice)
+            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang
+                     && (voice == null || prev.Voice == null || voice == prev.Voice)
                      && HeardText.Continues(prev.Src, seg.Text, t - lastEnd[ch], prevCut);
             lastCut[ch] = seg.Cut;
             lastEnd[ch] = segEnd;
@@ -883,8 +894,8 @@ public sealed class MeetingController
             UpdateVoiceProfile(id, v, centroid);
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
-        if (CheckMeetingLine is { } scopedCheck) _ = Check(text => scopedCheck(id, text), id, lineId, seg.Text);
-        else if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
+        if (CheckMeetingLine is { } scopedCheck) _ = Check(scopedCheck, id, lineId, seg.Text);
+        else if (CheckLine is { } check) _ = Check((_, text) => check(text), id, lineId, seg.Text);
         if (refine is not null && seg.Samples is { Length: >= 4800 })
             QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null);
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
@@ -967,11 +978,11 @@ public sealed class MeetingController
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the
     /// misheard words still are), marked like the glossary's own, and the line is translated again.
-    private async Task Check(Func<string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
+    private async Task Check(Func<string, string, Task<List<LineFix>?>> check, string sessionId, string lineId, string heard)
     {
         try
         {
-            if (await check(heard) is not { Count: > 0 } fixes) return;
+            if (await check(sessionId, heard) is not { Count: > 0 } fixes) return;
             var changed = false;
             store.Mutate(sessionId, s =>
             {

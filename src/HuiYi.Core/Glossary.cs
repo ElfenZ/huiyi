@@ -69,9 +69,11 @@ public sealed partial class Glossary
     private readonly object gate = new();
     private readonly string path;
     private List<GlossaryTerm> terms = [];
+    private long globalRevision;
+    private bool globalUnreadable;
     /// Per group, the notes templates whose meetings use it (none listed: every meeting).
     private Dictionary<string, List<string>> scopes = [];
-    /// Correctors per template id ("" when none is known), built on first use.
+    /// Correctors per template and project, built on first use.
     private readonly Dictionary<(string?, string?), TermFixer> fixers = [];
     public event Action? Changed;
 
@@ -95,15 +97,30 @@ public sealed partial class Glossary
     /// The templates a group is limited to (empty: every meeting).
     public IReadOnlyList<string> TemplatesOf(string group) { lock (gate) return scopes.TryGetValue(group, out var l) ? [.. l] : []; }
 
-    public void SetTemplates(string group, IEnumerable<string> templateIds)
+    public bool SetTemplates(string group, IEnumerable<string> templateIds)
     {
         lock (gate)
         {
             var list = templateIds.Distinct().ToList();
-            if (list.Count == 0) scopes.Remove(group); else scopes[group] = list;
-            Commit();
+            var next = new Dictionary<string, List<string>>(scopes);
+            if (list.Count == 0 || terms.All(t => t.Group != group)) next.Remove(group); else next[group] = list;
+            if (globalUnreadable) return false;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                Write(ScopesPath, JsonSerializer.Serialize(next, Json.Options));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug($"glossary: template scope write failed ({e.GetType().Name})");
+                return false;
+            }
+            scopes = next;
+            globalRevision++;
+            fixers.Clear();
         }
         Changed?.Invoke();
+        return true;
     }
 
     /// Whether a term counts in a meeting with this template.
@@ -133,16 +150,18 @@ public sealed partial class Glossary
             if (File.Exists(ScopesPath))
                 scopes = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(ScopesPath), Json.Options) ?? [];
         }
-        catch (Exception e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            Log.Debug($"glossary: can't read {e.Message}");
-            terms = [];
+            globalUnreadable = true;
+            Log.Debug($"glossary: global data unreadable ({e.GetType().Name})");
         }
     }
 
     private void Commit()
     {
+        globalRevision++;
         fixers.Clear();
+        if (globalUnreadable) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -221,10 +240,13 @@ public sealed partial class Glossary
     }
 
     /// Thread-safe snapshot of terms and group template scopes for cloud sync.
-    public (List<GlossaryTerm> Terms, Dictionary<string, List<string>> Scopes) ExportSnapshot()
+    public (List<GlossaryTerm> Terms, Dictionary<string, List<string>> Scopes) ExportSnapshot() => ExportSnapshot(out _);
+
+    internal (List<GlossaryTerm> Terms, Dictionary<string, List<string>> Scopes) ExportSnapshot(out long revision)
     {
         lock (gate)
         {
+            revision = globalRevision;
             return (
                 terms.Select(t => t.Clone()).ToList(),
                 scopes.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
@@ -235,13 +257,28 @@ public sealed partial class Glossary
     /// Replaces terms and group scopes with a merged cloud sync snapshot.
     public void ApplySynced(IEnumerable<GlossaryTerm> syncedTerms, IReadOnlyDictionary<string, List<string>> syncedScopes)
     {
+        lock (gate) ApplySyncedCore(syncedTerms, syncedScopes);
+        Changed?.Invoke();
+    }
+
+    // A network result can only replace the global state from which it was merged.
+    internal bool TryApplySynced(long revision, Sync.SyncGlossaryPayload? merged)
+    {
         lock (gate)
         {
-            terms = syncedTerms.Select(t => t.Clone()).Where(t => !string.IsNullOrWhiteSpace(t.Text)).ToList();
-            scopes = syncedScopes.ToDictionary(kv => kv.Key, kv => kv.Value.Distinct().ToList());
-            Commit();
+            if (revision != globalRevision) return false;
+            if (merged == null) return true;
+            ApplySyncedCore(merged.Terms, merged.Scopes);
         }
         Changed?.Invoke();
+        return true;
+    }
+
+    private void ApplySyncedCore(IEnumerable<GlossaryTerm> syncedTerms, IReadOnlyDictionary<string, List<string>> syncedScopes)
+    {
+        terms = syncedTerms.Select(t => t.Clone()).Where(t => !string.IsNullOrWhiteSpace(t.Text)).ToList();
+        scopes = syncedScopes.ToDictionary(kv => kv.Key, kv => kv.Value.Distinct().ToList());
+        Commit();
     }
 
     /// How often `part` occurs in `text` (not overlapping).
@@ -344,6 +381,7 @@ public sealed partial class Glossary
         int added = 0, updated = 0;
         lock (gate)
         {
+            var next = terms.Select(t => t.Clone()).ToList();
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd('\r').Trim();
@@ -356,10 +394,10 @@ public sealed partial class Glossary
                 var tr = cols.Length > 2 ? GlossaryTerm.ParseTranslations(cols[2]) : [];
                 var note = cols.Length > 3 ? cols[3].Trim() : "";
                 var group = cols.Length > 4 ? cols[4].Trim() : "";
-                var known = terms.FirstOrDefault(t => t.Text == spelling);
+                var known = next.FirstOrDefault(t => t.Text == spelling);
                 if (known == null)
                 {
-                    terms.Add(new GlossaryTerm { Text = spelling, Misheard = misheard.Where(m => m != spelling).ToList(), Translations = tr, Note = note, Group = group });
+                    next.Add(new GlossaryTerm { Text = spelling, Misheard = misheard.Where(m => m != spelling).ToList(), Translations = tr, Note = note, Group = group });
                     added++;
                     continue;
                 }
@@ -370,7 +408,8 @@ public sealed partial class Glossary
                 if (known.Group.Length == 0) known.Group = group;
                 if (JsonSerializer.Serialize(known, Json.Options) != before) updated++;
             }
-            if (added + updated > 0) Commit();
+            if (added + updated > 0 && !PersistList(null, next))
+                throw new IOException("The glossary could not be saved.");
         }
         if (added + updated > 0) Changed?.Invoke();
         return (added, updated);

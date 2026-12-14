@@ -73,14 +73,42 @@ public sealed partial class Glossary
         {
             var list = WorkingList(project);
             var at = list.FindIndex(t => t.Id == term.Id);
-            if ((observed == null ? at >= 0 : at < 0 || !Unchanged(list[at], observed)) ||
-                list.Any(t => t.Id != term.Id && SameText(t.Text, term.Text))) return GlossaryWriteResult.Conflict;
+            if (observed == null ? at >= 0 : at < 0 || !Unchanged(list[at], observed)) return GlossaryWriteResult.Conflict;
+            // Legacy global files may already contain case variants; editing the existing spelling is safe.
+            if ((at < 0 || list[at].Text != term.Text) && list.Any(t => t.Id != term.Id && SameText(t.Text, term.Text)))
+                return GlossaryWriteResult.Conflict;
             if (at >= 0) list[at] = term; else list.Add(term);
             if (!PersistList(project, list)) return GlossaryWriteResult.Failed;
         }
         Changed?.Invoke();
         return GlossaryWriteResult.Saved;
     }
+
+    public GlossaryWriteResult LearnIn(string? project, string text, IEnumerable<string> misheard, string note = "")
+    {
+        if (project != null && ValidProject(project) == null) return GlossaryWriteResult.InvalidProject;
+        text = text.Trim();
+        if (text.Length == 0) return GlossaryWriteResult.Empty;
+        var heard = misheard.Select(m => m.Trim()).Where(m => m.Length > 0 && !SameText(m, text)).ToList();
+        lock (gate)
+        {
+            var list = WorkingList(project).Select(t => t.Clone()).ToList();
+            var known = list.FirstOrDefault(t => t.Text == text) ?? list.FirstOrDefault(t => SameText(t.Text, text));
+            if (known == null) list.Add(known = new GlossaryTerm { Text = text });
+            foreach (var alias in heard)
+                if (!known.Misheard.Contains(alias, StringComparer.OrdinalIgnoreCase)) known.Misheard.Add(alias);
+            if (known.Note.Length == 0) known.Note = note.Trim();
+            known.Enabled = true;
+            foreach (var other in list.Where(t => t != known)) other.Misheard.RemoveAll(m => SameText(m, text));
+            if (!PersistList(project, list)) return GlossaryWriteResult.Failed;
+        }
+        Changed?.Invoke();
+        return GlossaryWriteResult.Saved;
+    }
+
+    public bool KnowsIn(string? project, string text, IEnumerable<string> misheard) =>
+        TermsIn(project).Any(t => t.Enabled && SameText(t.Text, text.Trim()) &&
+            misheard.All(m => SameText(m, text) || t.Misheard.Contains(m, StringComparer.OrdinalIgnoreCase)));
 
     public GlossaryWriteResult DeleteIn(string? project, GlossaryTerm observed)
     {
@@ -110,34 +138,37 @@ public sealed partial class Glossary
     }
 
     /// Write the target before removing the original. A failed removal leaves both copies for retry.
-    public GlossaryWriteResult MoveTerm(string termId, string? fromProject, string? toProject,
+    public (GlossaryWriteResult Result, string? TargetId) MoveTerm(string termId, string? fromProject, string? toProject,
         GlossaryTerm? observed = null, GlossaryTerm? draft = null, GlossaryTerm? confirmedTarget = null)
     {
         if ((fromProject != null && ValidProject(fromProject) == null) || (toProject != null && ValidProject(toProject) == null))
-            return GlossaryWriteResult.InvalidProject;
+            return (GlossaryWriteResult.InvalidProject, null);
         GlossaryWriteResult result;
+        string targetId;
         lock (gate)
         {
             var source = WorkingList(fromProject);
             var entry = source.FirstOrDefault(t => t.Id == termId);
-            if (entry == null || observed != null && !Unchanged(entry, observed)) return GlossaryWriteResult.Conflict;
-            if (fromProject == toProject) return GlossaryWriteResult.Saved;
+            if (entry == null || observed != null && !Unchanged(entry, observed)) return (GlossaryWriteResult.Conflict, null);
+            if (fromProject == toProject) return (GlossaryWriteResult.Saved, entry.Id);
             var moved = PrepareTerm(draft ?? entry, toProject);
-            if (moved.Text.Length == 0) return GlossaryWriteResult.Empty;
+            if (moved.Text.Length == 0) return (GlossaryWriteResult.Empty, null);
             moved.Id = entry.Id;
             moved.Group = "";
             var target = WorkingList(toProject);
             var matches = target.Where(t => SameText(t.Text, moved.Text)).ToList();
-            if (matches.Count > 1) return GlossaryWriteResult.Conflict;
+            if (matches.Count > 1) return (GlossaryWriteResult.Conflict, null);
             var existing = matches.FirstOrDefault();
             if (toProject == null)
             {
                 var eligibility = PromotionEligibilityCore(moved, existing);
-                if (eligibility != GlossaryWriteResult.Saved) return eligibility;
+                if (eligibility != GlossaryWriteResult.Saved) return (eligibility, null);
+                // A previous global copy of this project term may have a cloud deletion marker.
+                if (existing == null) moved.Id = Guid.NewGuid().ToString("N")[..12];
             }
-            if (existing != null && confirmedTarget == null) return GlossaryWriteResult.ConfirmationRequired;
-            if (confirmedTarget != null && (existing == null || !Unchanged(existing, confirmedTarget))) return GlossaryWriteResult.Conflict;
-            if (target.Any(t => t.Id == moved.Id && t != existing)) return GlossaryWriteResult.Conflict;
+            if (existing != null && confirmedTarget == null) return (GlossaryWriteResult.ConfirmationRequired, null);
+            if (confirmedTarget != null && (existing == null || !Unchanged(existing, confirmedTarget))) return (GlossaryWriteResult.Conflict, null);
+            if (target.Any(t => t.Id == moved.Id && t != existing)) return (GlossaryWriteResult.Conflict, null);
             if (existing != null)
             {
                 var merged = existing.Clone();
@@ -147,12 +178,13 @@ public sealed partial class Glossary
                 target[target.IndexOf(existing)] = merged;
             }
             else target.Add(moved);
-            if (!PersistList(toProject, target)) return GlossaryWriteResult.Failed;
+            if (!PersistList(toProject, target)) return (GlossaryWriteResult.Failed, null);
+            targetId = existing?.Id ?? moved.Id;
             source.Remove(entry);
             result = PersistList(fromProject, source) ? GlossaryWriteResult.Saved : GlossaryWriteResult.SourceRemovalFailed;
         }
         Changed?.Invoke();
-        return result;
+        return (result, targetId);
     }
 
     public (GlossaryWriteResult Global, GlossaryWriteResult Project) Promote(string project, GlossaryTerm source,
@@ -160,7 +192,7 @@ public sealed partial class Glossary
     {
         if (ValidProject(project) == null) return (GlossaryWriteResult.InvalidProject, GlossaryWriteResult.InvalidProject);
         if (!confirmed) return (GlossaryWriteResult.ConfirmationRequired, GlossaryWriteResult.ConfirmationRequired);
-        var result = MoveTerm(source.Id, project, null, source, confirmedTarget: observedGlobal);
+        var (result, _) = MoveTerm(source.Id, project, null, source, confirmedTarget: observedGlobal);
         if (result == GlossaryWriteResult.SourceRemovalFailed) return (GlossaryWriteResult.Saved, GlossaryWriteResult.Failed);
         if (result == GlossaryWriteResult.ConfirmationRequired) result = GlossaryWriteResult.Conflict;
         return (result, result);
@@ -185,7 +217,7 @@ public sealed partial class Glossary
 
     private bool PersistList(string? project, List<GlossaryTerm> list)
     {
-        if (project != null && projectsUnreadable) return false;
+        if (project == null ? globalUnreadable : projectsUnreadable) return false;
         try
         {
             var file = project == null ? path : ProjectsPath;
@@ -194,6 +226,7 @@ public sealed partial class Glossary
             {
                 Write(file, JsonSerializer.Serialize(list, Json.Options));
                 terms = list;
+                globalRevision++;
             }
             else
             {

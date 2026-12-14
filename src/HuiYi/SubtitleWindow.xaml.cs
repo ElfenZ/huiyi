@@ -253,6 +253,7 @@ public partial class SubtitleWindow : Window
 
     public void ShowNoFocus()
     {
+        listeningRun = model.ListeningRun;
         BeginSubtitleSession(model.LiveSessionId);
         if (!placed)
         {
@@ -301,5 +302,7 @@ public partial class SubtitleWindow : Window
 
     private static string Tail(string s, int max) => s.Length <= max ? s : s[^max..];
 
-    private void Stop_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RequestEndMeeting(sessionId);
+    private object? listeningRun;
+
+    private void Stop_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RequestEndMeeting(listeningRun);
 }

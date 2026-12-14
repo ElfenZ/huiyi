@@ -23,7 +23,7 @@ public partial class App : Application
     private SetupWindow? setupWindow;
     private MeetingPromptWindow? meetingPromptWindow;
     private Dialog? endMeetingDialog;
-    private string? endMeetingSessionId;
+    private object? endMeetingRun;
     private readonly MeetingStartWatch meetingStartWatch = new();
     private Timer? meetingDetectTimer;
     private int meetingDetectBusy;
@@ -269,9 +269,9 @@ public partial class App : Application
             menu.Items.Add(mi);
             return mi;
         }
-        var sessionId = Model.LiveSessionId;
-        var listening = sessionId != null;
-        if (sessionId != null) Item(L.T("结束本场会议"), () => RequestEndMeeting(sessionId));
+        var run = Model.ListeningRun;
+        var listening = run != null;
+        if (run != null) Item(L.T("结束本场会议"), () => RequestEndMeeting(run));
         else Item(L.T("开始收听"), () => _ = StartListening());
         if (listening)
             Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), () => Model.TogglePaused());
@@ -328,12 +328,12 @@ public partial class App : Application
             includeInTodoCenter: includeInTodoCenter) && Model.IsListening) ShowLive();
     }
 
-    internal void RequestEndMeeting(string? sessionId)
+    internal void RequestEndMeeting(object? run)
     {
-        if (sessionId == null || sessionId != Model.LiveSessionId) return;
+        if (run == null || !ReferenceEquals(run, Model.ListeningRun)) return;
         if (endMeetingDialog is { } open)
         {
-            if (endMeetingSessionId == sessionId)
+            if (ReferenceEquals(endMeetingRun, run))
             {
                 KeepEndContinueVisible();
                 open.Activate();
@@ -344,19 +344,19 @@ public partial class App : Application
 
         // Independent of the opening window: a minimized owner must not hide a confirmation
         // that the user then asks for from the tray or another entry point.
-        var dialog = Dialog.EndMeeting(() => Model.StopListening(sessionId));
+        var dialog = Dialog.EndMeeting(() => Model.StopListening(run));
         dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dialog.Topmost = true;
         dialog.SourceInitialized += (_, _) => ApplyEndMeetingCapture();
         dialog.Loaded += (_, _) => KeepEndContinueVisible();
         dialog.SizeChanged += (_, _) => KeepEndContinueVisible();
         dialog.LocationChanged += (_, _) => KeepEndContinueVisible();
-        endMeetingSessionId = sessionId;
+        endMeetingRun = run;
         endMeetingDialog = dialog;
         dialog.Closed += (_, _) =>
         {
             endMeetingDialog = null;
-            endMeetingSessionId = null;
+            endMeetingRun = null;
         };
         dialog.Show();
         dialog.Activate();
@@ -481,10 +481,9 @@ public partial class App : Application
 
     private void UpdateTray()
     {
-        var sessionId = Model.LiveSessionId;
-        if (endMeetingSessionId != sessionId) endMeetingDialog?.Close();
+        if (!ReferenceEquals(endMeetingRun, Model.ListeningRun)) endMeetingDialog?.Close();
         if (tray == null) return;
-        var live = sessionId != null;
+        var live = Model.IsListening;
         tray.Icon = Icons.Tray(live);
         UpdateTrayText();
         if (!live)

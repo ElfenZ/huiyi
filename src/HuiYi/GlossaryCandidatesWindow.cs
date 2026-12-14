@@ -8,6 +8,7 @@ namespace HuiYi.App;
 public sealed class GlossaryCandidatesWindow : Window
 {
     private readonly AppModel model;
+    private readonly string? meetingId;
     private readonly StackPanel list = new();
     private readonly TextBlock empty;
     private readonly Button add;
@@ -27,9 +28,10 @@ public sealed class GlossaryCandidatesWindow : Window
     public GlossaryCandidatesWindow(AppModel model) : this(model, model.GlossaryReview.Collect(model.Store.All,
         s => model.GlossaryFor(s.Id), model.Glossary, new GlossaryDismissed().Names), fromLibrary: true) { }
 
-    internal GlossaryCandidatesWindow(AppModel model, IReadOnlyList<TermReviewCandidate> candidates, bool fromLibrary = false)
+    internal GlossaryCandidatesWindow(AppModel model, IReadOnlyList<TermReviewCandidate> candidates, bool fromLibrary = false, string? meetingId = null)
     {
         this.model = model;
+        this.meetingId = meetingId;
         var titleKey = fromLibrary ? "从会议里找词" : "整理术语";
         UiText.Set(this, "Title", () => L.T(titleKey));
         Width = 680; Height = 680; MinWidth = 505; MinHeight = 420;
@@ -114,6 +116,7 @@ public sealed class GlossaryCandidatesWindow : Window
         fields.Children.Add(Helper(GlossaryScopeUi.ScopeName(model.Store, c.Project) + (c.Sources.Count > 0 ? " · " + L.F("{0} 场会议", c.Sources.Count) : "")));
         var scope = Field(fields, L.T("保存到"), new ComboBox { MinHeight = 32 });
         GlossaryScopeUi.Fill(scope, model.Store, c.Project, allProjects: false);
+        scope.IsEnabled = meetingId == null;
         var text = Field(fields, L.T("正确写法"), new TextBox { Text = c.Name });
         var heard = Field(fields, L.T("常被听成"), new TextBox { Text = string.Join("，", c.Heard) });
         var note = Field(fields, L.T("说明"), new TextBox { Text = c.Note });
@@ -173,6 +176,11 @@ public sealed class GlossaryCandidatesWindow : Window
         {
             if (row.Scope.SelectedItem == null) { SetStatus(row, GlossaryScopeUi.Error(GlossaryWriteResult.InvalidProject)); return; }
             var project = GlossaryScopeUi.Project(row.Scope);
+            if (meetingId != null && !model.Store.TryGroupOf(meetingId, out project))
+            {
+                SetStatus(row, L.T("会议已不存在。"));
+                return;
+            }
             var existing = model.Glossary.TermsIn(project).FirstOrDefault(t => Glossary.SameText(t.Text, term.Text));
             if (existing != null)
             {

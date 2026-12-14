@@ -103,9 +103,9 @@ public partial class MainWindow : Window
     public void Refresh()
     {
         AppName.Text = Brand.Name;
-        var sessionId = ListenBtn.SessionId = model.LiveSessionId;
-        UiText.Set(ListenBtn, "Content", () => sessionId != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
-        ListenBtn.Style = (Style)FindResource(sessionId != null ? "OnAirBtn" : "PrimaryBtn");
+        var run = ListenBtn.ListeningRun = model.ListeningRun;
+        UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
+        ListenBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
         RefreshListeningProject();
         LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
@@ -149,6 +149,7 @@ public partial class MainWindow : Window
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
+        RefreshListeningProject();
         RefreshTodoBadge();
         todoMs = step.ElapsedMilliseconds; step.Restart();
         var q = SearchBox.Text.Trim();
@@ -707,7 +708,7 @@ public partial class MainWindow : Window
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (ListenBtn.SessionId is { } sessionId) app.RequestEndMeeting(sessionId);
+        if (ListenBtn.ListeningRun is { } run) app.RequestEndMeeting(run);
         else
         {
             var project = ListenProjectBox.SelectedValue as string;
@@ -866,7 +867,7 @@ public partial class MainWindow : Window
 
     private void ReviewTerms(string id, IReadOnlyList<TermReviewCandidate> terms)
     {
-        var window = new GlossaryCandidatesWindow(model, terms) { Owner = this };
+        var window = new GlossaryCandidatesWindow(model, terms, meetingId: id) { Owner = this };
         window.ShowDialog();
         glossaryRevision++;
         if (selected == id) RefreshSelectedDetails();
@@ -880,13 +881,14 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
         DesktopTheme.Attach(menu);
         menu.Items.Add(new MenuItem { Header = L.T("复制"), Command = ApplicationCommands.Copy, CommandTarget = box });
-        var usable = picked.Length is > 0 and <= 30 && !picked.Contains('\n');
+        var meetingId = selected;
+        var usable = meetingId != null && picked.Length is > 0 and <= 30 && !picked.Contains('\n');
         var fix = new MenuItem
         {
             Header = usable ? L.F("改正「{0}」并加入词库…", picked) : L.T("选中认错的字，可以改正并加入词库"),
             IsEnabled = usable,
         };
-        fix.Click += (_, _) => FixWord(picked);
+        if (meetingId != null) fix.Click += (_, _) => FixWord(meetingId, picked);
         menu.Items.Add(fix);
         if (box.DataContext is LineVM vm && selected != null)
         {
@@ -946,13 +948,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FixWord(string heard)
+    private void FixWord(string id, string heard)
     {
-        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
+        if (model.Store.Get(id) is not { } s) return;
         var count = s.Lines.Sum(l => Glossary.CountOf(l.Src, heard));
         if (TermFixWindow.Ask(this, heard, count) is not { } answer) return;
         var context = model.GlossaryFor(id);
-        var review = new GlossaryCandidatesWindow(model, [new(answer.Text, "", answer.Text == heard ? [] : [heard], context.Project, [])]) { Owner = this };
+        var review = new GlossaryCandidatesWindow(model, [new(answer.Text, "", answer.Text == heard ? [] : [heard], context.Project, [])], meetingId: id) { Owner = this };
         review.ShowDialog();
         if (review.SavedCount > 0 && answer.Everywhere && answer.Text != heard)
         {
@@ -960,6 +962,7 @@ public partial class MainWindow : Window
             if (changed > 0) model.Say(L.F("已加入词库，这场会议改正了 {0} 处", changed));
         }
     }
+
 
     private void Templates_Click(object sender, RoutedEventArgs e) =>
         ((App)Application.Current).OpenTemplates(selected is { } id ? model.TemplateFor(model.Store.Get(id)).Id : null);

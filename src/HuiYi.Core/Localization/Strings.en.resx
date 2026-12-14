@@ -6004,4 +6004,46 @@ Tap a bubble to hear it again.</value>
   <data name="{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。" xml:space="preserve">
     <value>Meetings not saved: {0}. Check that you can still edit these meetings and that their files are writable, then try again.</value>
   </data>
+  <data name="语速" xml:space="preserve">
+    <value>Speech speed</value>
+  </data>
+  <data name="很慢" xml:space="preserve">
+    <value>Very slow</value>
+  </data>
+  <data name="较慢" xml:space="preserve">
+    <value>Slow</value>
+  </data>
+  <data name="标准" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="较快" xml:space="preserve">
+    <value>Fast</value>
+  </data>
+  <data name="很快" xml:space="preserve">
+    <value>Very fast</value>
+  </data>
+  <data name="播报语速" xml:space="preserve">
+    <value>Playback speed</value>
+  </data>
+  <data name="播报语速：{0}" xml:space="preserve">
+    <value>Playback speed: {0}</value>
+  </data>
+  <data name="1 档 · 很慢 (0.75x)" xml:space="preserve">
+    <value>1 · Very slow (0.75x)</value>
+  </data>
+  <data name="2 档 · 较慢 (0.88x)" xml:space="preserve">
+    <value>2 · Slow (0.88x)</value>
+  </data>
+  <data name="3 档 · 标准 (1.0x)" xml:space="preserve">
+    <value>3 · Normal (1.0x)</value>
+  </data>
+  <data name="4 档 · 较快 (1.15x)" xml:space="preserve">
+    <value>4 · Fast (1.15x)</value>
+  </data>
+  <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
+    <value>5 · Very fast (1.30x)</value>
+  </data>
+  <data name="本次会议分组" xml:space="preserve"><value>Group for this meeting</value></data>
+  <data name="请先确认合并。" xml:space="preserve"><value>Confirm the merge first.</value></data>
+  <data name="会议已不存在。" xml:space="preserve"><value>This meeting no longer exists.</value></data>
 </root>

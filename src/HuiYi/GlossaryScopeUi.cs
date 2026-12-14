@@ -27,7 +27,7 @@ internal static class GlossaryScopeUi
         GlossaryWriteResult.Empty => "请输入正确写法。",
         GlossaryWriteResult.Conflict => "已有同名词条，或词条已变更。请重新选择或改名。",
         GlossaryWriteResult.InvalidProject => "项目已不存在，请另选保存范围。",
-        GlossaryWriteResult.ConfirmationRequired => "请先确认提升为全局。",
+        GlossaryWriteResult.ConfirmationRequired => "请先确认合并。",
         GlossaryWriteResult.ProjectDisabled => "项目词条已停用。启用后才能提升为全局。",
         GlossaryWriteResult.GlobalDisabled => "同名全局词条已停用，项目词条已保留。",
         GlossaryWriteResult.GlobalTemplateLimited => "同名全局词条限定了纪要模板，项目词条已保留。",
