@@ -29,8 +29,11 @@ public sealed class StickyNotesState
     /// Hidden from screen sharing, screenshots, and screen recordings by default.
     public bool HideFromCaptures { get; set; } = true;
     public bool Topmost { get; set; } = true;
-    /// Dark translucent surface (`#1B1E2B`, matching the live panel) by default for legibility over bright meeting screens.
+    /// Legacy field retained for JSON compatibility; null ThemeOverride follows the global app theme.
     public bool DarkTheme { get; set; } = true;
+    /// Optional per-window theme override (null = follow global Day/Night theme; cleared when global theme changes).
+    public bool? ThemeOverride { get; set; }
+    public bool EffectiveDark(bool appIsDark) => ThemeOverride ?? appIsDark;
     public bool Preview { get; set; }
     public bool TocOpen { get; set; }
     public double Opacity { get; set; } = 0.96;

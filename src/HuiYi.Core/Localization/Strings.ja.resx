@@ -5397,4 +5397,37 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="读取音轨中途失败，已停止识别。请先转换文件格式，再重新导入。" xml:space="preserve">
     <value>音声のデコードが途中で失敗し、文字起こしを停止しました。ファイル形式を変換してから再インポートしてください。</value>
   </data>
+  <data name="界面主题" xml:space="preserve">
+    <value>外観テーマ</value>
+  </data>
+  <data name="日间" xml:space="preserve">
+    <value>ライト</value>
+  </data>
+  <data name="夜间" xml:space="preserve">
+    <value>ダーク</value>
+  </data>
+  <data name="切换界面主题后立即生效；实时面板和悬浮字幕保持深色悬浮风格。" xml:space="preserve">
+    <value>切り替えは即座に反映されます。ライブパネルと字幕はダーク表示を維持します。</value>
+  </data>
+  <data name="界面缩放" xml:space="preserve">
+    <value>画面の拡大率</value>
+  </data>
+  <data name="界面缩放  {0:0}%" xml:space="preserve">
+    <value>画面の拡大率  {0:0}%</value>
+  </data>
+  <data name="重置为 100%" xml:space="preserve">
+    <value>100% に戻す</value>
+  </data>
+  <data name="按比例缩放会议记录、设置等桌面窗口，高分屏下更易阅读；过窄屏幕会自动收窄避免超出桌面。" xml:space="preserve">
+    <value>会議記録や設定などのデスクトップ画面を拡大縮小します。狭い画面でははみ出さないよう自動調整されます。</value>
+  </data>
+  <data name="实时面板文字大小" xml:space="preserve">
+    <value>ライブパネルの文字サイズ</value>
+  </data>
+  <data name="会议记录文字大小" xml:space="preserve">
+    <value>会議記録の文字サイズ</value>
+  </data>
+  <data name="会议记录与实时面板的阅读文字大小各自独立，互不影响。" xml:space="preserve">
+    <value>会議記録とライブパネルの文字サイズは個別に設定できます。</value>
+  </data>
 </root>
