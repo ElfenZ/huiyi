@@ -37,12 +37,14 @@ public partial class SetupWindow : Window
         Logo.Source = Icons.Mark(80, true);
         SpeakOn.IsChecked = model.Settings.SpeakEnabled;
         model.Subtitle += OnSubtitle;
+        model.StateChanged += RenderTryButton;
         model.Ai.Changed += () => Dispatcher.BeginInvoke(RenderKey);
         FillPresets();
         Activated += (_, _) => RenderCable();
         Closed += (_, _) =>
         {
             model.Subtitle -= OnSubtitle;
+            model.StateChanged -= RenderTryButton;
             download?.Cancel();
         };
         selectingRemote = model.Settings.UseRemoteAsr;
@@ -135,7 +137,7 @@ public partial class SetupWindow : Window
             UiText.Set(ModelBtn, "Content", () => L.T("下载"));
         }
 
-        TryBtn.IsEnabled = ready;
+        RenderTryButton();
         NextBtn.IsEnabled = page != 0 || ready;
         UiText.Set(DoneHint, "Text", () => page == 0 && !ready
             ? (selectingRemote ? L.T("保存并启用远程 ASR 后即可继续") : L.T("下载完成后才能继续"))
@@ -467,10 +469,22 @@ public partial class SetupWindow : Window
 
     private async void Try_Click(object sender, RoutedEventArgs e)
     {
-        await ((App)Application.Current).ToggleListening();
-        UiText.Set(TryBtn, "Content", () => model.IsListening ? L.T("停止收听") : L.T("开始收听"));
-        TryBtn.Style = (Style)FindResource(model.IsListening ? "OnAirBtn" : "PrimaryBtn");
+        var app = (App)Application.Current;
+        if (model.ListeningRun is { } run)
+        {
+            app.RequestEndMeeting(run);
+            return;
+        }
+        await app.StartListening();
         if (model.IsListening) UiText.Set(TryDst, "Text", () => L.T("收听中…现在播放一段视频"));
+    }
+
+    private void RenderTryButton()
+    {
+        var listening = model.IsListening;
+        TryBtn.IsEnabled = listening || model.ModelsReady;
+        UiText.Set(TryBtn, "Content", () => L.T(listening ? "停止收听" : "开始收听"));
+        TryBtn.Style = (Style)FindResource(listening ? "OnAirBtn" : "PrimaryBtn");
     }
 
     private void OnSubtitle(MeetingController.Subtitle s)

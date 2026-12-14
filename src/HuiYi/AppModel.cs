@@ -92,6 +92,7 @@ public sealed partial class AppModel
     public bool IsListening => Meeting?.IsListening == true;
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    internal object? ListeningRun => Meeting?.ListeningRun;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
     public bool ModelsReady => Settings.UseRemoteAsr
         ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
@@ -440,6 +441,13 @@ public sealed partial class AppModel
     public void StopListening()
     {
         Meeting?.Stop();
+        StateChanged?.Invoke();
+        Sync.RequestAutoSync(4000);
+    }
+
+    internal void StopListening(object expectedRun)
+    {
+        if (Meeting?.TryStop(expectedRun) != true) return;
         StateChanged?.Invoke();
         Sync.RequestAutoSync(4000);
     }

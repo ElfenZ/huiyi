@@ -5232,4 +5232,10 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 · かなり速い (1.30x)</value>
   </data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>現在の会議を終了しますか？</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>終了すると、聞き取りを停止し、この会議の記録を保存します。</value>
+  </data>
 </root>

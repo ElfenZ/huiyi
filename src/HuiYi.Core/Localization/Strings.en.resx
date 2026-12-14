@@ -5232,4 +5232,10 @@ Tap a bubble to hear it again.</value>
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 · Very fast (1.30x)</value>
   </data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>End the current meeting?</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>This will stop listening and save this meeting’s record.</value>
+  </data>
 </root>
