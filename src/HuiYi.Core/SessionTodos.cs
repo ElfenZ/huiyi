@@ -146,7 +146,7 @@ public sealed partial class SessionStore
             var copies = TodoCenter.RawItems(session.Notes).Where(t => ItemKey(t) == key).ToList();
             if (copies.Count == 0) return false;
             done = requested ?? !copies.Any(t => t.Done == true);
-            if (!NeedsCompletion(copies, done)) return true;
+            if (!NeedsCompletion(session, key, copies, done)) return true;
             if (!TrySaveCompletion(session, [key], done)) return false;
         }
         PublishTodoChange();
@@ -171,7 +171,7 @@ public sealed partial class SessionStore
                 }
 
                 var items = TodoCenter.RawItems(s.Notes).ToLookup(ItemKey, StringComparer.Ordinal);
-                var applicable = meeting.Where(item => NeedsCompletion(items[item.ItemKey], done)).ToArray();
+                var applicable = meeting.Where(item => NeedsCompletion(s, item.ItemKey, items[item.ItemKey], done)).ToArray();
                 skipped += meeting.Count() - applicable.Length;
                 if (applicable.Length == 0) continue;
                 if (TrySaveCompletion(s, applicable.Select(item => item.ItemKey), done)) updated += applicable.Length;
@@ -182,7 +182,12 @@ public sealed partial class SessionStore
         return new(updated, skipped, failed);
     }
 
-    private static bool NeedsCompletion(IEnumerable<NoteItem> copies, bool done) => copies.Any(t => (t.Done == true) != done);
+    private static bool NeedsCompletion(Session session, string key, IEnumerable<NoteItem> copies, bool done)
+    {
+        // Regenerated notes can look unchecked while a peer still holds an older checkmark.
+        var missingUndo = !done && session.TodoCompletionEdits?.GetValueOrDefault(key)?.Done != false;
+        return copies.Any(t => missingUndo || (t.Done == true) != done);
+    }
 
     private bool TrySaveCompletion(Session session, IEnumerable<string> itemKeys, bool done)
     {

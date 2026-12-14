@@ -417,6 +417,55 @@ public sealed class SyncEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task UndoAfterRegeneratingLegacyNotesSurvivesRenameInBothSyncOrders(bool renameFirst, bool fromCenter)
+    {
+        var transport = new InMemorySyncTransport();
+        using var rename = new DeviceFixture(transport);
+        using var reopen = new DeviceFixture(transport);
+        var id = rename.AddCompletedMeeting("Original title", "Synthetic transcript").Id;
+        const string text = "Send notes";
+        rename.Store.SetNotes(id, new() { Todos = [new() { Text = text, Done = true }] });
+        Assert.True(rename.Store.TrySetTodoCenterInclusion(id, true));
+        Assert.True((await rename.Engine.SyncNowAsync()).Ok);
+        Assert.True((await reopen.Engine.SyncNowAsync()).Ok);
+        var before = reopen.Store.Snapshot(id)!;
+        Assert.Null(before.TodoCompletionEdits);
+        Assert.True(before.Notes!.Todos.Single().Done);
+
+        Assert.True(reopen.Store.TrySetGeneratedNotes(before,
+            new() { Summary = "Regenerated", UpdatedAt = DateTime.UtcNow, Todos = [new() { Text = text }] }));
+        Assert.Null(reopen.Store.Get(id)!.Notes!.Todos.Single().Done);
+        var key = TodoCenter.ItemKey(text, null, null);
+        void Undo()
+        {
+            if (fromCenter) Assert.Empty(reopen.Store.UpdateIncludedTodos([new(id, key)], done: false).Failed);
+            else Assert.True(reopen.Store.SetTodoDone(id, text, null, null, done: false));
+        }
+        Undo();
+        var version = reopen.Store.MeetingEditVersion;
+        Undo();
+        Assert.Equal(version, reopen.Store.MeetingEditVersion);
+        rename.Store.Rename(id, "Revised title");
+
+        var first = renameFirst ? rename : reopen;
+        var second = renameFirst ? reopen : rename;
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        foreach (var meeting in new[] { rename.Store.Get(id)!, reopen.Store.Get(id)!, transport.ReadMeeting(id) })
+        {
+            Assert.Equal("Revised title", meeting.Title);
+            Assert.Equal("Regenerated", meeting.Notes!.Summary);
+            Assert.Null(meeting.Notes.Todos.Single().Done);
+            Assert.False(meeting.TodoCompletionEdits![key].Done);
+        }
+    }
+
     [Fact]
     public async Task ConcurrentSessionEdits_MergeFieldsWithoutLosingNotesOrVoiceNames()
     {
