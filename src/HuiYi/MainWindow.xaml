@@ -200,16 +200,31 @@
                 <TextBlock x:Name="EmptyHint" Style="{StaticResource Helper}" TextAlignment="Center" Margin="0,6,0,0"
                            Text="{local:Loc Key='点左上角「开始收听」，或单击任务栏通知区域的图标。会议里听到的内容会整理在这里。'}"/>
             </StackPanel>
-            <DockPanel x:Name="Detail" Visibility="Collapsed" Margin="28,20,28,16">
+            <DockPanel x:Name="Detail" Visibility="Collapsed" Margin="28,20,28,16" SizeChanged="Detail_SizeChanged">
                 <StackPanel DockPanel.Dock="Top">
                     <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" FontSize="22" Margin="-7,0,16,0"
-                                 Foreground="#1E2235" LostFocus="Title_LostFocus" KeyDown="Title_KeyDown" ToolTip="{local:Loc Key='点击修改标题'}"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                 Foreground="#1E2235" LostFocus="Title_LostFocus" KeyDown="Title_KeyDown"
+                                 ToolTipOpening="Title_ToolTipOpening" AutomationProperties.HelpText="{local:Loc Key='点击修改标题'}">
+                            <TextBox.ToolTip>
+                                <ToolTip>
+                                    <StackPanel MaxWidth="440">
+                                        <TextBlock x:Name="TitleTipText" Text="{Binding PlacementTarget.Text, RelativeSource={RelativeSource AncestorType=ToolTip}}"
+                                                   TextWrapping="Wrap" Visibility="Collapsed"/>
+                                        <TextBlock Text="{local:Loc Key='点击修改标题'}"/>
+                                    </StackPanel>
+                                </ToolTip>
+                            </TextBox.ToolTip>
+                        </TextBox>
+                        <WrapPanel x:Name="MeetingActions" Grid.Column="1" VerticalAlignment="Center">
                             <Button x:Name="ResumeBtn" Content="{local:Loc Key='继续会议'}" Style="{StaticResource Btn}" Foreground="#22B07D" Background="#EDF9F3" BorderBrush="#CBEEDD"
                                     Padding="10,5" Margin="0,0,8,0" Click="ResumeMeeting_Click" ToolTip="{local:Loc Key='在当前会议记录基础上继续录音与转写'}" Visibility="Collapsed"/>
                             <Button x:Name="AskBtn" Content="{local:Loc Key='AI 追问'}" Style="{StaticResource Btn}" Foreground="#4F5BD5" Background="#ECEEFC" BorderBrush="#D5DAFA"
@@ -232,9 +247,13 @@
                                 </Border>
                             </Popup>
                             <Button Content="{local:Loc Key='导出 ▾'}" Style="{StaticResource GhostBtn}" Click="Export_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </Grid>
                     <Grid Margin="0,4,0,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
