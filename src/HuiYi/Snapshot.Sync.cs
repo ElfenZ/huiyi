@@ -22,6 +22,46 @@ public static partial class Snapshot
         await VerifyAsrRollback(model, folder);
         await VerifySetupTrial(model, folder);
         await VerifyPauseRecording(model, folder, syntheticVoice);
+        await VerifyTodoCenterCompletion(model, folder);
+    }
+
+    private static async Task VerifyTodoCenterCompletion(AppModel model, string folder)
+    {
+        var now = DateTime.UtcNow;
+        var id = model.Store.Import(new Session
+        {
+            Id = "snapshot-batch-completion", Title = "批量完成验收", StartedAt = now.AddMinutes(-2), EndedAt = now,
+            IncludeInTodoCenter = true, Lines = [new() { Src = "Synthetic fixture" }],
+            Notes = new() { Todos = [new() { Text = "Fixture first" }, new() { Text = "Fixture second" }, new() { Text = "Keep pending" }] },
+        });
+        model.Store.Flush();
+        var window = new TodoCenterWindow(model, _ => { });
+        Prepare(window);
+        try
+        {
+            window.Query.Text = "Fixture";
+            Click(window.BeginBatch);
+            Click(window.SelectAll);
+            SyncCheck(window.IsBatch && window.Rows.Items.Count == 2 && window.CompleteBatch.IsEnabled,
+                "Todo Center did not select the filtered pending items.");
+            Save(window, folder, "todo-center-batch-selected", keepOpen: true);
+            void Respond(string label) => DriveModal<Dialog>(window.CompleteBatch, dialog =>
+                Click(Elements<Button>(dialog).Single(button => Equals(button.Content, L.T(label)))));
+            Respond("取消");
+            SyncCheck(window.IsBatch && window.Rows.Items.Count == 2, "Cancellation changed the selected items.");
+            Respond("标为完成");
+            for (var attempt = 0; window.IsBatch && attempt < 100; attempt++) await Task.Delay(20);
+            SyncCheck(!window.IsBatch && window.Rows.Items.Count == 0, "Batch completion did not refresh the pending view.");
+            var persisted = TodoCenter.Collect(new SessionStore(), includeArchived: false, includedOnly: true)
+                .Where(todo => todo.SessionId == id).ToArray();
+            SyncCheck(persisted.Length == 3 && persisted.Count(todo => todo.Done) == 2
+                && persisted.Single(todo => !todo.Done).Text == "Keep pending", "Batch completion did not preserve the unselected item.");
+            window.DoneFilter.IsChecked = true;
+            SyncCheck(window.Rows.Items.Count == 2, "Completed items did not appear in the completed filter.");
+            Save(window, folder, "todo-center-batch-completed", keepOpen: true);
+            File.WriteAllText(Path.Combine(folder, "todo-center-batch.txt"), "PASS: selected two filtered items, cancellation kept them pending, confirmation persisted both and left the unselected item pending.");
+        }
+        finally { window.Close(); }
     }
 
     private static void SyncCheck(bool condition, string message)
