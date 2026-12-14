@@ -85,6 +85,14 @@ public sealed class AndroidAppModel
     private Voiceprints? voiceprints;
     private bool printsFailed;
 
+    public void SetTheme(AppTheme theme)
+    {
+        if (Settings.Theme == theme) return;
+        Settings.Theme = theme;
+        Settings.Save();
+        UI.AppColors.ApplyAppTheme(theme);
+    }
+
     public AndroidAppModel()
     {
         Settings = AppSettings.Load();

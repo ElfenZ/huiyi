@@ -463,7 +463,7 @@
             android:textColor="@color/huiyi_on_air"
             android:textSize="12sp"
             android:textStyle="bold"
-            app:backgroundTint="#EDF9F3"
+            app:backgroundTint="@color/huiyi_on_air_soft"
             app:cornerRadius="16dp" />
 
         <com.google.android.material.button.MaterialButton

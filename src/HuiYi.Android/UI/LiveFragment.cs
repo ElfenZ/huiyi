@@ -44,16 +44,16 @@ public sealed class LiveFragment : Fragment
     private static readonly int ColorNightBorder = Color.Rgb(0x33, 0x38, 0x4C);
     private static readonly int ColorNightText = Color.Rgb(0xE8, 0xEA, 0xF2);
     private static readonly int ColorNightMuted = Color.Rgb(0x8E, 0x94, 0xA8);
-    private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
-    private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
-    private static readonly int ColorOnAir = Color.Rgb(0x22, 0xB0, 0x7D);
-    private static readonly int ColorOnAirSoft = Color.Rgb(0xED, 0xF9, 0xF3);
-    private static readonly int ColorWarn = Color.Rgb(0xD9, 0x82, 0x2B);
-    private static readonly int ColorWarnSoft = Color.Rgb(0xFD, 0xF4, 0xE7);
-    private static readonly int ColorDanger = Color.Rgb(0xD5, 0x48, 0x4D);
-    private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
-    private static readonly int ColorFaint = Color.Rgb(0x9A, 0xA1, 0xB2);
-    private static readonly int ColorSpeakerFallback = Color.Rgb(0x9A, 0xA1, 0xB2);
+    private static int ColorPrimary => AppColors.Primary();
+    private static int ColorPrimarySoft => AppColors.PrimarySoft();
+    private static int ColorOnAir => AppColors.OnAir();
+    private static int ColorOnAirSoft => AppColors.OnAirSoft();
+    private static int ColorWarn => AppColors.Warn();
+    private static int ColorWarnSoft => AppColors.WarnSoft();
+    private static int ColorDanger => AppColors.Danger();
+    private static int ColorMuted => AppColors.Muted();
+    private static int ColorFaint => AppColors.Faint();
+    private static int ColorSpeakerFallback => AppColors.Faint();
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
@@ -459,8 +459,8 @@ public sealed class LiveFragment : Fragment
 
         if (readyProjectRow != null)
         {
-            var bg = MakeRounded(Color.White, 12 * dp);
-            bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0xE3, 0xE6, 0xEE));
+            var bg = MakeRounded(AppColors.Surface(Context), 12 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), new Color(AppColors.Line(Context)));
             readyProjectRow.Background = bg;
         }
 
@@ -1712,9 +1712,10 @@ public sealed class LiveFragment : Fragment
         };
         input.SetMinLines(4);
         input.SetMaxLines(8);
-        input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        input.SetTextColor(new Color(AppColors.Ink(ctx)));
+        input.SetHintTextColor(new Color(AppColors.Faint(ctx)));
         input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
-        input.Background = MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
+        input.Background = MakeRounded(AppColors.SurfaceRaised(ctx), 10 * dp);
 
         void AppendTag(string prefix)
         {
@@ -1742,7 +1743,7 @@ public sealed class LiveFragment : Fragment
             chip.SetTypeface(null, TypefaceStyle.Bold);
             chip.SetTextColor(new Color(ColorPrimary));
             var chipBg = MakeRounded(ColorPrimarySoft, 12 * dp);
-            chipBg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0xD5, 0xDA, 0xFA));
+            chipBg.SetStroke((int)Math.Max(1, dp), new Color(AppColors.PrimaryBorder(ctx)));
             chip.Background = chipBg;
             chip.SetPadding((int)(10 * dp), (int)(5 * dp), (int)(10 * dp), (int)(5 * dp));
             chip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
@@ -1855,7 +1856,7 @@ public sealed class LiveFragment : Fragment
                 + " " + L.T("输入与已有发言人相同的名字会自动合并。"),
             TextSize = 12.5f,
         };
-        helper.SetTextColor(Color.ParseColor("#646B80"));
+        helper.SetTextColor(new Color(AppColors.Muted(ctx)));
         helper.SetLineSpacing(0f, 1.3f);
         helper.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
@@ -1872,7 +1873,7 @@ public sealed class LiveFragment : Fragment
             TextSize = 13f,
             Alpha = canEnroll ? 1f : 0.55f,
         };
-        rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        rememberCheck.SetTextColor(new Color(AppColors.Ink(ctx)));
         rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
             TopMargin = (int)(10 * dp),
@@ -1886,7 +1887,7 @@ public sealed class LiveFragment : Fragment
                 Text = L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹"),
                 TextSize = 11.5f,
             };
-            enrollHint.SetTextColor(Color.ParseColor("#9AA1B2"));
+            enrollHint.SetTextColor(new Color(AppColors.Faint(ctx)));
             enrollHint.SetLineSpacing(0f, 1.25f);
             enrollHint.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {

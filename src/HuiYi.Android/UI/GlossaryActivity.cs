@@ -55,16 +55,16 @@ public sealed class GlossaryActivity : AppCompatActivity
     private const int SearchDebounceMs = 100;
     private const int MaxImportBytes = 10 * 1024 * 1024;
 
-    private static readonly int ColorInk = Color.Rgb(0x1E, 0x22, 0x35);
-    private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
-    private static readonly int ColorFaint = Color.Rgb(0x9A, 0xA1, 0xB2);
-    private static readonly int ColorLine = Color.Rgb(0xE3, 0xE6, 0xEE);
-    private static readonly int ColorGround = Color.Rgb(0xF5, 0xF6, 0xFA);
-    private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
-    private static readonly int ColorPrimarySoft = Color.Rgb(0xEC, 0xEE, 0xFC);
-    private static readonly int ColorPrimaryStroke = Color.Rgb(0xD5, 0xDA, 0xFA);
-    private static readonly int ColorWarnSoft = Color.Rgb(0xFD, 0xF4, 0xE7);
-    private static readonly int ColorDanger = Color.Rgb(0xD5, 0x48, 0x4D);
+    private static int ColorInk => AppColors.Ink();
+    private static int ColorMuted => AppColors.Muted();
+    private static int ColorFaint => AppColors.Faint();
+    private static int ColorLine => AppColors.Line();
+    private static int ColorGround => AppColors.Ground();
+    private static int ColorPrimary => AppColors.Primary();
+    private static int ColorPrimarySoft => AppColors.PrimarySoft();
+    private static int ColorPrimaryStroke => AppColors.PrimaryBorder();
+    private static int ColorWarnSoft => AppColors.WarnSoft();
+    private static int ColorDanger => AppColors.Danger();
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
@@ -307,18 +307,7 @@ public sealed class GlossaryActivity : AppCompatActivity
         ViewCompat.RequestApplyInsets(root);
     }
 
-    private void ConfigureStatusBar()
-    {
-        if (Window == null) return;
-        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
-        {
-#pragma warning disable CA1422
-            Window.SetStatusBarColor(Color.White);
-#pragma warning restore CA1422
-        }
-        var controller = WindowCompat.GetInsetsController(Window, Window.DecorView);
-        if (controller != null) controller.AppearanceLightStatusBars = true;
-    }
+    private void ConfigureStatusBar() => AppColors.ApplyStatusBar(this);
 
     private void SetupRecycler()
     {
@@ -648,7 +637,7 @@ public sealed class GlossaryActivity : AppCompatActivity
         pill.SetMinHeight((int)(34 * dp));
         pill.SetPadding((int)(12 * dp), (int)(6 * dp), (int)(12 * dp), (int)(6 * dp));
 
-        var bg = LiveNotesViewBuilder.MakeRounded(selected ? ColorPrimarySoft : Color.White, 17 * dp);
+        var bg = LiveNotesViewBuilder.MakeRounded(selected ? ColorPrimarySoft : AppColors.Surface(this), 17 * dp);
         bg.SetStroke((int)Math.Max(1, dp), new Color(selected ? ColorPrimary : ColorLine));
         pill.Background = bg;
         pill.SetTextColor(new Color(selected ? ColorPrimary : ColorMuted));

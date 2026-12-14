@@ -58,13 +58,13 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private const string StateUserPickedTab = "detail_user_picked_tab";
     private const string StateSearchSwitched = "detail_search_switched";
 
-    private static readonly int ColorPrimary = Color.Rgb(0x4F, 0x5B, 0xD5);
-    private static readonly int ColorMuted = Color.Rgb(0x64, 0x6B, 0x80);
-    private static readonly int ColorLine = Color.Rgb(0xE3, 0xE6, 0xEE);
-    private static readonly int ColorGround = Color.Rgb(0xF5, 0xF6, 0xFA);
-    private static readonly int ColorTabTrack = Color.Rgb(0xE8, 0xEB, 0xF2);
-    private static readonly int ColorOnAir = Color.Rgb(0x22, 0xB0, 0x7D);
-    private static readonly int ColorSpeakerFallback = Color.Rgb(0x9A, 0xA1, 0xB2);
+    private static int ColorPrimary => AppColors.Primary();
+    private static int ColorMuted => AppColors.Muted();
+    private static int ColorLine => AppColors.Line();
+    private static int ColorGround => AppColors.Ground();
+    private static int ColorTabTrack => AppColors.TabTrack();
+    private static int ColorOnAir => AppColors.OnAir();
+    private static int ColorSpeakerFallback => AppColors.Faint();
 
     private AndroidAppModel Model => HuiYiApplication.CurrentModel;
 
@@ -312,18 +312,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         ViewCompat.RequestApplyInsets(root);
     }
 
-    private void ConfigureStatusBar()
-    {
-        if (Window == null) return;
-        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
-        {
-#pragma warning disable CA1422
-            Window.SetStatusBarColor(Color.White);
-#pragma warning restore CA1422
-        }
-        var controller = WindowCompat.GetInsetsController(Window, Window.DecorView);
-        if (controller != null) controller.AppearanceLightStatusBars = true;
-    }
+    private void ConfigureStatusBar() => AppColors.ApplyStatusBar(this);
 
     private void SetupRecycler()
     {
@@ -602,7 +591,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent),
         };
         primaryTv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-        primaryTv.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        primaryTv.SetTextColor(new Color(AppColors.Ink(this)));
         primaryTv.SetSingleLine(true);
         summaryPill.AddView(primaryTv);
 
@@ -631,7 +620,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                     LeftMargin = (int)(4 * dp),
                 },
             };
-            chevron.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            chevron.SetTextColor(new Color(AppColors.Faint(this)));
             summaryPill.AddView(chevron);
 
             summaryPill.Click += (_, _) =>
@@ -656,8 +645,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         modeChip.SetGravity(GravityFlags.CenterVertical);
         modeChip.SetMinimumHeight((int)(36 * dp));
         var isOverride = session.SpeakerDisplay != null;
-        var modeBg = LiveNotesViewBuilder.MakeRounded(isOverride ? Color.Rgb(0xEC, 0xEE, 0xFC) : ColorGround, 10 * dp);
-        modeBg.SetStroke((int)Math.Max(1, dp), new Color(isOverride ? Color.Rgb(0xC5, 0xCA, 0xF5) : ColorLine));
+        var modeBg = LiveNotesViewBuilder.MakeRounded(isOverride ? AppColors.PrimarySoft(this) : ColorGround, 10 * dp);
+        modeBg.SetStroke((int)Math.Max(1, dp), new Color(isOverride ? AppColors.PrimaryBorder(this) : ColorLine));
         modeChip.Background = modeBg;
         modeChip.SetPadding((int)(10 * dp), (int)(6 * dp), (int)(10 * dp), (int)(6 * dp));
         var modeText = new TextView(this)
@@ -749,7 +738,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Ellipsize = TextUtils.TruncateAt.End,
             };
             nameTv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-            nameTv.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+            nameTv.SetTextColor(new Color(AppColors.Ink(this)));
             nameTv.SetSingleLine(true);
             textCol.AddView(nameTv);
 
@@ -976,11 +965,11 @@ public sealed class SessionDetailActivity : AppCompatActivity
             Radius = 14 * dp,
             CardElevation = 0,
             StrokeWidth = (int)Math.Max(1, dp),
-            StrokeColor = Color.Rgb(0xE3, 0xE6, 0xEE),
+            StrokeColor = ColorLine,
             Clickable = true,
             Focusable = true,
         };
-        card.SetCardBackgroundColor(Color.White);
+        card.SetCardBackgroundColor(AppColors.Surface(this));
 
         var box = new LinearLayout(this)
         {
@@ -1015,7 +1004,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 : userNotes.Trim(),
             TextSize = 13.5f,
         };
-        body.SetTextColor(string.IsNullOrWhiteSpace(userNotes) ? Color.Rgb(0x9A, 0xA1, 0xB2) : Color.Rgb(0x1E, 0x22, 0x35));
+        body.SetTextColor(new Color(string.IsNullOrWhiteSpace(userNotes) ? AppColors.Faint(this) : AppColors.Ink(this)));
         body.SetPadding(0, (int)(6 * dp), 0, 0);
         box.AddView(body);
 
@@ -1037,9 +1026,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
             Radius = 14 * dp,
             CardElevation = 0,
             StrokeWidth = (int)Math.Max(1, dp),
-            StrokeColor = Color.Rgb(0xE3, 0xE6, 0xEE),
+            StrokeColor = ColorLine,
         };
-        card.SetCardBackgroundColor(Color.White);
+        card.SetCardBackgroundColor(AppColors.Surface(this));
 
         var box = new LinearLayout(this)
         {
@@ -1084,7 +1073,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Clickable = true,
                 Focusable = true,
             };
-            hint.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            hint.SetTextColor(new Color(AppColors.Faint(this)));
             hint.SetPadding(0, (int)(6 * dp), 0, 0);
             hint.Click += (_, _) => PickSnapshotImage();
             box.AddView(hint);
@@ -1267,7 +1256,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         };
         captionInput.SetMinLines(3);
         captionInput.SetMaxLines(7);
-        captionInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        captionInput.SetTextColor(new Color(AppColors.Ink(this)));
         captionInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
         captionInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
 
@@ -1283,7 +1272,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             aiBtn.SetMinHeight((int)(32 * dp));
             aiBtn.SetMinimumHeight((int)(32 * dp));
             aiBtn.CornerRadius = (int)(8 * dp);
-            aiBtn.BackgroundTintList = ColorStateList.ValueOf(Color.Rgb(0xEC, 0xEE, 0xFC));
+            aiBtn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.PrimarySoft(this)));
             aiBtn.SetTextColor(new Color(ColorPrimary));
             aiBtn.Click += async (_, _) =>
             {
@@ -1342,7 +1331,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             Text = L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。"),
             TextSize = 12.5f,
         };
-        hint.SetTextColor(Color.Rgb(0x64, 0x6B, 0x80));
+        hint.SetTextColor(new Color(ColorMuted));
         wrap.AddView(hint);
 
         var input = new EditText(this)
@@ -1358,9 +1347,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         };
         input.SetMinLines(4);
         input.SetMaxLines(8);
-        input.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        input.SetTextColor(new Color(AppColors.Ink(this)));
         input.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
-        input.Background = LiveNotesViewBuilder.MakeRounded(Color.Rgb(0xF5, 0xF6, 0xFA), 10 * dp);
+        input.Background = LiveNotesViewBuilder.MakeRounded(AppColors.SurfaceRaised(this), 10 * dp);
         wrap.AddView(input);
 
         activeDialog?.Dismiss();
@@ -1640,14 +1629,14 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (knows)
         {
             btn.SetTextColor(new Color(ColorOnAir));
-            btn.StrokeColor = ColorStateList.ValueOf(Color.Rgb(0xC6, 0xEB, 0xDC));
-            btn.BackgroundTintList = ColorStateList.ValueOf(Color.Rgb(0xED, 0xF9, 0xF3));
+            btn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.IsNight(this) ? Color.Rgb(0x25, 0x66, 0x51) : Color.Rgb(0xC6, 0xEB, 0xDC)));
+            btn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.OnAirSoft(this)));
         }
         else
         {
             btn.SetTextColor(new Color(ColorPrimary));
-            btn.StrokeColor = ColorStateList.ValueOf(Color.Rgb(0xD5, 0xDA, 0xFA));
-            btn.BackgroundTintList = ColorStateList.ValueOf(Color.White);
+            btn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.PrimaryBorder(this)));
+            btn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.Surface(this)));
             btn.Click += (_, _) =>
             {
                 if (LearnForMeeting(term.Name, term.Heard, term.Note))
@@ -1752,12 +1741,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
         var dp = Resources!.DisplayMetrics!.Density;
         if (tabNotes != null)
         {
-            tabNotes.Background = showNotes ? LiveNotesViewBuilder.MakeRounded(Color.White, 8 * dp) : null;
+            tabNotes.Background = showNotes ? LiveNotesViewBuilder.MakeRounded(AppColors.Surface(this), 8 * dp) : null;
             tabNotes.SetTextColor(new Color(showNotes ? ColorPrimary : ColorMuted));
         }
         if (tabLines != null)
         {
-            tabLines.Background = !showNotes ? LiveNotesViewBuilder.MakeRounded(Color.White, 8 * dp) : null;
+            tabLines.Background = !showNotes ? LiveNotesViewBuilder.MakeRounded(AppColors.Surface(this), 8 * dp) : null;
             tabLines.SetTextColor(new Color(!showNotes ? ColorPrimary : ColorMuted));
         }
         if (notesScroll != null) notesScroll.Visibility = showNotes ? ViewStates.Visible : ViewStates.Gone;
@@ -2131,7 +2120,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             TextSize = 13f,
             Alpha = canEnroll ? 1f : 0.55f,
         };
-        rememberCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        rememberCheck.SetTextColor(new Color(AppColors.Ink(this)));
         rememberCheck.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
             TopMargin = (int)(10 * dp),
@@ -2145,7 +2134,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 Text = L.T("历史会议未保存声纹特征，新版录制的会议可一键记住声纹"),
                 TextSize = 11.5f,
             };
-            enrollHint.SetTextColor(Color.Rgb(0x9A, 0xA1, 0xB2));
+            enrollHint.SetTextColor(new Color(AppColors.Faint(this)));
             enrollHint.SetLineSpacing(0f, 1.25f);
             enrollHint.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
@@ -2489,7 +2478,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             Checked = true,
             TextSize = 12.5f,
         };
-        templateCheck.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        templateCheck.SetTextColor(new Color(AppColors.Ink(this)));
         body.AddView(templateCheck);
 
         var contentLabel = new TextView(this) { Text = L.T("补录文本"), TextSize = 12f };
@@ -2596,7 +2585,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         srcInput.SetSingleLine(false);
         srcInput.SetMinLines(3);
         srcInput.SetMaxLines(7);
-        srcInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+        srcInput.SetTextColor(new Color(AppColors.Ink(this)));
         srcInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
         srcInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
         body.AddView(srcInput);
@@ -2630,7 +2619,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             dstInput.SetSingleLine(false);
             dstInput.SetMinLines(2);
             dstInput.SetMaxLines(6);
-            dstInput.SetTextColor(Color.Rgb(0x1E, 0x22, 0x35));
+            dstInput.SetTextColor(new Color(AppColors.Ink(this)));
             dstInput.SetPadding((int)(12 * dp), (int)(10 * dp), (int)(12 * dp), (int)(10 * dp));
             dstInput.Background = LiveNotesViewBuilder.MakeRounded(ColorGround, 10 * dp);
             body.AddView(dstInput);
@@ -3075,7 +3064,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 playBtn.ContentDescription = L.T("点击从此句原声回听");
                 editBtn.ContentDescription = L.T("编辑逐字稿");
                 starBtn.Text = item.Starred ? "★" : "☆";
-                starBtn.SetTextColor(item.Starred ? Color.Rgb(0xD9, 0x82, 0x2B) : Color.Rgb(0x9A, 0xA1, 0xB2));
+                starBtn.SetTextColor(new Color(item.Starred ? AppColors.Warn() : AppColors.Faint()));
 
                 srcText.SetTranscriptText(item.Src, item.Fixes, query, activeSrcOrdinal);
                 var hasFixes = !string.IsNullOrEmpty(srcText.FixesSummary);
