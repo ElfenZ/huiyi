@@ -87,6 +87,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private TextView? titleText;
     private TextView? metaText;
     private MaterialButton? askBtn;
+    private MaterialButton? glossaryBtn;
     private MaterialButton? exportBtn;
     private View? speakerScroll;
     private LinearLayout? speakerRow;
@@ -243,6 +244,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         titleText = FindViewById<TextView>(Resource.Id.detailTitleText);
         metaText = FindViewById<TextView>(Resource.Id.detailMetaText);
         askBtn = FindViewById<MaterialButton>(Resource.Id.detailAskBtn);
+        glossaryBtn = FindViewById<MaterialButton>(Resource.Id.detailGlossaryBtn);
         exportBtn = FindViewById<MaterialButton>(Resource.Id.detailExportBtn);
         speakerScroll = FindViewById<View>(Resource.Id.detailSpeakerScroll);
         speakerRow = FindViewById<LinearLayout>(Resource.Id.detailSpeakerRow);
@@ -341,6 +343,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (backBtn != null) backBtn.Click += (_, _) => Finish();
         if (titleContainer != null) titleContainer.Click += (_, _) => ShowRenameTitleDialog();
         if (askBtn != null) askBtn.Click += (_, _) => StartActivity(AskMeetingActivity.CreateIntent(this, sessionId));
+        if (glossaryBtn != null) glossaryBtn.Click += (_, _) => StartActivity(GlossaryActivity.CreateIntent(this, Model.Store.GroupOf(sessionId)));
         if (exportBtn != null) exportBtn.Click += (_, _) => ShowExportMenu();
         if (templatePicker != null) templatePicker.Click += (_, _) => ShowTemplatePicker();
         if (generateBtn != null) generateBtn.Click += (_, _) => OnGenerateNotesClicked();
@@ -457,6 +460,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
     {
         if (backBtn != null) backBtn.ContentDescription = L.T("返回");
         if (askBtn != null) askBtn.Text = L.T("AI 追问");
+        if (glossaryBtn != null) glossaryBtn.Text = L.T("词库");
         if (exportBtn != null) exportBtn.Text = L.T("导出 ▾");
         if (templatePrefix != null) templatePrefix.Text = L.T("模板");
         if (tabNotes != null) tabNotes.Text = L.T("纪要");
@@ -920,6 +924,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             : "";
         var key = string.Join("|",
             session.Id,
+            Model.Store.GroupOf(session.Id) ?? "",
             L.Language,
             Model.Ai.HasKey,
             Model.Ai.Usable,
@@ -1610,9 +1615,10 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private View? CreateTermLearnButton(NoteTerm term)
     {
         if (string.IsNullOrWhiteSpace(term.Name)) return null;
+        if (!Model.Store.TryGroupOf(sessionId, out var project)) return null;
 
         var dp = Resources!.DisplayMetrics!.Density;
-        var knows = Model.Glossary.Knows(term.Name, term.Heard);
+        var knows = Model.Glossary.KnowsIn(project, term.Name, term.Heard);
         var btn = new MaterialButton(this)
         {
             Text = knows ? L.T("✓ 已在词库") : L.T("＋ 加入词库"),
@@ -1644,12 +1650,25 @@ public sealed class SessionDetailActivity : AppCompatActivity
             btn.BackgroundTintList = ColorStateList.ValueOf(Color.White);
             btn.Click += (_, _) =>
             {
-                Model.Glossary.Learn(term.Name, term.Heard, term.Note);
-                ShowToast(L.F("「{0}」已加入词库", term.Name));
+                if (LearnForMeeting(term.Name, term.Heard, term.Note))
+                    ShowToast(L.F("「{0}」已加入词库", term.Name));
             };
         }
 
         return btn;
+    }
+
+    private bool LearnForMeeting(string text, IEnumerable<string> misheard, string note = "")
+    {
+        if (!Model.Store.TryGroupOf(sessionId, out var project))
+        {
+            ShowToast(L.T("会议已不存在。"));
+            return false;
+        }
+        var result = Model.Glossary.LearnIn(project, text, misheard, note);
+        if (result == GlossaryWriteResult.Saved) return true;
+        ShowToast(GlossaryScopeUi.Error(result));
+        return false;
     }
 
     private void RenderLines(Session session)
@@ -2769,12 +2788,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
                 if (heard.Length == 0 || heard == right)
                 {
-                    Model.Glossary.Learn(right, []);
-                    ShowToast(L.F("「{0}」已加入词库", right));
+                    if (LearnForMeeting(right, []))
+                        ShowToast(L.F("「{0}」已加入词库", right));
                     return;
                 }
 
-                Model.Glossary.Learn(right, [heard]);
+                if (!LearnForMeeting(right, [heard])) return;
                 var changed = replaceCheck.Checked ? Model.CorrectMeeting(sessionId, heard, right) : 0;
                 ShowToast(changed > 0
                     ? L.F("已加入词库，这场会议改正了 {0} 处", changed)

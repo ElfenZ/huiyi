@@ -1018,7 +1018,7 @@ public sealed class SettingsFragment : Fragment
     }
 
     /// As on the desktop: auto, the free translators, then each AI service added in settings as
-    /// "{Name} · {Model}" (`ai:<id>`), so translation can use a model other than the default one.
+    /// "{Name} · {Model}" (`ai:&lt;id&gt;`), so translation can use a model other than the default one.
     /// The old plain "ai" choice shows as the default service it stood for.
     private void ShowTranslatorPicker()
     {

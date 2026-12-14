@@ -34,6 +34,7 @@ namespace HuiYi.App.UI;
 public sealed class LiveFragment : Fragment
 {
     private const string StateShowNotes = "live_show_notes";
+    private const string StateSelectedProject = "live_selected_project";
     private const string PermPrefsName = "huiyi_permission_state";
     private const string KeyAskedRecordAudio = "asked_record_audio";
     private const string KeyAskedPostNotifications = "asked_post_notifications";
@@ -62,6 +63,8 @@ public sealed class LiveFragment : Fragment
     private ActivityResultLauncher? permissionLauncher;
     private ActivityResultLauncher? snapshotPickerLauncher;
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
+    private AndroidX.AppCompat.App.AlertDialog? endMeetingDialog;
+    private object? endMeetingRun;
 
     // Ready state views
     private View? readyView;
@@ -107,6 +110,9 @@ public sealed class LiveFragment : Fragment
     private TextView? readyRecentTitle;
     private TextView? readyRecentMeta;
     private string? recentSessionId;
+    private LinearLayout? readyProjectRow;
+    private TextView? readyProjectLabel;
+    private Spinner? readyProjectSpinner;
     private MaterialButton? readyStartBtn;
     private MaterialButton? readyFaceToFaceBtn;
     private TextView? readyPrivacyHint;
@@ -159,6 +165,10 @@ public sealed class LiveFragment : Fragment
     private bool autoFollow = true;
     private int linesScrollState = RecyclerView.ScrollStateIdle;
     private MeetingEndWatch.Pending? pendingEnd;
+    private string? selectedProjectId;
+    private List<(string? Id, string Label)> projectOptions = [];
+    private string? projectOptionsKey;
+    private bool updatingProjectSpinner;
 
     public override void OnCreate(Bundle? savedInstanceState)
     {
@@ -166,6 +176,7 @@ public sealed class LiveFragment : Fragment
         if (savedInstanceState != null)
         {
             showNotes = savedInstanceState.GetBoolean(StateShowNotes, false);
+            selectedProjectId = savedInstanceState.GetString(StateSelectedProject, null);
         }
 
         permissionLauncher = RegisterForActivityResult(
@@ -245,11 +256,14 @@ public sealed class LiveFragment : Fragment
     {
         base.OnSaveInstanceState(outState);
         outState.PutBoolean(StateShowNotes, showNotes);
+        if (!string.IsNullOrEmpty(selectedProjectId))
+            outState.PutString(StateSelectedProject, selectedProjectId);
     }
 
     public override void OnDestroyView()
     {
         StopTickAndPulse();
+        DismissEndMeetingDialog();
         activeDialog?.Dismiss();
         activeDialog = null;
 
@@ -296,6 +310,10 @@ public sealed class LiveFragment : Fragment
         readyRecentTitle = null;
         readyRecentMeta = null;
         recentSessionId = null;
+        readyProjectRow = null;
+        readyProjectLabel = null;
+        readyProjectSpinner = null;
+        projectOptionsKey = null;
         readyStartBtn = null;
         readyFaceToFaceBtn = null;
         readyPrivacyHint = null;
@@ -391,6 +409,9 @@ public sealed class LiveFragment : Fragment
         readyRecentLabel = root.FindViewById<TextView>(Resource.Id.readyRecentLabel);
         readyRecentTitle = root.FindViewById<TextView>(Resource.Id.readyRecentTitle);
         readyRecentMeta = root.FindViewById<TextView>(Resource.Id.readyRecentMeta);
+        readyProjectRow = root.FindViewById<LinearLayout>(Resource.Id.readyProjectRow);
+        readyProjectLabel = root.FindViewById<TextView>(Resource.Id.readyProjectLabel);
+        readyProjectSpinner = root.FindViewById<Spinner>(Resource.Id.readyProjectSpinner);
         readyStartBtn = root.FindViewById<MaterialButton>(Resource.Id.readyStartBtn);
         readyFaceToFaceBtn = root.FindViewById<MaterialButton>(Resource.Id.readyFaceToFaceBtn);
         readyPrivacyHint = root.FindViewById<TextView>(Resource.Id.readyPrivacyHint);
@@ -435,6 +456,13 @@ public sealed class LiveFragment : Fragment
     private void StyleDrawables()
     {
         var dp = Resources.DisplayMetrics!.Density;
+
+        if (readyProjectRow != null)
+        {
+            var bg = MakeRounded(Color.White, 12 * dp);
+            bg.SetStroke((int)Math.Max(1, dp), Color.Rgb(0xE3, 0xE6, 0xEE));
+            readyProjectRow.Background = bg;
+        }
 
         if (liveOnAirPill != null)
         {
@@ -569,6 +597,16 @@ public sealed class LiveFragment : Fragment
                 StartActivity(SessionDetailActivity.CreateIntent(RequireContext(), recentSessionId));
             };
 
+        if (readyProjectSpinner != null)
+        {
+            readyProjectSpinner.ItemSelected += (_, args) =>
+            {
+                if (updatingProjectSpinner) return;
+                var pos = args.Position;
+                selectedProjectId = pos >= 0 && pos < projectOptions.Count ? projectOptions[pos].Id : null;
+            };
+        }
+
         if (readyStartBtn != null)
             readyStartBtn.Click += (_, _) => OnStartClicked();
         if (readyFaceToFaceBtn != null)
@@ -590,7 +628,7 @@ public sealed class LiveFragment : Fragment
             livePauseBtn.Click += (_, _) => Model.TogglePaused();
 
         if (liveStopBtn != null)
-            liveStopBtn.Click += (_, _) => Model.StopMeeting(RequireContext());
+            liveStopBtn.Click += (_, _) => RequestEndMeeting();
 
         if (liveMicBtn != null)
             liveMicBtn.Click += (_, _) => Model.ToggleMicMuted();
@@ -613,7 +651,7 @@ public sealed class LiveFragment : Fragment
             };
 
         if (liveEndNowBtn != null)
-            liveEndNowBtn.Click += (_, _) => Model.StopMeeting(RequireContext());
+            liveEndNowBtn.Click += (_, _) => RequestEndMeeting();
 
         if (liveTabLines != null)
             liveTabLines.Click += (_, _) => SelectSubTab(notes: false);
@@ -665,6 +703,7 @@ public sealed class LiveFragment : Fragment
 
     private void OnModelStateChanged() => Model.Ui(() =>
     {
+        DismissEndMeetingDialogIfStale();
         if (!isStarted) return;
         if (Model.IsListening || !MeetingForegroundService.IsBusy)
         {
@@ -784,11 +823,19 @@ public sealed class LiveFragment : Fragment
 
     private void SyncAll()
     {
+        DismissEndMeetingDialogIfStale();
         if (!IsAdded || View == null) return;
 
         var listening = Model.IsListening;
-        if (listening) startingMeeting = false;
-        else if (!MeetingForegroundService.IsBusy) startingMeeting = false;
+        if (listening)
+        {
+            startingMeeting = false;
+            selectedProjectId = null;
+        }
+        else if (!MeetingForegroundService.IsBusy)
+        {
+            startingMeeting = false;
+        }
 
         if (readyView != null) readyView.Visibility = listening ? ViewStates.Gone : ViewStates.Visible;
         if (activeView != null) activeView.Visibility = listening ? ViewStates.Visible : ViewStates.Gone;
@@ -930,6 +977,8 @@ public sealed class LiveFragment : Fragment
             if (readyRecentMeta != null) readyRecentMeta.Text = FormatRecentMeta(latest);
         }
 
+        RefreshReadyProjectPicker();
+
         if (readyStartBtn != null)
         {
             readyStartBtn.Enabled = !startingMeeting;
@@ -942,6 +991,108 @@ public sealed class LiveFragment : Fragment
         }
         if (readyPrivacyHint != null)
             readyPrivacyHint.Text = L.T("本机离线识别 · 录音仅存本机");
+    }
+
+    private void RefreshReadyProjectPicker()
+    {
+        if (readyProjectRow == null || readyProjectSpinner == null || Context == null) return;
+        var groups = Model.Store.Groups;
+        var visible = !Model.IsListening && groups.Count > 0;
+        readyProjectRow.Visibility = visible ? ViewStates.Visible : ViewStates.Gone;
+        if (readyProjectLabel != null) readyProjectLabel.Text = L.T("本次会议分组");
+        if (!visible)
+        {
+            if (groups.Count == 0) selectedProjectId = null;
+            return;
+        }
+
+        if (selectedProjectId != null && groups.All(g => g.Id != selectedProjectId))
+            selectedProjectId = null;
+
+        var nextOptions = new List<(string? Id, string Label)>(groups.Count + 1)
+        {
+            (null, L.T("未分组")),
+        };
+        foreach (var g in groups)
+            nextOptions.Add((g.Id, g.Name));
+
+        var key = L.Language + "|" + string.Join("|", nextOptions.Select(o => $"{o.Id ?? ""}:{o.Label}"));
+        if (key != projectOptionsKey)
+        {
+            projectOptionsKey = key;
+            projectOptions = nextOptions;
+            var adapter = new ArrayAdapter<string>(
+                Context,
+                Android.Resource.Layout.SimpleSpinnerItem,
+                nextOptions.Select(o => o.Label).ToList());
+            adapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);
+            updatingProjectSpinner = true;
+            readyProjectSpinner.Adapter = adapter;
+            updatingProjectSpinner = false;
+        }
+
+        var targetIndex = 0;
+        if (selectedProjectId != null)
+        {
+            var found = projectOptions.FindIndex(o => o.Id == selectedProjectId);
+            if (found >= 0) targetIndex = found;
+        }
+        if (readyProjectSpinner.SelectedItemPosition != targetIndex)
+        {
+            updatingProjectSpinner = true;
+            readyProjectSpinner.SetSelection(targetIndex, false);
+            updatingProjectSpinner = false;
+        }
+        readyProjectSpinner.Enabled = !startingMeeting;
+    }
+
+    private void RequestEndMeeting()
+    {
+        if (!IsAdded || Context == null) return;
+        var run = Model.ListeningRun;
+        if (run == null) return;
+        if (endMeetingDialog is { IsShowing: true } && ReferenceEquals(endMeetingRun, run))
+            return;
+        DismissEndMeetingDialog();
+
+        var dialog = new MaterialAlertDialogBuilder(RequireContext())
+            .SetTitle(L.T("结束当前会议？"))!
+            .SetMessage(L.T("确认后将停止收听并保存本场记录。"))!
+            .SetPositiveButton(L.T("继续记录"), (_, _) => { })!
+            .SetNegativeButton(L.T("结束会议"), (_, _) =>
+            {
+                if (IsAdded && Context != null)
+                    Model.StopMeeting(RequireContext(), run);
+            })!
+            .Create()!;
+
+        dialog.DismissEvent += (_, _) =>
+        {
+            if (ReferenceEquals(endMeetingDialog, dialog))
+            {
+                endMeetingDialog = null;
+                endMeetingRun = null;
+            }
+        };
+
+        endMeetingRun = run;
+        endMeetingDialog = dialog;
+        dialog.Show();
+        dialog.GetButton((int)DialogButtonType.Negative)?.SetTextColor(new Color(ColorDanger));
+    }
+
+    private void DismissEndMeetingDialogIfStale()
+    {
+        if (endMeetingDialog != null && !ReferenceEquals(endMeetingRun, Model.ListeningRun))
+            DismissEndMeetingDialog();
+    }
+
+    private void DismissEndMeetingDialog()
+    {
+        var dlg = endMeetingDialog;
+        endMeetingDialog = null;
+        endMeetingRun = null;
+        try { dlg?.Dismiss(); } catch { }
     }
 
     private static string ShortAsrName(AsrModel model) => model switch
@@ -1136,7 +1287,7 @@ public sealed class LiveFragment : Fragment
 
         try
         {
-            await Model.StartMeeting(RequireContext());
+            await Model.StartMeeting(RequireContext(), project: selectedProjectId);
             ScheduleStartWatchdog();
         }
         catch (Exception e)
