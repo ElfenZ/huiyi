@@ -328,7 +328,7 @@ public static partial class Snapshot
         SyncCheck(model.TrySetRealtimeChoice(local), "cannot change the default while Groq loads");
         model.FeedFile = wavFile;
         SyncCheck(await model.StartListening() && model.EffectiveRealtimeChoice == local, "start did not wait for the new default");
-        model.StopListening(model.LiveSessionId!);
+        model.StopListening(model.ListeningRun!);
         if (model.Meeting != null) await model.Meeting.WaitPostProcessAsync();
         model.FeedFile = null;
         var frozen = model.CaptureMediaRecognitionRoute(local);

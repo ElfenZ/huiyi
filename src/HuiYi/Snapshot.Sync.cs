@@ -231,7 +231,8 @@ public static partial class Snapshot
             await Until(() => model.Store.Get(session)!.Lines.Count >= 2, "resumed voice was not stored as a separate transcript line");
             SyncCheck(!meeting.IsPaused && meeting.SessionId == session && archive == null, "resume changed the meeting or prematurely archived it");
             var confirmed = false;
-            var confirm = Dialog.EndMeeting(() => confirmed = meeting.TryStop(session));
+            var run = meeting.ListeningRun!;
+            var confirm = Dialog.EndMeeting(() => confirmed = meeting.TryStop(run));
             Save(confirm, folder, "pause-confirm-end", keepOpen: true);
             SyncCheck(meeting.SessionId == session && !confirmed, "opening confirmation stopped the meeting");
             PressDialogButton(confirm, L.T("结束会议"));

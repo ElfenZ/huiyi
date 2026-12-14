@@ -103,9 +103,9 @@ public partial class MainWindow : Window
     public void Refresh()
     {
         AppName.Text = Brand.Name;
-        var sessionId = ListenBtn.SessionId = model.LiveSessionId;
-        UiText.Set(ListenBtn, "Content", () => sessionId != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
-        ListenBtn.Style = (Style)FindResource(sessionId != null ? "OnAirBtn" : "PrimaryBtn");
+        var run = ListenBtn.ListeningRun = model.ListeningRun;
+        UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
+        ListenBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
         RefreshListeningProject();
         LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
@@ -707,7 +707,7 @@ public partial class MainWindow : Window
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (ListenBtn.SessionId is { } sessionId) app.RequestEndMeeting(sessionId);
+        if (ListenBtn.ListeningRun is { } run) app.RequestEndMeeting(run);
         else
         {
             var project = ListenProjectBox.SelectedValue as string;

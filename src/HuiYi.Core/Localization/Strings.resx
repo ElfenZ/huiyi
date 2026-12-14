@@ -6043,4 +6043,10 @@
   <data name="5 档 · 很快 (1.30x)" xml:space="preserve">
     <value>5 档 · 很快 (1.30x)</value>
   </data>
+  <data name="结束当前会议？" xml:space="preserve">
+    <value>结束当前会议？</value>
+  </data>
+  <data name="确认后将停止收听并保存本场记录。" xml:space="preserve">
+    <value>确认后将停止收听并保存本场记录。</value>
+  </data>
 </root>

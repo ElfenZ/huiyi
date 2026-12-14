@@ -96,6 +96,7 @@ public sealed partial class AppModel
     public bool IsListening => Meeting?.IsListening == true;
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
+    internal object? ListeningRun => Meeting?.ListeningRun;
     public AsrModel ActiveAsrModel => AppSettings.AsrChoiceLocalModel(EffectiveRealtimeChoice) ?? AsrModels.Parse(Settings.AsrModel);
     public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice) && Models.IsVadReady;
 
@@ -529,9 +530,9 @@ public sealed partial class AppModel
     public string? ListenMicId() =>
         Settings.ListenMicId is { } chosen && DefaultDevices.Active(chosen) ? chosen : Routing.MyMicId();
 
-    public void StopListening(string expectedSessionId)
+    internal void StopListening(object expectedRun)
     {
-        if (Meeting?.TryStop(expectedSessionId) != true) return;
+        if (Meeting?.TryStop(expectedRun) != true) return;
         StateChanged?.Invoke();
         Sync.RequestAutoSync(4000);
     }

@@ -56,7 +56,7 @@ public sealed partial class AppModel : ICliApp
     {
         lock (transcribeGate)
         {
-            if (LiveSessionId is { } live) StopListening(live);
+            if (ListeningRun is { } run) StopListening(run);
             else cancelMeetingStart?.Cancel();
         }
         return Task.CompletedTask;

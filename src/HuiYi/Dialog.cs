@@ -50,6 +50,7 @@ public sealed class Dialog : Window
     private Dialog(string title, string message, string confirm, bool danger, string? alternate = null,
         bool safeDefault = false, Action? onConfirmed = null, bool meetingDeletion = false)
     {
+        var safeDefault = onConfirmed != null;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;

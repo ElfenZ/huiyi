@@ -126,7 +126,7 @@ public partial class SetupWindow : Window
     private async void Try_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (TryBtn.SessionId is { } sessionId) app.RequestEndMeeting(sessionId);
+        if (TryBtn.ListeningRun is { } run) app.RequestEndMeeting(run);
         else await app.StartListening();
     }
 
@@ -135,12 +135,12 @@ public partial class SetupWindow : Window
 
     private void RenderTry(bool ready)
     {
-        var previous = TryBtn.SessionId;
-        var sessionId = TryBtn.SessionId = model.LiveSessionId;
-        TryBtn.IsEnabled = sessionId != null || ready;
-        UiText.Set(TryBtn, "Content", () => sessionId != null ? L.T("停止收听") : L.T("开始收听"));
-        TryBtn.Style = (Style)FindResource(sessionId != null ? "OnAirBtn" : "PrimaryBtn");
-        if (sessionId != null && previous != sessionId)
+        var previous = TryBtn.ListeningRun;
+        var run = TryBtn.ListeningRun = model.ListeningRun;
+        TryBtn.IsEnabled = run != null || ready;
+        UiText.Set(TryBtn, "Content", () => run != null ? L.T("停止收听") : L.T("开始收听"));
+        TryBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
+        if (run != null && previous != run)
             UiText.Set(TryDst, "Text", () => L.T("收听中…现在播放一段视频"));
     }
 

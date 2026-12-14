@@ -78,6 +78,8 @@ public sealed class MeetingController
     public string? SessionId { get; private set; }
     public SessionGroupBinding? LiveProject { get; private set; }
     public sealed record SessionGroupBinding(string SessionId, string? Project);
+    /// A resumed meeting keeps its stored ID but gets a new listening run.
+    public object? ListeningRun { get; private set; }
     public bool IsListening => SessionId != null;
     public bool IsPaused { get; private set; }
     /// Active meeting duration in seconds, excluding any paused intervals.
@@ -263,6 +265,7 @@ public sealed class MeetingController
                 LiveProject = new(s.Id, boundProject);
                 SessionId = lastStartedSessionId = s.Id;
                 refineLine = refinement;
+                ListeningRun = new object();
                 startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
                 timeOffsetSeconds = offsetSec;
                 priorDurationSeconds = priorSec;
@@ -287,26 +290,26 @@ public sealed class MeetingController
             notes.Begin(s.Id);
             listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null);
             var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
-            endTimer = new Timer(_ => TickEnd(watch, s.Id), null, 5000, 5000);
+            var run = ListeningRun!;
+            endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
             Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
         }
         StateChanged?.Invoke();
         return true;
     }
 
-    public void Stop(DateTime? at = null) => StopCore(at, expectedSessionId: null);
+    public void Stop(DateTime? at = null) => StopCore(at, expectedRun: null);
 
-    /// Stops only the meeting that the caller acted on, even if another thread stopped it first.
-    public bool TryStop(string expectedSessionId) => StopCore(at: null, expectedSessionId);
+    /// A delayed confirmation can only stop the run for which it was opened.
+    public bool TryStop(object expectedRun) => StopCore(at: null, expectedRun);
 
-    private bool StopCore(DateTime? at, string? expectedSessionId)
+    private bool StopCore(DateTime? at, object? expectedRun)
     {
         string? savedSessionId = null;
         string stoppingId;
         lock (lifecycleGate)
         {
-            if (SessionId == null || (expectedSessionId != null && SessionId != expectedSessionId)) return false;
-
+            if (!IsListening || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stoppingId = SessionId;
 
             // Keep WaitPostProcessAsync() / IsRedoing active before clearing SessionId so callers
@@ -337,6 +340,7 @@ public sealed class MeetingController
                     SessionId = null;
                     refineLine = null;
                     LiveProject = null;
+                    ListeningRun = null;
                     IsPaused = false;
                     pausedSinceUtc = null;
                     totalPausedDuration = TimeSpan.Zero;
@@ -654,7 +658,7 @@ public sealed class MeetingController
         EndPending?.Invoke(null);
     }
 
-    private void TickEnd(MeetingEndWatch w, string id)
+    private void TickEnd(MeetingEndWatch w, string id, object run)
     {
         if (w != endWatch || id != SessionId || IsPaused) return;
         w.Settings = EndConfig();
@@ -663,7 +667,7 @@ public sealed class MeetingController
         var reason = w.Tick(DateTime.Now, (ActiveMeetingApps ?? DefaultMeetingApps)(), said);
         if (reason != null)
         {
-            if (StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, id))
+            if (StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, run))
                 Log.Debug($"meeting: ended by itself ({reason.GetType().Name})");
             return;
         }

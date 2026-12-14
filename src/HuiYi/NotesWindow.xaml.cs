@@ -270,6 +270,7 @@ public partial class NotesWindow : Window
             EndBanner.Visibility = Visibility.Collapsed;
             TabLines.IsChecked = true;
         }
+        listeningRun = model.ListeningRun;
         StopBtn.Visibility = Visibility.Visible;
         ModeBtn.Visibility = Visibility.Visible;
         RenderPauseState();
@@ -559,7 +560,9 @@ public partial class NotesWindow : Window
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void Stop_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RequestEndMeeting(sessionId);
+    private object? listeningRun;
+
+    private void Stop_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).RequestEndMeeting(listeningRun);
 
     private void Hide_Click(object sender, RoutedEventArgs e)
     {
