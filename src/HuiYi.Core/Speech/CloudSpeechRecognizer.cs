@@ -41,7 +41,13 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     public Recognized Recognize(float[] samples, CancellationToken token) => Recognize(samples, token, null);
 
     /// Decodes a clip within its request budget, using the scoped vocabulary and optional local fallback.
-    public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    public Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
+        Recognize(samples, token, vocabulary, allowFallback: true);
+
+    internal Recognized RecognizeRemoteOnly(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
+        Recognize(samples, token, vocabulary, allowFallback: false);
+
+    private Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary, bool allowFallback)
     {
         token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested || samples.Length < Recognizer.SampleRate / 10 ||
@@ -86,7 +92,17 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             }
         }
         token.ThrowIfCancellationRequested();
-        if (stopping.IsCancellationRequested) return new("", "");
+        if (stopping.IsCancellationRequested || !allowFallback) return new("", "");
+        if (fallback is IDeferredSpeechFallback deferred)
+        {
+            var result = deferred.TryRecognize(samples, token, vocabulary);
+            token.ThrowIfCancellationRequested();
+            if (stopping.IsCancellationRequested) return new("", "");
+            // Report a load failure even if an earlier clip successfully fell back (or vice versa).
+            var flag = result != null ? 1 : 2;
+            if ((Interlocked.Or(ref warned, flag) & flag) == 0) failed?.Invoke(result != null);
+            return result ?? new("", "");
+        }
         if (Interlocked.Exchange(ref warned, 1) == 0) failed?.Invoke(fallback != null);
         return fallback?.Recognize(samples, token, vocabulary) ?? new("", "");
     }

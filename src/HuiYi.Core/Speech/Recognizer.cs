@@ -46,7 +46,7 @@ public sealed class Recognizer : ISpeechRecognizer
     public bool Matches(AsrModel model, string? language) => Model == model &&
         (AsrModels.IsQwen(model) || StringComparer.OrdinalIgnoreCase.Equals(forcedLanguage, NormalizeLanguage(language)));
 
-    private static string? NormalizeLanguage(string? language) => string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+    internal static string? NormalizeLanguage(string? language) => string.IsNullOrWhiteSpace(language) || language.Equals("auto", StringComparison.OrdinalIgnoreCase)
         ? null : language.Trim();
     public SpeechCapabilities Capabilities => CapabilitiesFor(Model);
     internal static SpeechCapabilities CapabilitiesFor(AsrModel model) => AsrModels.IsQwen(model)

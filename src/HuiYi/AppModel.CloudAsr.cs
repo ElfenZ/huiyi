@@ -24,9 +24,28 @@ public sealed partial class AppModel
         _ => L.T("本机识别"),
     };
 
-    private Recognizer LoadLocal(AsrModel model, string? language) =>
-        new(Models, threads: AppSettings.ClampAsrThreads(Settings.AsrThreads), model: model,
-            language: AsrModels.IsQwen(model) ? null : language);
+    private Recognizer LoadLocal(AsrModel model, string? language, int? threads = null)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var recognizer = new Recognizer(Models, threads: threads ?? AppSettings.ClampAsrThreads(Settings.AsrThreads),
+            model: model, language: AsrModels.IsQwen(model) ? null : language);
+        Log.Debug($"asr: local {AsrModels.IdOf(model)} loaded in {watch.ElapsedMilliseconds} ms");
+        return recognizer;
+    }
+
+    private OnDemandLocalAsr DeferLocal(AsrModel model, string? language)
+    {
+        var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
+        return new(model, language, () => LoadLocal(model, language, threads), tryWhenIdle: release =>
+        {
+            lock (transcribeGate)
+            {
+                if (startingMeeting != null || AsrBusy) return false;
+                release();
+                return true;
+            }
+        });
+    }
 
     private string? ProjectFor(string id) => Meeting?.LiveProject is { } live && live.SessionId == id
         ? live.Project : Store.GroupOf(id);
@@ -138,41 +157,14 @@ public sealed partial class AppModel
         return new(AsrBackends.OpenAi, slot?.Language ?? "auto", slot?.Model ?? "", slot?.Address ?? "") { PresetId = presetId };
     }
 
-    private (ISpeechRecognizer Active, Recognizer? Local) LoadRecognizer(AsrModel asrModel, string? asrLang, CloudAsrRoute? route)
-    {
-        if (route == null)
-        {
-            var local = LoadLocal(asrModel, asrLang);
-            return (local, local);
-        }
-
-        // Live also uses its fallback for echo and default local rechecks.
-        var fallback = LoadLocalAsrFallback(asrModel, asrLang);
-        return (LoadCloudRecognizer(route, route.AutoFallback ? fallback : null, LiveCloudFailed), fallback);
-    }
-
-    private AsrModel? FindLocalAsrFallback(AsrModel preferred) => AsrModels.All.Select(m => m.Model)
-        .Where(m => !AsrModels.IsQwen(m)).Prepend(preferred).Distinct()
-        .Where(Models.IsAsrReady).Select(model => (AsrModel?)model).FirstOrDefault();
-
-    private Recognizer? LoadLocalAsrFallback(AsrModel preferred, string? language) => FindLocalAsrFallback(preferred) is { } model
-        ? TryLoadLocalAsrFallback(model, model == preferred ? language : null) : null;
-
-    private Recognizer? TryLoadLocalAsrFallback(AsrModel model, string? language)
-    {
-        try { return LoadLocal(model, language); }
-        catch (Exception e)
-        {
-            Log.Debug($"asr: local fallback load failed ({e.GetType().Name})");
-            return null;
-        }
-    }
+    private AsrModel? FindLocalAsrFallback(AsrModel preferred) =>
+        OnDemandLocalAsr.FindAvailable(preferred, Models.IsAsrReady);
 
     private void LiveCloudFailed(bool hasFallback) => Ui(() => Toast?.Invoke(hasFallback
         ? L.T("云识别暂不可用，已改用本机识别这一句。")
         : L.T("云识别暂不可用，且没有可用的本机模型。请检查设置或网络。")));
 
-    internal CloudSpeechRecognizer LoadCloudRecognizer(CloudAsrRoute route, Recognizer? fallback = null, Action<bool>? failed = null)
+    internal CloudSpeechRecognizer LoadCloudRecognizer(CloudAsrRoute route, ISpeechRecognizer? fallback = null, Action<bool>? failed = null)
     {
         var key = route.ConfirmedKey?.Invoke() ?? "";
         return route.Backend switch
@@ -348,12 +340,12 @@ public sealed partial class AppModel
         return true;
     }
 
-    /// Prepares and saves the new live engine before publishing it, retaining any keys still referenced by another route.
+    /// Prepares the new live route without loading native ASR weights, then saves it before publication.
     internal async Task<bool> ApplyWindowsAsr(CloudAsrRoute? route, string? typedKey, CancellationToken token)
     {
         lock (transcribeGate)
         {
-            if (AsrBusy || loading != null) return false;
+            if (shuttingDown || AsrBusy || loading != null) return false;
             applyingWindowsAsr = true;
         }
         AsrEngines? candidate = null;
@@ -368,6 +360,7 @@ public sealed partial class AppModel
             if (route != null || Models.IsReady(ActiveAsrModel))
                 candidate = await Task.Run(() => PrepareEngines(route), token);
             token.ThrowIfCancellationRequested();
+            if (shuttingDown) return false;
             if (!string.IsNullOrEmpty(typedKey) && route != null)
             {
                 newId = $"asr-{route.Backend}-{Guid.NewGuid():N}";

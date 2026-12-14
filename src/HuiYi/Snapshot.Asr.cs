@@ -332,7 +332,7 @@ public static partial class Snapshot
         if (model.Meeting != null) await model.Meeting.WaitPostProcessAsync();
         model.FeedFile = null;
         var frozen = model.CaptureMediaRecognitionRoute(local);
-        SyncCheck(model.Recognizer is Recognizer rec && rec.Matches(frozen.LocalModel, frozen.LocalLanguage)
+        SyncCheck(model.Recognizer is OnDemandLocalAsr rec && rec.Matches(frozen.LocalModel, frozen.LocalLanguage)
             && !rec.Matches(frozen.LocalModel, "ja"), "local reuse ignores the captured language");
         model.Settings.AsrRealtimeChoice = model.Settings.AsrTranscribeChoice = groq;
         var fallback = frozen with { Cloud = model.CaptureMediaRecognitionRoute(custom).Cloud, ImportFallbackModel = frozen.LocalModel };

@@ -6,7 +6,6 @@ namespace HuiYi.App;
 public sealed partial class AppModel
 {
     private string? loadedRealtimeChoice, loadingRealtimeChoice;
-    private AsrModel? loadedLocalModel;
     private CloudAsrRoute? loadedCloudAsrRoute;
     private bool refreshRealtime;
 
@@ -103,7 +102,7 @@ public sealed partial class AppModel
 
     private void RefreshRealtimeWhenIdle()
     {
-        if (loadedRealtimeChoice == RealtimeChoice && !refreshRealtime) return;
+        if (shuttingDown || loadedRealtimeChoice == RealtimeChoice && !refreshRealtime) return;
         if (AsrBusy || loadingRealtimeChoice != null || loading is { IsCompleted: false })
         {
             // A model change that does nothing must leave a trace; said once per reason, not per state change.
@@ -128,6 +127,7 @@ public sealed partial class AppModel
             bool owner;
             lock (transcribeGate)
             {
+                if (shuttingDown) return false;
                 choice = requested ?? RealtimeChoice;
                 if (loading is { } pending)
                 {
@@ -179,6 +179,11 @@ public sealed partial class AppModel
             var candidate = await Task.Run(() => PrepareEngines(route, choice));
             lock (transcribeGate)
             {
+                if (shuttingDown)
+                {
+                    candidate.Dispose();
+                    return;
+                }
                 UnloadEngines();
                 InstallEngines(candidate);
             }

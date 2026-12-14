@@ -37,7 +37,7 @@ public sealed partial class AppModel
     {
         lock (transcribeGate) return !reservedImportModels.ContainsKey(model) && !applyingWindowsAsr && loading is not { IsCompleted: false }
         && loadingRealtimeChoice == null && Volatile.Read(ref transcribing) == 0 && Meeting?.IsRedoing != true
-        && model != loadedLocalModel && model != AppSettings.AsrChoiceLocalModel(RealtimeChoice)
+        && asrEngines?.HoldsModel(model) != true && model != AppSettings.AsrChoiceLocalModel(RealtimeChoice)
         && model != AppSettings.AsrChoiceLocalModel(TranscribeChoice);
     }
 
@@ -110,23 +110,23 @@ public sealed partial class AppModel
         CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null)
     {
         var fallbackTarget = archived ? null : route.ImportFallbackModel;
-        Recognizer? reusable;
+        OnDemandLocalAsr? reusable;
         bool separate;
         lock (transcribeGate)
         {
             reusable = null;
-            if (!archived && route.Cloud == null && Recognizer is Recognizer local &&
+            if (!archived && route.Cloud == null && Recognizer is OnDemandLocalAsr local &&
                 local.Matches(route.LocalModel, route.LocalLanguage)) reusable = local;
             separate = (route.Cloud == null && reusable == null) || fallbackTarget != null;
-            if (applyingWindowsAsr || loading != null || transcribing != 0 || separate && LiveAsrBusy)
+            if (shuttingDown || applyingWindowsAsr || loading != null || transcribing != 0 || separate && LiveAsrBusy)
                 throw new InvalidOperationException(L.T("请在会议、同声传译和其他转录结束后重试。"));
             transcribing = 1;
             separateTranscriber = separate;
         }
         var vocabulary = route.Vocabulary!;
-        StateChanged?.Invoke();
         try
         {
+            StateChanged?.Invoke();
             if (!Models.IsVadReady || route.Cloud == null && !Models.IsAsrReady(route.LocalModel))
                 throw new InvalidOperationException(L.T("请先完成识别模型下载"));
             return await Task.Run(async () =>
@@ -145,7 +145,9 @@ public sealed partial class AppModel
                 }
                 else if (route.Cloud is { } cloud)
                 {
-                    decoder = LoadCloudRecognizer(cloud, LoadFallback(), failed: hasFallback =>
+                    var deferredFallback = fallbackTarget is { } model
+                        ? DeferLocal(model, model == route.LocalModel ? route.LocalLanguage : null) : null;
+                    decoder = LoadCloudRecognizer(cloud, deferredFallback, failed: hasFallback =>
                     {
                         if (hasFallback) LiveCloudFailed(true);
                         else throw new InvalidOperationException(L.T("云识别失败，请检查设置或网络。"));
@@ -171,12 +173,14 @@ public sealed partial class AppModel
     }
 
     private MeetingRedo.Plan? RedoMeeting(string id, Func<double, double, float[]> slice, IReadOnlyList<TranscriptLine> lines,
-        Voiceprints prints, Recognizer? liveLocal, Action<int, int> step)
+        Voiceprints prints, OnDemandLocalAsr? primaryLocal, OnDemandLocalAsr? echoLocal, Action<int, int> step)
     {
         var vocabulary = Vocabulary(GlossaryFor(id));
-        var target = Settings.LocalRedoModel(liveLocal?.Model);
-        if (liveLocal is { } current && current.Model == target)
-            return MeetingRedo.Run(slice, lines, prints.Embed, samples => current.Recognize(samples, CancellationToken.None, vocabulary), step);
+        var reusable = primaryLocal ?? echoLocal;
+        var target = Settings.LocalRedoModel(reusable?.Model);
+        if (reusable is { } local && local.Model == target)
+            return MeetingRedo.Run(slice, lines, prints.Embed,
+                samples => local.TryRecognize(samples, CancellationToken.None, vocabulary) ?? new("", ""), step);
         if (!Models.IsAsrReady(target)) return MeetingRedo.Run(slice, lines, prints.Embed, recognize: null, step);
 
         Recognizer? owned = null;

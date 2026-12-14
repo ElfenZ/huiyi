@@ -88,8 +88,7 @@ public sealed partial class AppModel
 
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
-    private ListenEngine? listenEngine;
-    private Recognizer? echoOnlyRecognizer;
+    private AsrEngines? asrEngines;
     private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
@@ -187,11 +186,21 @@ public sealed partial class AppModel
         else ui.BeginInvoke(a);
     }
 
-    /// Loads the active speech recognizer and builds the engines that need it.
-    private sealed record AsrEngines(ISpeechRecognizer Recognizer, Recognizer? EchoOnly,
-        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, AsrModel? HeldModel, CloudAsrRoute? Route) : IDisposable
+    private sealed record AsrEngines(ISpeechRecognizer Recognizer, OnDemandLocalAsr? Fallback, OnDemandLocalAsr? EchoLocal,
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, CloudAsrRoute? Route) : IDisposable
     {
-        public void Dispose() { Listen.Dispose(); Recognizer.Dispose(); EchoOnly?.Dispose(); }
+        internal bool HoldsModel(AsrModel model) => (Recognizer as OnDemandLocalAsr)?.Model == model ||
+            Fallback?.Model == model || EchoLocal?.Model == model;
+
+        public void Dispose()
+        {
+            try { Listen.Dispose(); }
+            finally
+            {
+                try { Recognizer.Dispose(); } // The remote recognizer owns its failure fallback.
+                finally { if (!ReferenceEquals(EchoLocal, Fallback)) EchoLocal?.Dispose(); }
+            }
+        }
     }
 
     private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
@@ -201,7 +210,23 @@ public sealed partial class AppModel
         var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
         var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
         var language = route == null ? asrLang : route.Language;
-        var (rec, local) = LoadRecognizer(asrModel, asrLang, route);
+        ISpeechRecognizer rec;
+        ISpeechRecognizer? echo = null;
+        OnDemandLocalAsr? primaryLocal = null, fallback = null, echoLocal = null;
+        if (route == null)
+        {
+            rec = primaryLocal = DeferLocal(asrModel, asrLang);
+        }
+        else
+        {
+            // Echo and the local review can use the same weights as failover, but none load until a decode needs them.
+            if (FindLocalAsrFallback(asrModel) is { } target)
+                echoLocal = DeferLocal(target, target == asrModel ? asrLang : null);
+            fallback = route.AutoFallback ? echoLocal : null;
+            var cloud = LoadCloudRecognizer(route, fallback, LiveCloudFailed);
+            rec = cloud;
+            echo = new WindowsEchoAsr(cloud, echoLocal);
+        }
         // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
         // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
         // and pace live drafts by model speed (backlog guard skips drafts if behind).
@@ -211,7 +236,7 @@ public sealed partial class AppModel
             AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
             _ => (TimeSpan?)null,
         };
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f, echoRecognizer: local);
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f, echoRecognizer: echo);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -246,7 +271,7 @@ public sealed partial class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
-            ? RedoMeeting(id, slice, lines, vp, local, step) : null;
+            ? RedoMeeting(id, slice, lines, vp, primaryLocal, echoLocal, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckMeetingLine = CheckLine;
         meeting.VocabularyContext = GlossaryFor;
@@ -260,16 +285,14 @@ public sealed partial class AppModel
         speak.StateChanged += () => Ui(() => { SpeakChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        return new(rec, route is { AutoFallback: false } ? local : null, listen, meeting, speak, choice, local?.Model, route);
+        return new(rec, fallback, echoLocal, listen, meeting, speak, choice, route);
     }
 
     private void InstallEngines(AsrEngines engines)
     {
         loadedRealtimeChoice = engines.Choice;
         loadedCloudAsrRoute = engines.Route is { } route ? route with { ConfirmedKey = null } : null;
-        loadedLocalModel = engines.HeldModel;
-        listenEngine = engines.Listen;
-        echoOnlyRecognizer = engines.EchoOnly;
+        asrEngines = engines;
         Recognizer = engines.Recognizer;
         Meeting = engines.Meeting;
         Speak = engines.Speak;
@@ -277,26 +300,22 @@ public sealed partial class AppModel
 
     private void UnloadEngines()
     {
-        var oldRec = Recognizer;
-        var oldListen = listenEngine;
+        var old = asrEngines;
         var oldPrints = voiceprints;
-        var oldEcho = echoOnlyRecognizer;
         loadedRealtimeChoice = null;
         loadedCloudAsrRoute = null;
-        loadedLocalModel = null;
-        echoOnlyRecognizer = null;
+        asrEngines = null;
         Recognizer = null;
-        listenEngine = null;
         voiceprints = null;
         Meeting = null;
         Speak = null;
-        try { oldListen?.Dispose(); } catch { }
-        try { oldRec?.Dispose(); } catch { }
-        try { oldPrints?.Dispose(); } catch { }
-        try { oldEcho?.Dispose(); } catch { }
+        try { old?.Dispose(); }
+        catch (Exception e) { Log.Debug($"asr: engine release failed ({e.GetType().Name})"); }
+        try { oldPrints?.Dispose(); }
+        catch (Exception e) { Log.Debug($"asr: voiceprint release failed ({e.GetType().Name})"); }
     }
 
-    /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
+    /// Switches the active ASR model (and/or Whisper hint); the new weights load on first use.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
         if (AsrBusy) return false;
@@ -321,7 +340,7 @@ public sealed partial class AppModel
         return true;
     }
 
-    /// Makes sure the engines exist: false when the models still need downloading.
+    /// Prepares the live route without loading native ASR weights.
     public Task<bool> EnsureEngines() => applyingWindowsAsr ? Task.FromResult(false)
         : (IsListening || AsrBusy) && Meeting != null ? Task.FromResult(true)
         : EnsureRealtimeEngines();
@@ -334,7 +353,7 @@ public sealed partial class AppModel
 
     private TaskCompletionSource<bool>? startingMeeting;
     private CancellationTokenSource? cancelMeetingStart;
-    private bool shuttingDown;
+    private volatile bool shuttingDown;
     private volatile bool openingMeetingCapture;
 
     public Task<bool> StartListening(string? project = null, string? choice = null,
@@ -889,7 +908,13 @@ public sealed partial class AppModel
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
+        Speak?.CancelRecording();
         if (IsListening) Meeting!.Stop();
+        lock (transcribeGate)
+        {
+            // Busy workers still own these engines; process exit or the idle timer will release them.
+            if (!AsrBusy) UnloadEngines();
+        }
         Store.Flush();
     }
 }

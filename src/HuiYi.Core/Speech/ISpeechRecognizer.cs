@@ -18,6 +18,12 @@ public interface ISpeechRecognizer : IDisposable
     Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) => Recognize(samples, token);
 }
 
+// Null means the local fallback could not be loaded; an empty recognition is still a valid result.
+internal interface IDeferredSpeechFallback : ISpeechRecognizer
+{
+    Recognized? TryRecognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary);
+}
+
 /// Vocabulary for this decode, independent of which other tasks share the model.
 public sealed record SpeechVocabulary(IReadOnlyList<GlossaryTerm> Terms,
     Func<string, (string Text, IReadOnlyList<TermFix> Fixes)> Fix, string? TranslationTarget = null)
