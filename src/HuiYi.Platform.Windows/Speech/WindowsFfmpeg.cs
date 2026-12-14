@@ -87,6 +87,7 @@ internal sealed class WindowsFfmpeg(string cache, HttpClient http, WindowsFfmpeg
             await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             await using var output = File.Create(destination);
             long total = 0;
+            var lastReported = -1.0;
             while (true)
             {
                 int count;
@@ -100,7 +101,12 @@ internal sealed class WindowsFfmpeg(string cache, HttpClient http, WindowsFfmpeg
                 total += count;
                 if (total > package.Size) throw new MediaImportException(MediaFailure.FfmpegIntegrity);
                 await output.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
-                progress?.Report(total / (double)package.Size);
+                var ratio = total / (double)package.Size;
+                if (progress != null && (ratio - lastReported >= 0.005 || total == package.Size))
+                {
+                    lastReported = ratio;
+                    progress.Report(ratio);
+                }
             }
             if (total != package.Size) throw new MediaImportException(MediaFailure.FfmpegIntegrity);
         }
@@ -189,6 +195,7 @@ internal sealed class WindowsFfmpeg(string cache, HttpClient http, WindowsFfmpeg
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) { }
+            catch (Win32Exception) { }
             await process.WaitForExitAsync().ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             throw new MediaImportException(MediaFailure.FfmpegExtractionTimeout);

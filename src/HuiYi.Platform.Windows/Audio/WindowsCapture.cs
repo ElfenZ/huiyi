@@ -216,7 +216,7 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
             {
                 Failed?.Invoke(e.Message);
             }
-        }, token);
+        });
     }
 
     private T Decode<T>(Func<T> action)

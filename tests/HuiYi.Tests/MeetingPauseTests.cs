@@ -5,6 +5,7 @@ using Xunit;
 
 namespace HuiYi.Tests;
 
+[Collection("AI key store")]
 public sealed class MeetingPauseTests
 {
     private sealed class PushAudioSource : IAudioSource
@@ -82,7 +83,7 @@ public sealed class MeetingPauseTests
         finally
         {
             Paths.Local = previousLocal;
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
         }
     }
 

@@ -265,16 +265,18 @@ public partial class GlossaryWindow : Window
     private bool Save()
     {
         var term = FromFields();
-        if (!IsNew && editProject != project) return Move(term, editProject);
+        var sourceExists = project == null || model.Store.HasGroup(project);
+        if (!IsNew && editProject != project && sourceExists) return Move(term, editProject);
         var newScope = editProject != project;
-        var result = model.Glossary.SaveIn(editProject, term, IsNew ? null : current);
+        if (!sourceExists && newScope) term.Id = Guid.NewGuid().ToString("N")[..10];
+        var result = model.Glossary.SaveIn(editProject, term, IsNew || !sourceExists ? null : current);
         if (result != GlossaryWriteResult.Saved)
         {
             SavedText.Text = GlossaryScopeUi.Error(result);
             return false;
         }
         project = editProject;
-        var saved = ScopeTerms.First(t => t.Id == term.Id);
+        var saved = ScopeTerms.FirstOrDefault(t => t.Id == term.Id) ?? term;
         if (newScope) ShowInDestination(saved);
         else current = saved;
         exists = true;
@@ -325,7 +327,8 @@ public partial class GlossaryWindow : Window
             return false;
         }
         project = destination;
-        ShowInDestination(ScopeTerms.First(term => term.Id == targetId));
+        var moved = ScopeTerms.FirstOrDefault(term => term.Id == targetId) ?? draft;
+        ShowInDestination(moved);
         SavedText.Text = L.F("已保存到{0}", GlossaryScopeUi.ScopeName(model.Store, project));
         return true;
     }

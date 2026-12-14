@@ -48,6 +48,11 @@ public static class WindowsMediaImport
                 throw new MediaImportException(MediaFailure.NativeDecodeInterrupted);
             }
             catch (InvalidOperationException) when (native.DecoderFailed && allowFallback && File.Exists(path)) { }
+            catch (InvalidOperationException) when (native.DecoderFailed && !native.AudioSubmitted && estimate <= 0)
+            {
+                token.ThrowIfCancellationRequested();
+                throw new MediaImportException(MediaFailure.NoAudioTrack);
+            }
         }
 
         token.ThrowIfCancellationRequested();
@@ -69,7 +74,7 @@ public static class WindowsMediaImport
             stages?.Report(FfmpegImportStage.Recognizing);
             return await RecognizeSource(fallback, waveDuration).ConfigureAwait(false);
         }
-        finally { temp.Delete(recursive: true); }
+        finally { try { temp.Delete(recursive: true); } catch { } }
 
         async Task<Session> RecognizeSource(FileSource source, double seconds, bool allowUnknownDuration = false)
         {

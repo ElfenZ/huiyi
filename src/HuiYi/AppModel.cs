@@ -417,7 +417,18 @@ public sealed partial class AppModel
                 muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
                 mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
-        Meeting!.Start(source, resumeSessionId, project);
+        try
+        {
+            Meeting!.Start(source, resumeSessionId, project);
+        }
+        catch (Exception e)
+        {
+            source.Dispose();
+            micSwitch = null;
+            Log.Debug($"listen: start failed ({e.GetType().Name})");
+            Toast?.Invoke(L.T("会议或分组已变更，请重新选择。"));
+            return false;
+        }
         StateChanged?.Invoke();
         return true;
     }
