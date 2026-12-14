@@ -36,19 +36,50 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 
     public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
+    protected override Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary) =>
+        Transact(samples, token, glossary, null);
+
+    private protected override Task<Recognized> RequestArchiveAsync(float[] samples, CancellationToken token,
+        SpeechVocabulary? vocabulary, Action<string> stage) => Transact(samples, token, vocabulary, stage);
+
+    private async Task<Recognized> Transact(float[] samples, CancellationToken token, SpeechVocabulary? glossary,
+        Action<string>? stage)
     {
+        stage?.Invoke("connect");
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
             throw new CloudRequestException("missing_configuration", retryable: false);
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
-        await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false);
+        socket.Options.CollectHttpResponseDetails = stage != null;
+        try { await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false); }
+        catch (WebSocketException) when (stage != null && (int)socket.HttpStatusCode is >= 300 and <= 599)
+        {
+            var status = (int)socket.HttpStatusCode;
+            throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status));
+        }
         var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms, glossary.TranslationTarget)));
-        var reading = ReadFinal(socket, token);
+        stage?.Invoke("send");
+        var reading = ReadFinal(socket, archive: stage != null, token);
         var sending = SendAudio(socket, config, samples, token);
-        try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }
-        catch when (reading.Exception?.InnerException is CloudRequestException error) { throw error; }
-        return await reading.ConfigureAwait(false);
+        try
+        {
+            // A successful sender still needs the finished response. A failed side must not wait
+            // for the other side to time out; the socket supports one concurrent read and write.
+            var first = await Task.WhenAny(sending, reading).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            await sending.ConfigureAwait(false);
+            stage?.Invoke("wait_finished");
+            return await reading.ConfigureAwait(false);
+        }
+        catch
+        {
+            var rejected = reading.Exception?.InnerException as CloudRequestException;
+            socket.Abort();
+            try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }
+            catch { /* Observe both tasks; report the initial fault or already-received service error. */ }
+            if (rejected != null) throw rejected;
+            throw;
+        }
     }
 
     private static async Task SendAudio(ClientWebSocket socket, byte[] config, float[] samples, CancellationToken token)
@@ -66,7 +97,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         await socket.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, true, token).ConfigureAwait(false);
     }
 
-    private static async Task<Recognized> ReadFinal(ClientWebSocket socket, CancellationToken token)
+    private static async Task<Recognized> ReadFinal(ClientWebSocket socket, bool archive, CancellationToken token)
     {
         var buffer = new byte[4096];
         using var message = new MemoryStream();
@@ -90,7 +121,17 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             var response = JsonSerializer.Deserialize<Response>(message.GetBuffer().AsSpan(0, (int)message.Length))
                 ?? throw new CloudRequestException("invalid_response");
             if (response.ErrorCode is { } status)
-                throw new CloudRequestException(ErrorKind(response.ErrorType), status, CloudRequestException.TransientStatus(status));
+            {
+                var kind = ErrorKind(response.ErrorType);
+                if (!archive) throw new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status));
+                throw kind switch
+                {
+                    "insufficient_balance" => new CloudRequestException(kind, status, false, CloudQuotaFailure.Exhausted),
+                    "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached" =>
+                        new CloudRequestException(kind, status, true, CloudQuotaFailure.Throttled),
+                    _ => new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status)),
+                };
+            }
             foreach (var word in response.Tokens ?? [])
             {
                 if (!word.IsFinal || word.Text is null or "<end>" or "<fin>" || word.TranslationStatus == "translation") continue;

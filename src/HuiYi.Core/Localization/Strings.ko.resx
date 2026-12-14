@@ -6046,4 +6046,18 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="本次会议分组" xml:space="preserve"><value>이번 회의 그룹</value></data>
   <data name="请先确认合并。" xml:space="preserve"><value>먼저 병합을 확인하세요.</value></data>
   <data name="会议已不存在。" xml:space="preserve"><value>이 회의는 더 이상 존재하지 않습니다.</value></data>
+  <data name="无法播放本机录音。" xml:space="preserve">
+    <value>로컬 녹음을 재생할 수 없습니다.</value>
+  </data>
+  <data name="这句话超出本地录音范围，无法回听。" xml:space="preserve">
+    <value>이 문장은 로컬 녹음 범위를 벗어나 재생할 수 없습니다.</value>
+  </data>
+  <data name="仅重试失败部分" xml:space="preserve"><value>실패한 구간만 재시도</value></data>
+  <data name="采用有缺失的新稿" xml:space="preserve"><value>누락이 있는 초안 적용</value></data>
+  <data name="正在切分录音…" xml:space="preserve"><value>녹음을 구간으로 나누는 중…</value></data>
+  <data name="已处理 {0}/{1} 段，失败 {2} 段。" xml:space="preserve"><value>{0}/{1}개 구간 처리 완료, {2}개 실패.</value></data>
+  <data name="有 {0} 段识别失败。请点“仅重试失败部分”。" xml:space="preserve"><value>{0}개 구간을 전사하지 못했습니다. ‘실패한 구간만 재시도’를 선택하세요.</value></data>
+  <data name="已取消重试，原稿未更改。可以继续重试剩余部分。" xml:space="preserve"><value>재시도를 취소했습니다. 기존 녹취록은 변경되지 않았습니다. 남은 구간만 다시 시도할 수 있습니다.</value></data>
+  <data name="{0}–{1} 识别失败" xml:space="preserve"><value>{0}–{1} 전사 실패</value></data>
+  <data name="有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。" xml:space="preserve"><value>전사에 실패한 {0}개 구간은 초안에 포함되지 않습니다. 이 초안으로 현재 녹취록을 바꾸시겠습니까? 이전 녹취록은 보관되며 회의록은 자동으로 업데이트되지 않습니다.</value></data>
 </root>

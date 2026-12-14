@@ -26,6 +26,7 @@ public static partial class Snapshot
         if (demo)
         {
             await VerifyMeetingMergeUi(model, folder);
+            await VerifyNotesStayWithMeeting(model, folder);
             VerifyMeetingMultiSelection(model, folder);
             VerifyVoiceRename(Path.Combine(folder, "voice-rename-acceptance"));
             VerifyVoiceHistory(Path.Combine(folder, "voice-history-acceptance"));

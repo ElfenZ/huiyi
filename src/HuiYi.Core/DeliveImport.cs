@@ -30,6 +30,7 @@ public sealed class DeliveImportResult
 
 public static partial class DeliveImport
 {
+    internal const string SessionIdPrefix = "delive-";
     public delegate TimeSpan EncodeAudio(string input, string output, CancellationToken token);
 
     /// With no store, only inventories the source; with no encoder, imports text only.
@@ -161,7 +162,7 @@ public static partial class DeliveImport
         if (start == null) return null;
         var session = new Session
         {
-            Id = "delive-" + input.Id,
+            Id = SessionIdPrefix + input.Id,
             StartedAt = start.Value,
             Title = Nonblank(input.Title) ?? Session.DefaultTitle(start.Value),
             Renamed = Nonblank(input.Title) != null,

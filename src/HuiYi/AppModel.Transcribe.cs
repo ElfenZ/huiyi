@@ -1,5 +1,6 @@
 using HuiYi.Localization;
 using HuiYi.Speech;
+using System.IO;
 
 namespace HuiYi.App;
 
@@ -157,6 +158,48 @@ public sealed partial class AppModel
                 using var owned = decoder;
                 return await WindowsMediaImport.Recognize(path, reusable ?? owned!, Models,
                     Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary, extractor);
+            }, token);
+        }
+        finally { EndTranscribing(); }
+    }
+
+    internal async Task<(ArchiveTranscription Work, Session Draft)> TranscribeArchiveCloud(
+        MediaRecognitionRoute route, string path, ArchiveTranscription? retry,
+        IProgress<double> preparing, IProgress<ArchiveTranscriptProgress> progress, CancellationToken token)
+    {
+        lock (transcribeGate)
+        {
+            if (shuttingDown || applyingWindowsAsr || loading != null || transcribing != 0)
+                throw new InvalidOperationException(L.T("请在会议、同声传译和其他转录结束后重试。"));
+            transcribing = 1;
+        }
+        var distinguishVoices = Settings.SpeakerVoices && Models.IsSpeakerReady;
+        try
+        {
+            StateChanged?.Invoke();
+            if (retry == null && !Models.IsVadReady)
+                throw new InvalidOperationException(L.T("请先完成识别模型下载"));
+            return await Task.Run(async () =>
+            {
+                using var decoder = LoadCloudRecognizer(route.Cloud!);
+                var work = retry;
+                try
+                {
+                    if (work == null)
+                    {
+                        using var media = await new WindowsMediaAudioExtractor().OpenAsync(path, null, token).ConfigureAwait(false);
+                        work = await MediaImport.PrepareArchive(Path.GetFileNameWithoutExtension(path), media.DurationSeconds,
+                            media.Source, decoder, Models, ArchiveAsrConcurrency(), preparing, token).ConfigureAwait(false);
+                    }
+                    var draft = await work.RunAsync(decoder, route.Vocabulary, Models, distinguishVoices,
+                        retryFailed: retry != null, progress, token).ConfigureAwait(false);
+                    return (work, draft);
+                }
+                catch
+                {
+                    if (retry == null) work?.Dispose();
+                    throw;
+                }
             }, token);
         }
         finally { EndTranscribing(); }

@@ -9,6 +9,66 @@ namespace HuiYi.App;
 
 public static partial class Snapshot
 {
+    private static async Task VerifyNotesStayWithMeeting(AppModel model, string folder)
+    {
+        const string previousNotes = "Previous meeting draft";
+        const string currentNotes = "New meeting draft";
+        var store = model.Store;
+        var start = DateTime.UtcNow.AddMinutes(-10);
+        var previous = store.Import(new Session { Title = "Previous meeting", StartedAt = start,
+            EndedAt = start.AddMinutes(1), Lines = [new() { Src = "Fixture" }] });
+        var group = store.CreateGroup("Notes switching check");
+        var main = new MainWindow(model);
+        string? liveId = null;
+        long searchMs;
+        try
+        {
+            Prepare(main);
+            var previousRow = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(g => g.Children)
+                .Single(r => r.Id == previous);
+            main.PopulateTreeMenu(new ContextMenu(), previousRow);
+            main.ShowTab(notes: true);
+            FocusManager.SetFocusedElement(main, main.UserNotesBox);
+            SyncCheck(main.UserNotesBox.IsFocused, "The previous meeting's notes did not get focus.");
+            main.UserNotesBox.Text = previousNotes;
+
+            // Begin on a worker as a listen started elsewhere would. The normal store event and
+            // throttled list refresh, not a manual selection event, open the new session.
+            liveId = await Task.Run(() =>
+            {
+                var meeting = store.Begin(group.Id);
+                store.SetUserNotes(meeting.Id, currentNotes);
+                return meeting.Id;
+            });
+            bool LiveIsSelected() => main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(g => g.Children)
+                .Any(r => r.Id == liveId && r.IsSelected);
+            for (var i = 0; i < 30 && !LiveIsSelected(); i++) await Task.Delay(100);
+            SyncCheck(LiveIsSelected(), "The background recording was not auto-selected.");
+            SyncCheck(main.UserNotesBox.Text == currentNotes, "The new meeting displayed the previous meeting's draft.");
+            FocusManager.SetFocusedElement(main, main.SearchBox);
+            SyncCheck(!main.UserNotesBox.IsFocused, "The notes box did not lose focus.");
+            SyncCheck(store.Get(previous)?.UserNotes == previousNotes && store.Get(liveId)?.UserNotes == currentNotes,
+                "Losing focus after a new recording changed which meeting owned the notes.");
+            var search = System.Diagnostics.Stopwatch.StartNew();
+            main.SearchBox.Text = "Fixture";
+            for (var i = 0; i < 30 && LiveIsSelected(); i++) await Task.Delay(100);
+            SyncCheck(!LiveIsSelected() && main.TitleBox.Text == "Previous meeting", "Full-text search did not return the previous meeting.");
+            searchMs = search.ElapsedMilliseconds;
+        }
+        finally
+        {
+            main.Close();
+            if (liveId != null) store.End(); // The empty live fixture is discarded by End().
+            store.Delete(previous);
+            store.DeleteGroup(group.Id);
+        }
+        SyncCheck(store.Get(previous) == null && store.Get(liveId!) == null && !store.HasGroup(group.Id),
+            "The meeting-switch check left data in the demo library.");
+        File.WriteAllText(Path.Combine(folder, "notes-meeting-switch-verification.txt"),
+            "PASS: focused notes editing, background recording selection, loss of focus, and separate note ownership. " +
+            $"Demo full-text search updated the list in {searchMs} ms (including debounce).");
+    }
+
     private static void VerifyMeetingMultiSelection(AppModel model, string folder)
     {
         var store = model.Store;

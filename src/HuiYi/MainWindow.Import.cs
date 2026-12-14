@@ -13,8 +13,8 @@ public partial class MainWindow
         SearchBox.Clear();
         archiveScope = 0;
         ActiveScope.IsChecked = true;
-        foreach (var group in treeGroups) if (group.Id == "") group.IsExpanded = true;
         RefreshList();
         ShowDetail(id, keepTab: false);
+        RevealMeetingRow(id);
     }
 }

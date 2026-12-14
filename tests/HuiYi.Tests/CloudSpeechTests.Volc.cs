@@ -60,25 +60,31 @@ public sealed partial class CloudSpeechTests
     {
         using var listener = Listen(out var endpoint);
         var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handled = Task.Run(async () =>
+        var handled = HandleRequest();
+        var fallback = new Local();
+        // Status tests should reach the provider response even under parallel test load. Only the
+        // timeout case holds the response open and uses a shorter request budget.
+        using var recognizer = new VolcSpeechRecognizer(endpoint, "fixture", null, null, fallback, null,
+            timeoutFirst ? TimeSpan.FromSeconds(3) : null);
+        Recognized result;
+        try { result = await Task.Run(() => recognizer.Recognize(Clip)).WaitAsync(TimeSpan.FromSeconds(15)); }
+        finally { timedOut.TrySetResult(); }
+        await handled.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(text, result.Text);
+        Assert.Equal(text.Length > 0 ? 1 : 0, fallback.Count);
+        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
+
+        async Task HandleRequest()
         {
-            var first = await listener.GetContextAsync();
+            var request = await listener.GetContextAsync();
             if (timeoutFirst)
             {
                 await timedOut.Task;
-                first.Response.Abort();
+                request.Response.Abort();
                 return;
             }
-            var final = first;
-            if (code != null) final.Response.Headers["X-Api-Status-Code"] = code;
-            await Reply(final, httpStatus, "fixture error body");
-        });
-        var fallback = new Local();
-        using var recognizer = new VolcSpeechRecognizer(endpoint, "fixture", null, null, fallback, null, TimeSpan.FromMilliseconds(700));
-        Assert.Equal(text, (await Task.Run(() => recognizer.Recognize(Clip))).Text);
-        timedOut.TrySetResult();
-        await handled.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Equal(text.Length > 0 ? 1 : 0, fallback.Count);
-        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
+            if (code != null) request.Response.Headers["X-Api-Status-Code"] = code;
+            await Reply(request, httpStatus, "fixture error body");
+        }
     }
 }

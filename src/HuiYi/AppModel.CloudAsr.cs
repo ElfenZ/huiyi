@@ -145,7 +145,11 @@ public sealed partial class AppModel
         _ => throw new ArgumentOutOfRangeException(nameof(backend)),
     };
 
-    // Files and meetings both use the Soniox real-time socket, one clip at a time.
+    // A lower local override is useful for Soniox accounts with a smaller concurrent connection quota.
+    private static int ArchiveAsrConcurrency() => int.TryParse(Environment.GetEnvironmentVariable("HUIYI_ARCHIVE_ASR_CONCURRENCY"), out var value)
+        ? Math.Clamp(value, 1, ArchiveTranscription.MaximumConcurrency) : ArchiveTranscription.DefaultConcurrency;
+
+    // Archived and live clips both use the Soniox real-time protocol.
     private static string SonioxRealtimeModel(string? model) => string.IsNullOrWhiteSpace(model) || model.StartsWith("stt-async-", StringComparison.Ordinal)
         ? SonioxRecognizer.DefaultModel : model;
 

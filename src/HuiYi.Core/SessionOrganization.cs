@@ -23,6 +23,57 @@ public sealed partial class SessionStore
         get { lock (gate) return organization.Groups.ToArray(); }
     }
 
+    public sealed record LibraryMeeting(Session Session, string? GroupId, bool Archived, int LineCount);
+
+    public sealed record LibrarySnapshot(string? LiveId, IReadOnlyList<LibraryMeeting> Meetings,
+        IReadOnlyList<SessionGroup> Groups, IReadOnlyDictionary<string, string> ExportFolders)
+    {
+        /// Filters and orders this snapshot without holding the store lock.
+        public IReadOnlyList<(SessionGroup? Group, IReadOnlyList<LibraryMeeting> Meetings)> OrderGroups(IEnumerable<LibraryMeeting> visible)
+        {
+            var byGroup = visible.OrderByDescending(m => m.Session.StartedAt)
+                .GroupBy(m => m.GroupId ?? "")
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<LibraryMeeting>)g.ToArray());
+            return Groups.Prepend(null)
+                .Select(group => (Group: group, Meetings: byGroup.GetValueOrDefault(group?.Id ?? "") ?? []))
+                .OrderByDescending(group => group.Meetings.FirstOrDefault()?.Session.StartedAt)
+                .ToArray();
+        }
+    }
+
+    public LibrarySnapshot CaptureLibrary(bool includeSearchText, string? onlyMeetingId = null)
+    {
+        lock (gate)
+        {
+            var meetings = new List<LibraryMeeting>();
+            foreach (var session in sessions)
+            {
+                if (onlyMeetingId != null && session.Id != onlyMeetingId) continue;
+                var copy = new Session
+                {
+                    Id = session.Id, Title = session.Title, Renamed = session.Renamed,
+                    StartedAt = session.StartedAt, EndedAt = session.EndedAt, Notes = session.Notes,
+                };
+                if (includeSearchText)
+                {
+                    // A completed meeting may resume while the UI is filtering. Copy the fields
+                    // used by text matching and by speaker-name substitution in the notes.
+                    copy.Lines = session.Lines.Select(l => new TranscriptLine
+                    {
+                        Src = l.Src, Dst = l.Dst, Speaker = l.Speaker, Voice = l.Voice,
+                    }).ToList();
+                    copy.VoiceNames = session.VoiceNames == null ? null : new(session.VoiceNames);
+                    copy.VoiceGuesses = session.VoiceGuesses == null ? null : new(session.VoiceGuesses);
+                    copy.LocalTranscript = session.LocalTranscript;
+                }
+                var entry = organization.Sessions.GetValueOrDefault(session.Id);
+                meetings.Add(new(copy, entry?.GroupId, entry?.Archived ?? false, session.Lines.Count));
+            }
+            return new(LiveId, meetings, organization.Groups.ToArray(),
+                organization.ExportFolders is { } folders ? new Dictionary<string, string>(folders) : new Dictionary<string, string>());
+        }
+    }
+
     public bool HasGroup(string groupId)
     {
         lock (gate) return organization.Groups.Any(g => g.Id == groupId);

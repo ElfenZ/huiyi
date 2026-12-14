@@ -438,7 +438,8 @@ public static partial class Snapshot
                         "Settings › General did not expose the saved interface scale.");
                     var updatedZoom = savedZoom == 1.25 ? 1.15 : 1.25;
                     editor.Slider.Value = updatedZoom * 100;
-                    await Task.Delay(240);
+                    // The slider commits on a dispatcher timer; wait for the saved value, not a fixed delay.
+                    for (var i = 0; i < 30 && AppSettings.Load().ReadingScale != updatedZoom; i++) await Task.Delay(100);
                     reopened.UpdateLayout();
                     Check(AppSettings.Load().ReadingScale == updatedZoom && ReadingScale.Instance.Factor == liveZoom
                         && Math.Abs(((ScaleTransform)reopened.ZoomContent.LayoutTransform).ScaleX - updatedZoom) < 0.001,

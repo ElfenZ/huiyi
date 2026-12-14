@@ -63,17 +63,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
                 var result = RequestAsync(samples, deadline.Token, vocabulary).GetAwaiter().GetResult();
                 token.ThrowIfCancellationRequested();
                 Log.Debug($"asr: {service} completed in {watch.ElapsedMilliseconds} ms");
-                if ((vocabulary?.Fix ?? Fix) is not { } fix || result.Text.Length == 0) return result;
-                try
-                {
-                    var (text, fixes) = fix(result.Text);
-                    return result with { Text = text, Fixes = fixes.Count == 0 ? null : fixes };
-                }
-                catch (Exception e)
-                {
-                    Log.Debug($"asr: glossary fix failed ({e.GetType().Name})");
-                    return result;
-                }
+                return ApplyVocabulary(result, vocabulary);
             }
             catch (CloudRequestException e)
             {
@@ -105,6 +95,60 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         }
         if (Interlocked.Exchange(ref warned, 1) == 0) failed?.Invoke(fallback != null);
         return fallback?.Recognize(samples, token, vocabulary) ?? new("", "");
+    }
+
+    // The archive scheduler owns retries. Never turn a failed request into an empty success or use live fallback.
+    internal async Task<Recognized> RecognizeArchiveSegmentAsync(float[] samples, SpeechVocabulary? vocabulary,
+        Action<string> stage, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, stopping);
+        deadline.CancelAfter(timeout);
+        try
+        {
+            var result = await RequestArchiveAsync(samples, deadline.Token, vocabulary, stage).ConfigureAwait(false);
+            // A finalized response is usable even if cancellation raced this continuation.
+            return ApplyVocabulary(result, vocabulary);
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(token);
+        }
+        catch (Exception) when (deadline.IsCancellationRequested && !stopping.IsCancellationRequested)
+        {
+            throw new CloudRequestException("timeout");
+        }
+        catch (HttpRequestException e) when (e.StatusCode is { } status)
+        {
+            throw new CloudRequestException("http_error", (int)status, CloudRequestException.TransientStatus((int)status));
+        }
+        catch (Exception e) when (e is WebSocketException or HttpRequestException or IOException)
+        {
+            throw new CloudRequestException("disconnected");
+        }
+        catch (JsonException) { throw new CloudRequestException("invalid_response"); }
+    }
+
+    private Recognized ApplyVocabulary(Recognized result, SpeechVocabulary? vocabulary)
+    {
+        if ((vocabulary?.Fix ?? Fix) is not { } fix || result.Text.Length == 0) return result;
+        try
+        {
+            var (text, fixes) = fix(result.Text);
+            return result with { Text = text, Fixes = fixes.Count == 0 ? null : fixes };
+        }
+        catch (Exception e)
+        {
+            Log.Debug($"asr: glossary fix failed ({e.GetType().Name})");
+            return result;
+        }
+    }
+
+    private protected virtual Task<Recognized> RequestArchiveAsync(float[] samples, CancellationToken token,
+        SpeechVocabulary? vocabulary, Action<string> stage)
+    {
+        stage("request");
+        return RequestAsync(samples, token, vocabulary);
     }
 
     public async Task<RemoteAsrTestResult> TestConnectionAsync(CancellationToken token)
@@ -155,12 +199,17 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     }
 }
 
+internal enum CloudQuotaFailure { None, Throttled, Exhausted }
+
 // Only locally defined kinds and numeric status codes may reach the log.
-internal sealed class CloudRequestException(string kind, int? status = null, bool retryable = true) : Exception(kind)
+internal sealed class CloudRequestException(string kind, int? status = null, bool retryable = true,
+    CloudQuotaFailure? quota = null) : Exception(kind)
 {
     public string Kind { get; } = kind;
     public int? Status { get; } = status;
-    public bool Retryable { get; } = retryable;
+    public CloudQuotaFailure Quota { get; } = quota ?? (status == 429 && retryable ? CloudQuotaFailure.Throttled : CloudQuotaFailure.None);
+    public bool RateLimited => Retryable && Quota == CloudQuotaFailure.Throttled;
+    public bool Retryable { get; } = retryable && quota != CloudQuotaFailure.Exhausted;
 
     public static bool TransientStatus(int status) => status is 408 or 429 || status >= 500;
 }

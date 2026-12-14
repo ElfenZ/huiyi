@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using HuiYi.Speech;
 
@@ -82,6 +83,59 @@ public sealed partial class CloudSpeechTests
         timedOut.TrySetResult();
         await handled.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(1, fallback.Count);
+        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task ArchiveDashScopeThrottleInSuccessfulEnvelopeReducesInFlightRequests()
+    {
+        using var listener = Listen(out var endpoint);
+        using var recognizer = new DashScopeSpeechRecognizer(endpoint, "fixture", null, null, null, null, TimeSpan.FromSeconds(10));
+        using var archive = new ArchiveTranscription("rate limit", 4);
+        for (var i = 0; i < 7; i++) archive.AddSegment(i * Recognizer.SampleRate, Clip);
+        archive.FinishSegmentation(7, 9);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var run = archive.RunAsync(recognizer, null, new ModelStore(), false, false, null, stop.Token);
+        async Task<HttpListenerContext> Read() => await listener.GetContextAsync().WaitAsync(stop.Token);
+        async Task Success(HttpListenerContext request) => await Reply(request, 200, """{"output":{"text":"recognized"}}""");
+        var first = new HttpListenerContext[4];
+        for (var i = 0; i < first.Length; i++) first[i] = await Read();
+        // Keep all four initial requests active until the adapter has read the business error.
+        await Reply(first[0], 200, """{"code":"Throttling.RateQuota"}""");
+        var firstAfterThrottle = Read();
+        await Assert.ThrowsAsync<TimeoutException>(() => firstAfterThrottle.WaitAsync(TimeSpan.FromMilliseconds(250)));
+        foreach (var request in first.Skip(1)) await Success(request);
+        var nextA = await firstAfterThrottle;
+        var nextB = await Read();
+        var nextC = Read();
+        await Assert.ThrowsAsync<TimeoutException>(() => nextC.WaitAsync(TimeSpan.FromMilliseconds(250)));
+        await Success(nextA);
+        await Success(await nextC);
+        await Success(nextB);
+        await Success(await Read()); // Three unstarted clips and one retry, eight requests in total.
+        var result = await run.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(7, result.Lines.Count);
+        Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task ArchiveDashScopeAllocationQuotaDoesNotSubmitAutomaticRetries()
+    {
+        using var listener = Listen(out var endpoint);
+        using var recognizer = new DashScopeSpeechRecognizer(endpoint, "fixture", null, null, null, null, TimeSpan.FromSeconds(5));
+        using var archive = new ArchiveTranscription("quota", 2);
+        archive.AddSegment(0, Clip);
+        archive.AddSegment(Recognizer.SampleRate, Clip);
+        archive.FinishSegmentation(2, 4);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = archive.RunAsync(recognizer, null, new ModelStore(), false, false, null, stop.Token);
+        for (var i = 0; i < 2; i++)
+        {
+            var request = await listener.GetContextAsync().WaitAsync(stop.Token);
+            await Reply(request, 429, """{"code":"Throttling.AllocationQuota"}""");
+        }
+        Assert.Empty((await run.WaitAsync(TimeSpan.FromSeconds(3))).Lines);
+        Assert.Equal(2, archive.FailedCount);
         Assert.False(listener.GetContextAsync().IsCompletedSuccessfully);
     }
 

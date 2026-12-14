@@ -67,11 +67,11 @@ public sealed class DashScopeSpeechRecognizer : CloudSpeechRecognizer
         {
             // HTTP 429 covers both temporary rate limits and exhausted credits.
             var code = status == 429 ? await ErrorCodeAsync(response, token).ConfigureAwait(false) : null;
-            throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status) && !QuotaExhausted(code));
+            throw Rejected("http_error", status, code, CloudRequestException.TransientStatus(status));
         }
         var envelope = await response.Content.ReadFromJsonAsync<Response>(cancellationToken: token).ConfigureAwait(false);
         if (envelope?.Code is { Length: > 0 } error)
-            throw new CloudRequestException("service_error", status, error is "Throttling.RateQuota" or "InternalError" or "ServiceUnavailable");
+            throw Rejected("service_error", status, error, error is "InternalError" or "ServiceUnavailable");
         var result = envelope?.Output;
         var text = result?.Text?.Trim() ?? throw new CloudRequestException("invalid_response");
         var lang = RecognizedLanguage(language, text);
@@ -86,7 +86,12 @@ public sealed class DashScopeSpeechRecognizer : CloudSpeechRecognizer
         ? text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 7
         : text.EnumerateRunes().Count() <= 15);
 
-    private static bool QuotaExhausted(string? code) => code is "Throttling.AllocationQuota" or "insufficient_quota";
+    private static CloudRequestException Rejected(string kind, int status, string? code, bool retryable) => code switch
+    {
+        "Throttling.AllocationQuota" or "insufficient_quota" => new("quota_exhausted", status, false, CloudQuotaFailure.Exhausted),
+        "Throttling.RateQuota" => new("rate_limited", status, true, CloudQuotaFailure.Throttled),
+        _ => new(kind, status, retryable),
+    };
 
     private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response, CancellationToken token)
     {

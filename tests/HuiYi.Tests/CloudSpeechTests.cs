@@ -111,6 +111,39 @@ public sealed partial class CloudSpeechTests
     }
 
     [Fact]
+    public async Task ArchiveSonioxDistinguishesRejectedUpgradeFromDisconnect()
+    {
+        using var listener = Listen(out var endpoint);
+        using var recognizer = Soniox(endpoint, timeout: TimeSpan.FromSeconds(3));
+        var stages = new List<string>();
+        var transcription = recognizer.RecognizeArchiveSegmentAsync(Clip, null, stages.Add, CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        request.Response.StatusCode = 429;
+        request.Response.Close();
+        var failure = await Assert.ThrowsAsync<CloudRequestException>(() => transcription);
+        Assert.True(failure.RateLimited);
+        Assert.Equal(429, failure.Status);
+        Assert.Equal(new[] { "connect" }, stages);
+    }
+
+    [Fact]
+    public async Task ArchiveSonioxTimesOutWithoutTreatingPartialTextAsSuccess()
+    {
+        using var listener = Listen(out var endpoint);
+        using var recognizer = Soniox(endpoint, timeout: TimeSpan.FromSeconds(1));
+        var stages = new List<string>();
+        var transcription = recognizer.RecognizeArchiveSegmentAsync(Clip, null, stages.Add, CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        using var socket = (await request.AcceptWebSocketAsync(null)).WebSocket;
+        await Drain(socket);
+        await Send(socket, """{"tokens":[{"text":"not finished","is_final":true}]}""");
+        var failure = await Assert.ThrowsAsync<CloudRequestException>(() => transcription.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal("timeout", failure.Kind);
+        Assert.True(failure.Retryable);
+        Assert.Equal(new[] { "connect", "send", "wait_finished" }, stages);
+    }
+
+    [Fact]
     public async Task DefaultDeadlineAllowsProcessingBeyondTheFormerFourSeconds()
     {
         using var recognizer = new SlowCloudRecognizer();

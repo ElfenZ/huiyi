@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HuiYi.Localization;
 
 namespace HuiYi;
 
@@ -98,18 +99,29 @@ public sealed class Session
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
 
-    /// The user's own title, else the date and the name the notes gave the meeting, else "会议 11月1日 14:30".
+    /// The user's title, or the date and the name from the notes, or the initial title.
     [JsonIgnore]
-    public string DisplayTitle
+    public string DisplayTitle => DisplayTitleFor("zh-CN");
+
+    public string DisplayTitleFor(string language)
     {
-        get
+        // Older records use the default-title prefix when no explicit rename flag was saved.
+        if (Renamed ?? !Title.StartsWith("会议 ", StringComparison.Ordinal)) return Title;
+        var name = Notes?.Title;
+        if (language == "zh-CN")
         {
-            if (Renamed ?? !Title.StartsWith("会议 ")) return Title;
-            var name = Notes?.Title;
             if (string.IsNullOrEmpty(name)) return Title;
             var local = StartedAt.ToLocalTime();
             return (local.Year == DateTime.Now.Year ? local.ToString("M月d日") : local.ToString("yyyy年M月d日")) + " " + name;
         }
+        // A Delive record with Renamed=false had no title in the backup. Identify it by its
+        // persisted import ID, since the generated title may reflect the timezone at import.
+        if (string.IsNullOrEmpty(name) && Renamed == false && !Id.StartsWith(DeliveImport.SessionIdPrefix, StringComparison.Ordinal))
+            return Title;
+        var date = StartedAt.ToLocalTime();
+        var culture = CultureInfo.GetCultureInfo(language);
+        return string.IsNullOrEmpty(name) ? L.For(language, "会议 {0}", date.ToString("g", culture))
+            : date.ToString("m", culture) + " " + name;
     }
 
     public static string DefaultTitle(DateTime date) => "会议 " + date.ToLocalTime().ToString("M月d日 HH:mm", CultureInfo.InvariantCulture);

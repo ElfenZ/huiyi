@@ -2813,16 +2813,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         rightInput.TextChanged += (_, _) => UpdateDialogState();
     }
 
-    private static string LocalizedDisplayTitle(Session session)
-    {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN")
-            return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
-    }
+    private static string LocalizedDisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 
     private void ShowToast(string message)
     {

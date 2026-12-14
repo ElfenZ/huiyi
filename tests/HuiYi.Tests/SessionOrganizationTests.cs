@@ -13,6 +13,78 @@ public sealed class SessionOrganizationTests : IDisposable
     }
 
     [Fact]
+    public void LibraryOrdersGroupsAndMeetingsByNewestVisibleStartTime()
+    {
+        var store = Open();
+        var olderGroup = store.CreateGroup("Created first");
+        var emptyGroup = store.CreateGroup("Empty");
+        var newerGroup = store.CreateGroup("Created last");
+        var start = DateTime.UtcNow.Date.AddDays(-7);
+        string Add(int day, string? group = null, bool archived = false)
+        {
+            var at = start.AddDays(day);
+            var id = store.Import(new Session { Title = "Meeting", StartedAt = at, EndedAt = at, Lines = [new() { Src = "meeting" }] });
+            if (group != null) store.MoveToGroup(id, group);
+            if (archived) store.SetArchived(id, true);
+            return id;
+        }
+        var older = Add(0, newerGroup.Id);
+        var other = Add(1, olderGroup.Id);
+        var newer = Add(2, newerGroup.Id);
+        var ungrouped = Add(3);
+        var archived = Add(4, olderGroup.Id, archived: true);
+        var archivedUngrouped = Add(5, archived: true);
+        var live = store.Begin(newerGroup.Id);
+
+        var snapshot = store.CaptureLibrary(includeSearchText: false);
+        var active = snapshot.OrderGroups(snapshot.Meetings.Where(m => !m.Archived).Reverse());
+        Assert.Equal(new[] { newerGroup.Id, null, olderGroup.Id, emptyGroup.Id }, active.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { live.Id, newer, older, ungrouped, other }, active.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        var all = snapshot.OrderGroups(snapshot.Meetings);
+        Assert.Equal(new[] { newerGroup.Id, null, olderGroup.Id, emptyGroup.Id }, all.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { live.Id, newer, older, archivedUngrouped, ungrouped, archived, other }, all.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        var archive = snapshot.OrderGroups(snapshot.Meetings.Where(m => m.Archived));
+        Assert.Equal(new[] { null, olderGroup.Id, emptyGroup.Id, newerGroup.Id }, archive.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { archivedUngrouped, archived }, archive.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        Assert.Equal(new[] { olderGroup, emptyGroup, newerGroup }, store.Groups);
+    }
+
+    [Fact]
+    public void LibrarySnapshotDoesNotChangeWhenMeetingResumesAndReceivesMoreText()
+    {
+        var store = Open();
+        var meeting = Meeting(store);
+        var group = store.CreateGroup("Original group", meeting);
+        var all = store.CaptureLibrary(includeSearchText: true);
+        var details = store.CaptureLibrary(includeSearchText: true, onlyMeetingId: meeting);
+        var nextGroup = store.CreateGroup("New group");
+        store.MoveToGroup(meeting, nextGroup.Id);
+        store.Resume(meeting);
+        store.Mutate(meeting, s =>
+        {
+            s.Lines[0].Src = "edited after capture";
+            s.Lines.Add(new() { Src = "newly appended phrase" });
+        });
+        foreach (var snapshot in new[] { all, details })
+        {
+            var entry = Assert.Single(snapshot.Meetings);
+            Assert.Null(snapshot.LiveId);
+            Assert.Equal(group.Id, entry.GroupId);
+            Assert.Single(snapshot.Groups);
+            Assert.False(entry.Archived);
+            Assert.Equal(1, entry.LineCount);
+            Assert.True(SessionSearch.Matches(entry.Session, "meeting"));
+            Assert.False(SessionSearch.Matches(entry.Session, "newly appended phrase"));
+        }
+        var updated = store.CaptureLibrary(includeSearchText: true);
+        var current = Assert.Single(updated.Meetings);
+        Assert.Equal(meeting, updated.LiveId);
+        Assert.Equal(nextGroup.Id, current.GroupId);
+        Assert.True(SessionSearch.Matches(current.Session, "newly appended phrase"));
+        store.End();
+    }
+
+    [Fact]
     public void BatchMovesArchivesAndRestoresTogether()
     {
         var store = Open();

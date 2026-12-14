@@ -6046,4 +6046,18 @@ Tap a bubble to hear it again.</value>
   <data name="本次会议分组" xml:space="preserve"><value>Group for this meeting</value></data>
   <data name="请先确认合并。" xml:space="preserve"><value>Confirm the merge first.</value></data>
   <data name="会议已不存在。" xml:space="preserve"><value>This meeting no longer exists.</value></data>
+  <data name="无法播放本机录音。" xml:space="preserve">
+    <value>Could not play the local recording.</value>
+  </data>
+  <data name="这句话超出本地录音范围，无法回听。" xml:space="preserve">
+    <value>This line is outside the local recording and cannot be played.</value>
+  </data>
+  <data name="仅重试失败部分" xml:space="preserve"><value>Retry failed segments</value></data>
+  <data name="采用有缺失的新稿" xml:space="preserve"><value>Use draft with gaps</value></data>
+  <data name="正在切分录音…" xml:space="preserve"><value>Splitting recording…</value></data>
+  <data name="已处理 {0}/{1} 段，失败 {2} 段。" xml:space="preserve"><value>Processed {0}/{1} segments. Failed: {2}.</value></data>
+  <data name="有 {0} 段识别失败。请点“仅重试失败部分”。" xml:space="preserve"><value>Segments that failed: {0}. Select “Retry failed segments”.</value></data>
+  <data name="已取消重试，原稿未更改。可以继续重试剩余部分。" xml:space="preserve"><value>Retry canceled. The original transcript is unchanged. You can retry the remaining segments.</value></data>
+  <data name="{0}–{1} 识别失败" xml:space="preserve"><value>{0}–{1} Transcription failed</value></data>
+  <data name="有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。" xml:space="preserve"><value>Failed segments to omit: {0}. Replace the current transcript with this draft? The previous transcript will be kept, and meeting notes won’t be updated automatically.</value></data>
 </root>

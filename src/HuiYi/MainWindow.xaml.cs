@@ -15,6 +15,10 @@ public partial class MainWindow : Window
     private readonly AppModel model;
     private readonly ObservableCollection<LineVM> lines = [];
     private string? selected;
+    private string? revealedLiveId;
+    private string? titleBoxSessionId;
+    private string renderedTitle = "";
+    private string? userNotesSessionId;
     private bool refreshingList;
     private int searchRevision;
     /// A search hit: in the notes, a range of one of their text boxes; in the transcript (whose lines are
@@ -154,25 +158,33 @@ public partial class MainWindow : Window
         todoMs = step.ElapsedMilliseconds; step.Restart();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var rows = model.Store.All
-            .Where(InLibraryScope)
-            .Where(s => SessionSearch.Matches(s, q) || (q.Length > 0 && DisplayTitle(s).Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + DisplayTitle(s),
-                L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
-                { Archived = model.Store.IsArchived(s.Id) })
-            .ToList();
+        var library = model.Store.CaptureLibrary(includeSearchText: q.Length > 0);
+        var liveId = library.LiveId;
+        var visible = library.Meetings.Where(m => MatchesLibrary(m, q));
+        var groups = library.OrderGroups(visible).Select(group => (
+            Group: group.Group ?? new SessionGroup("", L.T("未分组")),
+            Rows: (IReadOnlyList<SessionRow>)group.Meetings.Select(meeting =>
+            {
+                var s = meeting.Session;
+                return new SessionRow(s.Id, (s.Id == liveId ? "● " : "") + DisplayTitle(s),
+                    L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), meeting.LineCount))
+                    { Archived = meeting.Archived };
+            }).ToArray(),
+            ExportFolder: library.ExportFolders.GetValueOrDefault(group.Group?.Id ?? ""))).ToArray();
+        var rowCount = groups.Sum(group => group.Rows.Count);
         rowsMs = step.ElapsedMilliseconds; step.Restart();
         var keep = selected;
         refreshingList = true;
         // Only counts and titles changed (a meeting running): those rows change in place. A new tree
         // would build every row again and drop the scroll position.
-        var rebuilt = !UpdateMeetingTree(rows, q);
-        if (rebuilt) BuildMeetingTree(rows, q);
+        var rebuilt = !UpdateMeetingTree(groups, q);
+        if (rebuilt) BuildMeetingTree(groups, q);
         treeMs = step.ElapsedMilliseconds; step.Restart();
-        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = rowCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderLibraryEmpty(q);
         var shown = treeGroups.SelectMany(g => g.Children).ToList();
-        var row = shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault(r => r.Id == rows.FirstOrDefault()?.Id);
+        var newLive = liveId != null && liveId != revealedLiveId ? shown.FirstOrDefault(r => r.Id == liveId) : null;
+        var row = newLive ?? shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault();
         if (row == null)
         {
             selected = null;
@@ -183,14 +195,20 @@ public partial class MainWindow : Window
             searchMatches.Clear();
             SearchNavigation.Visibility = Visibility.Collapsed;
             Detail.Visibility = Visibility.Collapsed;
-            Report($"{rows.Count} rows, rebuilt={rebuilt}, no detail");
+            Report($"{rowCount} rows, rebuilt={rebuilt}, no detail");
             return;
         }
         // A new list drops the selection; selecting the same meeting again keeps its tab.
+        if (newLive != null)
+        {
+            revealedLiveId = liveId;
+            ClearMultiSelection();
+            RevealMeetingRow(newLive.Id);
+        }
         row.IsSelected = true;
         refreshingList = false;
         ShowDetail(row.Id, keepTab: true);
-        Report($"{rows.Count} rows, rebuilt={rebuilt}, detail {step.ElapsedMilliseconds}");
+        Report($"{rowCount} rows, rebuilt={rebuilt}, detail {step.ElapsedMilliseconds}");
     }
 
     private static string Minutes(Session s)
@@ -214,9 +232,14 @@ public partial class MainWindow : Window
         RefreshTranscriptActions(s);
         Detail.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
-        if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
-        if (!UserNotesBox.IsKeyboardFocused) UserNotesBox.Text = s.UserNotes ?? "";
-        UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (!TitleBox.IsKeyboardFocused) RenderTitle(s);
+        // A live meeting can take over the details while the previous notes still have focus.
+        if (userNotesSessionId != id) SaveUserNotes();
+        if (userNotesSessionId != id || !UserNotesBox.IsKeyboardFocused)
+        {
+            userNotesSessionId = id;
+            UserNotesBox.Text = s.UserNotes ?? "";
+        }
         var starredCount = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.Visibility = starredCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (starredCount > 0) UiText.Set(UserNotesStarText, "Text", () => L.F("★ {0} 句已标星", starredCount));
@@ -1184,12 +1207,18 @@ public partial class MainWindow : Window
     private void UserNotes_LostFocus(object sender, RoutedEventArgs e)
     {
         UserNotesCard.BorderBrush = DesktopTheme.Brush("Line");
-        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
-        var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
-        if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
-        model.Store.SetUserNotes(id, next);
+        if (!SaveUserNotes()) return;
         UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
         UserNotesSavedHint.Text = L.T("✓ 已保存");
+    }
+
+    private bool SaveUserNotes()
+    {
+        if (userNotesSessionId is not { } id || model.Store.Get(id) is not { } s) return false;
+        var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
+        if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return false;
+        model.Store.SetUserNotes(id, next);
+        return true;
     }
 
     private async void CaptureSnapshot_Click(object sender, RoutedEventArgs e)
@@ -1402,6 +1431,7 @@ public partial class MainWindow : Window
         new ScratchpadWindow(s, text =>
         {
             model.Store.SetUserNotes(id, text);
+            if (userNotesSessionId != id) return;
             UserNotesBox.Text = text ?? "";
             UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
             UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
@@ -1462,6 +1492,17 @@ public partial class MainWindow : Window
         if (path == null)
         {
             model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
+            return;
+        }
+        if (!audioPlayer.IsLoaded)
+        {
+            model.Say(L.T("无法播放本机录音。"));
+            return;
+        }
+        // Check the line itself, not the seek position after its 300 ms lead-in.
+        if (vm.T >= audioPlayer.DurationSeconds)
+        {
+            model.Say(L.T("这句话超出本地录音范围，无法回听。"));
             return;
         }
         audioPlayer.PlayFrom(path, Math.Max(0, vm.T - 0.3));
@@ -1530,20 +1571,21 @@ public partial class MainWindow : Window
         Keyboard.ClearFocus();
     }
 
-    private void SaveTitle()
+    private void RenderTitle(Session session)
     {
-        if (selected == null || model.Store.Get(selected) is not { } s) return;
-        var t = TitleBox.Text.Trim();
-        if (t.Length > 0 && t != DisplayTitle(s)) model.Store.Rename(selected, t);
+        titleBoxSessionId = session.Id;
+        TitleBox.Text = renderedTitle = DisplayTitle(session);
     }
 
-    private static string DisplayTitle(Session session)
+    private void SaveTitle()
     {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN") return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
+        var title = TitleBox.Text.Trim();
+        // The notes can finish while the field still shows the old title. Only save an actual edit.
+        if (titleBoxSessionId is { } id && model.Store.Get(id) is { } edited &&
+            title.Length > 0 && title != renderedTitle.Trim() && title != DisplayTitle(edited))
+            model.Store.Rename(id, title);
+        if (selected is { } currentId && model.Store.Get(currentId) is { } current) RenderTitle(current);
     }
+
+    private static string DisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 }

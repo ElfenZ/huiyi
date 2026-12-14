@@ -4,6 +4,7 @@ using HuiYi.Sync;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Store = HuiYi.SessionStore;
 
 namespace HuiYi.App;
@@ -16,11 +17,15 @@ internal sealed class RecordingTranscriptWindow : Window
     private readonly AudioArchive.Identity? archive;
     private readonly TextBlock routeText = Text(), status = Text(), sync = Text();
     internal Button StartButton { get; }
-    private readonly Button retry, apply, restore, close;
+    private readonly Button retry, retryFailed, apply, restore, close;
     private readonly ProgressBar progress = new() { Height = 5, Maximum = 1, Visibility = Visibility.Collapsed };
     private readonly TextBox candidateText;
     private CancellationTokenSource? running;
     private Session? candidate;
+    private ArchiveTranscription? archiveWork;
+    private AppModel.MediaRecognitionRoute? archiveRoute;
+    private readonly SortedDictionary<(double Start, int Index), ArchiveSegmentPreview> archivePreview = new();
+    private readonly DispatcherTimer previewUpdate = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(80) };
     private bool stale, audioInvalid, closed;
     internal string SessionId => original.Meeting.Id;
 
@@ -59,9 +64,11 @@ internal sealed class RecordingTranscriptWindow : Window
         restore = Action("恢复旧稿", (_, _) => Change(restoreOld: true));
         retry = Action("改用本机重试", async (_, _) => await Run(local: true));
         retry.Visibility = Visibility.Collapsed;
+        retryFailed = Action("仅重试失败部分", async (_, _) => await Run(local: false, failedOnly: true));
+        retryFailed.Visibility = Visibility.Collapsed;
         StartButton = Action("开始转录", async (_, _) => await Run(local: false), primary: true);
         apply = Action("采用新稿", (_, _) => Change(restoreOld: false), primary: true);
-        foreach (var button in new[] { close, restore, retry, StartButton, apply }) actions.Children.Add(button);
+        foreach (var button in new[] { close, restore, retry, retryFailed, StartButton, apply }) actions.Children.Add(button);
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new());
         columns.ColumnDefinitions.Add(new() { Width = new(12) });
@@ -69,6 +76,7 @@ internal sealed class RecordingTranscriptWindow : Window
         var oldPane = Pane("当前逐字稿", out var oldText);
         oldText.Text = Format(original.Meeting);
         var newPane = Pane("新稿预览", out candidateText);
+        previewUpdate.Tick += (_, _) => ShowArchivePreview();
         Grid.SetColumn(newPane, 2);
         columns.Children.Add(oldPane);
         columns.Children.Add(newPane);
@@ -85,6 +93,9 @@ internal sealed class RecordingTranscriptWindow : Window
         {
             closed = true;
             Cancel();
+            previewUpdate.Stop();
+            archiveWork?.Dispose();
+            archiveWork = null;
             model.Sync.Changed -= SyncChanged;
             model.StateChanged -= Refresh;
         };
@@ -152,7 +163,10 @@ internal sealed class RecordingTranscriptWindow : Window
         StartButton.Style = (Style)FindResource(hasPreview ? "GhostBtn" : "PrimaryBtn");
         UiText.Set(StartButton, "Content", () => L.T(hasPreview ? "重新转录" : "开始转录"));
         apply.Visibility = hasPreview ? Visibility.Visible : Visibility.Collapsed;
-        apply.IsEnabled = idle && !stale && !blocked;
+        apply.IsEnabled = idle && !stale && !audioInvalid && !blocked && (archiveWork?.CanAdopt(acceptMissing: true) ?? true);
+        UiText.Set(apply, "Content", () => L.T(archiveWork?.FailedCount > 0 ? "采用有缺失的新稿" : "采用新稿"));
+        retryFailed.Visibility = archiveWork?.CanRetry == true ? Visibility.Visible : Visibility.Collapsed;
+        retryFailed.IsEnabled = idle && !stale && !audioInvalid;
         restore.Visibility = model.Store.CanRestoreTranscript(SessionId) ? Visibility.Visible : Visibility.Collapsed;
         restore.IsEnabled = idle && !stale && !blocked;
         retry.IsEnabled = idle && !stale;
@@ -161,22 +175,24 @@ internal sealed class RecordingTranscriptWindow : Window
     }
 
     internal async Task Run(bool local, Func<string, bool>? confirmation = null,
-        Func<AppModel.MediaRecognitionRoute, string, IProgress<double>, CancellationToken, SpeechVocabulary, Task<Session>>? recognize = null)
+        Func<AppModel.MediaRecognitionRoute, string, IProgress<double>, CancellationToken, SpeechVocabulary, Task<Session>>? recognize = null,
+        bool failedOnly = false)
     {
-        if (closed || running != null || stale || archive == null) return;
+        if (closed || running != null || stale || audioInvalid || archive == null) return;
+        if (failedOnly && (archiveRoute == null || archiveWork?.CanRetry != true)) return;
         if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
         var choice = ModelPicker.Choice;
-        if (!local && (choice == null || !model.IsAsrChoiceReady(choice)))
+        if (!failedOnly && !local && (choice == null || !model.IsAsrChoiceReady(choice)))
         {
             ModelPicker.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
             PreviewRoute();
             Status("请选择一个已就绪的识别模型。");
             return;
         }
-        var use = model.CaptureMediaRecognitionRoute(choice, sessionId: SessionId, localOnly: local);
+        var use = failedOnly ? archiveRoute! : model.CaptureMediaRecognitionRoute(choice, sessionId: SessionId, localOnly: local);
         DescribeRoute(use);
-        if (use.Cloud is { } cloud)
+        if (!failedOnly && use.Cloud is { } cloud)
         {
             var message = L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
             if (!(confirmation?.Invoke(message) ?? Dialog.Confirm(this, L.T("发送音频进行云识别？"), message, L.T("发送并识别")))) return;
@@ -186,7 +202,17 @@ internal sealed class RecordingTranscriptWindow : Window
         using var audio = AudioArchive.OpenMatching(model.Store.SessionFolder(SessionId), archive);
         if (audio == null) { InvalidateAudio(); return; }
         candidate = null;
-        candidateText.Clear();
+        // An owner can close this window without waiting for its Closing handler. While running,
+        // the operation alone owns the spool; Closed can only dispose an idle draft.
+        var operationWork = failedOnly ? archiveWork : null;
+        if (!failedOnly) archiveWork?.Dispose();
+        archiveWork = null;
+        if (!failedOnly)
+        {
+            archiveRoute = null;
+            archivePreview.Clear();
+            candidateText.Clear();
+        }
         retry.Visibility = Visibility.Collapsed;
         running = new();
         var operation = running;
@@ -204,18 +230,54 @@ internal sealed class RecordingTranscriptWindow : Window
                 progress.IsIndeterminate = false;
                 progress.Value = value;
             });
-            var result = recognize == null
-                ? await model.TranscribeMedia(use, archive.Path, reporter, token, null, archived: true)
-                : await recognize(use, archive.Path, reporter, token, use.Vocabulary!);
+            Session result;
+            if (recognize == null && use.Cloud is { Legacy: null })
+            {
+                if (!failedOnly) Status("正在切分录音…");
+                var segments = new Progress<ArchiveTranscriptProgress>(update =>
+                {
+                    if (closed || running != operation) return;
+                    if (update.Segment is { } item)
+                    {
+                        archivePreview[(item.Start, item.Index)] = item;
+                        if (!previewUpdate.IsEnabled) previewUpdate.Start();
+                    }
+                    progress.IsIndeterminate = false;
+                    progress.Value = update.Total == 0 ? 0 : (double)update.Completed / update.Total;
+                    UiText.Set(status, "Text", () => L.F("已处理 {0}/{1} 段，失败 {2} 段。", update.Completed, update.Total, update.Failed));
+                });
+                var recognized = await model.TranscribeArchiveCloud(use, archive.Path, operationWork,
+                    reporter, segments, token);
+                operationWork = recognized.Work;
+                result = recognized.Draft;
+            }
+            else
+            {
+                result = recognize == null
+                    ? await model.TranscribeMedia(use, archive.Path, reporter, token, null, archived: true)
+                    : await recognize(use, archive.Path, reporter, token, use.Vocabulary!);
+            }
             token.ThrowIfCancellationRequested();
+            if (closed) return;
             if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
             if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
+            if (previewUpdate.IsEnabled) ShowArchivePreview();
+            if (operationWork is { FailedCount: > 0 } incomplete)
+            {
+                if (incomplete.CanAdopt(acceptMissing: true)) candidate = result;
+                UiText.Set(status, "Text", () => L.F("有 {0} 段识别失败。请点“仅重试失败部分”。", incomplete.FailedCount));
+                return;
+            }
             if (!result.Lines.Any(l => !string.IsNullOrWhiteSpace(l.Src))) { Status("文件中未识别到语音"); return; }
             candidate = result;
             candidateText.Text = Format(result);
             Status("请核对新稿。采用前不会改变当前逐字稿。");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { if (!closed) Status("已取消转录，原稿未更改。"); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            if (!closed) Status(failedOnly && operationWork?.CanRetry == true
+                ? "已取消重试，原稿未更改。可以继续重试剩余部分。" : "已取消转录，原稿未更改。");
+        }
         catch (Exception e)
         {
             Log.Debug($"retranscribe: {e.GetType().Name}");
@@ -229,10 +291,20 @@ internal sealed class RecordingTranscriptWindow : Window
         }
         finally
         {
+            if (operationWork != null)
+            {
+                if (!closed && !stale && !audioInvalid && (failedOnly || !token.IsCancellationRequested))
+                {
+                    archiveWork = operationWork;
+                    archiveRoute = use;
+                }
+                else operationWork.Dispose();
+            }
             operation.Dispose();
             running = null;
             if (!closed)
             {
+                if (previewUpdate.IsEnabled) ShowArchivePreview();
                 progress.Visibility = Visibility.Collapsed;
                 Refresh();
             }
@@ -241,12 +313,15 @@ internal sealed class RecordingTranscriptWindow : Window
 
     internal Store.TranscriptChange? Change(bool restoreOld, Func<bool>? confirm = null)
     {
-        if (closed || running != null || stale || (!restoreOld && candidate == null)) return null;
+        if (closed || running != null || stale || (!restoreOld && (candidate == null || audioInvalid))) return null;
         if (SyncBlocked()) return Store.TranscriptChange.SyncEnabled;
-        var label = restoreOld ? "恢复旧稿" : "采用新稿";
-        if (!(confirm?.Invoke() ?? Dialog.Confirm(this, L.T(label), L.T(restoreOld
-            ? "恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。"
-            : "用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。"), L.T(label)))) return null;
+        var missing = restoreOld ? 0 : archiveWork?.FailedCount ?? 0;
+        var label = restoreOld ? "恢复旧稿" : missing > 0 ? "采用有缺失的新稿" : "采用新稿";
+        var message = restoreOld ? L.T("恢复上一次保留的逐字稿及对应发言人信息？当前逐字稿将被替换。")
+            : missing > 0 ? L.F("有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。", missing)
+            : L.T("用新稿替换这场会议的逐字稿？旧稿会保留，纪要不会自动重整。");
+        if (!(confirm?.Invoke() ?? Dialog.Confirm(this, L.T(label), message, L.T(label)))) return null;
+        if (!restoreOld && archiveWork?.CanAdopt(acceptMissing: missing > 0) == false) return null;
         var result = model.Sync.ChangeLocalTranscript(original, restoreOld ? null : candidate, archive);
         switch (result)
         {
@@ -262,6 +337,16 @@ internal sealed class RecordingTranscriptWindow : Window
         return result;
     }
 
+    private void ShowArchivePreview()
+    {
+        previewUpdate.Stop();
+        var offset = candidateText.VerticalOffset;
+        candidateText.Text = string.Join("\n\n", archivePreview.Values.Where(item => item.Line != null || item.Failed).Select(item =>
+            item.Failed ? L.F("{0}–{1} 识别失败", TranscriptExport.Clock(item.Start), TranscriptExport.Clock(item.End))
+                : $"{TranscriptExport.Clock(item.Start)}  {item.Line!.Src}"));
+        candidateText.ScrollToVerticalOffset(offset);
+    }
+
     internal void Cancel() => running?.Cancel();
 
     private void InvalidateTranscript()
@@ -274,6 +359,11 @@ internal sealed class RecordingTranscriptWindow : Window
     private void InvalidateAudio()
     {
         candidate = null;
+        previewUpdate.Stop();
+        archiveWork?.Dispose();
+        archiveWork = null;
+        archiveRoute = null;
+        archivePreview.Clear();
         candidateText.Clear();
         audioInvalid = true;
         retry.Visibility = Visibility.Collapsed;

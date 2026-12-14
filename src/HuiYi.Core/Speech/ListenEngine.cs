@@ -30,6 +30,7 @@ public sealed class ListenEngine : IDisposable
     public event Action<string, string>? Partial;   // text, lang ("" clears)
     internal event Action<string, string, int>? PartialWithEpoch;
     public event Action<HeardSegment>? Final;
+    internal Action<long, float[]>? CollectArchiveSegment { get; init; }
     public event Action<string>? Failed;
     /// Every chunk heard, 16 kHz mono, per channel, on that channel's thread (for keeping the recording).
     public event Action<int, float[]>? Audio;
@@ -600,7 +601,7 @@ public sealed class ListenEngine : IDisposable
                     {
                         var full = Slice(history, runStart, fed);
                         long cutAt;
-                        if (CanRedecodeWithTimestamps)
+                        if (CollectArchiveSegment == null && CanRedecodeWithTimestamps)
                         {
                             var whole = recognizer.Recognize(full, token, c.Vocabulary?.Invoke());
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
@@ -801,6 +802,12 @@ public sealed class ListenEngine : IDisposable
     /// words in it. True when anything was said.
     private bool Finish(Channel c, float[] samples, long start, bool cut, CancellationToken token, Recognized? predecoded = null)
     {
+        if (CollectArchiveSegment is { } collect)
+        {
+            token.ThrowIfCancellationRequested();
+            collect(start, samples);
+            return false;
+        }
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
         var whole = predecoded ?? recognizer.Recognize(samples, token, c.Vocabulary?.Invoke());

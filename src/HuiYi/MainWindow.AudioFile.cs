@@ -27,6 +27,11 @@ public partial class MainWindow
             var start = reveal
                 ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{path}\"")
                 : new ProcessStartInfo(path) { UseShellExecute = true };
+            if (!reveal && audioPlayer.IsPlaying)
+            {
+                audioPlayer.Pause();
+                RefreshAudioBar();
+            }
             using var process = Process.Start(start);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)

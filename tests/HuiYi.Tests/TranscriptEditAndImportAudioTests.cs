@@ -134,6 +134,60 @@ public sealed class TranscriptEditAndImportAudioTests
         }
     }
 
+    [Theory]
+    [InlineData("zh-CN")]
+    [InlineData("zh-TW")]
+    [InlineData("en")]
+    [InlineData("ja")]
+    [InlineData("ko")]
+    public void ImportedFilenameYieldsToNotesUntilRenamedByUser(string language)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"huiyi-import-title-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new SessionStore(dir);
+            const string filename = "会议 材料 001";
+            var imported = MediaImport.CreateSession(filename);
+            imported.EndedAt = imported.StartedAt.AddSeconds(12);
+            imported.Lines.Add(new() { Src = "已转录的会议内容" });
+            var id = store.Import(imported);
+
+            var saved = new SessionStore(dir).Get(id)!;
+            Assert.False(saved.Renamed);
+            Assert.Equal(filename, saved.DisplayTitle);
+            Assert.Equal(filename, saved.DisplayTitleFor(language));
+            store.SetNotes(id, new() { Title = "项目周会" });
+            store.Flush();
+            saved = new SessionStore(dir).Get(id)!;
+            Assert.Equal(filename, saved.Title);
+            Assert.EndsWith(" 项目周会", saved.DisplayTitle);
+            Assert.EndsWith(" 项目周会", saved.DisplayTitleFor(language));
+
+            store.Rename(id, "我的周会标题");
+            store.SetNotes(id, new() { Title = "重新生成的纪要标题" });
+            store.Flush();
+            saved = new SessionStore(dir).Get(id)!;
+            Assert.True(saved.Renamed);
+            Assert.Equal("重新生成的纪要标题", saved.Notes?.Title);
+            Assert.Equal("我的周会标题", saved.DisplayTitle);
+            Assert.Equal("我的周会标题", saved.DisplayTitleFor(language));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void LegacyDefaultMeetingTitleStillLocalizes()
+    {
+        var start = DateTime.UtcNow;
+        var session = new Session { StartedAt = start, Title = Session.DefaultTitle(start) };
+        Assert.StartsWith("Meeting ", session.DisplayTitleFor("en"));
+        session.Renamed = true;
+        Assert.Equal(session.Title, session.DisplayTitleFor("en"));
+    }
+
     [Fact]
     public async Task MediaImportAudioTapWritesValid16kMonoWavAndDeletesIncompleteFileOnFailure()
     {

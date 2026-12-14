@@ -6046,4 +6046,18 @@
   <data name="本次会议分组" xml:space="preserve"><value>本次會議分組</value></data>
   <data name="请先确认合并。" xml:space="preserve"><value>請先確認合併。</value></data>
   <data name="会议已不存在。" xml:space="preserve"><value>會議已不存在。</value></data>
+  <data name="无法播放本机录音。" xml:space="preserve">
+    <value>無法播放本機錄音。</value>
+  </data>
+  <data name="这句话超出本地录音范围，无法回听。" xml:space="preserve">
+    <value>這句話超出本機錄音範圍，無法回聽。</value>
+  </data>
+  <data name="仅重试失败部分" xml:space="preserve"><value>只重試失敗片段</value></data>
+  <data name="采用有缺失的新稿" xml:space="preserve"><value>採用有缺漏的新稿</value></data>
+  <data name="正在切分录音…" xml:space="preserve"><value>正在分割錄音…</value></data>
+  <data name="已处理 {0}/{1} 段，失败 {2} 段。" xml:space="preserve"><value>已處理 {0}/{1} 段，失敗 {2} 段。</value></data>
+  <data name="有 {0} 段识别失败。请点“仅重试失败部分”。" xml:space="preserve"><value>有 {0} 段辨識失敗。請按「只重試失敗片段」。</value></data>
+  <data name="已取消重试，原稿未更改。可以继续重试剩余部分。" xml:space="preserve"><value>已取消重試，原稿未更改。可以繼續重試剩餘片段。</value></data>
+  <data name="{0}–{1} 识别失败" xml:space="preserve"><value>{0}–{1} 辨識失敗</value></data>
+  <data name="有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。" xml:space="preserve"><value>有 {0} 段辨識失敗，不會寫入新稿。確定接受缺漏並取代逐字稿嗎？舊稿會保留，會議紀要不會自動更新。</value></data>
 </root>

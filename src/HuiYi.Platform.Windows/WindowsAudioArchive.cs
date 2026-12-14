@@ -341,9 +341,9 @@ public sealed class LocalAudioPlayer : IDisposable
 
     public void PlayFrom(string path, double seconds)
     {
-        if (!Load(path)) return;
+        if (!Load(path) || seconds >= DurationSeconds) return;
         Seek(seconds);
-        Play();
+        StartPlayback();
     }
 
     public void Seek(double seconds)
@@ -358,7 +358,12 @@ public sealed class LocalAudioPlayer : IDisposable
         if (output == null || reader == null) return;
         if (reader.CurrentTime >= reader.TotalTime - TimeSpan.FromMilliseconds(150))
             reader.CurrentTime = TimeSpan.Zero;
-        output.Play();
+        StartPlayback();
+    }
+
+    private void StartPlayback()
+    {
+        output?.Play();
         StateChanged?.Invoke();
     }
 

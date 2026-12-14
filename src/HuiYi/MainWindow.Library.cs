@@ -194,21 +194,14 @@ public partial class MainWindow
         finally { mergingMeetings = false; }
     }
 
-    private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    private void BuildMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups, string query)
     {
         foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        treeGroups = groups.Select(group =>
+        treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, entry.Group.Name, entry.Rows)
         {
-            var children = byGroup.GetValueOrDefault(group.Id) ?? [];
-            return new SessionGroupNode(group.Id, group.Name, children)
-            {
-                ExportFolder = model.Store.GroupExportFolder(group.Id),
-                IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
-                    ? children.Count > 0 : expandedGroups.GetValueOrDefault(group.Id, true)
-            };
+            ExportFolder = entry.ExportFolder,
+            IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
+                ? entry.Rows.Count > 0 : expandedGroups.GetValueOrDefault(entry.Group.Id, true)
         }).ToList();
         treeQuery = query;
         treeScope = archiveScope;
@@ -220,19 +213,18 @@ public partial class MainWindow
     /// that came, went or changed place are added, removed or moved (archiving or moving a meeting is
     /// one row), and true. A changed group list or search returns false, for a new tree. Building every
     /// row again costs seconds of layout and drops the scroll position.
-    private bool UpdateMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    private bool UpdateMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups, string query)
     {
-        if (query != treeQuery || archiveScope != treeScope) return false;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        if (groups.Count != treeGroups.Count) return false;
-        for (var i = 0; i < groups.Count; i++)
-            if (treeGroups[i].Id != groups[i].Id || treeGroups[i].Title != groups[i].Name ||
-                treeGroups[i].ExportFolder != model.Store.GroupExportFolder(groups[i].Id)) return false;
+        if (query != treeQuery || archiveScope != treeScope || groups.Count != treeGroups.Count) return false;
         for (var i = 0; i < groups.Count; i++)
         {
-            var target = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
+            var group = groups[i].Group;
+            if (treeGroups[i].Id != group.Id || treeGroups[i].Title != group.Name ||
+                treeGroups[i].ExportFolder != groups[i].ExportFolder) return false;
+        }
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var target = groups[i].Rows;
             var current = treeGroups[i].Children;
             var wanted = target.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
             for (var j = current.Count - 1; j >= 0; j--)
@@ -257,13 +249,36 @@ public partial class MainWindow
         return true;
     }
 
-    private bool MatchesArchiveScope(string id)
+    private void RevealMeetingRow(string id)
     {
-        var archived = model.Store.IsArchived(id);
-        return archiveScope == 1 || (archiveScope == 2 ? archived : !archived);
+        var group = treeGroups.FirstOrDefault(g => g.Children.Any(row => row.Id == id));
+        if (group == null) return;
+        group.IsExpanded = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            if (selected != id || !treeGroups.Contains(group)) return;
+            var row = group.Children.FirstOrDefault(row => row.Id == id);
+            if (row == null) return;
+            var groupIndex = treeGroups.IndexOf(group);
+            var rowIndex = group.Children.IndexOf(row);
+            if (groupIndex == 0 && rowIndex == 0)
+            {
+                FindChild<ScrollViewer>(SessionList)?.ScrollToTop();
+                return;
+            }
+            FindChild<VirtualizingStackPanel>(SessionList)?.BringIndexIntoViewPublic(groupIndex);
+            SessionList.UpdateLayout();
+            if (SessionList.ItemContainerGenerator.ContainerFromItem(group) is not TreeViewItem container) return;
+            FindChild<VirtualizingStackPanel>(container)?.BringIndexIntoViewPublic(rowIndex);
+            container.UpdateLayout();
+            (container.ItemContainerGenerator.ContainerFromItem(row) as TreeViewItem)?.BringIntoView();
+        });
     }
 
-    private bool InLibraryScope(Session session) => MatchesArchiveScope(session.Id);
+    private bool MatchesLibrary(SessionStore.LibraryMeeting meeting, string query) =>
+        (archiveScope == 1 || (archiveScope == 2 ? meeting.Archived : !meeting.Archived)) &&
+        (query.Length == 0 || SessionSearch.Matches(meeting.Session, query)
+            || DisplayTitle(meeting.Session).Contains(query, StringComparison.OrdinalIgnoreCase));
 
     private void RenderMeetingOrganization(string id)
     {
@@ -297,12 +312,10 @@ public partial class MainWindow
 
     private void RefreshSelectedDetails()
     {
-        if (selected == null) return;
-        var session = model.Store.Get(selected);
+        if (selected is not { } id) return;
         var query = SearchBox.Text.Trim();
-        if (session != null && InLibraryScope(session) && (SessionSearch.Matches(session, query)
-            || DisplayTitle(session).Contains(query, StringComparison.OrdinalIgnoreCase)))
-            ShowDetail(session.Id, keepTab: true);
+        var meeting = model.Store.CaptureLibrary(includeSearchText: query.Length > 0, onlyMeetingId: id).Meetings.FirstOrDefault();
+        if (meeting != null && MatchesLibrary(meeting, query)) ShowDetail(id, keepTab: true);
         else RefreshList();
     }
 

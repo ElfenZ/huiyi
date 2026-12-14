@@ -73,7 +73,12 @@ public sealed class DeliveImportTests : IDisposable
         Assert.Equal("Summary", session.Notes!.Summary);
         Assert.Equal("Action", Assert.Single(session.Notes.Todos).Text);
         Assert.Equal(2, Assert.Single(session.Notes.Topics).Start);
-        var fallback = Assert.Single(store.Get("delive-bravo")!.Lines);
+        var untitled = store.Get("delive-bravo")!;
+        Assert.False(untitled.Renamed);
+        Assert.Equal(Session.DefaultTitle(untitled.StartedAt), untitled.DisplayTitle);
+        Assert.StartsWith("Meeting ", untitled.DisplayTitleFor("en"));
+        Assert.Equal("Example", session.DisplayTitleFor("en"));
+        var fallback = Assert.Single(untitled.Lines);
         Assert.Equal(("Unsegmented", "译文", 0), (fallback.Src, fallback.Dst, fallback.T));
         store.Mutate(session.Id, s => s.Title = "Edited after import");
 
