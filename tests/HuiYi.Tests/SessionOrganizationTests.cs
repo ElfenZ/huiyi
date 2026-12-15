@@ -38,11 +38,12 @@ public sealed class SessionOrganizationTests : IDisposable
 
         var snapshot = store.CaptureLibrary(includeSearchText: false);
         var active = snapshot.OrderGroups(snapshot.Meetings.Where(m => !m.Archived).Reverse());
-        Assert.Equal(new[] { newerGroup.Id, null, olderGroup.Id, emptyGroup.Id }, active.Select(g => g.Group?.Id));
-        Assert.Equal(new[] { live.Id, newer, older, ungrouped, other }, active.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        // 未分组 is always first, though the live meeting in `newerGroup` started after its meetings.
+        Assert.Equal(new[] { null, newerGroup.Id, olderGroup.Id, emptyGroup.Id }, active.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { ungrouped, live.Id, newer, older, other }, active.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
         var all = snapshot.OrderGroups(snapshot.Meetings);
-        Assert.Equal(new[] { newerGroup.Id, null, olderGroup.Id, emptyGroup.Id }, all.Select(g => g.Group?.Id));
-        Assert.Equal(new[] { live.Id, newer, older, archivedUngrouped, ungrouped, archived, other }, all.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        Assert.Equal(new[] { null, newerGroup.Id, olderGroup.Id, emptyGroup.Id }, all.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { archivedUngrouped, ungrouped, live.Id, newer, older, archived, other }, all.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
         var archive = snapshot.OrderGroups(snapshot.Meetings.Where(m => m.Archived));
         Assert.Equal(new[] { null, olderGroup.Id, emptyGroup.Id, newerGroup.Id }, archive.Select(g => g.Group?.Id));
         Assert.Equal(new[] { archivedUngrouped, archived }, archive.SelectMany(g => g.Meetings).Select(m => m.Session.Id));

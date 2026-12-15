@@ -28,7 +28,9 @@ public sealed partial class SessionStore
     public sealed record LibrarySnapshot(string? LiveId, IReadOnlyList<LibraryMeeting> Meetings,
         IReadOnlyList<SessionGroup> Groups, IReadOnlyDictionary<string, string> ExportFolders)
     {
-        /// Filters and orders this snapshot without holding the store lock.
+        /// Filters and orders this snapshot without holding the store lock: 未分组 first, where new and
+        /// ungrouped meetings always are, then the other groups by their newest visible meeting. A group
+        /// with nothing to show keeps its place only if it has no start time, that is, after the rest.
         public IReadOnlyList<(SessionGroup? Group, IReadOnlyList<LibraryMeeting> Meetings)> OrderGroups(IEnumerable<LibraryMeeting> visible)
         {
             var byGroup = visible.OrderByDescending(m => m.Session.StartedAt)
@@ -36,7 +38,8 @@ public sealed partial class SessionStore
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<LibraryMeeting>)g.ToArray());
             return Groups.Prepend(null)
                 .Select(group => (Group: group, Meetings: byGroup.GetValueOrDefault(group?.Id ?? "") ?? []))
-                .OrderByDescending(group => group.Meetings.FirstOrDefault()?.Session.StartedAt)
+                .OrderBy(group => group.Group == null ? 0 : 1)
+                .ThenByDescending(group => group.Meetings.FirstOrDefault()?.Session.StartedAt)
                 .ToArray();
         }
     }

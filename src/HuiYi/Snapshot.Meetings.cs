@@ -109,6 +109,10 @@ public static partial class Snapshot
             }
             Groups().Single(g => g.Id == "").IsExpanded = false;
             Groups().Single(g => g.Id == hidden.Id).IsExpanded = false;
+            // Every group now starts folded; open the two the Shift check spans.
+            Groups().Single(g => g.Id == first.Id).IsExpanded = true;
+            Groups().Single(g => g.Id == last.Id).IsExpanded = true;
+            main.UpdateLayout();
             var single = new ContextMenu();
             main.PopulateTreeMenu(single, Row(a));
             var detail = main.TitleBox.Text;

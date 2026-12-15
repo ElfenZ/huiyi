@@ -163,7 +163,9 @@ public partial class MainWindow : Window
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var library = model.Store.CaptureLibrary(includeSearchText: q.Length > 0);
         var liveId = library.LiveId;
-        var visible = library.Meetings.Where(m => MatchesLibrary(m, q));
+        // Filtered once: OrderGroups and the fallback below both need it, and full-text matching is
+        // not free on a library searched with notes and transcripts.
+        var visible = library.Meetings.Where(m => MatchesLibrary(m, q)).ToArray();
         var groups = library.OrderGroups(visible).Select(group => (
             Group: group.Group ?? new SessionGroup("", L.T("未分组")),
             Rows: (IReadOnlyList<SessionRow>)group.Meetings.Select(meeting =>
@@ -187,7 +189,15 @@ public partial class MainWindow : Window
         RenderLibraryEmpty(q);
         var shown = treeGroups.SelectMany(g => g.Children).ToList();
         var newLive = liveId != null && liveId != revealedLiveId ? shown.FirstOrDefault(r => r.Id == liveId) : null;
-        var row = newLive ?? shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault();
+        var row = newLive ?? shown.FirstOrDefault(r => r.Id == keep);
+        if (row == null)
+        {
+            // Groups start folded and 未分组 comes first, so the first row on show is not the newest
+            // meeting any more. With nothing else to open, open the newest one (in the details,
+            // without opening its group). The newest is found once here, not per row.
+            var newestId = visible.MaxBy(m => m.Session.StartedAt)?.Session.Id;
+            row = shown.FirstOrDefault(r => r.Id == newestId) ?? shown.FirstOrDefault();
+        }
         if (row == null)
         {
             selected = null;

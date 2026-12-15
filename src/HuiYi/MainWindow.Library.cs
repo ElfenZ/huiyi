@@ -196,12 +196,24 @@ public partial class MainWindow
 
     private void BuildMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups, string query)
     {
-        foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
+        // Every group starts folded, so the list opens as a table of contents and the rows inside
+        // groups are not picked out until asked for. A group the user opens stays open between
+        // rebuilds; a search opens the groups it matched and puts the folds back when cleared.
+        var searching = query.Length > 0;
+        var openedBySearch = searching && (query != treeQuery || archiveScope != treeScope);
+        // The tree on show was not a search result, so its folds are the user's own: keep them. This
+        // is also what a search started straight after a manual expand relies on.
+        if (treeQuery.Length == 0)
+            foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
+        var previous = treeGroups.ToDictionary(group => group.Id, group => group.IsExpanded);
+        bool Expanded(string id, int rows) => searching
+            // A new search opens what it matched; the same search keeps the folds it was left with.
+            ? openedBySearch ? rows > 0 : previous.GetValueOrDefault(id, rows > 0)
+            : expandedGroups.GetValueOrDefault(id, false);
         treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, entry.Group.Name, entry.Rows)
         {
             ExportFolder = entry.ExportFolder,
-            IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
-                ? entry.Rows.Count > 0 : expandedGroups.GetValueOrDefault(entry.Group.Id, true)
+            IsExpanded = Expanded(entry.Group.Id, entry.Rows.Count)
         }).ToList();
         treeQuery = query;
         treeScope = archiveScope;
@@ -340,7 +352,7 @@ public partial class MainWindow
     {
         var dialog = new GroupNameWindow(model.Store, meetingId) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Created == null) return;
-        if (meetingId == null) expandedGroups[dialog.Created.Id] = true;
+        // A new group arrives folded like every other one; 新建 only adds it.
         RefreshList();
         onCreated?.Invoke(dialog.Created.Id);
     }
@@ -406,7 +418,7 @@ public partial class MainWindow
             move.Items.Add(item);
         }
         AddGroup(null, UiText.Bind(new MenuItem(), ("Header", () => L.T("未分组"))));
-        foreach (var group in model.Store.Groups)
+        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups))
             AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = group.Name, FontSize = DesktopType.Label,
                 MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = group.Name, MaxWidth = 300 });
         menu.Items.Add(move);
@@ -562,7 +574,7 @@ public partial class MainWindow
         move.Items.Add(create);
         move.Items.Add(new Separator());
         AddGroup(null, L.T("未分组"));
-        foreach (var group in model.Store.Groups) AddGroup(group.Id, group.Name);
+        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups)) AddGroup(group.Id, group.Name);
         menu.Items.Add(move);
         menu.Items.Add(new Separator());
         var archived = model.Store.IsArchived(id);
