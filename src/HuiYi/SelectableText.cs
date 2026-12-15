@@ -233,7 +233,9 @@ public sealed class SelectableText : RichTextBox
                     var fragment = new Run(run.Text[(from - offset)..(to - offset)]);
                     var properties = run.GetLocalValueEnumerator();
                     while (properties.MoveNext())
-                        if (properties.Current.Property != Run.TextProperty)
+                        // Text is the fragment's own, and a read-only property WPF set for itself
+                        // (LoadedPending) throws when set again: copying it broke the highlight.
+                        if (properties.Current.Property != Run.TextProperty && !properties.Current.Property.ReadOnly)
                             fragment.SetValue(properties.Current.Property, run.GetValue(properties.Current.Property));
                     Inline inline = fragment;
                     if (selected)
