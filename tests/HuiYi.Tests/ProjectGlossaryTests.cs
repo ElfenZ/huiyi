@@ -64,7 +64,7 @@ public sealed class ProjectGlossaryTests : IDisposable
         var sessions = new[] { Meeting("a"), Meeting("b"), Meeting("c") };
         GlossaryContext Context(Session s) => new("weekly", s.Id == "c" ? null : s.Id);
         var legacy = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Original" };
-        var candidates = review.Collect(sessions, Context, glossary, legacy);
+        var candidates = review.CollectCandidates(sessions, Context, glossary, legacy);
         Assert.Equal(2, candidates.Count);
         var a = candidates.Single(c => c.Project == "a");
         var edited = new GlossaryTerm { Text = "Edited", Misheard = [] };
@@ -76,9 +76,9 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal("Edited", link.Term.Text);
         Assert.Empty(link.Term.Misheard);
         Assert.Equal("Original", sessions[0].Notes!.Terms[0].Name);
-        Assert.Equal("b", Assert.Single(cold.Collect(sessions, Context, glossary, legacy)).Project);
+        Assert.Equal("b", Assert.Single(cold.CollectCandidates(sessions, Context, glossary, legacy)).Project);
         Assert.True(cold.Dismiss([candidates.Single(c => c.Project == "b")]));
-        Assert.Equal("a", Assert.Single(new GlossaryReview(reviewPath).Collect([Meeting("a2"), Meeting("b2")],
+        Assert.Equal("a", Assert.Single(new GlossaryReview(reviewPath).CollectCandidates([Meeting("a2"), Meeting("b2")],
             s => new("weekly", s.Id[..1]), glossary, legacy)).Project);
     }
 

@@ -306,6 +306,55 @@ public sealed partial class Glossary
         lock (gate) return Effective(template, project);
     }
 
+    /// The same terms as `ActiveTerms`, in the order a decoder should be offered them as something to
+    /// listen for: the meeting's group's words start, then the two lists alternate, so a service that
+    /// stops at its own limit takes from both instead of dropping one list whole; whichever list runs
+    /// out first, the other fills what is left. The set is exactly `ActiveTerms`' — a group word still
+    /// shadows a global one and still keeps its aliases to itself — so corrections, hints and every
+    /// other reader keep the order they have always had.
+    public List<GlossaryTerm> HotwordTerms(string? template, string? project = null) =>
+        HotwordScope(ScopeView(template, project)).Select(t => t.Term.Clone()).ToList();
+
+    /// One snapshot for both the words to correct with and the words to offer a decoder, taken from
+    /// the same effective view, so a save between two reads can never make them disagree. `Terms` is
+    /// the scope's own order; `Hotwords` is the group first, then the two libraries alternating.
+    public (List<GlossaryTerm> Terms, List<GlossaryTerm> Hotwords) InjectionScope(string? template, string? project = null)
+    {
+        var view = ScopeView(template, project);
+        var hotwords = HotwordScope(view);
+        return (view.Terms.Select(t => t.Term.Clone()).ToList(), hotwords.Select(t => t.Term.Clone()).ToList());
+    }
+
+    /// The injection order of one already-taken view: the group's entries first, then the two
+    /// libraries alternating. Partitioned by the library each entry came from (`EffectiveTerm.Project`),
+    /// never by an id: the same term id may exist in both libraries, and subtracting ids would drop a
+    /// word that is really this meeting's.
+    public static List<EffectiveTerm> HotwordScope(GlossaryScopeView view)
+    {
+        var group = view.Terms.Where(t => t.Project != null).ToList();
+        var global = view.Terms.Where(t => t.Project == null).ToList();
+        var order = new List<EffectiveTerm>(group.Count + global.Count);
+        for (var i = 0; i < Math.Max(group.Count, global.Count); i++)
+        {
+            if (i < group.Count) order.Add(group[i]);
+            if (i < global.Count) order.Add(global[i]);
+        }
+        return order;
+    }
+
+    /// The order hotwords go out in: one from the group, then one from the rest, and so on. Only the
+    /// order changes — this never adds, drops or re-labels a term.
+    public static List<GlossaryTerm> InjectionOrder(IReadOnlyList<GlossaryTerm> group, IReadOnlyList<GlossaryTerm> global)
+    {
+        var order = new List<GlossaryTerm>(group.Count + global.Count);
+        for (var i = 0; i < Math.Max(group.Count, global.Count); i++)
+        {
+            if (i < group.Count) order.Add(group[i]);
+            if (i < global.Count) order.Add(global[i]);
+        }
+        return order;
+    }
+
     /// The active terms that occur in `text` (by their spelling), longest first.
     public List<GlossaryTerm> In(string text) => In(text, CurrentTemplate());
 

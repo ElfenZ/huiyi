@@ -13,6 +13,8 @@ public partial class GlossaryWindow : Window
     private readonly AppModel model;
     private readonly CandidateTermLink? reviewTarget;
     private readonly IReadOnlyList<CandidateSource> reviewSources;
+    private readonly TermReviewItem? reviewItem;
+    private bool associationPending;
     private GlossaryTerm current = new();
     private bool loading;
     private string? project, editProject;
@@ -20,11 +22,12 @@ public partial class GlossaryWindow : Window
     private IReadOnlyList<GlossaryTerm> ScopeTerms => model.Glossary.TermsIn(project);
     private bool dirty;
 
-    public GlossaryWindow(AppModel model, string? addText = null, string? initialProject = null, string? termId = null, IReadOnlyList<CandidateSource>? sources = null)
+    public GlossaryWindow(AppModel model, string? addText = null, string? initialProject = null, string? termId = null, IReadOnlyList<CandidateSource>? sources = null, TermReviewItem? reviewItem = null)
     {
         this.model = model;
+        this.reviewItem = reviewItem;
         reviewSources = sources ?? [];
-        if (sources != null && termId != null) reviewTarget = new(initialProject, termId);
+        if ((sources != null || reviewItem != null) && termId != null) reviewTarget = new(initialProject, termId);
         InitializeComponent();
         ReadingScale.ApplyTo(this, ZoomViewport, ZoomContent, minWidth: 764, minHeight: 480);
         project = initialProject != null && model.Store.HasGroup(initialProject) ? initialProject : null;
@@ -256,6 +259,13 @@ public partial class GlossaryWindow : Window
     private bool Save()
     {
         if (reviewTarget != null && (!exists || current.Id != reviewTarget.TermId || project != reviewTarget.Project)) return false;
+        if (reviewItem is { } item && GlossaryReviewSave.ChangedSinceShown(model.Glossary, model.GlossaryReview, item,
+            source => GlossaryCandidatesWindow.LoadSource(model, item, source), retryLink: associationPending || !dirty) != null)
+        {
+            SavedText.Text = L.T("会议或词库有变化，请确认更新后的候选。");
+            return false;
+        }
+        if (associationPending && !dirty) return FinishAssociation();
         var term = FromFields();
         if (!IsNew && editProject != project) return Move(term, editProject);
         var newScope = editProject != project;
@@ -271,13 +281,21 @@ public partial class GlossaryWindow : Window
         else current = saved;
         exists = true;
         dirty = false;
-        var pendingSources = reviewSources.Where(source => model.GlossaryReview.Linked(source, model.Glossary) == null).ToList();
-        var linked = pendingSources.Count == 0 || model.GlossaryReview.Record(pendingSources, new(project, current.Id));
-        var scope = GlossaryScopeUi.ScopeName(model.Store, project);
-        SavedText.Text = linked ? L.F("已保存到{0}", scope) : L.F("已写入{0}，候选状态未保存；可重试。", scope);
+        FinishAssociation();
         RenderTitle();
         RenderList();
         return true;
+    }
+
+    private bool FinishAssociation()
+    {
+        var link = new CandidateTermLink(project, current.Id);
+        var linked = reviewItem != null ? model.GlossaryReview.Record(reviewItem, link)
+            : reviewSources.Count == 0 || model.GlossaryReview.Record(reviewSources, link);
+        associationPending = !linked;
+        var scope = GlossaryScopeUi.ScopeName(model.Store, project);
+        SavedText.Text = linked ? L.F("已保存到{0}", scope) : L.F("已写入{0}，候选状态未保存；可重试。", scope);
+        return linked;
     }
 
     private void CancelEdit_Click(object sender, RoutedEventArgs e) => Close();

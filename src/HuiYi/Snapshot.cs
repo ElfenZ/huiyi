@@ -16,6 +16,30 @@ public static partial class Snapshot
     public static async Task Run(AppModel model, string folder, bool demo)
     {
         Directory.CreateDirectory(folder);
+        // With --demo, render only the glossary windows and the review flow, for a machine without the
+        // audio, the local model or a desktop to drive the recording checks with.
+        if (demo && Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_GLOSSARY_ONLY") == "1")
+        {
+            var meeting = model.Store.All.FirstOrDefault(s => s.Lines.Count > 0);
+            if (meeting != null)
+            {
+                var notes = Sample();
+                notes.Terms.Single(t => t.Name == "网关").Heard = ["网罐"];
+                model.Store.SetNotes(meeting.Id, notes);
+            }
+            var group = model.Store.CreateGroup("支付演示", meeting?.Id);
+            SaveGlossaryWindows(model, folder, meeting == null ? null : model.Store.Get(meeting.Id), group);
+            if (meeting != null)
+            {
+                var card = new MainWindow(model) { Width = 900 };
+                Prepare(card);
+                VerifyGlossaryCard(model, card, meeting.Id, folder);
+                VerifyGlossaryRecovery(model, card, group.Id, folder);
+                VerifyKnownGlossaryEdits(model, card, folder);
+                card.Close();
+            }
+            return;
+        }
         // Show what the app looks like set up: translation on, past the first-run wizard.
         model.Settings.TranslationOn = true;
         model.Settings.OnboardingDone = true;
@@ -220,27 +244,7 @@ public static partial class Snapshot
         Save(templates, folder, "templates-mine");
 
         // The glossary, with the demo meeting's words (a temp copy of the settings folder).
-        model.Glossary.Import("Priya\t普丽雅|普利亚\t\t支付组，负责接口联调\n网关\t网管\tgateway\t支付请求的入口服务\t支付项目\n"
-                              + "回归测试\t\tregression test\t\n压测\t鸭测\tload test\t压力测试\nKubernetes\t酷伯奈提斯\t\t\t支付项目\n");
-        model.Glossary.SetTemplates("支付项目", ["weekly", "requirements"]);
-        var glossary = new GlossaryWindow(model);
-        if (ReadingScale.Interface.Factor >= 1.5) glossary.Width = glossary.MinWidth;
-        glossary.TryBox.Text = "我周五前改好网管配置，跟普丽雅确认后跑一轮鸭测。";
-        Save(glossary, folder, "glossary");
-        Save(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, model.Glossary.TemplatesOf("支付项目")), folder, "glossary-scope");
-        if (glossaryProject != null && latest != null)
-        {
-            model.Glossary.SaveIn(glossaryProject.Id, new() { Text = "项目网关", Misheard = ["网管"] });
-            var scoped = new GlossaryWindow(model, initialProject: glossaryProject.Id);
-            scoped.TryBox.Text = "今天更新网管配置。";
-            Save(scoped, folder, "glossary-project");
-            var candidates = model.GlossaryReview.Collect([latest], s => model.GlossaryFor(s.Id), model.Glossary,
-                new HashSet<string>(), includeKnown: true);
-            Save(new GlossaryCandidatesWindow(model, candidates), folder, "glossary-review");
-            VerifyLibraryCandidates(model, folder);
-            VerifyGlossaryReview(model, glossaryProject.Id, folder);
-            VerifyGlossaryPromotion(model, glossaryProject.Id, folder);
-        }
+        SaveGlossaryWindows(model, folder, latest, glossaryProject);
 
         // Notes in a work template, with owners, deadlines and risks.
         // The open meeting's own notes when they use sections (the --demo one does), else a sample.
@@ -447,25 +451,38 @@ public static partial class Snapshot
     {
         var window = new GlossaryCandidatesWindow(model);
         Save(window, folder, "glossary-candidates", keepOpen: true);
-        var picks = Elements<CheckBox>(window).Where(box => box.IsEnabled).ToArray();
-        SyncCheck(picks.Length > 0, "The demo notes did not offer glossary candidates.");
-        foreach (var pick in picks) pick.IsChecked = true;
+        var picks = window.BatchRows.Where(row => !row.Done && row.Pick.IsEnabled).ToList();
+        SyncCheck(picks.Count > 0, "The demo notes did not offer glossary candidates.");
+        foreach (var row in picks) row.Pick.IsChecked = true;
         Click(Elements<Button>(window).Single(b => Equals(b.Content, L.T("忽略所选"))));
         var empty = Elements<TextBlock>(window).Single(t => t.Text == L.T("没有新的候选词"));
-        SyncCheck(empty.Visibility == Visibility.Visible && !Elements<CheckBox>(window).Any() &&
+        SyncCheck(empty.Visibility == Visibility.Visible && window.BatchRows.Count == 0 &&
             !Elements<Button>(window).Single(b => Equals(b.Content, L.F("加入所选（{0}）", 0))).IsEnabled,
             "Ignoring the remaining candidates did not show the empty state or disable adding.");
         Save(window, folder, "glossary-candidates-empty");
     }
 
+    private static string ImportReviewFixture(AppModel model, string? project, params NoteTerm[] terms)
+    {
+        var start = DateTime.UtcNow.AddDays(-2);
+        return model.Store.Import(new Session
+        {
+            Title = "术语整理样例", StartedAt = start, EndedAt = start.AddMinutes(1),
+            Lines = [new() { Id = "fixture", Src = "样例误听" }],
+            Notes = new() { Summary = "离屏验收样例", Terms = [.. terms] },
+        }, project);
+    }
+
+    private static List<TermReviewItem> ReviewFixture(AppModel model, string id) =>
+        model.GlossaryReview.Collect([model.Store.Get(id)!], s => model.GlossaryFor(s.Id), model.Glossary,
+            new HashSet<string>(), includeKnown: true);
+
     private static void VerifyGlossaryReview(AppModel model, string project, string folder)
     {
-        var fixture = new[]
-        {
-            new TermReviewCandidate("Fixture original", "", ["discarded alias"], project, [GlossaryReview.Source("fixture", project, "Fixture original")]),
-            new TermReviewCandidate("Fixture global", "", [], project, [GlossaryReview.Source("fixture", project, "Fixture global")]),
-            new TermReviewCandidate("Fixture unselected", "", [], project, [GlossaryReview.Source("fixture", project, "Fixture unselected")]),
-        };
+        var id = ImportReviewFixture(model, project,
+            new() { Name = "Fixture original", Heard = ["discarded alias"] },
+            new() { Name = "Fixture global" }, new() { Name = "Fixture unselected" });
+        var fixture = ReviewFixture(model, id);
         var cancelled = new GlossaryCandidatesWindow(model, fixture);
         Prepare(cancelled);
         Elements<System.Windows.Controls.TextBox>(cancelled).First().Text = "Fixture cancelled";
@@ -475,18 +492,107 @@ public static partial class Snapshot
 
         var batch = new GlossaryCandidatesWindow(model, fixture);
         Prepare(batch);
-        var inputs = Elements<System.Windows.Controls.TextBox>(batch).ToArray();
-        inputs[0].Text = "Fixture edited";
-        inputs[1].Clear();
-        var picks = Elements<System.Windows.Controls.CheckBox>(batch).ToArray();
-        picks[1].IsChecked = true;
-        Elements<System.Windows.Controls.ComboBox>(batch).ElementAt(1).SelectedValue = "";
-        var submit = Elements<System.Windows.Controls.Button>(batch).First(b => Equals(b.Content, L.F("加入所选（{0}）", 2)));
-        submit.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-        if (batch.SavedCount != 2 || model.GlossaryReview.Linked(fixture[0].Sources[0], model.Glossary) is not { Term.Text: "Fixture edited", Term.Misheard.Count: 0 } ||
-            !model.Glossary.Terms.Any(t => t.Text == "Fixture global") || model.Glossary.TermsIn(project).Any(t => t.Text == "Fixture unselected"))
+        // The row with a misheard spelling starts ticked; a plain word waits for the user (a single row
+        // would start ticked, which is why this batch has three).
+        var first = batch.BatchRows.First(row => row.Item.Candidate.Name == "Fixture original");
+        SyncCheck(first.Pick.IsChecked == true, "The row with a new misheard spelling was not offered already ticked.");
+        first.Text.Text = "Fixture edited";
+        first.Heard.Clear();
+        var second = batch.BatchRows.First(row => row.Item.Candidate.Name == "Fixture global");
+        second.Pick.IsChecked = true;
+        second.Scope.SelectedValue = "";
+        var before = model.Glossary.Terms.Count + model.Glossary.TermsIn(project).Count;
+        Click(Elements<System.Windows.Controls.Button>(batch).First(b => Equals(b.Content, L.F("加入所选（{0}）", 2))));
+        var after = model.Glossary.Terms.Count + model.Glossary.TermsIn(project).Count;
+        if (batch.SavedCount != 2 || model.GlossaryReview.Linked(first.Item.Candidate.Sources[0], model.Glossary) is not { Term.Text: "Fixture edited", Term.Misheard.Count: 0 } ||
+            !model.Glossary.Terms.Any(t => t.Text == "Fixture global") || model.Glossary.TermsIn(project).Any(t => t.Text == "Fixture unselected") || after != before + 2)
             throw new InvalidOperationException("Review submission did not respect edited fields, scope or selection.");
         Save(batch, folder, "glossary-review-saved");
+    }
+
+    private static void VerifyGlossaryRecovery(AppModel model, MainWindow main, string project, string folder)
+    {
+        Button Submit(GlossaryCandidatesWindow window) => Elements<Button>(window).Single(b => Equals(b.Content, L.F("加入所选（{0}）", 1)));
+        var id = ImportReviewFixture(model, project, new NoteTerm { Name = "发布入口", Heard = ["发布入口错字"] });
+        var item = ReviewFixture(model, id).Single();
+        var window = new GlossaryCandidatesWindow(model, [item], meetingId: id);
+        Prepare(window);
+        window.BatchRows.Single().Text.Text = "发布网关";
+        var block = Path.Combine(Paths.Roaming, "glossary-review.json.tmp");
+        Directory.CreateDirectory(block);
+        try
+        {
+            Click(Submit(window));
+            SyncCheck(window.BatchRows.Single().SavedLink != null && window.SavedCount == 0, "Missing partial save feedback.");
+        }
+        finally { Directory.Delete(block); }
+        var stored = model.Glossary.TermsIn(project).Single(t => t.Text == "发布网关");
+        window.BatchRows.Single().Pick.IsChecked = true;
+        Click(Submit(window));
+        SyncCheck(model.GlossaryReview.Linked(item.Candidate.Sources.Single(), model.Glossary)?.Term.Id == stored.Id &&
+            model.Glossary.TermsIn(project).Count(t => t.Text == stored.Text) == 1 && ReviewFixture(model, id).Single().Status == TermReviewStatus.Known,
+            "Association retry did not persist against the saved ID.");
+
+        model.Store.SetNotes(id, new() { Summary = "样例", Terms = [new() { Name = "发布入口", Heard = ["发布入口错字", "发布关"] }] });
+        var append = new GlossaryCandidatesWindow(model, ReviewFixture(model, id), meetingId: id);
+        Prepare(append);
+        void Confirm(GlossaryCandidatesWindow sheet, bool accept, string? screenshot = null) => DriveModal<Dialog>(Submit(sheet), dialog =>
+        {
+            SyncCheck(dialog.Title == L.T("补充误听写法？"), "Scope confirmation is missing.");
+            if (screenshot != null) SaveElement((FrameworkElement)dialog.Content, folder, screenshot, Brushes.White);
+            Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T(accept ? "确认保存" : "取消"))));
+        });
+        Confirm(append, false);
+        SyncCheck(model.Glossary.Original(project, stored.Id)!.Misheard.SequenceEqual(stored.Misheard), "Cancel changed the glossary.");
+        Confirm(append, true);
+        SyncCheck(model.Glossary.Original(project, stored.Id)!.Misheard.Contains("发布关"), "A renamed association could not be supplemented.");
+
+        var global = new GlossaryTerm { Text = "发布平台", Note = "原说明", ExactOnly = true };
+        SyncCheck(model.Glossary.SaveIn(null, global) == GlossaryWriteResult.Saved, "Could not seed the global entry.");
+        var globalId = ImportReviewFixture(model, project, new NoteTerm { Name = global.Text, Heard = ["发布台台"] });
+        var pendingCard = main.LearnButton(globalId, model.Store.Get(globalId)!.Notes!.Terms.Single()) as Button;
+        SyncCheck(Equals(pendingCard?.Content, L.F("{0} · 补充误听…", L.T("全局词库"))), "Card showed the wrong target library.");
+        var appendGlobal = new GlossaryCandidatesWindow(model, ReviewFixture(model, globalId), meetingId: globalId);
+        Prepare(appendGlobal);
+        Confirm(appendGlobal, true, "glossary-global-append-confirm");
+        SyncCheck(model.Glossary.Original(null, global.Id) is { Note: "原说明", ExactOnly: true } saved && saved.Misheard.Contains("发布台台") &&
+            model.Glossary.TermsIn(project).All(t => t.Text != global.Text), "Global append wrote the wrong library or lost fields.");
+
+        var similarWord = new GlossaryTerm { Text = "CI/CD" };
+        model.Glossary.SaveIn(null, similarWord);
+        var similarId = ImportReviewFixture(model, project, new NoteTerm { Name = "CICD" });
+        var compare = new GlossaryCandidatesWindow(model, ReviewFixture(model, similarId));
+        Prepare(compare);
+        SyncCheck(compare.BatchRows.Single().Pick.IsChecked != true, "Similar row started selected.");
+        Click(Elements<Button>(compare).Single(b => Equals(b.Content, L.T("只关联"))));
+        compare.Close();
+        model.Store.SetNotes(similarId, new() { Summary = "样例", Terms = [new() { Name = "CICD", Heard = ["CICeeD"] }] });
+        SyncCheck(ReviewFixture(model, similarId).Single().Status == TermReviewStatus.NewMisheard &&
+            model.Glossary.Original(null, similarWord.Id)!.Misheard.Count == 0, "Link-only changed the library or hid a later difference.");
+
+        var freshId = ImportReviewFixture(model, project, new NoteTerm { Name = "录制测试", Heard = ["录治测试"] });
+        var concurrent = new GlossaryCandidatesWindow(model, ReviewFixture(model, freshId));
+        Prepare(concurrent);
+        model.Glossary.SaveIn(project, new() { Text = "录制测试", Misheard = ["录治测试"] });
+        Click(Submit(concurrent));
+        SyncCheck(concurrent.BatchRows.Single().Done && Elements<Button>(concurrent).Any(b => Equals(b.Content, L.T("编辑词条…"))),
+            "A concurrently covered row was not rebuilt as an editable known entry.");
+        Save(concurrent, folder, "glossary-review-concurrent");
+
+        var fixId = ImportReviewFixture(model, project);
+        model.Glossary.SaveIn(project, new() { Text = "样例正确", Misheard = ["样例误听"] });
+        var count = model.Glossary.TermsIn(project).Count;
+        var edit = new Button();
+        edit.Click += (_, _) => main.FixWord(fixId, "样例误听");
+        DriveModal<TermFixWindow>(edit, dialog =>
+        {
+            Elements<TextBox>(dialog).Single().Text = "样例正确";
+            Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("加入词库"))));
+        });
+        SyncCheck(model.Store.Get(fixId)!.Lines.Single().Src == "样例正确" && model.Glossary.TermsIn(project).Count == count,
+            "Known transcript correction did not apply to the meeting without adding another entry.");
+        File.WriteAllText(Path.Combine(folder, "glossary-review-verification.txt"),
+            "PASS: actual button paths for append confirmation and cancel, global target, partial save and retry, link-only and new difference, stale row refresh, and known transcript correction.");
     }
 
     private static void VerifyGlossaryPromotion(AppModel model, string project, string folder)
@@ -532,7 +638,8 @@ public static partial class Snapshot
         var word = new GlossaryTerm { Text = "Known fixture" };
         if (model.Glossary.SaveIn(null, word) != GlossaryWriteResult.Saved) throw new InvalidOperationException("Could not seed known term.");
         var note = new NoteTerm { Name = word.Text };
-        var cardSource = GlossaryReview.Source("card-fixture", null, word.Text);
+        var cardId = ImportReviewFixture(model, null, note);
+        var cardSource = GlossaryReview.Source(cardId, null, word.Text);
         var card = (System.Windows.Controls.Button)main.LearnButton(cardSource.Session, note)!;
         DriveModal<GlossaryWindow>(card, editor =>
         {
@@ -552,13 +659,16 @@ public static partial class Snapshot
                 Click(editor.SaveBtn);
                 if (editor.SavedText.Text != L.F("已写入{0}，候选状态未保存；可重试。", L.T("全局词库")))
                     throw new InvalidOperationException("The editor hid the review write error.");
+                if (model.GlossaryReview.Linked(cardSource, model.Glossary) != null ||
+                    !model.Glossary.Terms.Any(t => t.Text == "Saved without association"))
+                    throw new InvalidOperationException("Review failure did not leave only the successfully saved term.");
+                Directory.Delete(reviewTemp);
+                Click(editor.SaveBtn);
             });
-            if (model.GlossaryReview.Linked(cardSource, model.Glossary) != null ||
-                !model.Glossary.Terms.Any(t => t.Text == "Saved without association"))
-                throw new InvalidOperationException("Review failure did not leave only the successfully saved term.");
         }
-        finally { Directory.Delete(reviewTemp); }
-        DriveModal<GlossaryWindow>(card, editor =>
+        finally { if (Directory.Exists(reviewTemp)) Directory.Delete(reviewTemp); }
+        var linkedCard = (Button)main.LearnButton(cardId, note)!;
+        DriveModal<GlossaryWindow>(linkedCard, editor =>
         {
             editor.TextBox.Text = "Card renamed";
             Click(editor.SaveBtn);
@@ -566,10 +676,8 @@ public static partial class Snapshot
         if (model.GlossaryReview.Linked(cardSource, model.Glossary) is not { Term.Text: "Card renamed" })
             throw new InvalidOperationException("The notes card lost the renamed word.");
 
-        var sessions = new[] { "batch fixture A", "batch fixture B" }.Select(id => new Session
-        {
-            Id = id, Notes = new MeetingNotes { Terms = [new() { Name = "Card renamed" }] },
-        }).ToArray();
+        var sessions = new[] { ImportReviewFixture(model, null, new NoteTerm { Name = "Card renamed" }),
+            ImportReviewFixture(model, null, new NoteTerm { Name = "Card renamed" }) }.Select(id => model.Store.Get(id)!).ToArray();
         var candidates = model.GlossaryReview.Collect(sessions, s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>(), includeKnown: true);
         var review = new GlossaryCandidatesWindow(model, candidates);
         Prepare(review);
@@ -580,11 +688,89 @@ public static partial class Snapshot
             Click(editor.SaveBtn);
             Save(editor, folder, "glossary-review-edit-known", keepOpen: true);
         });
-        if (candidates.Single().Sources.Any(source => model.GlossaryReview.Linked(source, model.Glossary) is not { Term.Text: "Batch renamed" }) ||
+        if (candidates.Single().Candidate.Sources.Any(source => model.GlossaryReview.Linked(source, model.Glossary) is not { Term.Text: "Batch renamed" }) ||
             model.GlossaryReview.Linked(cardSource, model.Glossary) is not { Term.Text: "Batch renamed" } ||
             model.GlossaryReview.Collect(sessions, s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>()).Count != 0)
             throw new InvalidOperationException("A renamed known batch entry reappeared or lost an association.");
         review.Close();
+    }
+
+    /// The glossary windows and the review flow, as the demo folder needs them: separated so a snapshot
+    /// of just these can run without the recording and notes acceptance blocks, which need audio and a
+    /// model on the machine.
+    /// The card's own review entry: what a meeting with a pending difference offers before it is opened.
+    private static void VerifyGlossaryCard(AppModel model, MainWindow main, string id, string folder)
+    {
+        if (model.Store.Get(id)?.Notes is not { } notes)
+        {
+            File.WriteAllText(Path.Combine(folder, "glossary-card-verification.txt"), "SKIP: the demo meeting has no notes to add a term to.");
+            return;
+        }
+        var term = new NoteTerm { Name = "蓝湖", Note = "设计协作工具", Heard = ["蓝胡"] };
+        if (notes.Terms.All(t => !Glossary.SameText(t.Name, term.Name))) notes.Terms.Add(term);
+        var pending = main.LearnButton(id, term) as Button;
+        SyncCheck(pending != null && Equals(pending.Content, L.T("编辑后加入…")),
+            "A word the glossary lacks did not offer the review sheet from its card.");
+        // Once the entry exists with every spelling shown, the card opens it instead of offering a duplicate.
+        model.Glossary.SaveIn(null, new() { Text = term.Name, Misheard = ["蓝胡"] });
+        var linked = main.LearnButton(id, term) as Button;
+        var entryLabel = L.F("{0} · 编辑词条…", GlossaryScopeUi.ScopeName(model.Store, null));
+        SyncCheck(linked != null && Equals(linked.Content, entryLabel),
+            "A word the glossary already has did not open its entry from the card.");
+        // A spelling it lacks is an append, and the label says so.
+        var grown = new NoteTerm { Name = term.Name, Heard = ["蓝胡", "蓝湖河"] };
+        var append = main.LearnButton(id, grown) as Button;
+        SyncCheck(append != null && append.Content is string appendLabel && appendLabel.Contains("补充误听", StringComparison.Ordinal),
+            "A new misheard spelling on a known word did not offer to append it.");
+        File.WriteAllText(Path.Combine(folder, "glossary-card-verification.txt"),
+            "PASS: card offers review for a new word, the entry for a known one, and an append for a new misheard spelling.");
+    }
+
+    private static void SaveGlossaryWindows(AppModel model, string folder, Session? latest, SessionGroup? glossaryProject)
+    {
+        model.Glossary.Import("Priya\t普丽雅|普利亚\t\t支付组，负责接口联调\n网关\t网管\tgateway\t支付请求的入口服务\t支付项目\n"
+                              + "回归测试\t\tregression test\t\n压测\t鸭测\tload test\t压力测试\nKubernetes\t酷伯奈提斯\t\t\t支付项目\n");
+        model.Glossary.SetTemplates("支付项目", ["weekly", "requirements"]);
+        var glossary = new GlossaryWindow(model);
+        if (ReadingScale.Interface.Factor >= 1.5) glossary.Width = glossary.MinWidth;
+        glossary.TryBox.Text = "我周五前改好网管配置，跟普丽雅确认后跑一轮鸭测。";
+        Save(glossary, folder, "glossary");
+        Save(GroupScopeWindow.ForSnapshot("支付项目", model.Templates, model.Glossary.TemplatesOf("支付项目")), folder, "glossary-scope");
+        if (glossaryProject == null || latest == null) return;
+        model.Glossary.SaveIn(glossaryProject.Id, new() { Text = "项目网关", Misheard = ["网管"] });
+        // One term of each kind the sheet draws: a new word, an entry missing a spelling, an alias to
+        // compare, and one already there (folded).
+        model.Store.Mutate(latest.Id, s =>
+        {
+            if (s.Notes is not { } notes) return;
+            foreach (var term in new[]
+                     {
+                         new NoteTerm { Name = "云效", Note = "研发协作平台", Heard = ["云校"] },
+                         new NoteTerm { Name = "网关", Heard = ["网罐"] },
+                         new NoteTerm { Name = "普丽雅", Heard = ["普丽娅"] },
+                         new NoteTerm { Name = "压测", Heard = ["鸭测"] },
+                     })
+                if (notes.Terms.All(t => !Glossary.SameText(t.Name, term.Name))) notes.Terms.Add(term);
+        });
+        var scoped = new GlossaryWindow(model, initialProject: glossaryProject.Id);
+        scoped.TryBox.Text = "今天更新网管配置。";
+        Save(scoped, folder, "glossary-project");
+        var candidates = model.GlossaryReview.Collect([latest], s => model.GlossaryFor(s.Id), model.Glossary,
+            new HashSet<string>(), includeKnown: true);
+        var review = new GlossaryCandidatesWindow(model, candidates);
+        // The sheet is taller than the screen: a second shot scrolls to the look-alike row, which is the
+        // one part the first shot cannot show.
+        Save(review, folder, "glossary-review", keepOpen: true);
+        if (Elements<ScrollViewer>(review).FirstOrDefault() is { } scroller)
+        {
+            scroller.ScrollToEnd();
+            review.UpdateLayout();
+            Save(review, folder, "glossary-review-bottom");
+        }
+        review.Close();
+        VerifyLibraryCandidates(model, folder);
+        VerifyGlossaryReview(model, glossaryProject.Id, folder);
+        VerifyGlossaryPromotion(model, glossaryProject.Id, folder);
     }
 
     private static void Click(System.Windows.Controls.Button button) =>

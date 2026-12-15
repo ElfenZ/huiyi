@@ -32,7 +32,13 @@ internal interface IDeferredSpeechFallback : ISpeechRecognizer
 public sealed record SpeechVocabulary(IReadOnlyList<GlossaryTerm> Terms,
     Func<string, (string Text, IReadOnlyList<TermFix> Fixes)> Fix, string? TranslationTarget = null)
 {
-    public IEnumerable<string> Hotwords => Terms.Select(t => t.Text);
+    /// The terms a decoder is offered as something to listen for. Usually `Terms` itself; when the
+    /// meeting has a group of its own it is `Glossary.HotwordTerms`, which starts with the group's
+    /// words and then alternates the two lists, so a service stopping at its own limit takes from
+    /// both. Never affects `Fix` or `Terms`: corrections keep the order they have always had.
+    public IReadOnlyList<GlossaryTerm> HotwordTerms { get; init; } = Terms;
+
+    public IEnumerable<string> Hotwords => HotwordTerms.Select(t => t.Text);
 }
 
 /// The glossary correction for a consumer that takes one recognition as one piece of text.

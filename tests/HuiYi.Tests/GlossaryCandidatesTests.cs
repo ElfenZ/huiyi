@@ -75,7 +75,7 @@ public class GlossaryCandidatesTests
             Meeting("a2", new NoteTerm { Name = "gateway", Heard = ["getaway"] }, new NoteTerm { Name = "API" }),
             Meeting("b1", new NoteTerm { Name = "gateway" }),
         };
-        var candidates = review.Collect(sessions, s => new("weekly", s.Id[..1]), MakeGlossary(), new HashSet<string>());
+        var candidates = review.CollectCandidates(sessions, s => new("weekly", s.Id[..1]), MakeGlossary(), new HashSet<string>());
         Assert.Collection(candidates,
             candidate =>
             {

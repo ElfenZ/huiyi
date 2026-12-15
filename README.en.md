@@ -152,6 +152,7 @@ After adopting a fresh transcription offline, sync keeps it only if the remote t
 ## Bring Your Own AI (or Use 100% Free / Local Ollama)
 
 - **Zero API Key Required**: Offline ASR, speaker diarization, 5 free built-in translators (Google, Bing, Yandex, Tencent, Volcano — automatic fallback), glossary correction, and transcript/subtitle exports work out of the box.
+- **Review glossary terms on Windows**: meeting notes are checked locally against the applicable global and project entries, without another AI request. Already-covered terms are folded away and excluded from the pending count; a change to the explanation alone does not need review. Confirm the target glossary before adding misheard spellings to an existing entry; its ID and other fields stay the same. Similar terms start unselected: link without changing the glossary, add spellings to the existing entry, or create a separate entry. The batch view combines compatible candidates across meetings and checks the current sources again before saving. If an entry was saved but its association failed, retry only records the association. This does not rewrite existing notes or translations.
 - **15+ OpenAI-Compatible Presets**: OpenAI, OpenRouter, DeepSeek, Groq, SiliconFlow, Qwen, Doubao, Kimi, GLM, MiniMax, local **Ollama** (`http://localhost:11434`), or any OpenAI-compatible endpoint.
 
 ---

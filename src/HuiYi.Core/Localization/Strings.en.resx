@@ -6063,4 +6063,153 @@ Tap a bubble to hear it again.</value>
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner (self-hosted)</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>Leave empty to send Chinese, the service default, or enter zh, yue, en, ja, ko, fr, es, de, ru, it or pt.</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>You run this service; HuiYi sends only the audio, the model and the language. Lines follow the returned timestamps, and no word-by-word draft is shown.</value></data>
+  <data name="整理术语（{0}）…" xml:space="preserve">
+    <value>Review terms ({0})…</value>
+  </data>
+  <data name="候选来自过往会议的 AI 纪要。新词、新的误听写法和相似词分开放：只有新词和新的误听会加入，相似词只作对照。勾选后一起保存，原纪要不变。" xml:space="preserve">
+    <value>Candidates come from the AI notes of past meetings. New words, new misheard spellings and look-alikes are kept apart: only the first two are added; a look-alike is a comparison. Tick and save together; the original notes stay as they are.</value>
+  </data>
+  <data name="逐条确认差异再保存。已经在词库里的会折叠，不占待处理数；相似词只作对照，默认不选中。纪要原文不会改动。" xml:space="preserve">
+    <value>Confirm each difference before saving. What the glossary already has is folded away and not counted as pending; look-alikes are comparisons and start unticked. The notes themselves are not touched.</value>
+  </data>
+  <data name="新词：保存后本组会议按这个写法识别、翻译和整理纪要。" xml:space="preserve">
+    <value>A new word: after saving, this group's meetings recognize, translate and write notes with this spelling.</value>
+  </data>
+  <data name="会先存进全局词库，所有会议都会用到。" xml:space="preserve">
+    <value>It goes into the global glossary first, so every meeting uses it.</value>
+  </data>
+  <data name="词库已有「{0}」，只补新的误听写法。原词条的说明、译法、分组和开关都不变。" xml:space="preserve">
+    <value>The glossary already has “{0}”; only the new misheard spellings are added. Its explanation, translations, group and switches stay exactly as they are.</value>
+  </data>
+  <data name="本次补充：{0}" xml:space="preserve">
+    <value>Adding: {0}</value>
+  </data>
+  <data name="目标词条：{0}（{1}）" xml:space="preserve">
+    <value>Target entry: {0} ({1})</value>
+  </data>
+  <data name="这个改动会影响全局词条：所有会议都会按新写法纠正，原纪要不变。" xml:space="preserve">
+    <value>This change touches the global glossary: every meeting is corrected with the new spelling; the original notes stay as they are.</value>
+  </data>
+  <data name="相似词条" xml:space="preserve">
+    <value>Look-alike entries</value>
+  </data>
+  <data name="相似词：只作对照，不会自动加入。可以只关联到已有词条，或换个写法另建。" xml:space="preserve">
+    <value>A look-alike: shown for comparison only, never added by itself. You can link it to the existing entry, or change the spelling and add a separate one.</value>
+  </data>
+  <data name="只关联" xml:space="preserve">
+    <value>Link only</value>
+  </data>
+  <data name="仍然另建新词" xml:space="preserve">
+    <value>Still add as a new word</value>
+  </data>
+  <data name="就是它的误听写法" xml:space="preserve">
+    <value>an existing misheard spelling</value>
+  </data>
+  <data name="只差分隔符或大小写" xml:space="preserve">
+    <value>same word, other separators or case</value>
+  </data>
+  <data name="写法相近" xml:space="preserve">
+    <value>a similar spelling</value>
+  </data>
+  <data name="同名但已停用" xml:space="preserve">
+    <value>same name, entry switched off</value>
+  </data>
+  <data name="同名但受纪要模板限制" xml:space="preserve">
+    <value>same name, limited to other note templates</value>
+  </data>
+  <data name="相近" xml:space="preserve">
+    <value>similar</value>
+  </data>
+  <data name="同名词条已停用，请先打开它确认要不要启用，而不是新建重复词条。" xml:space="preserve">
+    <value>The entry of this name is switched off. Open it and decide whether to enable it instead of adding a duplicate.</value>
+  </data>
+  <data name="同名全局词条只在本组某些纪要模板里生效，这里不宜另建。可打开原词条维护。" xml:space="preserve">
+    <value>The global entry of this name only applies to some note templates in this group; a second copy is not the way. Open the original to change it.</value>
+  </data>
+  <data name="这条误听写法已被其他词条使用。请打开那个词条维护，或换一个写法。" xml:space="preserve">
+    <value>Another entry already answers to this misheard spelling. Open that entry, or use a different spelling.</value>
+  </data>
+  <data name="同名条目状态冲突，请打开已有词条确认。" xml:space="preserve">
+    <value>An entry of this name is in a state that blocks the write. Open it and decide there.</value>
+  </data>
+  <data name="已在{0}，不再列出。" xml:space="preserve">
+    <value>Already in {0}; not listed again.</value>
+  </data>
+  <data name="相似或冲突的词条不会自动加入。请选择只关联、编辑已有词条，或勾选「仍然另建新词」。" xml:space="preserve">
+    <value>A look-alike or a blocked word is never added by itself. Link it, edit the existing entry, or tick “still add as a new word”.</value>
+  </data>
+  <data name="补充误听时不能改正确写法；要改名请点「编辑词条…」。" xml:space="preserve">
+    <value>Adding misheard spellings cannot rename the entry; use “edit entry” to rename it.</value>
+  </data>
+  <data name="「{0}」将写进全局词库，所有会议都会按{1}纠正和翻译。原纪要和已生成的译文不变。\n\n{2}" xml:space="preserve">
+    <value>“{0}” goes into the global glossary: every meeting will be corrected and translated with {1}. The notes and translations already written stay as they are.
+
+{2}</value>
+  </data>
+  <data name="保存前词库又变了：{0}请确认后再保存。" xml:space="preserve">
+    <value>The glossary changed before saving: {0}Check it and save again.</value>
+  </data>
+  <data name="词库已有「{0}」。" xml:space="preserve">
+    <value>The glossary now has “{0}”.</value>
+  </data>
+  <data name="只剩这些要补：{0}。" xml:space="preserve">
+    <value>Only these are still missing: {0}.</value>
+  </data>
+  <data name="已有同名词条或写法冲突。" xml:space="preserve">
+    <value>An entry of this name, or its spelling, is in the way.</value>
+  </data>
+  <data name="差异已变化。" xml:space="preserve">
+    <value>The difference has changed.</value>
+  </data>
+  <data name="已关联到已有词条，词库没有改动。" xml:space="preserve">
+    <value>Linked to the existing entry; the glossary is unchanged.</value>
+  </data>
+  <data name="已写入{0}，但候选状态未保存；再次勾选并保存只会补记关联。" xml:space="preserve">
+    <value>Written to {0}, but the candidate state was not saved; ticking it again and saving only records the link.</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项；其中 {2} 项的差异已变化，请确认后重试。" xml:space="preserve">
+    <value>Saved {0}; still selected and pending: {1}. {2} of them changed since they were shown; check and try again.</value>
+  </data>
+  <data name="词条已不在目标词库，请重新确认保存范围。" xml:space="preserve">
+    <value>The entry is no longer in the target glossary. Choose the scope again.</value>
+  </data>
+  <data name="{0} · 补充误听…" xml:space="preserve">
+    <value>{0} · add misheard spellings…</value>
+  </data>
+  <data name="{0}（{1}）" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="只补误听写法；说明、译法、分组、开关和词条 ID 都不变。" xml:space="preserve">
+    <value>Only the misheard spellings are added; the explanation, translations, group, switches and ID stay as they are.</value>
+  </data>
+  <data name="已收录（{0}）" xml:space="preserve">
+    <value>Already in the glossary ({0})</value>
+  </data>
+  <data name="查看词库对照…" xml:space="preserve">
+    <value>Compare glossary entries…</value>
+  </data>
+  <data name="补充误听写法？" xml:space="preserve">
+    <value>Add misheard spellings?</value>
+  </data>
+  <data name="会议或词库有变化，请确认更新后的候选。" xml:space="preserve">
+    <value>The meeting or glossary changed. Review the updated candidates.</value>
+  </data>
+  <data name="原会议或术语已不存在。" xml:space="preserve">
+    <value>The source meeting or term no longer exists.</value>
+  </data>
+  <data name="这个改动会影响全局词条：适用的会议会用到，原纪要不变。" xml:space="preserve">
+    <value>This changes the global entry for all meetings where it applies. Existing notes stay the same.</value>
+  </data>
+  <data name="只关联、补充误听或另建词条；相似项默认不选中。" xml:space="preserve">
+    <value>Link only, add misheard spellings, or create a separate entry. Similar entries start unselected.</value>
+  </data>
+  <data name="新词按所选词库生效。" xml:space="preserve">
+    <value>The new term applies in the selected glossary.</value>
+  </data>
+  <data name="已忽略 {0} 项；出现新的误听写法时会再提示。" xml:space="preserve">
+    <value>Ignored {0} items. New misheard spellings will still be shown.</value>
+  </data>
+  <data name="已保存 {0} 项；另有 {1} 项发生变化，已重新核对。" xml:space="preserve">
+    <value>Saved {0} items. Rechecked {1} that changed.</value>
+  </data>
 </root>

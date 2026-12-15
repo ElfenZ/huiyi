@@ -6063,4 +6063,153 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner (자체 서버)</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>비워 두면 서비스 기본값인 Chinese를 보냅니다. zh, yue, en, ja, ko, fr, es, de, ru, it, pt 중 하나를 입력할 수 있습니다.</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>서버는 직접 운영합니다. 회역은 오디오, 모델, 언어만 보내며, 인식 결과는 타임스탬프에 따라 줄이 나뉘고 글자 단위 초안은 표시하지 않습니다.</value></data>
+  <data name="整理术语（{0}）…" xml:space="preserve">
+    <value>용어 정리({0})…</value>
+  </data>
+  <data name="候选来自过往会议的 AI 纪要。新词、新的误听写法和相似词分开放：只有新词和新的误听会加入，相似词只作对照。勾选后一起保存，原纪要不变。" xml:space="preserve">
+    <value>후보는 지난 회의의 AI 회의록에서 가져옵니다. 새 단어, 새로 들린 표기, 비슷한 단어는 따로 보여 주며 앞의 두 가지만 추가됩니다. 비슷한 단어는 비교용입니다. 체크해서 함께 저장하며 원래 회의록은 바뀌지 않습니다.</value>
+  </data>
+  <data name="逐条确认差异再保存。已经在词库里的会折叠，不占待处理数；相似词只作对照，默认不选中。纪要原文不会改动。" xml:space="preserve">
+    <value>차이를 하나씩 확인한 뒤 저장합니다. 사전에 이미 있는 단어는 접혀서 처리 대기 수에 들어가지 않고, 비슷한 단어는 비교용이라 기본으로 선택되지 않습니다. 회의록 원문은 바뀌지 않습니다.</value>
+  </data>
+  <data name="新词：保存后本组会议按这个写法识别、翻译和整理纪要。" xml:space="preserve">
+    <value>새 단어: 저장하면 이 그룹 회의에서 이 표기로 인식하고 번역하며 회의록을 정리합니다.</value>
+  </data>
+  <data name="会先存进全局词库，所有会议都会用到。" xml:space="preserve">
+    <value>먼저 전체 사전에 들어가 모든 회의에서 쓰입니다.</value>
+  </data>
+  <data name="词库已有「{0}」，只补新的误听写法。原词条的说明、译法、分组和开关都不变。" xml:space="preserve">
+    <value>사전에 「{0}」이(가) 있습니다. 새로 들린 표기만 추가하고 설명, 번역, 그룹, 스위치는 그대로 둡니다.</value>
+  </data>
+  <data name="本次补充：{0}" xml:space="preserve">
+    <value>이번에 추가: {0}</value>
+  </data>
+  <data name="目标词条：{0}（{1}）" xml:space="preserve">
+    <value>대상 항목: {0} ({1})</value>
+  </data>
+  <data name="这个改动会影响全局词条：所有会议都会按新写法纠正，原纪要不变。" xml:space="preserve">
+    <value>이 변경은 전체 사전에 적용됩니다. 모든 회의에서 새 표기로 바로잡으며 원래 회의록은 바뀌지 않습니다.</value>
+  </data>
+  <data name="相似词条" xml:space="preserve">
+    <value>비슷한 항목</value>
+  </data>
+  <data name="相似词：只作对照，不会自动加入。可以只关联到已有词条，或换个写法另建。" xml:space="preserve">
+    <value>비슷한 단어: 비교용이며 자동으로 추가되지 않습니다. 기존 항목에 연결하거나 표기를 바꿔 따로 만들 수 있습니다.</value>
+  </data>
+  <data name="只关联" xml:space="preserve">
+    <value>연결만</value>
+  </data>
+  <data name="仍然另建新词" xml:space="preserve">
+    <value>그래도 새 단어로 추가</value>
+  </data>
+  <data name="就是它的误听写法" xml:space="preserve">
+    <value>이미 들린 표기</value>
+  </data>
+  <data name="只差分隔符或大小写" xml:space="preserve">
+    <value>구분 기호나 대소문자만 다름</value>
+  </data>
+  <data name="写法相近" xml:space="preserve">
+    <value>표기가 비슷함</value>
+  </data>
+  <data name="同名但已停用" xml:space="preserve">
+    <value>같은 이름이지만 사용 중지됨</value>
+  </data>
+  <data name="同名但受纪要模板限制" xml:space="preserve">
+    <value>같은 이름이지만 회의록 템플릿 제한</value>
+  </data>
+  <data name="相近" xml:space="preserve">
+    <value>비슷함</value>
+  </data>
+  <data name="同名词条已停用，请先打开它确认要不要启用，而不是新建重复词条。" xml:space="preserve">
+    <value>같은 이름의 항목이 사용 중지되어 있습니다. 중복을 만들지 말고 먼저 열어 사용할지 정하세요.</value>
+  </data>
+  <data name="同名全局词条只在本组某些纪要模板里生效，这里不宜另建。可打开原词条维护。" xml:space="preserve">
+    <value>같은 이름의 전체 항목은 이 그룹의 일부 회의록 템플릿에서만 적용됩니다. 여기서 따로 만들지 말고 원래 항목을 열어 관리하세요.</value>
+  </data>
+  <data name="这条误听写法已被其他词条使用。请打开那个词条维护，或换一个写法。" xml:space="preserve">
+    <value>이 들린 표기는 다른 항목이 이미 사용합니다. 그 항목을 열거나 다른 표기를 쓰세요.</value>
+  </data>
+  <data name="同名条目状态冲突，请打开已有词条确认。" xml:space="preserve">
+    <value>같은 이름의 항목과 상태가 충돌합니다. 기존 항목을 열어 확인하세요.</value>
+  </data>
+  <data name="已在{0}，不再列出。" xml:space="preserve">
+    <value>{0}에 있습니다. 다시 표시하지 않습니다.</value>
+  </data>
+  <data name="相似或冲突的词条不会自动加入。请选择只关联、编辑已有词条，或勾选「仍然另建新词」。" xml:space="preserve">
+    <value>비슷하거나 충돌하는 단어는 자동으로 추가되지 않습니다. '연결만'을 고르거나 기존 항목을 편집하거나 '그래도 새 단어로 추가'를 체크하세요.</value>
+  </data>
+  <data name="补充误听时不能改正确写法；要改名请点「编辑词条…」。" xml:space="preserve">
+    <value>들린 표기를 추가할 때는 올바른 표기를 바꿀 수 없습니다. 이름을 바꾸려면 '항목 편집…'을 누르세요.</value>
+  </data>
+  <data name="「{0}」将写进全局词库，所有会议都会按{1}纠正和翻译。原纪要和已生成的译文不变。\n\n{2}" xml:space="preserve">
+    <value>「{0}」을(를) 전체 사전에 기록하며 모든 회의에서 {1}(으)로 바로잡고 번역합니다. 이미 만들어진 회의록과 번역문은 바뀌지 않습니다.
+
+{2}</value>
+  </data>
+  <data name="保存前词库又变了：{0}请确认后再保存。" xml:space="preserve">
+    <value>저장 전에 사전이 바뀌었습니다: {0}확인한 뒤 다시 저장하세요.</value>
+  </data>
+  <data name="词库已有「{0}」。" xml:space="preserve">
+    <value>사전에 「{0}」이(가) 있습니다.</value>
+  </data>
+  <data name="只剩这些要补：{0}。" xml:space="preserve">
+    <value>이것만 더하면 됩니다: {0}.</value>
+  </data>
+  <data name="已有同名词条或写法冲突。" xml:space="preserve">
+    <value>같은 이름의 항목이나 표기가 충돌합니다.</value>
+  </data>
+  <data name="差异已变化。" xml:space="preserve">
+    <value>차이가 바뀌었습니다.</value>
+  </data>
+  <data name="已关联到已有词条，词库没有改动。" xml:space="preserve">
+    <value>기존 항목에 연결했습니다. 사전은 바뀌지 않았습니다.</value>
+  </data>
+  <data name="已写入{0}，但候选状态未保存；再次勾选并保存只会补记关联。" xml:space="preserve">
+    <value>{0}에 기록했지만 후보 상태를 저장하지 못했습니다. 다시 체크해 저장하면 연결만 기록합니다.</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项；其中 {2} 项的差异已变化，请确认后重试。" xml:space="preserve">
+    <value>{0}개를 저장했습니다. 선택된 처리 대기는 {1}개이며, 그중 {2}개는 표시된 뒤 차이가 바뀌었습니다. 확인 후 다시 시도하세요.</value>
+  </data>
+  <data name="词条已不在目标词库，请重新确认保存范围。" xml:space="preserve">
+    <value>항목이 대상 사전에 없습니다. 저장 범위를 다시 선택하세요.</value>
+  </data>
+  <data name="{0} · 补充误听…" xml:space="preserve">
+    <value>{0} · 들린 표기 추가…</value>
+  </data>
+  <data name="{0}（{1}）" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="只补误听写法；说明、译法、分组、开关和词条 ID 都不变。" xml:space="preserve">
+    <value>들린 표기만 추가합니다. 설명, 번역, 그룹, 스위치, ID는 그대로 둡니다.</value>
+  </data>
+  <data name="已收录（{0}）" xml:space="preserve">
+    <value>사전에 등록됨({0})</value>
+  </data>
+  <data name="查看词库对照…" xml:space="preserve">
+    <value>사전 항목 비교…</value>
+  </data>
+  <data name="补充误听写法？" xml:space="preserve">
+    <value>잘못 들린 표기를 추가할까요?</value>
+  </data>
+  <data name="会议或词库有变化，请确认更新后的候选。" xml:space="preserve">
+    <value>회의 또는 사전이 바뀌었습니다. 갱신된 후보를 확인하세요.</value>
+  </data>
+  <data name="原会议或术语已不存在。" xml:space="preserve">
+    <value>원래 회의나 용어가 더 이상 없습니다.</value>
+  </data>
+  <data name="这个改动会影响全局词条：适用的会议会用到，原纪要不变。" xml:space="preserve">
+    <value>전체 사전 항목을 바꿉니다. 적용 대상 회의에서 사용되며 기존 회의록은 그대로입니다.</value>
+  </data>
+  <data name="只关联、补充误听或另建词条；相似项默认不选中。" xml:space="preserve">
+    <value>연결만 하거나 잘못 들린 표기를 추가하거나 별도 항목을 만드세요. 비슷한 후보는 기본으로 선택되지 않습니다.</value>
+  </data>
+  <data name="新词按所选词库生效。" xml:space="preserve">
+    <value>새 용어는 선택한 사전에 적용됩니다.</value>
+  </data>
+  <data name="已忽略 {0} 项；出现新的误听写法时会再提示。" xml:space="preserve">
+    <value>{0}개 항목을 무시했습니다. 새로 잘못 들린 표기가 나오면 다시 표시합니다.</value>
+  </data>
+  <data name="已保存 {0} 项；另有 {1} 项发生变化，已重新核对。" xml:space="preserve">
+    <value>{0}개를 저장했고 바뀐 {1}개를 다시 확인했습니다.</value>
+  </data>
 </root>

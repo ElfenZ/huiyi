@@ -60,13 +60,19 @@ public sealed partial class AppModel
         string? target = Settings.TranslationOn
             ? Settings.Target == "auto" ? Languages.FollowSystemTarget(language, SystemLanguages()) : Settings.Target
             : null;
-        var terms = Glossary.ActiveTerms(context.Template, context.Project);
+        // One snapshot for both: corrections keep the scope's own order, the decoder gets the two
+        // libraries alternately so a service stopping at its own limit takes from each. A save
+        // between two reads could otherwise make the two lists disagree.
+        var (terms, hotwords) = Glossary.InjectionScope(context.Template, context.Project);
         if (freeze)
         {
             var fixer = new TermFixer(terms);
-            return new(terms.AsReadOnly(), fixer.Fix, target);
+            return new(terms.AsReadOnly(), fixer.Fix, target) { HotwordTerms = hotwords.AsReadOnly() };
         }
-        return new(terms, text => Glossary.FixWithDetails(text, context.Template, context.Project), target);
+        return new(terms, text => Glossary.FixWithDetails(text, context.Template, context.Project), target)
+        {
+            HotwordTerms = hotwords,
+        };
     }
 
     internal sealed record CloudAsrRoute(string Backend, string? Language, string Model = "", string Address = "", string Region = "")

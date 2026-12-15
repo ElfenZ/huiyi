@@ -57,7 +57,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             var status = (int)socket.HttpStatusCode;
             throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status));
         }
-        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms, glossary.TranslationTarget)));
+        var config = StartFrame(glossary);
         stage?.Invoke("send");
         var reading = ReadFinal(socket, archive: stage != null, token);
         var sending = SendAudio(socket, config, samples, token);
@@ -96,6 +96,13 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         // An empty binary message counts as audio. Only the empty text message finishes the stream.
         await socket.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, true, token).ConfigureAwait(false);
     }
+
+    /// The first frame of a transcription, exactly as it goes on the wire: the model, the language
+    /// hints and the context built from this decode's own vocabulary. Its own method so a test can
+    /// read the real bytes a request would send, rather than a reconstruction of them.
+    internal byte[] StartFrame(SpeechVocabulary? glossary) =>
+        JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints,
+            glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.HotwordTerms, glossary.TranslationTarget)));
 
     private static async Task<Recognized> ReadFinal(ClientWebSocket socket, bool archive, CancellationToken token)
     {

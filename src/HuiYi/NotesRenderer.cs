@@ -35,9 +35,8 @@ public static class NotesRenderer
     /// `displayMode`, and owners keep their voice's colour.
     public static UIElement Build(MeetingNotes n, DateTime start, double fontSize = DesktopType.Body, bool cards = false,
         IReadOnlyDictionary<int, string>? names = null, bool localizeHeadings = true, Func<NoteTerm, UIElement?>? termExtra = null,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, Func<UIElement>? termAction = null)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name, Func<UIElement>? termAction = null, Func<NoteTerm, bool>? foldTerm = null)
     {
-        TermExtra = termExtra;
         n = SpeakerLabels.FormatNotes(n, names ?? new Dictionary<int, string>(), displayMode, num => L.F("发言人 {0}", num));
         var k = new Look(cards, fontSize, start.ToLocalTime(), names);
         var root = new StackPanel();
@@ -67,8 +66,15 @@ public static class NotesRenderer
             {
                 if (termAction != null) panel.Children.Add(termAction());
                 var wrap = new WrapPanel();
-                foreach (var t in NoteTerm.Ordered(n.Terms)) wrap.Children.Add(Term(k, t, termExtra?.Invoke(t)));
-                panel.Children.Add(wrap);
+                var known = new WrapPanel();
+                foreach (var term in NoteTerm.Ordered(n.Terms))
+                    (foldTerm?.Invoke(term) == true ? known : wrap).Children.Add(Term(k, term, termExtra?.Invoke(term)));
+                if (wrap.Children.Count > 0) panel.Children.Add(wrap);
+                if (known.Children.Count > 0) panel.Children.Add(new Expander
+                {
+                    Header = L.F("已收录（{0}）", known.Children.Count), Content = known,
+                    FontSize = DesktopType.Label, Margin = new Thickness(0, 4, 0, 0),
+                });
             });
         return SelectableText.MakeSelectable(root);
     }
@@ -240,8 +246,6 @@ public static class NotesRenderer
     }
 
     /// A name or term: bold name, what it is, and how recognition misheard it.
-    [ThreadStatic] private static Func<NoteTerm, UIElement?>? TermExtra;
-
     private static UIElement Term(Look k, NoteTerm t, UIElement? extra = null)
     {
         var tb = new TextBlock { FontSize = DesktopType.Body, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
