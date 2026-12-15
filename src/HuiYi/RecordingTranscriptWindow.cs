@@ -341,9 +341,10 @@ internal sealed class RecordingTranscriptWindow : Window
     {
         previewUpdate.Stop();
         var offset = candidateText.VerticalOffset;
-        candidateText.Text = string.Join("\n\n", archivePreview.Values.Where(item => item.Line != null || item.Failed).Select(item =>
-            item.Failed ? L.F("{0}–{1} 识别失败", TranscriptExport.Clock(item.Start), TranscriptExport.Clock(item.End))
-                : $"{TranscriptExport.Clock(item.Start)}  {item.Line!.Src}"));
+        candidateText.Text = string.Join("\n\n", archivePreview.Values.Where(item => item.Lines.Count > 0 || item.Failed).SelectMany(item =>
+            item.Failed
+                ? [L.F("{0}–{1} 识别失败", TranscriptExport.Clock(item.Start), TranscriptExport.Clock(item.End))]
+                : item.Lines.Select(line => $"{TranscriptExport.Clock(line.T)}  {line.Src}")));
         candidateText.ScrollToVerticalOffset(offset);
     }
 

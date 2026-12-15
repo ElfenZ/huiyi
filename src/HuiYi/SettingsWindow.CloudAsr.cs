@@ -31,9 +31,14 @@ internal sealed class AsrRouteForm : StackPanel
     {
         AsrBackends.Deepgram => "可留空自动检测，或填语言代码；多语言模式填 multi。",
         AsrBackends.Soniox => "可留空自动检测，或用逗号分隔多个语言代码，例如 zh,en。",
+        AsrBackends.QwenAligner => "可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。",
         _ => "可留空自动检测，或填语言代码，例如 zh、en。",
     };
-    private bool HasModel => backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs or AsrBackends.Deepgram or AsrBackends.Mistral;
+    private bool HasModel => backend is AsrBackends.OpenAi or AsrBackends.Soniox or AsrBackends.ElevenLabs or AsrBackends.Deepgram
+        or AsrBackends.Mistral or AsrBackends.QwenAligner;
+    /// The self-hosted service takes its own address and is allowed to run without a key.
+    private bool HasAddress => backend is AsrBackends.OpenAi or AsrBackends.QwenAligner;
+    private bool AllowsAnonymous => backend == AsrBackends.QwenAligner;
     private bool loading;
     internal bool IsBusy => pending != null;
     private (string, string, string, string, string, string) loadedFields;
@@ -148,8 +153,13 @@ internal sealed class AsrRouteForm : StackPanel
         loading = true;
         var stored = AppModel.DescribeCloudAsrRoute(model.Settings, backend, id);
         var preset = RemoteAsrPresets.All.FirstOrDefault(p => p.Id == id);
-        address.Text = backend != AsrBackends.OpenAi ? "" : !string.IsNullOrWhiteSpace(stored.Address) ? stored.Address : preset!.DefaultBaseUrl;
-        address.IsReadOnly = id != RemoteAsrPresets.Custom;
+        address.Text = backend switch
+        {
+            AsrBackends.QwenAligner => stored.Address,
+            AsrBackends.OpenAi => !string.IsNullOrWhiteSpace(stored.Address) ? stored.Address : preset!.DefaultBaseUrl,
+            _ => "",
+        };
+        address.IsReadOnly = id != RemoteAsrPresets.Custom && backend != AsrBackends.QwenAligner;
         workspace.Text = stored.Address;
         region.SelectedItem = region.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, stored.Region)) ?? region.Items[0];
         modelBox.ItemsSource = preset?.Models.Select(m => m.Id).ToArray() ?? [stored.ModelLabel];
@@ -160,7 +170,7 @@ internal sealed class AsrRouteForm : StackPanel
             CloudSpeechRecognizer.MinimumTimeoutSeconds, CloudSpeechRecognizer.MaximumTimeoutSeconds).ToString();
         timeout.SelectedItem = timeout.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, sec)) ?? timeout.Items[0];
         modelRow.Visibility = HasModel ? Visibility.Visible : Visibility.Collapsed;
-        addressRow.Visibility = backend == AsrBackends.OpenAi ? Visibility.Visible : Visibility.Collapsed;
+        addressRow.Visibility = HasAddress ? Visibility.Visible : Visibility.Collapsed;
         regionRow.Visibility = workspaceRow.Visibility = backend == AsrBackends.DashScope ? Visibility.Visible : Visibility.Collapsed;
         UiText.Set(termsHelp, "Text", () => backend switch
         {
@@ -170,6 +180,7 @@ internal sealed class AsrRouteForm : StackPanel
             AsrBackends.Deepgram => L.T("开启词库时，服务商也会收到当前会议的相关词条。"),
             AsrBackends.Mistral => L.T("支持词库的 Voxtral 模型会收到相关词条；其他模型只发送音频。"),
             AsrBackends.DashScope => L.T("开启词库时，服务商也会收到当前会议的相关词条。"),
+            AsrBackends.QwenAligner => L.T("自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。"),
             _ => "",
         });
         password.Clear();
@@ -213,9 +224,14 @@ internal sealed class AsrRouteForm : StackPanel
         if (backend == AsrBackends.Soniox) lang = string.Join(',', lang.Split(',', StringSplitOptions.TrimEntries));
         var dash = backend == AsrBackends.DashScope;
         var isOpenAi = backend == AsrBackends.OpenAi;
+        var aligner = backend == AsrBackends.QwenAligner;
         var volc = backend == AsrBackends.Volc;
-        var validUrl = !isOpenAi || OpenAiSpeechRecognizer.TryBaseUrl(address.Text, out canonical);
-        var place = dash ? workspace.Text.Trim().ToLowerInvariant() : canonical;
+        // The self-hosted service accepts its root, its /v1 or the whole endpoint; the others take a base URL.
+        var validUrl = aligner ? QwenAlignerRecognizer.TryResolve(address.Text, out canonical)
+            : !isOpenAi || OpenAiSpeechRecognizer.TryBaseUrl(address.Text, out canonical);
+        // The self-hosted service keeps the address as typed (its key is bound to the endpoint that
+        // address resolves to), so reopening the form shows the user's own text.
+        var place = dash ? workspace.Text.Trim().ToLowerInvariant() : aligner ? address.Text.Trim() : canonical;
         var area = dash ? SelectedTag(region) : "";
         typed = password.Password.Trim();
         var application = appId.Text.Trim();
@@ -234,9 +250,10 @@ internal sealed class AsrRouteForm : StackPanel
             : dash && !DashScopeSpeechRecognizer.ValidWorkspace(place) ? "请填写有效的百炼业务空间 ID。"
             : backend == AsrBackends.Soniox && name.StartsWith("stt-async-", StringComparison.Ordinal) ? "会译按片段使用 Soniox 实时接口，请填写实时模型。"
             : name.Length == 0 && HasModel ? "请填写云识别的模型名称。"
+            : aligner && lang.Length > 0 && lang != "auto" && QwenAlignerRecognizer.PromptName(lang) == null ? LanguageHelp
             : lang.Length > 0 && lang != "auto" && !ValidLanguage(lang) ? LanguageHelp
             : volc && !VolcSpeechRecognizer.SupportsLanguage(lang) ? "火山引擎不支持此语言代码。"
-            : incompleteVolc || (key == null && !route.AllowsAnonymous) || key?.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) == true ? "请填写此服务商的 API Key。"
+            : incompleteVolc || (key == null && !route.AllowsAnonymous && !AllowsAnonymous) || key?.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) == true ? "请填写此服务商的 API Key。"
             : volc && key != null && !VolcSpeechRecognizer.ValidCredential(key) ? "新版只填 API Key；旧版分别填 APP ID 和 Access Token。"
             : "";
         return error.Length == 0;
@@ -246,6 +263,7 @@ internal sealed class AsrRouteForm : StackPanel
     {
         AsrBackends.Deepgram => code == "multi" || System.Text.RegularExpressions.Regex.IsMatch(code, "^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$"),
         AsrBackends.Soniox => code.Split(',', StringSplitOptions.TrimEntries).All(IsIsoCode),
+        AsrBackends.QwenAligner => QwenAlignerRecognizer.PromptName(code) != null,
         _ => IsIsoCode(code),
     };
     private static bool IsIsoCode(string code) => code.Length is 2 or 3 && code.All(char.IsAsciiLetterLower);

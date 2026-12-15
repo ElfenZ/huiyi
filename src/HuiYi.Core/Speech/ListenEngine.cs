@@ -17,6 +17,7 @@ public sealed record HeardSegment(string Text, string Lang, double Start, double
 {
     internal bool StartsAfterPause { get; init; }
     internal int? InputEpoch { get; init; }
+    internal bool KeepSeparate { get; init; }
 }
 
 /// Audio → Silero VAD → SenseVoice. A sentence ends at a pause (or after 12 s of unbroken speech);
@@ -58,6 +59,14 @@ public sealed class ListenEngine : IDisposable
 
     /// Keep the legacy remote turn splitting without scheduling extra decodes for new cloud adapters.
     internal bool CanSplitTurns => CanRedecodeWithTimestamps || recognizer is RemoteAsrRecognizer;
+    /// One decode already holds every piece timed: the clip is laid out as several lines from that
+    /// answer, with no second request and no live draft.
+    internal bool SplitsTimedLines => recognizer.Capabilities.HasFlag(SpeechCapabilities.TimedSegments);
+    /// Whether the local speaker splitter is asked where someone else starts talking. A timed-segment
+    /// decoder needs it even though it can never re-decode: the change only moves a line start inside
+    /// the one answer it already has. The legacy paths still wait for `CanSplitTurns`, because there a
+    /// part means another request — `CanSplitTurns` must not be widened to cover both.
+    internal bool FindsTurns => CanSplitTurns || SplitsTimedLines;
     private readonly ModelStore models;
     internal TimeSpan PartialEvery { get; }
     private bool CanRedecodeWithTimestamps => recognizer.Capabilities.HasFlag(
@@ -799,7 +808,8 @@ public sealed class ListenEngine : IDisposable
     }
 
     /// Recognizes a stretch of speech, cut where the speaker changes, and hands on each part with
-    /// words in it. True when anything was said.
+    /// words in it. A clip from a timed-segment decoder is laid out as several lines from that one
+    /// answer, also when the speaker splitter is off. True when anything was said.
     private bool Finish(Channel c, float[] samples, long start, bool cut, CancellationToken token, Recognized? predecoded = null)
     {
         if (CollectArchiveSegment is { } collect)
@@ -810,15 +820,25 @@ public sealed class ListenEngine : IDisposable
         }
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
-        var whole = predecoded ?? recognizer.Recognize(samples, token, c.Vocabulary?.Invoke());
+        var vocabulary = c.Vocabulary?.Invoke();
+        var whole = predecoded ?? recognizer.Recognize(samples, token, vocabulary);
         token.ThrowIfCancellationRequested();
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
-        // recognizer, tag the whole utterance and let the after-meeting check refine it.
-        if (Turns != null && CanSplitTurns && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        // recognizer, tag the whole utterance and let the after-meeting check refine it. A
+        // timed-segment decoder is exempt: its change moves a line start inside the answer it has.
+        if (Turns != null && FindsTurns && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }
+        }
+        // Everything this answer holds, timed: one decode, several lines, no extra request. The
+        // local speaker changes (if any) only decide where inside that layout a line starts.
+        if (SplitsTimedLines)
+        {
+            var timed = TimedLines.Split(whole, samples.Length, rate, vocabulary, points)
+                ?? [TimedLines.WholeClip(whole, samples.Length, rate, vocabulary)];
+            return EmitTimed(c, samples, start, cut, timed, whole.Lang, token, watch);
         }
         var edges = new List<int> { 0 };
         edges.AddRange(points);
@@ -834,7 +854,7 @@ public sealed class ListenEngine : IDisposable
             Log.Debug($"listen: final [{c.Index}] {piece.Length / (double)rate:F1} s audio, {text.Length} chars, {r.Lang}" +
                       (points.Count > 0 ? $", part {k + 1}/{edges.Count - 1} (speaker changed)" : "") +
                       $", {watch.ElapsedMilliseconds} ms{(cut && last ? " (cut)" : "")}");
-            if (!text.Any(char.IsLetter)) continue;
+            if (!text.Any(char.IsLetterOrDigit)) continue;
             // Each part on its own: one stretch on the microphone can be the speakers' echo and then
             // me answering over it.
             if (IsEcho(c, start + edges[k], piece.Length, text, token))
@@ -847,6 +867,46 @@ public sealed class ListenEngine : IDisposable
             Final?.Invoke(new HeardSegment(text, r.Lang, (start + edges[k]) / (double)rate, (start + edges[k + 1]) / (double)rate,
                 cut && last, piece, NewSpeaker: k > 0, Channel: c.Index, Fixes: LineFix.Kept(r.Fixes, text))
                 { StartsAfterPause = c.StartsAfterPause, InputEpoch = c.WorkerEpoch });
+            c.StartsAfterPause = false;
+        }
+        return said;
+    }
+
+    /// A line with something to read: a word or a number. A line holding only a mark ("——", "…")
+    /// or a breath is not speech, but a line holding "12345" is and must never be dropped.
+    private static bool HasContent(string text) => text.Any(char.IsLetterOrDigit);
+
+    /// Hands on one line per timed segment, each with its own absolute span and its own audio (so
+    /// the voiceprint is taken from that line alone). Gaps between lines and a bad clock never cost
+    /// speech: a line that cannot be trusted is kept whole, timed by the clip.
+    private bool EmitTimed(Channel c, float[] samples, long start, bool cut, IReadOnlyList<TimedLine> lines,
+        string lang, CancellationToken token, Stopwatch watch)
+    {
+        var rate = Recognizer.SampleRate;
+        var said = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            // Anything with a word or a number is speech; a line that is only a mark or a breath is not.
+            if (!HasContent(line.Text)) continue;
+            var from = line.FromSample;
+            var to = line.ToSample;
+            var piece = samples[from..to];
+            var last = i + 1 == lines.Count;
+            if (IsEcho(c, start + from, piece.Length, line.Text, token))
+            {
+                Log.Debug($"listen: {piece.Length / (double)rate:F1} s on the microphone is the speakers' echo, left out");
+                continue;
+            }
+            token.ThrowIfCancellationRequested();
+            said = true;
+            // A new voice gets its own line even in a quick exchange: the clip was cut where the
+            // speaker changed, and two people never share a line.
+            Log.Debug($"listen: final [{c.Index}] {piece.Length / (double)rate:F1} s audio, {line.Text.Length} chars, {lang}" +
+                      $", line {i + 1}/{lines.Count}{(cut && last ? " (cut)" : "")}, {watch.ElapsedMilliseconds} ms");
+            Final?.Invoke(new HeardSegment(line.Text, lang, (start + from) / (double)rate, (start + to) / (double)rate,
+                cut && last, piece, NewSpeaker: line.NewSpeaker, Channel: c.Index, Fixes: line.Fixes)
+                { StartsAfterPause = c.StartsAfterPause, InputEpoch = c.WorkerEpoch, KeepSeparate = true });
             c.StartsAfterPause = false;
         }
         return said;

@@ -6060,4 +6060,7 @@
   <data name="已取消重试，原稿未更改。可以继续重试剩余部分。" xml:space="preserve"><value>已取消重试，原稿未更改。可以继续重试剩余部分。</value></data>
   <data name="{0}–{1} 识别失败" xml:space="preserve"><value>{0}–{1} 识别失败</value></data>
   <data name="有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。" xml:space="preserve"><value>有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。</value></data>
+  <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner（自建）</value></data>
+  <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。</value></data>
+  <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。</value></data>
 </root>

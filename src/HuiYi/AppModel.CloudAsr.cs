@@ -21,6 +21,7 @@ public sealed partial class AppModel
         AsrBackends.Volc => L.T("豆包语音"),
         AsrBackends.DashScope => L.T("阿里云百炼"),
         AsrBackends.OpenAi => L.T("OpenAI 兼容"),
+        AsrBackends.QwenAligner => L.T("Qwen3-ASR + ForcedAligner（自建）"),
         _ => L.T("本机识别"),
     };
 
@@ -78,7 +79,15 @@ public sealed partial class AppModel
         internal TimeSpan? Timeout { get; init; }
         internal string? PresetId { get; init; }
         internal string OpenAiSlot => PresetId ?? OpenAiPreset(Address).Id;
-        internal bool AllowsAnonymous => Backend == AsrBackends.OpenAi && OpenAiSlot == RemoteAsrPresets.Custom;
+        /// A configured address that needs no key: the OpenAI-compatible custom slot on the user's own
+        /// network, and the self-hosted aligner service. One rule, read by every caller, so a new
+        /// anonymous-capable service cannot be half-admitted (ready in one place, refused in another).
+        internal bool AllowsAnonymous => Backend switch
+        {
+            AsrBackends.OpenAi => OpenAiSlot == RemoteAsrPresets.Custom,
+            AsrBackends.QwenAligner => true,
+            _ => false,
+        };
 
         internal string ModelLabel => Backend switch
         {
@@ -87,6 +96,7 @@ public sealed partial class AppModel
             AsrBackends.DashScope => DashScopeSpeechRecognizer.DefaultModel,
             AsrBackends.Soniox when string.IsNullOrWhiteSpace(Model) => SonioxRecognizer.DefaultModel,
             AsrBackends.ElevenLabs when string.IsNullOrWhiteSpace(Model) => ElevenLabsRecognizer.DefaultModel,
+            AsrBackends.QwenAligner when string.IsNullOrWhiteSpace(Model) => QwenAlignerRecognizer.DefaultModel,
             _ => Model,
         };
 
@@ -100,6 +110,8 @@ public sealed partial class AppModel
             AsrBackends.Volc => VolcSpeechRecognizer.Endpoint.AbsoluteUri,
             AsrBackends.DashScope => DashScopeSpeechRecognizer.WorkspaceEndpoint(Address.ToLowerInvariant(), Region)?.AbsoluteUri,
             AsrBackends.OpenAi when OpenAiSpeechRecognizer.TryBaseUrl(Address, out var url) => url + "/audio/transcriptions",
+            // The user's own host: the binding is the resolved endpoint the key was saved for.
+            AsrBackends.QwenAligner when QwenAlignerRecognizer.TryResolve(Address, out var qwen) => qwen,
             _ => null,
         };
 
@@ -142,6 +154,9 @@ public sealed partial class AppModel
         AsrBackends.Volc => new(backend, settings.VolcAsrLanguage),
         AsrBackends.DashScope => new(backend, settings.DashScopeAsrLanguage, Address: settings.DashScopeAsrWorkspace, Region: settings.DashScopeAsrRegion),
         AsrBackends.OpenAi => DescribeOpenAi(settings, presetId ?? settings.SelectedOpenAiPreset()),
+        AsrBackends.QwenAligner => new(backend, settings.QwenAlignerAsrLanguage,
+            string.IsNullOrWhiteSpace(settings.QwenAlignerAsrModel) ? QwenAlignerRecognizer.DefaultModel : settings.QwenAlignerAsrModel,
+            settings.QwenAlignerAsrBaseUrl),
         _ => throw new ArgumentOutOfRangeException(nameof(backend)),
     };
 
@@ -186,6 +201,10 @@ public sealed partial class AppModel
                 key, route.Language, fallback: fallback, failed: failed, timeout: route.Timeout),
             AsrBackends.OpenAi => new OpenAiSpeechRecognizer(route.Address, key,
                 route.Model, route.Language, fallback, failed, route.Timeout, route.AllowsAnonymous),
+            // Its own host: anonymous is allowed there, and the key is only ever the one bound to
+            // this exact endpoint.
+            AsrBackends.QwenAligner => new QwenAlignerRecognizer(route.Address, key,
+                route.Model, route.Language, fallback, failed, route.Timeout, allowsAnonymous: true),
             _ => throw new ArgumentOutOfRangeException(nameof(route)),
         };
     }
@@ -318,11 +337,13 @@ public sealed partial class AppModel
     internal bool TrySaveAsrProvider(CloudAsrRoute route, string? typedKey, bool selectOpenAiPreset = false)
     {
         if (applyingWindowsAsr || !AsrBackends.Remote.Contains(route.Backend) || route.CredentialDestination == null) return false;
+        // A self-hosted service may be reached without a key; the others need one (or an anonymous OpenAI slot).
+        var anonymous = route.AllowsAnonymous;
         var hasNewKey = !string.IsNullOrWhiteSpace(typedKey);
         var key = hasNewKey ? typedKey : ReadBoundKey(Settings, route);
-        if ((key == null && !route.AllowsAnonymous) ||
-            (route.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(route.Model))) return false;
-        var id = hasNewKey || route.AllowsAnonymous && key == null ? $"asr-{route.Backend}-{Guid.NewGuid():N}" : null;
+        if ((key == null && !anonymous) ||
+            (route.Backend is AsrBackends.OpenAi or AsrBackends.QwenAligner && string.IsNullOrWhiteSpace(route.Model))) return false;
+        var id = hasNewKey || anonymous && key == null ? $"asr-{route.Backend}-{Guid.NewGuid():N}" : null;
         if (hasNewKey && !AIKey.Save(id!, typedKey!)) return false;
         var previousKeys = ReferencedAsrKeys(Settings);
         var next = Settings.CopyForAsrEdit();
@@ -375,6 +396,10 @@ public sealed partial class AppModel
                 // An explicitly selected anonymous destination must not inherit the legacy key.
                 newId = $"asr-{route.Backend}-{Guid.NewGuid():N}";
             }
+            else if (route is { Backend: AsrBackends.QwenAligner } && route.ConfirmedKey?.Invoke() == null)
+                // A self-hosted service reached without a key: the slot is still explicit, so a key
+                // saved for another address is never used for this one.
+                newId = $"asr-{route.Backend}-{Guid.NewGuid():N}";
             var previousKeys = ReferencedAsrKeys(Settings);
             next = Settings.CopyForAsrEdit();
             ConfigureAsr(next, route, newId);
@@ -466,6 +491,13 @@ public sealed partial class AppModel
                         settings.WindowsAsrCredentials[route.Backend] = binding;
                     }
                 }
+                break;
+            case AsrBackends.QwenAligner:
+                settings.QwenAlignerAsrLanguage = language;
+                settings.QwenAlignerAsrModel = route.Model;
+                // The address as the user wrote it (root, /v1 or the whole endpoint), so the form shows
+                // what they typed; the resolved endpoint is the key's binding, never the stored text.
+                settings.QwenAlignerAsrBaseUrl = route.Address;
                 break;
         }
     }

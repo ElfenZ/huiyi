@@ -55,7 +55,7 @@ internal sealed partial class AsrModelLibrary : StackPanel
             Children.Add(header);
             Children.Add(LibraryTabs);
         }
-        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
+        string[] providerIds = [ AsrBackends.Soniox, AsrBackends.DeepSeek, AsrBackends.QwenAligner, .. RemoteAsrPresets.All.Where(p => p.Id != RemoteAsrPresets.DeepSeek).Select(p => p.Id), AsrBackends.ElevenLabs, AsrBackends.Volc, AsrBackends.DashScope, AsrBackends.Deepgram, AsrBackends.Mistral];
         if (setup)
             foreach (var id in providerIds) AddSetupProvider(id);
         else

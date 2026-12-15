@@ -244,6 +244,11 @@ public sealed class AppSettings
     public string DashScopeAsrWorkspace { get; set; } = "";
     public string DashScopeAsrRegion { get; set; } = Speech.DashScopeSpeechRecognizer.Beijing;
     public string DashScopeAsrLanguage { get; set; } = "auto";
+    /// The self-hosted Qwen3-ASR + aligner service: its address may be the root, its `/v1`, or the
+    /// whole endpoint. Empty until the user configures it; no address ships with the app.
+    public string QwenAlignerAsrBaseUrl { get; set; } = "";
+    public string QwenAlignerAsrModel { get; set; } = Speech.QwenAlignerRecognizer.DefaultModel;
+    public string QwenAlignerAsrLanguage { get; set; } = "auto";
 
     // Legacy versions stored each provider's parameters directly, even when no key had been saved yet.
     public bool HasWindowsAsrParameters(string backend, string? presetId = null)
@@ -259,6 +264,9 @@ public sealed class AppSettings
             Speech.AsrBackends.Deepgram => SetLanguage(DeepgramAsrLanguage) || ChangedModel(DeepgramAsrModel, Speech.DeepgramSpeechRecognizer.DefaultModel),
             Speech.AsrBackends.Mistral => SetLanguage(MistralAsrLanguage) || ChangedModel(MistralAsrModel, Speech.MistralSpeechRecognizer.DefaultModel),
             Speech.AsrBackends.Volc => SetLanguage(VolcAsrLanguage),
+            Speech.AsrBackends.QwenAligner => !string.IsNullOrWhiteSpace(QwenAlignerAsrBaseUrl)
+                || SetLanguage(QwenAlignerAsrLanguage)
+                || (!string.IsNullOrWhiteSpace(QwenAlignerAsrModel) && QwenAlignerAsrModel != Speech.QwenAlignerRecognizer.DefaultModel),
             Speech.AsrBackends.DashScope => SetLanguage(DashScopeAsrLanguage) || !string.IsNullOrWhiteSpace(DashScopeAsrWorkspace)
                 || (!string.IsNullOrWhiteSpace(DashScopeAsrRegion) && DashScopeAsrRegion != Speech.DashScopeSpeechRecognizer.Beijing),
             Speech.AsrBackends.OpenAi => WindowsOpenAiSlots?.ContainsKey(presetId ?? SelectedOpenAiPreset()) == true

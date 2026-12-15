@@ -232,7 +232,9 @@ public sealed class SpeakEngine
         {
             var trimmed = TrimSilence(audio);
             var asrSw = System.Diagnostics.Stopwatch.StartNew();
-            var r = recognizer.Recognize(trimmed, CancellationToken.None, context is { } c ? SpeechVocabularyFor?.Invoke(c) : null);
+            var vocabulary = context is { } c ? SpeechVocabularyFor?.Invoke(c) : null;
+            var r = SpeechGlossary.CorrectWholeText(
+                recognizer.Recognize(trimmed, CancellationToken.None, vocabulary), vocabulary, recognizer);
             asrSw.Stop();
             Log.Debug($"speak: asr {asrSw.ElapsedMilliseconds} ms ({audio.Length}->{trimmed.Length} samples, lang={r.Lang})");
             var text = HeardText.Clean(r.Text);

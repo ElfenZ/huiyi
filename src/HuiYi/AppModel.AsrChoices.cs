@@ -50,10 +50,20 @@ public sealed partial class AppModel
     internal bool IsAsrProviderReady(string backend, string? presetId = null)
     {
         var route = DescribeCloudAsrRoute(Settings, backend, presetId);
-        return route.CredentialDestination != null
-            && (backend != AsrBackends.OpenAi || !string.IsNullOrWhiteSpace(route.Model))
-            && (ReadBoundKey(Settings, route) != null || route.AllowsAnonymous &&
-                (Settings.WindowsOpenAiSlots == null || Settings.WindowsOpenAiSlots.GetValueOrDefault(route.OpenAiSlot)?.Credential?.Destination == route.CredentialDestination));
+        if (route.CredentialDestination == null) return false;
+        if (backend == AsrBackends.OpenAi)
+            return !string.IsNullOrWhiteSpace(route.Model)
+                && (ReadBoundKey(Settings, route) != null || route.AllowsAnonymous &&
+                    (Settings.WindowsOpenAiSlots == null || Settings.WindowsOpenAiSlots.GetValueOrDefault(route.OpenAiSlot)?.Credential?.Destination == route.CredentialDestination));
+        // A self-hosted service may be anonymous: a saved valid address, a model and a language it
+        // takes are what make it ready, and a key is only one way to reach it. The saved address is
+        // compared by the endpoint it resolves to, so root, /v1 and the full endpoint all count.
+        if (backend == AsrBackends.QwenAligner)
+            return !string.IsNullOrWhiteSpace(route.Model)
+                && QwenAlignerRecognizer.ValidLanguage(route.Language)
+                && (ReadBoundKey(Settings, route) != null
+                    || route.AllowsAnonymous && route.CredentialDestination != null && Settings.QwenAlignerAsrBaseUrl == route.Address);
+        return ReadBoundKey(Settings, route) != null;
     }
 
     public bool TrySetTranscribeChoice(string choice)

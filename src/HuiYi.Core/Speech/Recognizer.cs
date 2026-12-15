@@ -4,9 +4,18 @@ namespace HuiYi.Speech;
 
 /// `Tokens` and `Times`: each recognized piece (a character, a word part, punctuation) and when it
 /// starts, in seconds from the clip's start, for cutting a clip at its sentence ends.
-/// `Fixes`: what the user's glossary corrected in the text.
+/// `Ends`: when each piece ends, in seconds from the clip's start (parallel to `Times`); null when
+/// the recognizer reports only starts. `Fixes`: what the user's glossary corrected in the text.
 public sealed record Recognized(string Text, string Lang, string[]? Tokens = null, float[]? Times = null, IReadOnlyList<TermFix>? Fixes = null)
 {
+    /// When each piece in `Tokens` ends, in seconds from the clip's start. Only decoders that return
+    /// a whole clip with its pieces timed (see `SpeechCapabilities.TimedSegments`) set it.
+    public float[]? Ends { get; init; }
+
+    /// What the decoder wrote, before the glossary corrected `Text`: the pieces in `Tokens` are
+    /// found in this text, so laying them out line by line keeps its offsets.
+    public string? Raw { get; init; }
+
     private static readonly char[] Enders = ['。', '？', '！', '?', '!', '.'];
 
     /// Where each sentence ends, in seconds from the clip's start: half-way between a sentence-ending

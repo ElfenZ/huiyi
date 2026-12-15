@@ -131,6 +131,9 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
 
     private Recognized ApplyVocabulary(Recognized result, SpeechVocabulary? vocabulary)
     {
+        // A timed-segment decoder lays its lines out from the raw pieces: the glossary runs per line
+        // there, so a replacement never moves another line's offsets.
+        if (Capabilities.HasFlag(SpeechCapabilities.TimedSegments)) return result;
         if ((vocabulary?.Fix ?? Fix) is not { } fix || result.Text.Length == 0) return result;
         try
         {

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using HuiYi.Localization;
 using HuiYi.Speech;
 
@@ -70,6 +71,97 @@ public static partial class Snapshot
         }
     }
 
+    /// The self-hosted Qwen3-ASR service in the settings: the address accepts its root, /v1 or the
+    /// whole endpoint; it saves without a key; it survives a restart and stays selectable; a changed
+    /// address drops the old key; and deleting it clears the choice. Nothing here sends a request.
+    private static void VerifyQwenAlignerConfiguration(AppModel model, SettingsWindow settings, AsrModelLibrary library,
+        string folder, string choice)
+    {
+        model.Settings.QwenAlignerAsrBaseUrl = "";
+        model.Settings.QwenAlignerAsrModel = QwenAlignerRecognizer.DefaultModel;
+        model.Settings.QwenAlignerAsrLanguage = "auto";
+        settings.PreviewAsrProvider(AsrBackends.QwenAligner);
+        var form = library.ExpandedForm!;
+        SyncCheck(form != null && !model.IsAsrChoiceReady(choice), "an address-less self-hosted service was selectable");
+        form!.AddressEditor.Text = "http://127.0.0.1:19572";
+        form.ModelEditor.Text = "Qwen3-ASR-1.7B";
+        form.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // Save runs on the dispatcher: let it finish before reading the saved route.
+        WaitFor(() => AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19572");
+        var (address, modelName, destination) = ReadAlignerRoute(model);
+        SyncCheck(address == "http://127.0.0.1:19572" && modelName == "Qwen3-ASR-1.7B"
+            && destination == "http://127.0.0.1:19572/v1/audio/transcriptions-with-timestamps"
+            && model.IsAsrChoiceReady(choice), "the self-hosted service did not save without a key or did not resolve its endpoint");
+        SyncCheck(AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19572"
+            && AppSettings.Load().QwenAlignerAsrModel == "Qwen3-ASR-1.7B", "the self-hosted service did not survive a reload");
+        form.AddressEditor.Text = "http://127.0.0.1:19573/v1";
+        form.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19573/v1");
+        SyncCheck(AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19573/v1"
+            && model.IsAsrChoiceReady(choice), "a changed address was not saved");
+        settings.UpdateLayout();
+        library.ProviderHeader(AsrBackends.QwenAligner).BringIntoView();
+        Save(settings, folder, "settings-qwen-aligner-configured", keepOpen: true);
+        var (changed, _, changedDestination) = ReadAlignerRoute(model);
+        File.WriteAllText(Path.Combine(folder, "qwen-aligner-verification.txt"),
+            $"Saved as typed ({address}), then changed ({changed}), both resolving to this service's endpoint "
+            + $"({destination} -> {changedDestination}). Saved without a key, survived a reload, and selectable in both pickers. "
+            + "No request was sent to any service.");
+        SyncCheck(model.TryDeleteAsrProvider(AsrBackends.QwenAligner, null), "could not delete the self-hosted service");
+        SyncCheck(!model.IsAsrChoiceReady(choice) && AppSettings.Load().QwenAlignerAsrBaseUrl == "",
+            "deleting the self-hosted service left a dangling choice or address");
+        model.Settings.QwenAlignerAsrBaseUrl = "";
+        model.Settings.QwenAlignerAsrModel = QwenAlignerRecognizer.DefaultModel;
+        model.Settings.QwenAlignerAsrLanguage = "auto";
+    }
+
+    private static (string Address, string Model, string? Destination) ReadAlignerRoute(AppModel model)
+    {
+        var route = AppModel.DescribeCloudAsrRoute(model.Settings, AsrBackends.QwenAligner);
+        return (route.Address, route.Model, route.CredentialDestination);
+    }
+
+    /// Pumps the dispatcher until `condition` holds (or the deadline passes), so a window's own
+    /// asynchronous save can finish before it is checked.
+    private static void WaitFor(Func<bool> condition, double seconds = 10)
+    {
+        var frame = new DispatcherFrame();
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        timer.Tick += (_, _) => { if (condition() || DateTime.UtcNow >= end) frame.Continue = false; };
+        timer.Start();
+        try { Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
+    }
+
+    /// The new service reads in every interface language: its name, the hint under its address and
+    /// its language field must all be translated, never left as Chinese in an English window.
+    private static void VerifyAsrTranslations(string folder)
+    {
+        var before = L.Language;
+        var lines = new List<string>();
+        try
+        {
+            foreach (var language in new[] { "zh-CN", "zh-TW", "en", "ja", "ko" })
+            {
+                L.SetLanguage(language);
+                var name = L.T("Qwen3-ASR + ForcedAligner（自建）");
+                var hint = L.T("可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。");
+                var note = L.T("自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。");
+                SyncCheck(name.Length > 0 && hint.Length > 0 && note.Length > 0, $"a new message is missing in {language}");
+                if (language != "zh-CN")
+                {
+                    SyncCheck(name != "Qwen3-ASR + ForcedAligner（自建）"
+                        && hint != "可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。",
+                        $"{language} still shows the Chinese wording");
+                }
+                lines.Add(FormattableString.Invariant($"{language}: {name} | {hint} | {note}"));
+            }
+        }
+        finally { L.SetLanguage(before); }
+        File.WriteAllLines(Path.Combine(folder, "qwen-aligner-translations.txt"), lines);
+    }
+
     private static void VerifyRemoteLibraryConfiguration(AppModel model, string folder, string custom, string local)
     {
         var settings = new SettingsWindow(model);
@@ -106,6 +198,18 @@ public static partial class Snapshot
         settings.Close();
     }
 
+    /// Waits for a setting to be committed by the window's own debounce, up to a deadline. A value
+    /// that is never saved still fails the caller's check; this only stops a slow machine from being
+    /// mistaken for a broken slider.
+    private static async Task Until(Func<bool> saved, int milliseconds = 4000)
+    {
+        for (var waited = 0; waited < milliseconds; waited += 40)
+        {
+            if (saved()) return;
+            await Task.Delay(40);
+        }
+    }
+
     private static async Task VerifyReadingScaleSliders(AppModel model, string folder)
     {
         var originalInterface = ReadingScale.Interface.Factor;
@@ -119,7 +223,10 @@ public static partial class Snapshot
         {
             var factor = percent / 100.0;
             settings.InterfaceScaleEditor.Slider.Value = percent;
-            await Task.Delay(240); // Non-thumb changes (keyboard/track) commit after the input settles.
+            // Non-thumb changes (keyboard/track) commit after the input settles. Wait for the commit
+            // itself rather than a fixed delay: a slower machine must not turn a correct save into a
+            // failure, and a slider that never saves still fails at the deadline.
+            await Until(() => AppSettings.Load().ReadingScale == factor);
             SyncCheck(AppSettings.Load().ReadingScale == factor && ReadingScale.Instance.Factor == originalLive,
                 "the interface slider failed to save its value or changed the live panel");
             settings.Width = settings.MinWidth;
@@ -132,7 +239,7 @@ public static partial class Snapshot
         SyncCheck(AppSettings.Load().ReadingScale == 1 && settings.InterfaceScaleEditor.Slider.Value == 100,
             "the interface reset did not restore 100%");
         settings.LiveScaleEditor.Slider.Value = 115;
-        await Task.Delay(240);
+        await Until(() => AppSettings.Load().LivePanelReadingScale == 1.15);
         SyncCheck(AppSettings.Load().LivePanelReadingScale == 1.15 && AppSettings.Load().ReadingScale == 1,
             "the live panel slider did not save independently");
         File.WriteAllLines(Path.Combine(folder, "reading-scale-verification.txt"), metrics);
@@ -226,14 +333,17 @@ public static partial class Snapshot
         settings.PreviewAsrProvider(null);
         settings.Width = settings.MinWidth = 1104;
         settings.Height = Math.Min(SystemParameters.WorkArea.Height * .95, 910);
-        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+        // The self-hosted service: its own slot beside the OpenAI-compatible one, reachable without
+        // a key, and selectable once saved. Its rows are rendered and checked like any other provider.
+        var aligner = AppSettings.RemoteAsrChoice(AsrBackends.QwenAligner);
+        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral, AsrBackends.QwenAligner })
         {
             SyncCheck(!model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(id)), "unsaved provider is selectable");
             library.ProviderHeader(id).BringIntoView();
         }
         Save(settings, folder, "settings-new-providers", keepOpen: true);
         Metric("new providers", settings, settings.Pages);
-        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+        foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral, AsrBackends.QwenAligner })
         {
             settings.PreviewAsrProvider(id);
             form = library.ExpandedForm!;
@@ -249,7 +359,7 @@ public static partial class Snapshot
             settings.MinWidth = 560;
             settings.Width = 800;
             settings.Height = 620;
-            foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral })
+            foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral, AsrBackends.QwenAligner })
             {
                 settings.PreviewAsrProvider(id);
                 form = library.ExpandedForm!;
@@ -261,6 +371,8 @@ public static partial class Snapshot
             }
             Metric("new providers narrow", settings, settings.Pages);
         }
+        VerifyQwenAlignerConfiguration(model, settings, library, folder, aligner);
+        VerifyAsrTranslations(folder);
         settings.Close();
 
         model.Settings.RecordsSidebarWidth = 252;

@@ -149,6 +149,8 @@ public static partial class Snapshot
         settings.Width = settingsWidth;
         settings.PreviewAsrProvider(RemoteAsrPresets.OpenAi);
         Save(settings, folder, "settings-openai-asr", keepOpen: true);
+        settings.PreviewAsrProvider(AsrBackends.QwenAligner);
+        Save(settings, folder, "settings-qwen-aligner-asr", keepOpen: true);
         settings.PreviewAsrProvider(null);
         settings.Pages.SelectedIndex = 4;
         Save(settings, folder, "settings-sync", keepOpen: true);

@@ -89,9 +89,11 @@ public sealed partial class AppModel
         if (confirm == null || !Settings.RefineWithRemoteAsr || AppSettings.AsrChoiceLocalModel(effectiveRealtime) == null
             || AppSettings.AsrChoiceRemoteBackend(TranscribeChoice) == null) return null;
         var route = CaptureMediaRecognitionRoute(sessionId: sessionId, project: project);
+        // One rule everywhere: a service that needs no key is usable here too, so the self-hosted
+        // aligner is not silently refused refinement just because it was saved anonymously.
         if (route.Cloud is not { CredentialDestination: not null } cloud
             || !cloud.AllowsAnonymous && string.IsNullOrWhiteSpace(cloud.ConfirmedKey?.Invoke())
-            || cloud.Backend == AsrBackends.OpenAi && string.IsNullOrWhiteSpace(cloud.Model)) return null;
+            || cloud.Model.Length == 0) return null;
         if (!confirm(L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。",
             cloud.Destination, cloud.ModelLabel))) return null;
 
@@ -103,7 +105,9 @@ public sealed partial class AppModel
     private Recognized RecognizeForRefinement(CloudAsrRoute cloud, float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
     {
         using var recognizer = LoadCloudRecognizer(cloud);
-        return recognizer.Recognize(samples, token, vocabulary);
+        // A timed-segment answer comes back uncorrected (its layout corrects each line). Refinement
+        // takes the whole text as one piece, so it applies the glossary itself — once, never twice.
+        return SpeechGlossary.CorrectWholeText(recognizer.Recognize(samples, token, vocabulary), vocabulary, recognizer);
     }
 
     /// Transcribes the confirmed route while keeping live recognition and model ownership separate.
@@ -173,7 +177,7 @@ public sealed partial class AppModel
                 throw new InvalidOperationException(L.T("请在会议、同声传译和其他转录结束后重试。"));
             transcribing = 1;
         }
-        var distinguishVoices = Settings.SpeakerVoices && Models.IsSpeakerReady;
+        var distinguishVoices = retry == null && Settings.SpeakerVoices && Models.IsSpeakerReady;
         try
         {
             StateChanged?.Invoke();

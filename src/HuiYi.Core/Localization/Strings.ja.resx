@@ -6060,4 +6060,7 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="已取消重试，原稿未更改。可以继续重试剩余部分。" xml:space="preserve"><value>再試行を取り消しました。元の文字起こしは変更していません。残りの区間は再試行できます。</value></data>
   <data name="{0}–{1} 识别失败" xml:space="preserve"><value>{0}–{1} 文字起こしに失敗</value></data>
   <data name="有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。" xml:space="preserve"><value>文字起こしに失敗した {0} 区間は下書きに含まれません。現在の文字起こしをこの下書きで置き換えますか？以前の文字起こしは保持され、議事録は自動更新されません。</value></data>
+  <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner（自前サーバー）</value></data>
+  <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>空欄ならサービス既定の Chinese を送信します。zh、yue、en、ja、ko、fr、es、de、ru、it、pt も指定できます。</value></data>
+  <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>サーバーはご自身で運用します。会訳が送るのは音声・モデル・言語だけです。結果はタイムスタンプで改行され、逐次の下書きは表示しません。</value></data>
 </root>

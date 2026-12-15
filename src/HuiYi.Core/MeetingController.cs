@@ -798,13 +798,14 @@ public sealed class MeetingController
                 partialEpoch++;
             }
             // A piece joins only the line before it on its own channel: the PC and the microphone
-            // are two people, never one line.
+            // are two people, never one line. Timed lines already have their own replay positions.
             var ch = Math.Clamp(seg.Channel, 0, 1);
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
             var prevCut = lastCut[ch];
-            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang
+            var closeBefore = t - lastEnd[ch];
+            joined = prev != null && !seg.KeepSeparate && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang
                      && (voice == null || prev.Voice == null || voice == prev.Voice)
-                     && HeardText.Continues(prev.Src, seg.Text, t - lastEnd[ch], prevCut);
+                     && HeardText.Continues(prev.Src, seg.Text, closeBefore, prevCut);
             lastCut[ch] = seg.Cut;
             lastEnd[ch] = segEnd;
             if (joined)
