@@ -139,7 +139,6 @@ public class DesktopFontSizeTests
         ("AskMeetingWindow.cs", "Text = iconGlyph,", "FontSize = 12,"),
         ("Dialog.cs", "Text = danger ? \"\" : \"\", FontFamily = new FontFamily(\"Segoe Fluent Icons, Segoe MDL2 Assets\"),", "FontSize = 18, Foreground = new SolidColorBrush(accent),"),
         ("MainWindow.xaml.cs", "Style = (Style)FindResource(\"GhostBtn\"),", "FontSize = 12,"),
-        ("MediaImportWindow.cs", "{", "Text = \"\\uE8B5\", FontFamily = new System.Windows.Media.FontFamily(\"Segoe Fluent Icons, Segoe MDL2 Assets\"), FontSize = 28,"),
         ("MeetingPromptWindow.cs", "Style = (Style)Application.Current.FindResource(\"GhostBtn\"),", "FontSize = 14,"),
         ("MeetingPromptWindow.cs", "Text = \"●\",", "FontSize = 14,"),
         ("NotesRenderer.cs", "{", "Text = \"!\", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.Bold,"),

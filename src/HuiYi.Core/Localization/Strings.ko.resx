@@ -6063,6 +6063,21 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner (자체 서버)</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>비워 두면 서비스 기본값인 Chinese를 보냅니다. zh, yue, en, ja, ko, fr, es, de, ru, it, pt 중 하나를 입력할 수 있습니다.</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>서버는 직접 운영합니다. 회역은 오디오, 모델, 언어만 보내며, 인식 결과는 타임스탬프에 따라 줄이 나뉘고 글자 단위 초안은 표시하지 않습니다.</value></data>
+  <data name="来源" xml:space="preserve"><value>원본</value></data>
+  <data name="也可以把文件拖到这里" xml:space="preserve"><value>여기로 파일을 끌어다 놓아도 됩니다</value></data>
+  <data name="支持 WAV、MP3、M4A、MP4、MOV、MKV 等音视频文件" xml:space="preserve"><value>WAV, MP3, M4A, MP4, MOV, MKV 등 오디오·비디오 파일</value></data>
+  <data name="解析" xml:space="preserve"><value>분석</value></data>
+  <data name="更换" xml:space="preserve"><value>변경</value></data>
+  <data name="转录模型" xml:space="preserve"><value>전사 모델</value></data>
+  <data name="词库已关闭，转录不使用词条。" xml:space="preserve"><value>용어집이 꺼져 있어 용어를 사용하지 않습니다.</value></data>
+  <data name="暂无可用词条" xml:space="preserve"><value>사용할 용어가 없습니다</value></data>
+  <data name="全局词库 · {0} 条" xml:space="preserve"><value>전역 용어집 · {0}개</value></data>
+  <data name="项目 + 全局 · {0} 条，同名词以项目为准" xml:space="preserve"><value>프로젝트 + 전역 · {0}개, 같은 용어는 프로젝트 우선</value></data>
+  <data name="仅全局词库 · {0} 条，这个分组暂无词条" xml:space="preserve"><value>전역만 · {0}개, 이 그룹에는 아직 용어가 없습니다</value></data>
+  <data name="分组已不存在，请重新选择分组后再次开始转录。" xml:space="preserve"><value>해당 그룹이 없습니다. 그룹을 다시 선택한 뒤 시작하세요.</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听。" xml:space="preserve"><value>회의는 저장했지만 로컬 오디오를 저장하지 못해 문장을 다시 들을 수 없습니다.</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。" xml:space="preserve"><value>회의는 저장했지만 로컬 오디오를 저장하지 못해 문장을 다시 들을 수 없고, 다음 가져오기의 두 선택도 저장하지 못했습니다.</value></data>
+  <data name="会议已保存，下次导入的两项选择未能保存。" xml:space="preserve"><value>회의는 저장했지만 다음 가져오기의 두 선택은 저장하지 못했습니다.</value></data>
   <data name="整理术语（{0}）…" xml:space="preserve">
     <value>용어 정리({0})…</value>
   </data>

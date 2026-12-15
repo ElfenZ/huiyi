@@ -288,6 +288,67 @@ public sealed class TranscriptEditAndImportAudioTests
     }
 
     [Fact]
+    public async Task ImportCopyOpenFailureDoesNotReplaceTheDecodeError()
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-import-copy-open-").FullName;
+        try
+        {
+            // The WAV cannot be created: its parent is an ordinary file.
+            var blocked = Path.Combine(root, "blocked");
+            File.WriteAllText(blocked, "fixture");
+            var path = Path.Combine(blocked, "audio.wav");
+            using (var tap = MediaImport.AudioTap.TryCreate(path)!)
+                Assert.True(tap.Failed);
+
+            var warned = false;
+            var recognizer = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+            using var source = new StubFiniteAudioSource(failMessage: "decode error");
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MediaImport.Recognize("fixture", 5,
+                source, recognizer, new ModelStore(root), false, null, CancellationToken.None, path,
+                audioCopyFailed: () => warned = true));
+            Assert.Equal("decode error", error.Message);
+            Assert.False(warned);
+            Assert.Equal("fixture", File.ReadAllText(blocked));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ImportCopyWriteAndFinalizationFailuresDeleteThePartialWav(bool failOnWrite)
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-import-copy-write-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "audio.wav");
+            using var tap = MediaImport.AudioTap.ForTest(path, new FailingAudioCopy(path, failOnWrite));
+            tap.Write([0.3f]);
+            tap.Complete();
+            Assert.True(tap.Failed);
+            Assert.False(File.Exists(path));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class FailingAudioCopy(string path, bool failOnWrite) : MediaImport.IAudioCopyWriter
+    {
+        private readonly Pcm16WavWriter wav = new(path);
+
+        public void Write(ReadOnlySpan<float> samples)
+        {
+            wav.Write(samples);
+            if (failOnWrite) throw new IOException("write error");
+        }
+
+        public void Dispose()
+        {
+            wav.Dispose();
+            if (!failOnWrite) throw new IOException("finalization error");
+        }
+    }
+
+    [Fact]
     public void ResolveImportedDuration_PrefersActualDecodedLengthOverUnderReportedHeader()
     {
         // VBR MP3 / phone recording header says 60s, but decoder decoded 600s (+ 2s trailing silence).

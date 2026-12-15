@@ -6063,6 +6063,21 @@ Tap a bubble to hear it again.</value>
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner (self-hosted)</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>Leave empty to send Chinese, the service default, or enter zh, yue, en, ja, ko, fr, es, de, ru, it or pt.</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>You run this service; HuiYi sends only the audio, the model and the language. Lines follow the returned timestamps, and no word-by-word draft is shown.</value></data>
+  <data name="来源" xml:space="preserve"><value>Source</value></data>
+  <data name="也可以把文件拖到这里" xml:space="preserve"><value>Or drag a file here</value></data>
+  <data name="支持 WAV、MP3、M4A、MP4、MOV、MKV 等音视频文件" xml:space="preserve"><value>WAV, MP3, M4A, MP4, MOV, MKV and other audio or video files</value></data>
+  <data name="解析" xml:space="preserve"><value>Parse</value></data>
+  <data name="更换" xml:space="preserve"><value>Change</value></data>
+  <data name="转录模型" xml:space="preserve"><value>Transcription model</value></data>
+  <data name="词库已关闭，转录不使用词条。" xml:space="preserve"><value>The glossary is off, so no terms are used.</value></data>
+  <data name="暂无可用词条" xml:space="preserve"><value>No terms apply yet</value></data>
+  <data name="全局词库 · {0} 条" xml:space="preserve"><value>Global glossary · {0} terms</value></data>
+  <data name="项目 + 全局 · {0} 条，同名词以项目为准" xml:space="preserve"><value>Project + global · {0} terms; the project's spelling wins</value></data>
+  <data name="仅全局词库 · {0} 条，这个分组暂无词条" xml:space="preserve"><value>Global only · {0} terms; this group has none yet</value></data>
+  <data name="分组已不存在，请重新选择分组后再次开始转录。" xml:space="preserve"><value>That group no longer exists. Choose a group, then start again.</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听。" xml:space="preserve"><value>The meeting was saved, but the local audio was not, so lines can’t be replayed.</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。" xml:space="preserve"><value>The meeting was saved, but the local audio was not, so lines can’t be replayed; next time’s two import choices were not saved either.</value></data>
+  <data name="会议已保存，下次导入的两项选择未能保存。" xml:space="preserve"><value>The meeting was saved, but next time’s two import choices could not be.</value></data>
   <data name="整理术语（{0}）…" xml:space="preserve">
     <value>Review terms ({0})…</value>
   </data>

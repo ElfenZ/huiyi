@@ -12,10 +12,12 @@ public static class MediaImport
     /// Recognizes speech from a platform-provided finite 16 kHz mono audio source.
     /// When `saveAudioWavPath` is provided, side-taps the decoded 16 kHz mono PCM16 audio into that
     /// WAV file and keeps it only on successful recognition (incomplete files are deleted on error,
-    /// cancellation, or empty recognition).
+    /// cancellation, or empty recognition). The copy is optional: a fault opening, writing or
+    /// closing it drops the copy and reports through `audioCopyFailed`, and never fails the
+    /// transcription itself.
     public static async Task<Session> Recognize(string title, double duration, IFiniteAudioSource source,
         ISpeechRecognizer recognizer, ModelStore models, bool distinguishVoices, IProgress<double>? progress, CancellationToken token,
-        string? saveAudioWavPath = null, Func<SpeechVocabulary>? vocabulary = null)
+        string? saveAudioWavPath = null, Func<SpeechVocabulary>? vocabulary = null, Action? audioCopyFailed = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();
@@ -81,7 +83,15 @@ public static class MediaImport
         var actualDuration = ResolveImportedDuration(estimatedDuration, engine.FedSeconds, lastSegmentEnd);
         result.EndedAt = result.StartedAt.AddSeconds(actualDuration);
         // Flush and close the RIFF header before returning so callers can immediately archive or read the WAV.
+        // A copy that could not be opened, written or closed is reported once and leaves no file:
+        // the transcript is complete either way, so the meeting is still made without replay.
         audioTap?.Complete();
+        if (token.IsCancellationRequested)
+        {
+            audioTap?.Discard();
+            token.ThrowIfCancellationRequested();
+        }
+        if (audioTap?.Failed == true) audioCopyFailed?.Invoke();
         progress?.Report(1);
         return result;
     }
@@ -140,40 +150,67 @@ public static class MediaImport
 
     /// Side-taps 16 kHz mono samples into a PCM16 WAV file during media import.
     /// Keeps the finalized file only after `Complete()`; otherwise closes the handle and deletes it.
+    /// The copy is optional, so a fault opening, writing or closing it marks `Failed` and leaves no
+    /// file instead of interrupting the import; input, recognition and cancellation still throw.
     internal sealed class AudioTap : IDisposable
     {
         private readonly object gate = new();
         private readonly string path;
-        private readonly Pcm16WavWriter writer;
+        private IAudioCopyWriter? writer;
         private bool completed;
         private bool disposed;
+        private bool failed;
 
         private AudioTap(string path, int sampleRate)
         {
             this.path = path;
-            var dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             try
             {
-                writer = new Pcm16WavWriter(path, sampleRate);
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                writer = new WavSink(path, sampleRate);
             }
-            catch
+            catch (Exception e) when (IsCopyFault(e))
             {
+                Log.Debug($"import: audio copy unavailable ({e.GetType().Name})");
+                writer = null;
+                failed = true;
                 TryDelete(path);
-                throw;
             }
         }
 
+        private AudioTap(string path, IAudioCopyWriter writer)
+        {
+            this.path = path;
+            this.writer = writer;
+        }
+
+        /// True once the optional copy could not be opened, written, closed or validated.
+        public bool Failed { get { lock (gate) return failed; } }
+
         public static AudioTap? TryCreate(string? saveAudioWavPath, int sampleRate = Recognizer.SampleRate) =>
             string.IsNullOrWhiteSpace(saveAudioWavPath) ? null : new AudioTap(saveAudioWavPath, sampleRate);
+
+        /// A tap whose writer is supplied by a test, to drive a write or close fault without a real disk.
+        internal static AudioTap ForTest(string path, IAudioCopyWriter writer) => new(path, writer);
 
         public void Write(float[] samples)
         {
             if (samples == null || samples.Length == 0) return;
             lock (gate)
             {
-                if (disposed || completed) return;
-                writer.Write(samples);
+                if (disposed || completed || writer == null) return;
+                try
+                {
+                    writer.Write(samples);
+                }
+                catch (Exception e) when (IsCopyFault(e))
+                {
+                    // Disk full or the handle went away: stop the copy, keep the transcript.
+                    Log.Debug($"import: audio copy write failed ({e.GetType().Name})");
+                    failed = true;
+                    Drop();
+                }
             }
         }
 
@@ -183,17 +220,29 @@ public static class MediaImport
             {
                 if (disposed) return;
                 disposed = true;
+                if (writer == null) { TryDelete(path); return; }
                 try
                 {
                     writer.Dispose();
-                    completed = true;
+                    writer = null;
+                    // A header-only file holds no audio: treat it as a failed copy.
+                    if (new FileInfo(path) is { Exists: false } or { Length: <= 44 }) failed = true;
+                    if (!failed) completed = true;
                 }
-                catch
+                catch (Exception e) when (IsCopyFault(e))
                 {
-                    TryDelete(path);
-                    throw;
+                    Log.Debug($"import: audio copy close failed ({e.GetType().Name})");
+                    failed = true;
+                    writer = null;
                 }
+                if (failed) TryDelete(path);
             }
+        }
+
+        /// Removes a copy when cancellation overlaps finalizing its WAV header.
+        public void Discard()
+        {
+            lock (gate) TryDelete(path);
         }
 
         public void Dispose()
@@ -204,11 +253,22 @@ public static class MediaImport
                 if (disposed) return;
                 disposed = true;
                 shouldDelete = !completed;
-                try { writer.Dispose(); }
-                catch { }
+                Drop();
             }
             if (shouldDelete) TryDelete(path);
         }
+
+        // Closes the writer without letting a copy fault escape; callers only reach this for the copy.
+        private void Drop()
+        {
+            try { writer?.Dispose(); }
+            catch (Exception e) when (IsCopyFault(e)) { }
+            writer = null;
+        }
+
+        /// Only the optional copy's own faults are isolated; bad arguments or cancellation are not.
+        private static bool IsCopyFault(Exception e) =>
+            e is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException;
 
         private static void TryDelete(string filePath)
         {
@@ -218,5 +278,19 @@ public static class MediaImport
             }
             catch { }
         }
+
+        /// The one file on disk: a PCM16 WAV whose header `Dispose` rewrites.
+        private sealed class WavSink(string path, int sampleRate) : IAudioCopyWriter
+        {
+            private readonly Pcm16WavWriter writer = new(path, sampleRate);
+            public void Write(ReadOnlySpan<float> samples) => writer.Write(samples);
+            public void Dispose() => writer.Dispose();
+        }
+    }
+
+    /// What an audio copy writes into; the WAV file in the app, a failing stand-in in tests.
+    internal interface IAudioCopyWriter : IDisposable
+    {
+        void Write(ReadOnlySpan<float> samples);
     }
 }

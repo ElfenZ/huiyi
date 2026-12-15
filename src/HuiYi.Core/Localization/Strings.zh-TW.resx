@@ -6063,6 +6063,21 @@
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner（自架）</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>可留空（依服務預設傳送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>自建服務由你維運，會譯只傳送音訊、模型和語言；辨識結果依時間戳分段，不顯示逐字草稿。</value></data>
+  <data name="来源" xml:space="preserve"><value>來源</value></data>
+  <data name="也可以把文件拖到这里" xml:space="preserve"><value>也可以把檔案拖到這裡</value></data>
+  <data name="支持 WAV、MP3、M4A、MP4、MOV、MKV 等音视频文件" xml:space="preserve"><value>支援 WAV、MP3、M4A、MP4、MOV、MKV 等影音檔案</value></data>
+  <data name="解析" xml:space="preserve"><value>解析</value></data>
+  <data name="更换" xml:space="preserve"><value>更換</value></data>
+  <data name="转录模型" xml:space="preserve"><value>轉錄模型</value></data>
+  <data name="词库已关闭，转录不使用词条。" xml:space="preserve"><value>詞庫已關閉，轉錄不使用詞條。</value></data>
+  <data name="暂无可用词条" xml:space="preserve"><value>暫無可用詞條</value></data>
+  <data name="全局词库 · {0} 条" xml:space="preserve"><value>全域詞庫 · {0} 條</value></data>
+  <data name="项目 + 全局 · {0} 条，同名词以项目为准" xml:space="preserve"><value>專案 + 全域 · {0} 條，同名詞以專案為準</value></data>
+  <data name="仅全局词库 · {0} 条，这个分组暂无词条" xml:space="preserve"><value>僅全域詞庫 · {0} 條，這個分組暫無詞條</value></data>
+  <data name="分组已不存在，请重新选择分组后再次开始转录。" xml:space="preserve"><value>分組已不存在，請重新選擇分組後再次開始轉錄。</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听。" xml:space="preserve"><value>會議已儲存。本機音訊未能儲存，不能點句回聽。</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。" xml:space="preserve"><value>會議已儲存。本機音訊未能儲存，不能點句回聽；下次匯入的兩項選擇也未能儲存。</value></data>
+  <data name="会议已保存，下次导入的两项选择未能保存。" xml:space="preserve"><value>會議已儲存，下次匯入的兩項選擇未能儲存。</value></data>
   <data name="整理术语（{0}）…" xml:space="preserve">
     <value>整理術語（{0}）…</value>
   </data>

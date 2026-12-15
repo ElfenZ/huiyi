@@ -40,6 +40,34 @@ public sealed class AppSettings
     public bool ListenMic { get; set; } = true;
     /// The last successful new Windows meeting’s Todo Center choice.
     public bool IncludeNewMeetingsInTodoCenter { get; set; }
+    /// The last successful 导入音视频 加入待办中心 choice, kept apart from the live meeting's. Off until
+    /// the first import that turns it on.
+    public bool ImportIncludeInTodoCenter { get; set; }
+    /// The last successful 导入音视频 保留本地音频副本 choice; on until the user turns it off (the
+    /// import window shipped with it checked).
+    public bool ImportKeepAudio { get; set; } = true;
+
+    /// What one import will do after saving the meeting; nothing is remembered by a cancelled or failed one.
+    public readonly record struct ImportChoices(bool IncludeInTodoCenter, bool KeepAudio)
+    {
+        public static ImportChoices Default => new(false, true);
+    }
+
+    /// Remembers the import window's two choices only once its meeting is saved. A failed write puts both
+    /// back, so what the window shows is what the next start reads.
+    public bool TryRememberImportChoices(ImportChoices choices)
+    {
+        lock (SettingsGate)
+        {
+            var previous = new ImportChoices(ImportIncludeInTodoCenter, ImportKeepAudio);
+            ImportIncludeInTodoCenter = choices.IncludeInTodoCenter;
+            ImportKeepAudio = choices.KeepAudio;
+            if (TrySaveCore()) return true;
+            (ImportIncludeInTodoCenter, ImportKeepAudio) = (previous.IncludeInTodoCenter, previous.KeepAudio);
+            return false;
+        }
+    }
+
     /// The microphone listened to (an endpoint id); null: my real one, never the virtual cable.
     public string? ListenMicId { get; set; }
     /// Keep the live panel and subtitles out of screenshots, recordings and screen shares (with a

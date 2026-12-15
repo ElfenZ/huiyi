@@ -152,6 +152,20 @@ public static partial class Snapshot
         Save(new GroupNameWindow(model.Store), folder, "group-new");
         var importWindow = new MediaImportWindow(model);
         Save(importWindow, folder, "media-import");
+        if (demo)
+        {
+            VerifyMediaImportSetup(model, folder);
+            // Without a ready model the commit path cannot reserve its weights: say so instead of guessing.
+            var fixture = Path.Combine(folder, "import-fixture.wav");
+            if (model.IsAsrChoiceReady(model.ImportAsrChoice))
+            {
+                using (var wav = new HuiYi.Audio.Pcm16WavWriter(fixture)) wav.Write(new float[16000]);
+                await VerifyImportCommit(model, folder, fixture);
+            }
+            else
+                File.WriteAllText(Path.Combine(folder, "import-commit-verification.txt"),
+                    "Skipped: no ready transcription model in this snapshot. Pass --asr-model-source to run the commit path.");
+        }
         Save(new DeliveImportWindow(model), folder, "delive-import");
         // The AI page needs a service to show (snapshots work on a copy of the settings too).
         if (model.Settings.Providers.Count == 0)

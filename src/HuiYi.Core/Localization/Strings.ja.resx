@@ -6063,6 +6063,21 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="Qwen3-ASR + ForcedAligner（自建）" xml:space="preserve"><value>Qwen3-ASR + ForcedAligner（自前サーバー）</value></data>
   <data name="可留空（按服务默认发送 Chinese），或填 zh、yue、en、ja、ko、fr、es、de、ru、it、pt。" xml:space="preserve"><value>空欄ならサービス既定の Chinese を送信します。zh、yue、en、ja、ko、fr、es、de、ru、it、pt も指定できます。</value></data>
   <data name="自建服务由你运维，会译只发送音频、模型和语言；识别结果按时间戳分行，不显示逐字草稿。" xml:space="preserve"><value>サーバーはご自身で運用します。会訳が送るのは音声・モデル・言語だけです。結果はタイムスタンプで改行され、逐次の下書きは表示しません。</value></data>
+  <data name="来源" xml:space="preserve"><value>ソース</value></data>
+  <data name="也可以把文件拖到这里" xml:space="preserve"><value>ファイルをここにドラッグもできます</value></data>
+  <data name="支持 WAV、MP3、M4A、MP4、MOV、MKV 等音视频文件" xml:space="preserve"><value>WAV、MP3、M4A、MP4、MOV、MKV などの音声・動画ファイル</value></data>
+  <data name="解析" xml:space="preserve"><value>解析</value></data>
+  <data name="更换" xml:space="preserve"><value>変更</value></data>
+  <data name="转录模型" xml:space="preserve"><value>文字起こしモデル</value></data>
+  <data name="词库已关闭，转录不使用词条。" xml:space="preserve"><value>用語集はオフのため、用語は使いません。</value></data>
+  <data name="暂无可用词条" xml:space="preserve"><value>使える用語はまだありません</value></data>
+  <data name="全局词库 · {0} 条" xml:space="preserve"><value>グローバル用語集 · {0} 件</value></data>
+  <data name="项目 + 全局 · {0} 条，同名词以项目为准" xml:space="preserve"><value>プロジェクト＋グローバル · {0} 件（同名はプロジェクト優先）</value></data>
+  <data name="仅全局词库 · {0} 条，这个分组暂无词条" xml:space="preserve"><value>グローバルのみ · {0} 件（このグループにはまだ用語がありません）</value></data>
+  <data name="分组已不存在，请重新选择分组后再次开始转录。" xml:space="preserve"><value>そのグループはもうありません。グループを選び直してから開始してください。</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听。" xml:space="preserve"><value>会議は保存しましたが、ローカル音声を保存できなかったため、行を再生できません。</value></data>
+  <data name="会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。" xml:space="preserve"><value>会議は保存しましたが、ローカル音声を保存できず行を再生できません。次回のインポートの 2 つの選択も保存できませんでした。</value></data>
+  <data name="会议已保存，下次导入的两项选择未能保存。" xml:space="preserve"><value>会議は保存しましたが、次回のインポートの 2 つの選択は保存できませんでした。</value></data>
   <data name="整理术语（{0}）…" xml:space="preserve">
     <value>用語を整理（{0}）…</value>
   </data>

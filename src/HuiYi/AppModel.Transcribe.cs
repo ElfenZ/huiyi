@@ -111,8 +111,11 @@ public sealed partial class AppModel
     }
 
     /// Transcribes the confirmed route while keeping live recognition and model ownership separate.
+    /// `audioCopyFailed` reports that the optional local audio copy could not be kept; the transcript
+    /// itself is unaffected.
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
-        CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null)
+        CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null,
+        Action? audioCopyFailed = null)
     {
         var fallbackTarget = archived ? null : route.ImportFallbackModel;
         OnDemandLocalAsr? reusable;
@@ -161,7 +164,8 @@ public sealed partial class AppModel
                 else if (separate) decoder = LoadLocal(route.LocalModel, route.LocalLanguage);
                 using var owned = decoder;
                 return await WindowsMediaImport.Recognize(path, reusable ?? owned!, Models,
-                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary, extractor);
+                    Settings.SpeakerVoices && Models.IsSpeakerReady, progress, token, saveAudioWavPath, () => vocabulary, extractor,
+                    audioCopyFailed);
             }, token);
         }
         finally { EndTranscribing(); }
