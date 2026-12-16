@@ -955,7 +955,7 @@ public partial class RecordsWindow : Window
 
     private void UserNotes_LostFocus(object? sender, FocusChangedEventArgs e)
     {
-        UserNotesCard.BorderBrush = Palette.Solid(0xE6, 0xE9, 0xF2);
+        UserNotesCard.BorderBrush = Palette.Line;
         if (selected is not { } id || model.Store.Get(id) is not { } s) return;
         var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
         if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
@@ -1044,7 +1044,7 @@ public partial class RecordsWindow : Window
             }
             SnapshotsStrip.Children.Add(new Border
             {
-                Width = 204, Background = Palette.Solid(0xF8, 0xF9, 0xFC), BorderBrush = Palette.Solid(0xE6, 0xE9, 0xF2), BorderThickness = new Thickness(1),
+                Width = 204, Background = Palette.SurfaceRaised, BorderBrush = Palette.Line, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(8), Margin = new Thickness(0, 0, 10, 0), Child = stack,
             });
         }

@@ -96,7 +96,7 @@
                                     <TextBlock x:Name="SystemAudioText" Classes="helper" FontSize="12"/>
                                 </StackPanel>
                             </DockPanel>
-                            <Rectangle Height="1" Fill="#E3E6EE"/>
+                            <Rectangle Height="1" Fill="{DynamicResource Line}"/>
                             <DockPanel>
                                 <Button x:Name="MicPermBtn" DockPanel.Dock="Right" Classes="primary" Click="MicPerm_Click"/>
                                 <StackPanel>

@@ -231,7 +231,7 @@ public sealed partial class SettingsWindow : Window
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var b in buttons) row.Children.Add(b);
-        return new Border { Background = Palette.Solid(0xE8, 0xEB, 0xF2), CornerRadius = new CornerRadius(5), Padding = new Thickness(2), Child = row };
+        return new Border { Background = Palette.SegTrack, CornerRadius = new CornerRadius(5), Padding = new Thickness(2), Child = row };
     }
 
     private static TextBox Secret() => new() { PasswordChar = '•', Width = 280 };
@@ -524,7 +524,7 @@ public sealed partial class SettingsWindow : Window
         refine.FontWeight = FontWeight.SemiBold;
         var refineCard = new Border
         {
-            Background = Palette.Ground, BorderBrush = Palette.Solid(0xE5, 0xE8, 0xF0), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Background = Palette.Ground, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 10), Margin = new Thickness(0, 10, 0, 0),
             Child = new StackPanel
             {
@@ -627,7 +627,7 @@ public sealed partial class SettingsWindow : Window
             else if (isActive && installed)
                 actions.Children.Add(new Border
                 {
-                    Background = Palette.Solid(0xE8, 0xEC, 0xFF), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3),
+                    Background = Palette.PrimarySoft, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3),
                     Child = new TextBlock { Text = L.T("使用中"), Foreground = Palette.Primary, FontSize = 12, FontWeight = FontWeight.SemiBold },
                 });
             else if (installed)

@@ -13,7 +13,7 @@ namespace HuiYi.Mac;
 /// records' 展开编辑; `onSave` gets the text on 保存笔记 or ⌘↩.
 public sealed class ScratchpadWindow : Window
 {
-    private static readonly IBrush BorderSubtle = Palette.Solid(0xE6, 0xE9, 0xF2);
+    private static readonly IBrush BorderSubtle = Palette.Line;
     private static readonly IBrush StarBg = Palette.WarnSoft;
     private static readonly IBrush StarBorder = Palette.WarnBorder;
     private static readonly IBrush StarInk = Palette.Warn;
@@ -53,11 +53,7 @@ public sealed class ScratchpadWindow : Window
         var badge = new Border
         {
             Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center,
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(Color.FromRgb(0xEC, 0xEE, 0xFC), 0), new GradientStop(Color.FromRgb(0xDF, 0xE4, 0xFF), 1) },
-            },
+            Background = Palette.PrimarySoft,
             Child = new ContentControl { Foreground = Palette.Primary, Content = Glyphs.Icon(Glyphs.Pencil, 15), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
         DockPanel.SetDock(badge, Dock.Left);

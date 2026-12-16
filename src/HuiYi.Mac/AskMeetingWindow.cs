@@ -81,7 +81,7 @@ public sealed class AskMeetingWindow : Window
             group.IsCheckedChanged += (_, _) => { if (group.IsChecked == true) { groupScope = true; RefreshMeta(); } };
             seg.Children.Add(single);
             seg.Children.Add(group);
-            right.Children.Add(new Border { Background = Palette.Solid(0xE8, 0xEB, 0xF2), CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Child = seg });
+            right.Children.Add(new Border { Background = Palette.SegTrack, CornerRadius = new CornerRadius(7), Padding = new Thickness(2), Child = seg });
         }
         clearBtn = UiText.Bind(new Button { FontSize = 12, Padding = new Thickness(8, 4), Margin = new Thickness(8, 0, 0, 0), IsVisible = false },
             (ContentControl.ContentProperty, () => L.T("清空")));
