@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -284,7 +286,9 @@ public partial class App : Application
         if (await Model.StartListening(project: project) && showLive) ShowLive();
     }
 
-    internal void RequestEndMeeting(object? run)
+    /// `anchor`: the 结束会议 button that asked; the confirmation opens beside it. None (the menu bar):
+    /// centred on the screen.
+    internal void RequestEndMeeting(object? run, Control? anchor = null)
     {
         if (run == null || !ReferenceEquals(run, Model.ListeningRun)) return;
         if (endMeetingDialog is { } open)
@@ -300,14 +304,25 @@ public partial class App : Application
 
         // Stay independent of the opening window so the menu bar can bring the confirmation back.
         // Keep it modeless: the user can still cancel an automatic end on the live panel.
-        var dialog = Dialog.EndMeeting(() => Model.StopListening(run));
-        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var dialog = Dialog.EndMeeting(() => Model.StopListening(run), compact: anchor != null);
+        if (anchor != null) dialog.PlaceBeside(anchor);
+        else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dialog.Topmost = true;
         dialog.Opened += (_, _) => ApplyCapturable(dialog);
         endMeetingRun = run;
         endMeetingDialog = dialog;
+        // The live panel and the subtitles never become key, so a click on them doesn't deactivate the
+        // card: close it on one (keep recording), like a click anywhere else.
+        EventHandler<PointerPressedEventArgs>? outside = null;
+        var owner = anchor == null ? null : TopLevel.GetTopLevel(anchor);
+        if (owner != null)
+        {
+            outside = (_, _) => dialog.Close();
+            owner.AddHandler(InputElement.PointerPressedEvent, outside, RoutingStrategies.Tunnel, handledEventsToo: true);
+        }
         dialog.Closed += (_, _) =>
         {
+            if (owner != null && outside != null) owner.RemoveHandler(InputElement.PointerPressedEvent, outside);
             endMeetingDialog = null;
             endMeetingRun = null;
         };

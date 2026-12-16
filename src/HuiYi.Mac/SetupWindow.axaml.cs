@@ -517,7 +517,7 @@ public partial class SetupWindow : Window
     {
         if (model.ListeningRun is { } run)
         {
-            App.Instance.RequestEndMeeting(run);
+            App.Instance.RequestEndMeeting(run, sender as Control);
             return;
         }
         await App.Instance.StartListening(showLive: false);

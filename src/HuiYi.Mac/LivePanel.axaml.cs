@@ -510,7 +510,7 @@ public partial class LivePanel : FloatingWindow
     }
 
     private void Stop_Click(object? sender, RoutedEventArgs e) =>
-        App.Instance.RequestEndMeeting(Model.ListeningRun);
+        App.Instance.RequestEndMeeting(Model.ListeningRun, sender as Control);
 
     private void Hide_Click(object? sender, RoutedEventArgs e)
     {

@@ -99,6 +99,7 @@ public static class Snapshot
             Shot(SpeakerNameWindow.ForSnapshot(2, "Daniel"), "speaker-name");
             Shot(GroupNameWindow.ForSnapshot(model.Store), "group-name");
             Shot(Dialog.ForSnapshot("删除「11月4日 支付项目周会」？", "逐字稿和纪要会一起删掉，删除后无法恢复。", "删除", true), "dialog-delete");
+            Shot(Dialog.EndMeeting(() => { }, compact: true), "end-meeting-popover");
             if (full != null)
             {
                 Shot(InsertLinesWindow.ForSnapshot(full), "insert-lines");

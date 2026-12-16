@@ -578,7 +578,7 @@ public partial class RecordsWindow : Window
     {
         if (model.ListeningRun is { } run)
         {
-            App.Instance.RequestEndMeeting(run);
+            App.Instance.RequestEndMeeting(run, sender as Control);
         }
         else
         {
