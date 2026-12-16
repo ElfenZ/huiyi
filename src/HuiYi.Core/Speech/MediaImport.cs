@@ -65,9 +65,16 @@ public static class MediaImport
         };
         try
         {
-            engine.Start(source, vocabulary);
-            using var registration = token.Register(() => { source.Stop(); engine.CancelInput(); });
-            await engine.Completion.ConfigureAwait(false);
+            // The engine reports a source that fails while starting by throwing; a file import keeps
+            // reporting it as one failure message, so the partial copy is discarded the same way.
+            var started = true;
+            try { engine.Start(source, vocabulary); }
+            catch (IOException e) { failure ??= e.Message; started = false; }
+            if (started)
+            {
+                using var registration = token.Register(() => { source.Stop(); engine.CancelInput(); });
+                await engine.Completion.ConfigureAwait(false);
+            }
         }
         finally
         {
