@@ -84,11 +84,11 @@ public static class Snapshot
 
             // The meeting records, on the meeting with the most to show.
             var full = model.Store.All.OrderByDescending(s => (s.Notes is { IsEmpty: false } ? 1000 : 0) + s.Lines.Count).FirstOrDefault();
-            foreach (var notes in new[] { true, false })
+            foreach (var (tab, shot) in new[] { (RecordsTab.Notes, "main-notes"), (RecordsTab.Cleaned, "main-cleaned"), (RecordsTab.Lines, "main-lines") })
             {
                 var records = new RecordsWindow(model);
-                if (full != null) records.ShowSession(full.Id, notes);
-                Shot(records, notes ? "main-notes" : "main-lines");
+                if (full != null) records.ShowSession(full.Id, tab);
+                Shot(records, shot);
             }
             var searched = new RecordsWindow(model);
             searched.SearchFor("网关");

@@ -980,7 +980,9 @@ public sealed partial class SettingsWindow : Window
             },
             Row(L.T("纪要用的语言"), Combo([("auto", L.T("跟字幕一致")), .. Languages.Target.Select(l => (l.Code, l.Name))], s.NotesLanguage, tag => { s.NotesLanguage = tag; Save(); })),
             Switch(L.T("开会时实时整理纪要"), s.LiveNotes, on => { s.LiveNotes = on; Save(); }, 10),
-            Helper(L.T("打开时，开会期间大约每 45 秒请 AI 更新一次纪要。关掉可以省下大部分 token：会议结束后整理一次，也可以随时点「生成纪要」。")));
+            Helper(L.T("打开时，开会期间大约每 45 秒请 AI 更新一次纪要。关掉可以省下大部分 token：会议结束后整理一次，也可以随时点「生成纪要」。")),
+            Switch(L.T("生成纪要时一并生成整理稿"), s.CleanupWithNotes, on => { s.CleanupWithNotes = on; Save(); }, 10),
+            Helper(L.T("整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。")));
 
         RenderProviders();
         RenderKey();

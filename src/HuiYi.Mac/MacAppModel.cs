@@ -18,6 +18,8 @@ public sealed partial class MacAppModel
     public ModelStore Models { get; } = new();
     public TranslationService Translator { get; }
     public NotesEngine Notes { get; }
+    /// 整理稿 (issue #61): the transcript made readable, written on request or with the final notes.
+    public CleanupEngine Cleanup { get; }
     public MeetingController? Meeting { get; private set; }
     public ISpeechRecognizer? Recognizer { get; private set; }
     /// 同声传译: hold the key, speak, and the translation is said into BlackHole.
@@ -71,6 +73,7 @@ public sealed partial class MacAppModel
     public event Action<MeetingController.Subtitle>? Subtitle;
     public event Action<string>? LineChanged;
     public event Action? NotesChanged;
+    public event Action? CleanupChanged;
     public event Action<string>? Toast;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
     public event Action? SpeakChanged;
@@ -123,7 +126,14 @@ public sealed partial class MacAppModel
             Language = () => Languages.EnglishName(
                 Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
                 : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
-            OnFinalNotes = ExportFinalNotesAsync,
+            OnFinalNotes = FinalNotesWrittenAsync,
+        };
+        Cleanup = new CleanupEngine(Ai, Store)
+        {
+            Terms = Glossary,
+            UseGlossary = () => Settings.GlossaryOn,
+            GlossaryProject = s => Store.GroupOf(s.Id),
+            Template = s => TemplateFor(s).Id,
         };
         Translator.Terms = Glossary;
         Translator.UseGlossary = () => Settings.GlossaryOn;
@@ -135,6 +145,11 @@ public sealed partial class MacAppModel
         Notes.Changed += () => Ui(() =>
         {
             NotesChanged?.Invoke();
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        });
+        Cleanup.Changed += () => Ui(() =>
+        {
+            CleanupChanged?.Invoke();
             if (!IsListening) Sync.RequestAutoSync(6000);
         });
         Store.Changed += () =>
@@ -542,6 +557,16 @@ public sealed partial class MacAppModel
             ? text => Glossary.FixWithDetails(text, context.Template, context.Project)
             : null;
         return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
+    }
+
+    /// The meeting's final notes are written: export them, then write its 整理稿 too when the user
+    /// asked for that and the one it has (if any) is behind the transcript.
+    private async Task FinalNotesWrittenAsync(string id)
+    {
+        await ExportFinalNotesAsync(id);
+        // The stored meeting, not a Snapshot: that doesn't copy the 整理稿.
+        if (Settings.CleanupWithNotes && Store.Get(id) is { } s && (s.Cleaned == null || s.Cleaned.Covered < s.Lines.Count))
+            Cleanup.Generate(id);
     }
 
     private Task ExportFinalNotesAsync(string id)

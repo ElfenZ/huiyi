@@ -291,6 +291,7 @@
                         <Border Background="{DynamicResource SegTrack}" CornerRadius="7" Padding="2" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="TabNotes" Classes="tab" Content="{local:Loc 纪要}" GroupName="d" IsChecked="True" IsCheckedChanged="Tab_Checked"/>
+                                <RadioButton x:Name="TabCleaned" Classes="tab" Content="{local:Loc 整理稿}" GroupName="d" IsCheckedChanged="Tab_Checked"/>
                                 <RadioButton x:Name="TabLines" Classes="tab" Content="{local:Loc 逐字稿}" GroupName="d" IsCheckedChanged="Tab_Checked"/>
                             </StackPanel>
                         </Border>
@@ -362,9 +363,20 @@
                             </StackPanel>
                             </LayoutTransformControl>
                         </ScrollViewer>
+                        <!-- The transcript, or the 整理稿 in its place: both share the replay bar. -->
                         <Border x:Name="LinesScroll" Classes="panel" Padding="0" CornerRadius="8" IsVisible="False">
                             <DockPanel>
-                                <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0" Padding="18,8">
+                                <Border x:Name="CleanedHeader" DockPanel.Dock="Top" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0" Padding="18,8" IsVisible="False">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="CleanedProgress" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="False"/>
+                                            <Button x:Name="CleanedBtn" Classes="primary" FontSize="12" Padding="12,4" Click="GenerateCleaned_Click"/>
+                                        </StackPanel>
+                                        <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource Faint}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                                                   Text="{local:Loc 基于词库 + AI 润色，未改变事实内容}"/>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="LinesHeader" DockPanel.Dock="Top" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0" Padding="18,8">
                                     <DockPanel>
                                         <Button x:Name="InsertLinesBtn" DockPanel.Dock="Right" Classes="ghost" Content="{local:Loc ＋ 补录内容}" FontSize="12" Padding="8,3"
                                                 Click="InsertLines_Click" ToolTip.Tip="{local:Loc 手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容}"/>
@@ -384,6 +396,12 @@
                                     </Grid>
                                 </Border>
                                 <!-- Only the lines in view are made: a long meeting has thousands. -->
+                                <Grid>
+                                <ScrollViewer x:Name="CleanedScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="False">
+                                    <LayoutTransformControl LayoutTransform="{x:Static local:ReadingScale.Transform}">
+                                        <ContentControl x:Name="CleanedHost" Margin="20,16"/>
+                                    </LayoutTransformControl>
+                                </ScrollViewer>
                                 <ItemsControl x:Name="LinesList" Padding="0,16">
                                     <ItemsControl.Template>
                                         <ControlTemplate>
@@ -437,6 +455,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                </Grid>
                             </DockPanel>
                         </Border>
                     </Grid>

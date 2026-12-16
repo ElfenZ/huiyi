@@ -76,6 +76,7 @@ public partial class RecordsWindow : Window
         model.Store.Changed += StoreChanged;
         model.StateChanged += StateChanged;
         model.NotesChanged += OnNotesChanged;
+        model.CleanupChanged += OnCleanupChanged;
         model.Glossary.Changed += GlossaryChanged;
         Palette.ThemeChanged += ThemeChanged;
         // Deletes also come from the command-line tool: let go of the audio before, refresh after.
@@ -97,6 +98,7 @@ public partial class RecordsWindow : Window
             model.Store.Changed -= StoreChanged;
             model.StateChanged -= StateChanged;
             model.NotesChanged -= OnNotesChanged;
+            model.CleanupChanged -= OnCleanupChanged;
             model.Glossary.Changed -= GlossaryChanged;
             Palette.ThemeChanged -= ThemeChanged;
             model.MeetingsDeleting -= BeforeDelete;
@@ -229,7 +231,9 @@ public partial class RecordsWindow : Window
     }
 
     /// Opens a meeting, as from the to-do centre or the panel's 查看纪要.
-    public void ShowSession(string id, bool notes)
+    public void ShowSession(string id, bool notes) => ShowSession(id, notes ? RecordsTab.Notes : RecordsTab.Lines);
+
+    public void ShowSession(string id, RecordsTab tab)
     {
         if (model.Store.Get(id) is not { } s) return;
         if (!InLibraryScope(s))
@@ -240,7 +244,7 @@ public partial class RecordsWindow : Window
         selected = id;
         SearchBox.Text = "";
         RefreshList();
-        ShowTab(notes);
+        ShowTab(tab);
     }
 
     /// Searches at once (the snapshot's 网关), without waiting for typing to pause.
@@ -298,6 +302,7 @@ public partial class RecordsWindow : Window
             notesKey = key;
             NotesHost.Content = BuildNotesContent(s, generating, notesErr, names, builtIn, displayMode);
         }
+        RenderCleaned(id, switched, displayMode);
         if (!keepTab && switched) ShowTab(s.Notes is { IsEmpty: false });
         QueueSearch();
     }
@@ -445,21 +450,31 @@ public partial class RecordsWindow : Window
 
     // MARK: Tabs and search
 
-    public void ShowTab(bool notes)
+    public void ShowTab(bool notes) => ShowTab(notes ? RecordsTab.Notes : RecordsTab.Lines);
+
+    public void ShowTab(RecordsTab tab)
     {
-        TabNotes.IsChecked = notes;
-        TabLines.IsChecked = !notes;
-        NotesScroll.IsVisible = notes;
-        LinesScroll.IsVisible = !notes;
+        TabNotes.IsChecked = tab == RecordsTab.Notes;
+        TabCleaned.IsChecked = tab == RecordsTab.Cleaned;
+        TabLines.IsChecked = tab == RecordsTab.Lines;
+        ApplyTab(tab);
     }
 
     private void Tab_Checked(object? sender, RoutedEventArgs e)
     {
         if (NotesScroll == null || sender is not RadioButton { IsChecked: true }) return;
-        // The tab just picked, not TabNotes' state: the other tab is unchecked only after this event.
-        var notes = sender == TabNotes;
-        NotesScroll.IsVisible = notes;
-        LinesScroll.IsVisible = !notes;
+        // The tab just picked, not the others' state: they are unchecked only after this event.
+        ApplyTab(sender == TabNotes ? RecordsTab.Notes : sender == TabCleaned ? RecordsTab.Cleaned : RecordsTab.Lines);
+    }
+
+    /// The 整理稿 sits in the transcript's panel in place of its lines, so the replay bar serves both.
+    private void ApplyTab(RecordsTab tab)
+    {
+        var cleaned = tab == RecordsTab.Cleaned;
+        NotesScroll.IsVisible = tab == RecordsTab.Notes;
+        LinesScroll.IsVisible = tab != RecordsTab.Notes;
+        LinesHeader.IsVisible = LinesList.IsVisible = tab == RecordsTab.Lines;
+        CleanedHeader.IsVisible = CleanedScroll.IsVisible = cleaned;
     }
 
     private void Search_Changed(object? sender, TextChangedEventArgs e)
@@ -853,6 +868,7 @@ public partial class RecordsWindow : Window
             var item = new MenuItem { Header = L.T(label) };
             item.Click += (_, _) => _ = ExportTo(fmt);
             menu.Items.Add(item);
+            if (fmt == "txt") AddCleanedExport(menu, id);
         }
         AddRecordingExport(menu, id);
         return menu;
@@ -864,6 +880,8 @@ public partial class RecordsWindow : Window
     private async Task ExportTo(string format)
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
+        // The store's Snapshot doesn't copy the 整理稿; the exports that carry it need it.
+        s.Cleaned ??= model.Store.Get(selected)?.Cleaned;
         var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars().Append(':').ToArray()));
         var (extension, label) = format switch
         {
@@ -872,8 +890,12 @@ public partial class RecordsWindow : Window
             "srt-bilingual" => ("srt", L.T("双语字幕 (.srt)")),
             "srt-source" => ("srt", L.T("原文字幕 (.srt)")),
             "vtt-bilingual" => ("vtt", L.T("双语字幕 (.vtt)")),
+            "cleaned-md" => ("md", L.T("整理稿（Markdown）")),
+            "cleaned-txt" => ("txt", L.T("整理稿（纯文本）")),
             _ => ("txt", L.T("文本 (.txt)")),
         };
+        // Beside the full export in the same folder, the 整理稿 mustn't take its file name.
+        if (format.StartsWith("cleaned-", StringComparison.Ordinal)) name += " · " + L.T("整理稿");
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             SuggestedFileName = name + "." + extension, DefaultExtension = extension,
@@ -891,6 +913,8 @@ public partial class RecordsWindow : Window
                 case "srt-bilingual": await File.WriteAllTextAsync(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, display), utf8); break;
                 case "srt-source": await File.WriteAllTextAsync(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.SourceOnly, includeSpeaker: false, display), utf8); break;
                 case "vtt-bilingual": await File.WriteAllTextAsync(temporary, TranscriptExport.Vtt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, display), utf8); break;
+                case "cleaned-md": await File.WriteAllTextAsync(temporary, TranscriptExport.Cleaned(s, display, markdown: true), utf8); break;
+                case "cleaned-txt": await File.WriteAllTextAsync(temporary, TranscriptExport.Cleaned(s, display, markdown: false), utf8); break;
                 default: await File.WriteAllTextAsync(temporary, TranscriptExport.Markdown(s, display)); break;
             }
             File.Move(temporary, path, overwrite: true);
@@ -1139,6 +1163,12 @@ public partial class RecordsWindow : Window
     {
         if (e.InitialPressMouseButton != MouseButton.Left || sender is not Control { DataContext: LineVM vm } || selected is not { } id) return;
         e.Handled = true;
+        PlayFrom(id, vm.T);
+    }
+
+    /// Plays the meeting's recording from `t` seconds (a little before, so the first word isn't cut).
+    private void PlayFrom(string id, double t)
+    {
         var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(id));
         ApplyAudioPath(path);
         if (path == null)
@@ -1146,7 +1176,7 @@ public partial class RecordsWindow : Window
             model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
             return;
         }
-        audioPlayer.PlayFrom(path, Math.Max(0, vm.T - 0.3));
+        audioPlayer.PlayFrom(path, Math.Max(0, t - 0.3));
         RefreshAudioBar();
     }
 
