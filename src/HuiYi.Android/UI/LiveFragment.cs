@@ -63,7 +63,7 @@ public sealed class LiveFragment : Fragment
     private ActivityResultLauncher? permissionLauncher;
     private ActivityResultLauncher? snapshotPickerLauncher;
     private AndroidX.AppCompat.App.AlertDialog? activeDialog;
-    private AndroidX.AppCompat.App.AlertDialog? endMeetingDialog;
+    private PopupWindow? endMeetingPopup;
     private object? endMeetingRun;
 
     // Ready state views
@@ -628,7 +628,7 @@ public sealed class LiveFragment : Fragment
             livePauseBtn.Click += (_, _) => Model.TogglePaused();
 
         if (liveStopBtn != null)
-            liveStopBtn.Click += (_, _) => RequestEndMeeting();
+            liveStopBtn.Click += (_, _) => RequestEndMeeting(liveStopBtn);
 
         if (liveMicBtn != null)
             liveMicBtn.Click += (_, _) => Model.ToggleMicMuted();
@@ -651,7 +651,7 @@ public sealed class LiveFragment : Fragment
             };
 
         if (liveEndNowBtn != null)
-            liveEndNowBtn.Click += (_, _) => RequestEndMeeting();
+            liveEndNowBtn.Click += (_, _) => RequestEndMeeting(liveEndNowBtn);
 
         if (liveTabLines != null)
             liveTabLines.Click += (_, _) => SelectSubTab(notes: false);
@@ -1046,53 +1046,133 @@ public sealed class LiveFragment : Fragment
         readyProjectSpinner.Enabled = !startingMeeting;
     }
 
-    private void RequestEndMeeting()
+    // A small confirmation next to the button the user tapped, not a centred dialog: the
+    // question stays where their finger is, and 继续记录 (also tap outside / back) is the default.
+    private void RequestEndMeeting(View anchor)
     {
-        if (!IsAdded || Context == null) return;
+        if (!IsAdded || Context == null || anchor.WindowToken == null) return;
         var run = Model.ListeningRun;
         if (run == null) return;
-        if (endMeetingDialog is { IsShowing: true } && ReferenceEquals(endMeetingRun, run))
+        if (endMeetingPopup is { IsShowing: true } && ReferenceEquals(endMeetingRun, run))
             return;
         DismissEndMeetingDialog();
 
-        var dialog = new MaterialAlertDialogBuilder(RequireContext())
-            .SetTitle(L.T("结束当前会议？"))!
-            .SetMessage(L.T("确认后将停止收听并保存本场记录。"))!
-            .SetPositiveButton(L.T("继续记录"), (_, _) => { })!
-            .SetNegativeButton(L.T("结束会议"), (_, _) =>
-            {
-                if (IsAdded && Context != null)
-                    Model.StopMeeting(RequireContext(), run);
-            })!
-            .Create()!;
+        var ctx = RequireContext();
+        var dp = Resources.DisplayMetrics!.Density;
+        int Dp(float v) => (int)Math.Round(v * dp);
 
-        dialog.DismissEvent += (_, _) =>
+        var card = new LinearLayout(ctx) { Orientation = Android.Widget.Orientation.Vertical };
+        card.SetPadding(Dp(16), Dp(14), Dp(16), Dp(12));
+
+        var title = new TextView(ctx) { Text = L.T("结束当前会议？"), TextSize = 15f };
+        title.SetTextColor(new Color(AppColors.Ink(ctx)));
+        title.SetTypeface(title.Typeface, TypefaceStyle.Bold);
+        card.AddView(title);
+
+        var message = new TextView(ctx) { Text = L.T("确认后将停止收听并保存本场记录。"), TextSize = 13f };
+        message.SetTextColor(new Color(AppColors.Muted(ctx)));
+        message.SetLineSpacing(Dp(2), 1f);
+        message.SetPadding(0, Dp(4), 0, 0);
+        card.AddView(message);
+
+        var buttons = new LinearLayout(ctx) { Orientation = Android.Widget.Orientation.Horizontal };
+        buttons.SetGravity(GravityFlags.End);
+        buttons.SetPadding(0, Dp(12), 0, 0);
+
+        MaterialButton MakeButton(string text)
         {
-            if (ReferenceEquals(endMeetingDialog, dialog))
+            var b = new MaterialButton(ctx)
             {
-                endMeetingDialog = null;
+                Text = text,
+                TextSize = 13f,
+                InsetTop = 0,
+                InsetBottom = 0,
+                CornerRadius = Dp(8),
+                Elevation = 0f,
+                StateListAnimator = null,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(36)),
+            };
+            b.SetMinWidth(0);
+            b.SetMinimumWidth(0);
+            b.SetMinHeight(0);
+            b.SetMinimumHeight(0);
+            b.SetPadding(Dp(14), 0, Dp(14), 0);
+            return b;
+        }
+
+        var endBtn = MakeButton(L.T("结束会议"));
+        // Transparent, not Surface: Material tints a surface-coloured fill by the popup's elevation.
+        endBtn.BackgroundTintList = ColorStateList.ValueOf(Color.Transparent);
+        endBtn.SetTextColor(new Color(ColorDanger));
+        endBtn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.DangerBorder(ctx)));
+        endBtn.StrokeWidth = Math.Max(1, Dp(1));
+
+        var keepBtn = MakeButton(L.T("继续记录"));
+        keepBtn.BackgroundTintList = ColorStateList.ValueOf(new Color(ColorPrimary));
+        keepBtn.SetTextColor(Color.White);
+        ((LinearLayout.LayoutParams)keepBtn.LayoutParameters!).MarginStart = Dp(8);
+
+        buttons.AddView(endBtn);
+        buttons.AddView(keepBtn);
+        card.AddView(buttons);
+
+        // At night Surface is the live panel's own colour, so the card is raised a step to stand off it.
+        var night = AppColors.IsNight(ctx);
+        var bg = new GradientDrawable();
+        bg.SetColor(night ? AppColors.SurfaceRaised(ctx) : AppColors.Surface(ctx));
+        bg.SetCornerRadius(Dp(14));
+        bg.SetStroke(Math.Max(1, Dp(1)), new Color(night ? AppColors.LineStrong(ctx) : AppColors.Line(ctx)));
+
+        // Measure up front: Gravity.End alignment and the flip above the button when there
+        // is no room below both need the popup's real size, which WRAP_CONTENT doesn't give.
+        var screenWidth = Resources.DisplayMetrics!.WidthPixels;
+        var maxWidth = Math.Min(Dp(300), screenWidth - Dp(24));
+        card.Measure(
+            View.MeasureSpec.MakeMeasureSpec(maxWidth, MeasureSpecMode.AtMost),
+            View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified));
+
+        var popup = new PopupWindow(card, card.MeasuredWidth, card.MeasuredHeight, true)
+        {
+            OutsideTouchable = true,
+            Elevation = Dp(10),
+            AnimationStyle = Android.Resource.Style.AnimationDialog,
+        };
+        popup.SetBackgroundDrawable(bg);
+        popup.ClippingEnabled = true;
+
+        keepBtn.Click += (_, _) => popup.Dismiss();
+        endBtn.Click += (_, _) =>
+        {
+            popup.Dismiss();
+            if (IsAdded && Context != null)
+                Model.StopMeeting(RequireContext(), run);
+        };
+        popup.DismissEvent += (_, _) =>
+        {
+            if (ReferenceEquals(endMeetingPopup, popup))
+            {
+                endMeetingPopup = null;
                 endMeetingRun = null;
             }
         };
 
         endMeetingRun = run;
-        endMeetingDialog = dialog;
-        dialog.Show();
-        dialog.GetButton((int)DialogButtonType.Negative)?.SetTextColor(new Color(ColorDanger));
+        endMeetingPopup = popup;
+        popup.ShowAsDropDown(anchor, 0, Dp(6), GravityFlags.End);
     }
 
     private void DismissEndMeetingDialogIfStale()
     {
-        if (endMeetingDialog != null && !ReferenceEquals(endMeetingRun, Model.ListeningRun))
+        if (endMeetingPopup != null && !ReferenceEquals(endMeetingRun, Model.ListeningRun))
             DismissEndMeetingDialog();
     }
 
     private void DismissEndMeetingDialog()
     {
-        var dlg = endMeetingDialog;
-        endMeetingDialog = null;
+        var popup = endMeetingPopup;
+        endMeetingPopup = null;
         endMeetingRun = null;
-        try { dlg?.Dismiss(); } catch { }
+        try { popup?.Dismiss(); } catch { }
     }
 
     private static string ShortAsrName(AsrModel model) => model switch
