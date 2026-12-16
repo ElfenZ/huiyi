@@ -153,6 +153,26 @@ public class CleanupTests
     }
 
     [Fact]
+    public void StoreCopiesKeepTheCleanedText()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "huiyi-cleanup-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SessionStore(root);
+            var id = store.Begin().Id;
+            store.Mutate(id, s => s.Lines.Add(Line("a", 0, "嗯上线是21号")));
+            store.End();
+            store.SetCleaned(id, Meeting().Cleaned);
+            Assert.Equal("上线是21号。", store.Snapshot(id)!.Cleaned!.Paragraphs[0].Text);
+            Assert.Contains("## 整理稿", TranscriptExport.Markdown(store.Snapshot(id)!));
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
+    [Fact]
     public void SyncKeepsTheNewerCleanedText()
     {
         var local = Meeting();

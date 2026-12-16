@@ -637,7 +637,7 @@ public sealed partial class SessionStore
             return s == null ? null : new Session
             {
                 Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt, Lines = s.Lines.ToList(),
-                HasAudio = s.HasAudio, Notes = s.Notes, Renamed = s.Renamed, TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
+                HasAudio = s.HasAudio, Notes = s.Notes, Cleaned = s.Cleaned, Renamed = s.Renamed, TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,
