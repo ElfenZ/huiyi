@@ -32,6 +32,8 @@ public partial class App : Application
     private ToastWindow? toast;
     private Dialog? endMeetingDialog;
     private object? endMeetingRun;
+    private Control? endMeetingClosedBy;
+    private DateTime endMeetingClosedAt;
     private IClassicDesktopStyleApplicationLifetime? desktop;
     private readonly MeetingStartWatch meetingStartWatch = new();
     private Timer? meetingDetectTimer;
@@ -291,6 +293,12 @@ public partial class App : Application
     internal void RequestEndMeeting(object? run, Control? anchor = null)
     {
         if (run == null || !ReferenceEquals(run, Model.ListeningRun)) return;
+        // The press that started this click on the same button just closed the card: a second press closes it, as on Windows.
+        if (anchor != null && ReferenceEquals(anchor, endMeetingClosedBy) && DateTime.UtcNow - endMeetingClosedAt < TimeSpan.FromSeconds(1))
+        {
+            endMeetingClosedBy = null;
+            return;
+        }
         if (endMeetingDialog is { } open)
         {
             if (ReferenceEquals(endMeetingRun, run))
@@ -317,7 +325,15 @@ public partial class App : Application
         var owner = anchor == null ? null : TopLevel.GetTopLevel(anchor);
         if (owner != null)
         {
-            outside = (_, _) => dialog.Close();
+            outside = (_, e) =>
+            {
+                if (e.Source is Visual v && (ReferenceEquals(v, anchor) || Avalonia.VisualTree.VisualExtensions.IsVisualAncestorOf(anchor!, v)))
+                {
+                    endMeetingClosedBy = anchor;
+                    endMeetingClosedAt = DateTime.UtcNow;
+                }
+                dialog.Close();
+            };
             owner.AddHandler(InputElement.PointerPressedEvent, outside, RoutingStrategies.Tunnel, handledEventsToo: true);
         }
         dialog.Closed += (_, _) =>
