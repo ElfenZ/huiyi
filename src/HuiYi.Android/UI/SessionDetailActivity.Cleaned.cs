@@ -49,6 +49,8 @@ public sealed partial class SessionDetailActivity
 
         var cleanup = Model.Cleanup;
         var working = cleanup.WorkingId == session.Id;
+        // The meeting still being recorded is cleaned once it ends, as on Windows and Mac.
+        var live = session.Id == (Model.Store.LiveId ?? Model.LiveSessionId);
         var queued = !working && cleanup.IsQueued(session.Id);
         var failed = !working && !queued && cleanup.LastFailedId == session.Id ? cleanup.LastError : null;
         var cleaned = (session.Cleaned ?? CleanedOf(session.Id)) is { Paragraphs.Count: > 0 } c ? c : null;
@@ -97,7 +99,7 @@ public sealed partial class SessionDetailActivity
                 : queued
                     ? L.T("排队中…")
                     : cleaned != null ? L.T("重新生成整理稿") : L.T("生成整理稿"),
-            Enabled = !working && !queued,
+            Enabled = !working && !queued && !live,
             TextSize = 13f,
             CornerRadius = (int)(10 * dp),
             InsetTop = 0,
