@@ -23,7 +23,13 @@ internal sealed class ArchiveEchoCancellation
         SilentRender,
         Cancelled,
         InvalidInput,
+        OverBudget,
     }
+
+    internal const string MarkerSuffix = ".aec-in-progress";
+    // Three full-length PCM16 buffers (render, mic, output) at 6 bytes per sample: 1 GiB covers
+    // meetings up to about 3 hours; longer ones skip echo reduction instead of paging the machine.
+    internal const long MaxWorkingBytes = 1L << 30;
 
     /// Equal-length 16 kHz mono PCM16 inputs in; the cleaned mic track (same length) out.
     internal delegate (Result Result, short[]? Clean) Processor(short[] render, short[] mic, CancellationToken token);
@@ -33,46 +39,136 @@ internal sealed class ArchiveEchoCancellation
 
     private readonly Processor? processor;
     private readonly string? libraryPath;
+    private readonly int mode;
+    private readonly long maxWorkingBytes;
 
-    internal ArchiveEchoCancellation(Processor processor) : this(processor, null) { }
+    internal ArchiveEchoCancellation(Processor processor, long maxWorkingBytes = MaxWorkingBytes)
+        : this(processor, null, Native.FullMode, maxWorkingBytes) { }
 
-    private ArchiveEchoCancellation(Processor? processor, string? libraryPath)
+    private ArchiveEchoCancellation(Processor? processor, string? libraryPath, int mode, long maxWorkingBytes)
     {
         this.processor = processor;
         this.libraryPath = libraryPath;
+        this.mode = mode;
+        this.maxWorkingBytes = maxWorkingBytes;
     }
 
     /// The native DLL ships beside HuiYi.exe. Missing or unloadable means fall back to the original mix.
     internal static ArchiveEchoCancellation Bundled { get; } =
         FromLibrary(Path.Combine(AppContext.BaseDirectory, "huiyi_aec.dll"));
 
-    internal static ArchiveEchoCancellation FromLibrary(string libraryPath) => new(null, libraryPath);
+    internal static ArchiveEchoCancellation FromLibrary(string libraryPath, int mode = Native.FullMode,
+        long maxWorkingBytes = MaxWorkingBytes) => new(null, libraryPath, mode, maxWorkingBytes);
+
+    internal static bool WithinBudget(long frames, long maxWorkingBytes = MaxWorkingBytes) =>
+        frames > 0 && maxWorkingBytes > 0 && frames <= maxWorkingBytes / 6;
+
+    internal static TimeSpan TimeoutFor(long frames) => TimeSpan.FromSeconds(2 + 0.03 * frames / Rate);
+
+    internal static bool HasInProgressMarker(string recordingsDirectory)
+    {
+        try
+        {
+            return Directory.Exists(recordingsDirectory) &&
+                Directory.EnumerateFiles(recordingsDirectory, "*" + MarkerSuffix).Any();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// Startup housekeeping for the live-recordings folder. Normally it is dropped (a kept recording
+    /// outlives the app only if it crashed). If echo reduction left a marker, the native call took
+    /// the process down: keep the raw tracks and turn echo reduction off. The folder is moved aside
+    /// so a later start does not clear it either.
+    internal static bool PrepareRecordingsOnStartup(string recordingsDirectory, AppSettings settings,
+        out bool settingChanged)
+    {
+        settingChanged = false;
+        if (!HasInProgressMarker(recordingsDirectory))
+        {
+            try { if (Directory.Exists(recordingsDirectory)) Directory.Delete(recordingsDirectory, true); } catch { }
+            return false;
+        }
+        if (settings.ReduceArchiveEcho)
+        {
+            settings.ReduceArchiveEcho = false;
+            settingChanged = true;
+        }
+        var recovered = $"{recordingsDirectory}.recovered-{DateTime.Now:yyyyMMdd-HHmmss}";
+        try
+        {
+            if (Directory.Exists(recordingsDirectory) && !Directory.Exists(recovered))
+                Directory.Move(recordingsDirectory, recovered);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { Log.Debug($"audio: archive echo recovered recordings could not be moved ({e.GetType().Name})"); }
+        Log.Debug(settingChanged
+            ? "audio: archive echo interrupted last run; kept raw recordings and turning echo reduction off"
+            : "audio: archive echo interrupted last run; kept raw recordings");
+        return true;
+    }
+
+    private static string? MarkerPath(string?[] tracks)
+    {
+        var source = tracks.FirstOrDefault(p => !string.IsNullOrEmpty(p));
+        if (string.IsNullOrEmpty(source)) return null;
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source))!,
+            Path.GetFileNameWithoutExtension(source) + MarkerSuffix);
+    }
+
+    private static bool WriteMarker(string? path)
+    {
+        if (path == null) return false;
+        try
+        {
+            using var marker = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static void RemoveMarker(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { Log.Debug($"audio: archive echo marker cleanup failed ({e.GetType().Name})"); }
+    }
 
     internal bool Mix(string?[] tracks, string output, CancellationToken shutdown)
     {
         var clock = Stopwatch.StartNew();
         var category = "";
         var staging = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $"aec-{Guid.NewGuid():N}");
+        // A marker beside the raw tracks survives only if the native call brings the process down.
+        // The next start then disables echo reduction and keeps those recordings instead of deleting them.
+        var marker = MarkerPath(tracks);
+        var ownsMarker = WriteMarker(marker);
         try
         {
-            var result = TryMix(tracks, output, staging, shutdown);
-            category = result.ToString();
-            if (result == Result.Applied) return true;
+            try
+            {
+                var result = TryMix(tracks, output, staging, shutdown);
+                category = result.ToString();
+                if (result == Result.Applied) return true;
+            }
+            catch (OperationCanceledException)
+            { category = (shutdown.IsCancellationRequested ? Result.Cancelled : Result.TimedOut).ToString(); }
+            catch (Exception e) { category = e.GetType().Name; }
+            finally
+            {
+                Log.Debug($"audio: archive echo {category} ({clock.ElapsedMilliseconds} ms)");
+                try { Directory.Delete(staging, recursive: true); }
+                catch (DirectoryNotFoundException) { }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                { Log.Debug($"audio: archive echo cleanup failed ({e.GetType().Name})"); }
+            }
+
+            // Cancellation skips the optional stage, not the user's recording.
+            return AudioArchive.MixWavsToMonoPcm16(tracks, output);
         }
-        catch (OperationCanceledException)
-        { category = (shutdown.IsCancellationRequested ? Result.Cancelled : Result.TimedOut).ToString(); }
-        catch (Exception e) { category = e.GetType().Name; }
         finally
         {
-            Log.Debug($"audio: archive echo {category} ({clock.ElapsedMilliseconds} ms)");
-            try { Directory.Delete(staging, recursive: true); }
-            catch (DirectoryNotFoundException) { }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            { Log.Debug($"audio: archive echo cleanup failed ({e.GetType().Name})"); }
+            if (ownsMarker) RemoveMarker(marker!);
         }
-
-        // Cancellation skips the optional stage, not the user's recording.
-        return AudioArchive.MixWavsToMonoPcm16(tracks, output);
     }
 
     private Result TryMix(string?[] tracks, string output, string staging, CancellationToken shutdown)
@@ -96,11 +192,13 @@ internal sealed class ArchiveEchoCancellation
         if (renderFrames == 0 || micFrames == 0) return Result.EmptyTrack;
         var frames = Math.Max(renderFrames, micFrames);
         if (frames > int.MaxValue) return Result.InvalidInput;
+        // Estimate the three full-length PCM16 buffers before allocating the first one.
+        if (!WithinBudget(frames, maxWorkingBytes)) return Result.OverBudget;
         var count = (int)frames;
-        // Allow a fixed startup margin plus processing time proportional to the recording, with
-        // a hard ceiling. Shutdown cancels even this bounded wait and saves the unprocessed mix.
+        // Timeout scales with duration and has no short ceiling: a 45-minute meeting needs minutes,
+        // not 30 s. Shutdown cancels even this wait and saves the unprocessed mix.
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-        budget.CancelAfter(TimeSpan.FromSeconds(Math.Min(30, 2 + 0.03 * frames / Rate)));
+        budget.CancelAfter(TimeoutFor(frames));
         var token = budget.Token;
         Directory.CreateDirectory(staging);
         var renderPath = Path.Combine(staging, "render.wav");
@@ -109,7 +207,7 @@ internal sealed class ArchiveEchoCancellation
         if (renderPcm == null || micPcm == null || micPcm.Length != count || renderPcm.Length != count)
             return Result.InvalidInput;
 
-        var process = processor ?? ((r, m, t) => ProcessLibrary(libraryPath!, r, m));
+        var process = processor ?? ((r, m, t) => ProcessLibrary(libraryPath!, r, m, mode));
         // Run the native call on a worker so cancellation or timeout can stop waiting. The DLL
         // stays loaded (never freed mid-call); a late result is discarded and the original mix wins.
         var work = Task.Run(() => Execute(process, renderPcm, micPcm, token));
@@ -131,14 +229,14 @@ internal sealed class ArchiveEchoCancellation
         catch (Exception) { return (Result.DllError, null); }
     }
 
-    private static (Result Result, short[]? Clean) ProcessLibrary(string libraryPath, short[] render, short[] mic)
+    private static (Result Result, short[]? Clean) ProcessLibrary(string libraryPath, short[] render, short[] mic, int mode)
     {
         if (render.Length == 0 || mic.Length != render.Length) return (Result.InvalidInput, null);
         Native.ProcessFn function;
         try { function = Native.Get(libraryPath); }
         catch (Exception e) when (e is not OutOfMemoryException) { return (Result.LoadFailed, null); }
         var output = new short[render.Length];
-        if (Native.Call(function, Native.FullMode, render, mic, output) != 0) return (Result.DllError, null);
+        if (Native.Call(function, mode, render, mic, output) != 0) return (Result.DllError, null);
         return (Result.Applied, output);
     }
 

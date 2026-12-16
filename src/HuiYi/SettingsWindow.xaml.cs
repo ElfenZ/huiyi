@@ -86,6 +86,7 @@ public partial class SettingsWindow : Window
         MeetingDetectOn.IsChecked = s.MeetingDetectPrompt;
         KeepAudioOn.IsChecked = s.KeepAudio;
         ReduceArchiveEchoOn.IsChecked = s.ReduceArchiveEcho;
+        SyncEchoSwitch();
         Fill(AudioRetentionBox, [("7", L.T("7 天后自动清理")), ("30", L.T("30 天后自动清理")), ("90", L.T("90 天后自动清理")), ("0", L.T("不自动清理"))], s.AudioRetentionDays.ToString());
         Fill(SilenceBox, [("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], s.SilenceEnd.ToString());
         Fill(SilenceMinBox, new[] { 5, 10, 15, 30 }.Select(m => (m.ToString(), L.F("{0} 分钟", m))).ToArray(), s.SilenceMinutes.ToString());
@@ -306,6 +307,7 @@ public partial class SettingsWindow : Window
         s.MeetingDetectPrompt = MeetingDetectOn.IsChecked == true;
         s.KeepAudio = KeepAudioOn.IsChecked == true;
         s.ReduceArchiveEcho = ReduceArchiveEchoOn.IsChecked == true;
+        SyncEchoSwitch();
         s.AudioRetentionDays = int.TryParse(TagOf(AudioRetentionBox), out var rd) ? rd : 30;
         s.SilenceEnd = Enum.TryParse<MeetingEndWatch.Silence>(TagOf(SilenceBox), out var sil) ? sil : MeetingEndWatch.Silence.Prompt;
         s.SilenceMinutes = int.TryParse(TagOf(SilenceMinBox), out var m) ? m : 10;
@@ -321,6 +323,9 @@ public partial class SettingsWindow : Window
     }
 
     private bool syncingSubtitleSize;
+
+    // Echo reduction only applies to newly archived recordings, so its switch is meaningless without them.
+    private void SyncEchoSwitch() => ReduceArchiveEchoOn.IsEnabled = KeepAudioOn.IsChecked == true;
 
     private void RefreshSubtitleSize()
     {

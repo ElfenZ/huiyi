@@ -112,10 +112,12 @@ public sealed partial class AppModel
         ReadingScale.Interface.Factor = Settings.ReadingScale;
         ReadingScale.Instance.Factor = Settings.LivePanelReadingScale ?? Settings.ReadingScale;
         Routing = new MicRouting(Settings);
-        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
+        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it,
+        // unless echo reduction was running then: keep the raw tracks and turn echo reduction off.
         if (!preview)
         {
-            try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
+            ArchiveEchoCancellation.PrepareRecordingsOnStartup(Paths.Recordings, Settings, out var echoSettingChanged);
+            if (echoSettingChanged) Settings.Save();
         }
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
@@ -275,7 +277,7 @@ public sealed partial class AppModel
         meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
             ? RedoMeeting(id, slice, lines, vp, primaryLocal, echoLocal, step) : null;
         meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, (folder, tracks) =>
-            WindowsAudioArchive.CompressToLocalArchive(folder, tracks, Settings.ReduceArchiveEcho, archiveEchoShutdown.Token));
+            WindowsAudioArchive.CompressMeetingArchive(folder, tracks, Settings, archiveEchoShutdown.Token));
         meeting.CheckMeetingLine = CheckLine;
         meeting.VocabularyContext = GlossaryFor;
         meeting.SpeechVocabularyFor = (id, project) => Vocabulary(new(TemplateFor(Store.Get(id)).Id, project),

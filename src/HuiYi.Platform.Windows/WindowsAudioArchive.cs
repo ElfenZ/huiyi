@@ -16,16 +16,27 @@ public static class WindowsAudioArchive
         CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho: false, CancellationToken.None);
 
     internal static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths,
-        bool reduceEcho, CancellationToken shutdown)
+        bool reduceEcho, CancellationToken shutdown) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho, shutdown, ArchiveEchoCancellation.Bundled);
+
+    /// Meeting archives read the switch and the shutdown token from the app in one place.
+    internal static string? CompressMeetingArchive(string sessionFolder, string?[] wavPaths, AppSettings settings,
+        CancellationToken shutdown, ArchiveEchoCancellation? echo = null) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, settings.ReduceArchiveEcho, shutdown,
+            echo ?? ArchiveEchoCancellation.Bundled);
+
+    internal static bool MixMeetingTracks(string outputWav, string?[] wavPaths, AppSettings settings,
+        CancellationToken shutdown, ArchiveEchoCancellation? echo = null) =>
+        MixTracks(outputWav, wavPaths, settings.ReduceArchiveEcho, shutdown, echo);
+
+    private static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths,
+        bool reduceEcho, CancellationToken shutdown, ArchiveEchoCancellation echo)
     {
         Directory.CreateDirectory(sessionFolder);
         var tempWav = Path.Combine(sessionFolder, "audio.tmp.wav");
         try
         {
-            var mixed = reduceEcho
-                ? ArchiveEchoCancellation.Bundled.Mix(wavPaths, tempWav, shutdown)
-                : AudioArchive.MixWavsToMonoPcm16(wavPaths, tempWav);
-            if (!mixed) return null;
+            if (!MixTracks(tempWav, wavPaths, reduceEcho, shutdown, echo)) return null;
             var m4aPath = Path.Combine(sessionFolder, AudioArchive.DefaultM4aName);
             var stagedM4a = Path.Combine(sessionFolder, "audio.tmp.m4a");
             try
@@ -58,6 +69,13 @@ public static class WindowsAudioArchive
             try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
         }
     }
+
+    /// Mixes the tracks for the archive: echo reduction only when requested, and it never outlives cancellation.
+    internal static bool MixTracks(string outputWav, string?[] wavPaths, bool reduceEcho, CancellationToken shutdown,
+        ArchiveEchoCancellation? echo = null) =>
+        reduceEcho
+            ? (echo ?? ArchiveEchoCancellation.Bundled).Mix(wavPaths, outputWav, shutdown)
+            : AudioArchive.MixWavsToMonoPcm16(wavPaths, outputWav);
 
     /// Encodes one existing recording without copying its PCM data or retaining a WAV fallback.
     public static TimeSpan ImportToM4a(string input, string output, CancellationToken token)

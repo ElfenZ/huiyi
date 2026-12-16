@@ -14,7 +14,7 @@ int __cdecl huiyi_aec_process(int32_t mode, const int16_t* render, const int16_t
 
 两种模式共用 `Aec3.cpp` 的 `EchoCanceller3` 封装和 `EchoCore.cpp` 的整轨处理：按模式裁去固定算法延迟（`linear` 64 样本 / 4 ms，`full` 128 样本 / 8 ms），两轨补零冲出尾部有效样本，再裁回原始长度和起点，输出严格等长。C 入口之外不导出 WebRTC 内部符号（`huiyi_aec.def` 限定导出表，上游 `meson.build` 中使静态库标为 `dllexport` 的两个宏在构建时移除）。
 
-DLL 动态链接 MSVC 运行库（`/MD`），运行时依赖 `VCRUNTIME140.dll`、`VCRUNTIME140_1.dll`、`MSVCP140.dll` 及 Windows 的 UCRT。这些不在包内；目标机器需已安装 Visual C++ 2015-2022 x64 运行库。产品层在 DLL 缺失、加载失败或返回非零时退回原始两轨直接相加，录音不丢。
+DLL 与 `EchoAec.exe` 静态链接 MSVC 运行库（`/MT`），不依赖 `VCRUNTIME140.dll`、`VCRUNTIME140_1.dll`、`MSVCP140.dll` 或 UCRT 的 `api-ms-win-crt-*` 转发 DLL；PE 依赖表只有 `WINMM.dll` 和 `KERNEL32.dll`，目标机器无需另装 Visual C++ 运行库。产品层在 DLL 缺失、加载失败或返回非零时退回原始两轨直接相加，录音不丢。
 
 ## 单独生成去回声轨（命令行薄封装）
 
@@ -24,9 +24,9 @@ DLL 动态链接 MSVC 运行库（`/MD`），运行时依赖 `VCRUNTIME140.dll`�
 & '.\artifacts\EchoAec\EchoAec.exe' 'D:\我的取样目录' --mode full
 ```
 
-省略 `--mode` 等同于 `--mode linear`，与原版逐样本一致。`full` 额外使用 AEC3 的非线性残余回声抑制和内置舒适噪声，不开启独立降噪、自动增益或高通模块。两次处理须使用各自的取样副本，或先另存上一次输出。
+省略 `--mode` 等同于 `--mode linear`，与原版逐样本一致；产品归档固定用 `--mode full`。`full` 额外使用 AEC3 的非线性残余回声抑制和内置舒适噪声，不开启独立降噪、自动增益或高通模块。两次处理须使用各自的取样副本，或先另存上一次输出。
 
-目录内须有 `render.wav` 和 `mic.wav`。两轨应来自同一时间线，等长、非空、16 kHz 单声道 PCM16。程序原样读取两轨，新建同目录的 `clean-mic.wav`，不运行识别或对照。用本地非同步目录；程序拒绝网络盘、链接和云端占位文件。运行不连网、不使用系统 AEC、不开麦、不播放，也不需要 .NET 运行时（但需要上面同一套 MSVC 运行库）。
+目录内须有 `render.wav` 和 `mic.wav`。两轨应来自同一时间线，等长、非空、16 kHz 单声道 PCM16。程序原样读取两轨，新建同目录的 `clean-mic.wav`，不运行识别或对照。用本地非同步目录；程序拒绝网络盘、链接和云端占位文件。运行不连网、不使用系统 AEC、不开麦、不播放，也不需要 .NET 运行时或任何外部 MSVC 运行库。
 
 已有 `clean-mic.wav` 时返回错误。正常失败会删除本次临时文件；最后一步在同目录无覆盖改名，两个进程争用目标名时不会把对方的结果覆盖。强制结束进程或断电后，若留有 `clean-mic.wav.<PID>.tmp`，确认进程已停止后可删除。
 
@@ -65,7 +65,7 @@ ERLE 用仅远端段的输入与输出平方和之比计算。这里的回声由
 
 双模式自测记录见 `artifacts/EchoDeps/selftest-modes.log`；接入 DLL 后的自测记录见 `artifacts/EchoDeps/selftest-dll.log`。早期 EchoCompare 联跑见 `artifacts/EchoDeps/integration.log`，它早于当前 `--aec` 流程。
 
-真实样本的离线测量脚本为 `tools/EchoAec/analyze_1216.py`，使用本机已安装的 NumPy，读取 `artifacts/EchoAnalysis-1216` 副本并要求 `artifacts/EchoAnalysis-1216-full` 尚不存在。测量记录见 `artifacts/EchoDeps/analysis-1216.log`。`full` 在仅远端段比 `linear` 再降 12.02 dB；在有参考的拼接双讲里，`full` 虽然压掉更多与回声成分同形的残留，但参考信噪比比 `linear` 低 2.97 dB。保留 `linear` 为默认。
+真实样本的离线测量脚本为 `tools/EchoAec/analyze_1216.py`，使用本机已安装的 NumPy，读取 `artifacts/EchoAnalysis-1216` 副本并要求 `artifacts/EchoAnalysis-1216-full` 尚不存在。测量记录见 `artifacts/EchoDeps/analysis-1216.log`。`full` 在仅远端段比 `linear` 再降 12.02 dB；在有参考的拼接双讲里，`full` 虽然压掉更多与回声成分同形的残留，但参考信噪比比 `linear` 低 2.97 dB，听感上本人声音会被轻微压低。命令行 `EchoAec.exe` 默认用 `linear`（与旧版逐样本一致）；产品归档 `ArchiveEchoCancellation` 用 `full`。
 
 ## 来源、重建与许可
 
@@ -73,7 +73,7 @@ ERLE 用仅远端段的输入与输出平方和之比计算。这里的回声由
 py -3.14 -B tools/EchoAec/build.py
 ```
 
-用本机已有的 Python 和 Visual Studio 2022 C++ x64 Build Tools、Windows SDK、随 VS 的 Ninja。实测为 MSVC 19.44 / SDK 10.0.26100.0 / Ninja 1.12.1。脚本把下载、构建中间文件、临时目录、Meson 与 NuGet 缓存位置限定在 `artifacts/EchoDeps`；本项目实际不使用 NuGet 包。缺少固定归档时才下载，校验后才解包，Meson 以 `--wrap-mode=nodownload` 构建。输出到 `artifacts/EchoAec/huiyi_aec.dll`（产品）和 `artifacts/EchoAec/EchoAec.exe`（薄封装）。官方源码只加本工具的 Meson 目标，并在解包后移除上游 `meson.build` 中 `-DWEBRTC_LIBRARY_IMPL`、`-DWEBRTC_ENABLE_SYMBOL_EXPORT` 两行（上游 `rtc_export.h` 说明静态构建时 `RTC_EXPORT` 应为空，否则 DLL 导出表会带出 WebRTC 内部符号）；在 MSVC 上用 C++20、`/MD` 编译 APM 和 Abseil，以支持上游使用的指定初始化器。
+用本机已有的 Python 和 Visual Studio 2022 C++ x64 Build Tools、Windows SDK、随 VS 的 Ninja。实测为 MSVC 19.44 / SDK 10.0.26100.0 / Ninja 1.12.1。脚本把下载、构建中间文件、临时目录、Meson 与 NuGet 缓存位置限定在 `artifacts/EchoDeps`；本项目实际不使用 NuGet 包。缺少固定归档时才下载，校验后才解包，Meson 以 `--wrap-mode=nodownload` 构建。输出到 `artifacts/EchoAec/huiyi_aec.dll`（产品）和 `artifacts/EchoAec/EchoAec.exe`（薄封装）。官方源码只加本工具的 Meson 目标，并在解包后移除上游 `meson.build` 中 `-DWEBRTC_LIBRARY_IMPL`、`-DWEBRTC_ENABLE_SYMBOL_EXPORT` 两行（上游 `rtc_export.h` 说明静态构建时 `RTC_EXPORT` 应为空，否则 DLL 导出表会带出 WebRTC 内部符号）；在 MSVC 上用 C++20、`/MT` 编译 APM、Abseil 和本工具，以支持上游使用的指定初始化器，并让产物不依赖外部 MSVC 运行库 DLL（静态链接 CRT 与 UCRT）。
 
 | 固定输入 | SHA-256 |
 | --- | --- |
@@ -84,6 +84,6 @@ py -3.14 -B tools/EchoAec/build.py
 
 官方源码包的 604,192 字节与 SHA-512 均和 [Gentoo 固定版本 Manifest](https://github.com/gentoo/gentoo/blob/0ea1a3a24469a4dad3145ee2a04a68374be6761a/media-libs/webrtc-audio-processing/Manifest) 一致。两项 Abseil 哈希来自该源码包的 `subprojects/abseil-cpp.wrap`。Meson 哈希与 PyPI 元数据一致。未使用 SoundFlow 或预编译 APM DLL。
 
-AEC3 源码证据在解包目录 `webrtc/modules/audio_processing/aec3/echo_canceller3.cc`：`ProcessCaptureFrameContent` 将 `BlockProcessor` 的线性输出交给 `linear_output_framer_`；`echo_remover.cc` 中 `FormLinearFilterOutput` 取自 AEC3 自适应减法器；`block_framer.cc` 用 `kBlockSize` 个零启动。`artifacts/EchoDeps/pe-inspection.txt` 记录两个产物的 x64 PE 与依赖：DLL 导出表只有 `huiyi_aec_process`；系统依赖 `WINMM.dll`、`KERNEL32.dll` 和 MSVC 运行库 DLL。本次交付的 `huiyi_aec.dll`（319,488 字节）SHA-256 为 `305eaaa87cb3878dc877a548cdb6298661e1314c7432c4f2a13ef6e68be8dba1`，薄封装 `EchoAec.exe`（367,616 字节）为 `6d576326fc875583afb41139c87d5772e60c3183ba734fbbe0f5ed1d7c492a4d`；保留给 EchoCompare 的旧版静态产物 `EchoAec-verified-linear.exe` SHA-256 为 `9ba5fa9927976b132354af9db05401181e834bb3c69f6b592c16afabe73a246f`。
+AEC3 源码证据在解包目录 `webrtc/modules/audio_processing/aec3/echo_canceller3.cc`：`ProcessCaptureFrameContent` 将 `BlockProcessor` 的线性输出交给 `linear_output_framer_`；`echo_remover.cc` 中 `FormLinearFilterOutput` 取自 AEC3 自适应减法器；`block_framer.cc` 用 `kBlockSize` 个零启动。`artifacts/EchoDeps/pe-inspection.txt` 记录两个产物的 x64 PE 与依赖：DLL 导出表只有 `huiyi_aec_process`；系统依赖只有 `WINMM.dll` 和 `KERNEL32.dll`（`/MT` 静态链接运行库）。本次交付的 `huiyi_aec.dll`（532,992 字节）SHA-256 为 `f47a8bca7b25521936a1698ff0920a735ba32c4e3063b0ad7031b9d6b8616a36`，薄封装 `EchoAec.exe`（661,504 字节）为 `7184fc99a5d684f60872700f2e62fb80e37a200e0fb1abb90c18c144066be70b`；保留给 EchoCompare 的旧版静态产物 `EchoAec-verified-linear.exe` SHA-256 为 `9ba5fa9927976b132354af9db05401181e834bb3c69f6b592c16afabe73a246f`。
 
-本地 NOTICE：官方源码的 `COPYING` 与 `webrtc/LICENSE` 是 BSD 3-Clause 条款，另有 `webrtc/PATENTS`；二进制再分发须保留版权、条件和免责声明。Abseil `LICENSE` 是 Apache-2.0；AEC3 实际链接了 `webrtc/common_audio/third_party/ooura` 的 Ooura FFT（宽松许可，要求提及该包）。完整声明已并入仓库根 `NOTICE`。源码树还含 `webrtc/third_party/pffft/LICENSE`、`webrtc/third_party/rnnoise/COPYING`；Meson 构建工具附有 Apache-2.0 `COPYING`；这些未进入当前链接产物。原文均保留在隔离依赖目录。正式分发前仍需在干净机器验证安装与更新，并确认目标机器有 MSVC x64 运行库。
+本地 NOTICE：官方源码的 `COPYING` 与 `webrtc/LICENSE` 是 BSD 3-Clause 条款，另有 `webrtc/PATENTS`；二进制再分发须保留版权、条件和免责声明。Abseil `LICENSE` 是 Apache-2.0；AEC3 实际链接了 `webrtc/common_audio/third_party/ooura` 的 Ooura FFT（宽松许可，要求提及该包）。完整声明已并入仓库根 `NOTICE`。源码树还含 `webrtc/third_party/pffft/LICENSE`、`webrtc/third_party/rnnoise/COPYING`；Meson 构建工具附有 Apache-2.0 `COPYING`；这些未进入当前链接产物。原文均保留在隔离依赖目录。正式分发前仍需在干净机器验证安装与更新。

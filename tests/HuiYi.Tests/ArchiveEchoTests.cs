@@ -285,6 +285,176 @@ public sealed class ArchiveEchoTests : IDisposable
         Assert.All(results, clean => Assert.Equal(expected, clean));
     }
 
+    [Fact]
+    public void MeetingArchiveUsesEchoOnlyWhenSwitchedOnAndHonorsCancellation()
+    {
+        var render = WriteMono("render", 16000, [1000, 1000, 1000]);
+        var mic = WriteMono("mic", 16000, [2000, 2000, 2000]);
+        var baseline = PathFor("baseline");
+        Assert.True(AudioArchive.MixWavsToMonoPcm16([render, mic], baseline));
+        var expected = File.ReadAllBytes(baseline);
+        var calls = 0;
+        var echo = new ArchiveEchoCancellation((_, _, _) =>
+        {
+            calls++;
+            return (ArchiveEchoCancellation.Result.Applied, [0, 0, 0]);
+        });
+        var settings = new AppSettings { ReduceArchiveEcho = true };
+        var on = PathFor("echo-on");
+        Assert.True(WindowsAudioArchive.MixMeetingTracks(on, [render, mic], settings, default, echo));
+        Assert.Equal(1, calls);
+        Assert.NotEqual(expected, File.ReadAllBytes(on));
+        // Switched off: even an echo processor that would clean must never be called.
+        settings.ReduceArchiveEcho = false;
+        var off = PathFor("echo-off");
+        Assert.True(WindowsAudioArchive.MixMeetingTracks(off, [render, mic], settings, default, echo));
+        Assert.Equal(1, calls);
+        Assert.Equal(expected, File.ReadAllBytes(off));
+        // Cancellation reaches the mixer before any native work starts, and the original mix is kept.
+        settings.ReduceArchiveEcho = true;
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        var cancelled = PathFor("cancelled");
+        Assert.True(WindowsAudioArchive.MixMeetingTracks(cancelled, [render, mic], settings, cancel.Token, echo));
+        Assert.Equal(1, calls);
+        Assert.Equal(expected, File.ReadAllBytes(cancelled));
+    }
+
+    [Fact]
+    public void AppArchiveWiringPassesTheSettingAndShutdownToken()
+    {
+        var source = File.ReadAllText(RepoFile("src", "HuiYi", "AppModel.cs"));
+        Assert.Contains("CompressMeetingArchive(folder, tracks, Settings, archiveEchoShutdown.Token)", source);
+        Assert.Contains("archiveEchoShutdown.Cancel();", source);
+    }
+
+    [Theory]
+    [InlineData("garbage")]
+    [InlineData("truncated")]
+    public void CorruptOrTruncatedTrackFallsBackToTheOriginalMix(string damage)
+    {
+        var render = WriteMono("render", 16000, [1000, 1000, 1000, 1000]);
+        var micPath = WriteMono("mic", 16000, [2000, 3000, 4000, 5000]);
+        if (damage == "garbage") File.WriteAllBytes(micPath, Enumerable.Repeat((byte)0x5A, 200).ToArray());
+        else
+        {
+            var bytes = File.ReadAllBytes(micPath);
+            File.WriteAllBytes(micPath, bytes[..^4]); // header still declares all four samples
+        }
+        var expected = PathFor("expected");
+        var actual = PathFor("actual");
+        Assert.True(AudioArchive.MixWavsToMonoPcm16([render, micPath], expected));
+        var calls = 0;
+        var mixer = new ArchiveEchoCancellation((_, _, _) =>
+        {
+            calls++;
+            return (ArchiveEchoCancellation.Result.Applied, [0, 0]);
+        });
+        Assert.True(mixer.Mix([render, micPath], actual, default));
+        Assert.Equal(0, calls);
+        Assert.Equal(File.ReadAllBytes(expected), File.ReadAllBytes(actual));
+        Assert.Empty(root.GetDirectories());
+    }
+
+    [DllFact]
+    public void NativeDllErrorCodeFallsBackThroughMix()
+    {
+        var render = WriteMono("render", 16000, [1000, 1000, 1000, 1000]);
+        var mic = WriteMono("mic", 16000, [2000, 3000, 4000, 5000]);
+        var expected = PathFor("expected");
+        var actual = PathFor("actual");
+        Assert.True(AudioArchive.MixWavsToMonoPcm16([render, mic], expected));
+        // Mode 99 is rejected by the real DLL with error code 1; Mix must fall back to the original tracks.
+        var mixer = ArchiveEchoCancellation.FromLibrary(BundledLibrary, mode: 99);
+        Assert.True(mixer.Mix([render, mic], actual, default));
+        Assert.Equal(File.ReadAllBytes(expected), File.ReadAllBytes(actual));
+        Assert.Empty(root.GetDirectories());
+    }
+
+    [Fact]
+    public void EchoMarkerExistsOnlyWhileProcessingAndIsRemovedOnFallback()
+    {
+        var dir = root.CreateSubdirectory("recordings");
+        var render = Path.Combine(dir.FullName, "20261201-100000-aaaa.wav");
+        var mic = Path.Combine(dir.FullName, "20261201-100000-aaaa-mic.wav");
+        using (var writer = new Pcm16WavWriter(render, 16000))
+            writer.WritePcm16(MemoryMarshal.AsBytes(new short[] { 1000, 1000 }.AsSpan()));
+        using (var writer = new Pcm16WavWriter(mic, 16000))
+            writer.WritePcm16(MemoryMarshal.AsBytes(new short[] { 2000, 2000 }.AsSpan()));
+        var marker = Path.Combine(dir.FullName, "20261201-100000-aaaa" + ArchiveEchoCancellation.MarkerSuffix);
+        var sawMarker = false;
+        var mixer = new ArchiveEchoCancellation((_, _, _) =>
+        {
+            sawMarker = File.Exists(marker);
+            return (ArchiveEchoCancellation.Result.DllError, null);
+        });
+        Assert.True(mixer.Mix([render, mic], PathFor("output"), default));
+        Assert.True(sawMarker);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public void StartupWithInterruptedEchoMarkerKeepsRawTracksAndTurnsEchoOff()
+    {
+        var recordings = root.CreateSubdirectory("recordings").FullName;
+        var render = Path.Combine(recordings, "20261201-100000-aaaa.wav");
+        var mic = Path.Combine(recordings, "20261201-100000-aaaa-mic.wav");
+        File.WriteAllBytes(render, [1, 2, 3]);
+        File.WriteAllBytes(mic, [4, 5, 6]);
+        File.WriteAllText(Path.Combine(recordings, "20261201-100000-aaaa" + ArchiveEchoCancellation.MarkerSuffix), "");
+        var settings = new AppSettings { ReduceArchiveEcho = true };
+        Assert.True(ArchiveEchoCancellation.PrepareRecordingsOnStartup(recordings, settings, out var changed));
+        Assert.True(changed);
+        Assert.False(settings.ReduceArchiveEcho);
+        Assert.False(Directory.Exists(recordings));
+        var kept = Directory.GetDirectories(root.FullName, "recordings.recovered-*").Single();
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(kept, "20261201-100000-aaaa.wav")));
+        Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(Path.Combine(kept, "20261201-100000-aaaa-mic.wav")));
+
+        // A normal start still clears an old recordings folder that has no marker.
+        var normal = root.CreateSubdirectory("normal-recordings").FullName;
+        File.WriteAllBytes(Path.Combine(normal, "x.wav"), [9]);
+        var fresh = new AppSettings { ReduceArchiveEcho = true };
+        Assert.False(ArchiveEchoCancellation.PrepareRecordingsOnStartup(normal, fresh, out var changedAgain));
+        Assert.False(changedAgain);
+        Assert.True(fresh.ReduceArchiveEcho);
+        Assert.False(Directory.Exists(normal));
+    }
+
+    [Fact]
+    public void TimeoutScalesWithLengthAndOversizedTracksSkipEcho()
+    {
+        Assert.True(ArchiveEchoCancellation.TimeoutFor(45L * 60 * 16000) >= TimeSpan.FromSeconds(60));
+        Assert.True(ArchiveEchoCancellation.TimeoutFor(3L * 3600 * 16000) >= TimeSpan.FromMinutes(4));
+        Assert.True(ArchiveEchoCancellation.WithinBudget(16000));
+        Assert.False(ArchiveEchoCancellation.WithinBudget(0));
+
+        var render = WriteMono("render", 16000, [1000, 1000]);
+        var mic = WriteMono("mic", 16000, [2000, 2000]);
+        var expected = PathFor("expected");
+        var actual = PathFor("actual");
+        Assert.True(AudioArchive.MixWavsToMonoPcm16([render, mic], expected));
+        var calls = 0;
+        // 6 bytes cannot hold two 2-sample PCM16 tracks plus output: skipped before allocation.
+        var mixer = new ArchiveEchoCancellation((_, _, _) =>
+        {
+            calls++;
+            return (ArchiveEchoCancellation.Result.Applied, [0, 0]);
+        }, maxWorkingBytes: 6);
+        Assert.True(mixer.Mix([render, mic], actual, default));
+        Assert.Equal(0, calls);
+        Assert.Equal(File.ReadAllBytes(expected), File.ReadAllBytes(actual));
+        Assert.False(File.Exists(Path.Combine(root.FullName, "render" + ArchiveEchoCancellation.MarkerSuffix)));
+    }
+
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "HuiYi.sln")))
+                return Path.Combine([dir.FullName, .. parts]);
+        throw new DirectoryNotFoundException("HuiYi.sln not found above " + AppContext.BaseDirectory);
+    }
+
     private string WriteCorruptLibrary()
     {
         var path = Path.Combine(root.FullName, "broken.dll");

@@ -1,4 +1,4 @@
-"""Build the x64 native DLL and the command-line wrapper; put all downloads, caches and objects in EchoDeps."""
+"""Build the x64 native DLL and the command-line wrapper with /MT; downloads, caches and objects live in EchoDeps."""
 
 import hashlib
 import os
@@ -122,7 +122,7 @@ def build():
         'call "%ECHO_VCVARS%" || exit /b 1\n'
         '"%ECHO_PYTHON%" -B -m mesonbuild.mesonmain setup' + setup +
         f' "%~dp0upstream-build" "%~dp0src\\{APM}" --buildtype=release --default-library=static '
-        '-Db_vscrt=md -Dcpp_std=c++20 -Dabseil-cpp:cpp_std=c++20 '
+        '-Db_vscrt=mt -Dcpp_std=c++20 -Dabseil-cpp:cpp_std=c++20 '
         '--wrap-mode=nodownload --force-fallback-for=abseil-cpp || exit /b 1\n'
         f'ninja -C "%~dp0upstream-build" -j 8 {" ".join(targets)} || exit /b 1\n'
         f'dumpbin /headers /dependents "%~dp0upstream-build\\examples\\echo-aec-local\\EchoAec.exe" > "%~dp0pe-inspection.txt" || exit /b 1\n'

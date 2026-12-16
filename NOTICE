@@ -24,6 +24,7 @@ Bundled data:
   src/HuiYi.Core/Resources/pinyin.txt (derived from pinyin.txt), used for the glossary's sound-alike matching.
 - OpenCC (BYVoid), Apache-2.0: the Traditional-to-Simplified character table in
   src/HuiYi.Core/Resources/t2s.txt (derived from TSCharacters.txt), used to normalize Whisper Chinese transcripts.
+
 Bundled native library (huiyi_aec.dll, WebRTC AEC3 echo cancellation):
 webrtc-audio-processing 2.1, https://www.freedesktop.org/software/pulseaudio/webrtc-audio-processing/
 The library links WebRTC audio processing (AEC3), Abseil and Ooura FFT. Their notices follow.
