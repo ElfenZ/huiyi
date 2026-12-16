@@ -250,5 +250,5 @@ public partial class SubtitleWindow : Window
     private static string Tail(string s, int max) => s.Length <= max ? s : s[^max..];
 
     private void Stop_Click(object sender, RoutedEventArgs e) =>
-        ((App)Application.Current).RequestEndMeeting(model.ListeningRun);
+        ((App)Application.Current).RequestEndMeeting(model.ListeningRun, sender as FrameworkElement);
 }

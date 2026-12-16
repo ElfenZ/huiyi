@@ -53,6 +53,43 @@ internal static class Native
         if (!SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)) SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
     }
 
+    // MARK: Placing a window in device pixels
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref RECT rect, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    /// The work area (device pixels) of the monitor that holds most of `pixels`.
+    public static Rect WorkAreaOf(Rect pixels)
+    {
+        var r = new RECT { Left = (int)pixels.Left, Top = (int)pixels.Top, Right = (int)Math.Ceiling(pixels.Right), Bottom = (int)Math.Ceiling(pixels.Bottom) };
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(MonitorFromRect(ref r, MONITOR_DEFAULTTONEAREST), ref info)) return Rect.Empty;
+        return new Rect(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right - info.rcWork.Left, info.rcWork.Bottom - info.rcWork.Top);
+    }
+
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+
+    /// Whether the primary mouse button is held down right now (the hardware state, not the message queue's).
+    public static bool PrimaryButtonDown() => GetAsyncKeyState(GetSystemMetrics(23 /* SM_SWAPBUTTON */) != 0 ? 0x02 : 0x01) < 0;
+
+    /// Moves a window's top-left corner to a point in device pixels, without activating it.
+    /// (Window.Left/Top are DIPs of the window's current monitor, which is wrong across monitors.)
+    public static void MoveTo(Window w, int x, int y)
+    {
+        var hwnd = new WindowInteropHelper(w).EnsureHandle();
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
     // MARK: Push-to-talk key
 
     public const int VK_RCONTROL = 0xA3, VK_RMENU = 0xA5;

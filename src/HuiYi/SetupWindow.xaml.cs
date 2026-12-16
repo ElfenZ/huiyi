@@ -472,7 +472,7 @@ public partial class SetupWindow : Window
         var app = (App)Application.Current;
         if (model.ListeningRun is { } run)
         {
-            app.RequestEndMeeting(run);
+            app.RequestEndMeeting(run, sender as FrameworkElement);
             return;
         }
         await app.StartListening();

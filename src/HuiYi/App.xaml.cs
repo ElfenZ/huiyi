@@ -20,8 +20,10 @@ public partial class App : Application
     private SettingsWindow? settingsWindow;
     private SetupWindow? setupWindow;
     private MeetingPromptWindow? meetingPromptWindow;
-    private Dialog? endMeetingDialog;
+    private Window? endMeetingDialog;
     private object? endMeetingRun;
+    // The button whose press just closed the end-meeting popover, and when: that click toggles it shut.
+    private (FrameworkElement Anchor, DateTime At)? endMeetingDismissed;
     private readonly MeetingStartWatch meetingStartWatch = new();
     private Timer? meetingDetectTimer;
     private int meetingDetectBusy;
@@ -308,9 +310,19 @@ public partial class App : Application
         if (await Model.StartListening(project: project)) ShowLive();
     }
 
-    internal void RequestEndMeeting(object? run)
+    /// Asks before ending the meeting. `anchor`: the button that asked; the question opens as a small
+    /// card under it. Without one (the tray menu) it is the centered box.
+    internal void RequestEndMeeting(object? run, FrameworkElement? anchor = null)
     {
         if (run == null || !ReferenceEquals(run, Model.ListeningRun)) return;
+        if (anchor != null && endMeetingDismissed is { } dismissed && ReferenceEquals(dismissed.Anchor, anchor)
+            && DateTime.UtcNow - dismissed.At < TimeSpan.FromMilliseconds(600))
+        {
+            // The press on this button just closed its popover; its click must not open it again.
+            endMeetingDismissed = null;
+            return;
+        }
+        endMeetingDismissed = null;
         if (endMeetingDialog is { } open)
         {
             if (ReferenceEquals(endMeetingRun, run))
@@ -323,6 +335,25 @@ public partial class App : Application
 
         // Stay independent of the opening window so the tray can bring the confirmation back.
         // Keep it modeless: the user can still cancel an automatic end on the live panel.
+        if (anchor != null)
+        {
+            var popover = new EndMeetingPopover(anchor, () => Model.StopListening(run));
+            popover.SourceInitialized += (_, _) => Native.SetCapturable(popover, !Model.Settings.HideFromCaptures);
+            endMeetingRun = run;
+            endMeetingDialog = popover;
+            popover.Closed += (_, _) =>
+            {
+                if (popover.ClosedByAnchorPress) endMeetingDismissed = (anchor, DateTime.UtcNow);
+                if (!ReferenceEquals(endMeetingDialog, popover)) return;
+                endMeetingDialog = null;
+                endMeetingRun = null;
+            };
+            if (popover.Open(EndContinuePixels())) return;
+            // The button isn't on screen after all: ask in the middle instead.
+            endMeetingDialog = null;
+            endMeetingRun = null;
+            popover.Close();
+        }
         var dialog = Dialog.EndMeeting(() => Model.StopListening(run));
         dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dialog.Topmost = true;
@@ -339,8 +370,17 @@ public partial class App : Application
         dialog.Activate();
     }
 
+    /// The live panel's 不结束，继续 in device pixels, or Empty when it isn't showing.
+    private Rect EndContinuePixels() =>
+        notesWindow is { IsVisible: true } panel ? panel.EndContinueBounds(System.Windows.Media.Matrix.Identity) : Rect.Empty;
+
     private void KeepEndContinueVisible()
     {
+        if (endMeetingDialog is EndMeetingPopover { IsVisible: true } popover)
+        {
+            popover.Place(EndContinuePixels());
+            return;
+        }
         if (endMeetingDialog is not { IsVisible: true } dialog || notesWindow == null) return;
         if (PresentationSource.FromVisual(dialog)?.CompositionTarget is not { } target) return;
         var keep = notesWindow.EndContinueBounds(target.TransformFromDevice);

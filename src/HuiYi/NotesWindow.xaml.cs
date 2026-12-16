@@ -558,7 +558,7 @@ public partial class NotesWindow : Window
     }
 
     private void Stop_Click(object sender, RoutedEventArgs e) =>
-        ((App)Application.Current).RequestEndMeeting(model.ListeningRun);
+        ((App)Application.Current).RequestEndMeeting(model.ListeningRun, sender as FrameworkElement);
 
     private void Hide_Click(object sender, RoutedEventArgs e)
     {
