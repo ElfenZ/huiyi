@@ -97,6 +97,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? liveNotesTitle;
     private TextView? liveNotesSub;
     private MaterialSwitch? liveNotesSwitch;
+    private TextView? cleanupTitle;
+    private TextView? cleanupSub;
+    private MaterialSwitch? cleanupSwitch;
     private TextView? speakerVoicesTitle;
     private TextView? speakerVoicesSub;
     private MaterialSwitch? speakerVoicesSwitch;
@@ -235,6 +238,9 @@ public sealed class SettingsFragment : Fragment
         liveNotesTitle = null;
         liveNotesSub = null;
         liveNotesSwitch = null;
+        cleanupTitle = null;
+        cleanupSub = null;
+        cleanupSwitch = null;
         speakerVoicesTitle = null;
         speakerVoicesSub = null;
         speakerVoicesSwitch = null;
@@ -345,6 +351,9 @@ public sealed class SettingsFragment : Fragment
         liveNotesTitle = root.FindViewById<TextView>(Resource.Id.settingsLiveNotesTitle);
         liveNotesSub = root.FindViewById<TextView>(Resource.Id.settingsLiveNotesSub);
         liveNotesSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsLiveNotesSwitch);
+        cleanupTitle = root.FindViewById<TextView>(Resource.Id.settingsCleanupTitle);
+        cleanupSub = root.FindViewById<TextView>(Resource.Id.settingsCleanupSub);
+        cleanupSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsCleanupSwitch);
         speakerVoicesTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerVoicesTitle);
         speakerVoicesSub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerVoicesSub);
         speakerVoicesSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsSpeakerVoicesSwitch);
@@ -413,6 +422,15 @@ public sealed class SettingsFragment : Fragment
             {
                 if (suppressEvents) return;
                 Model.Settings.LiveNotes = args.IsChecked;
+                Model.SaveSettings();
+            };
+        }
+        if (cleanupSwitch != null)
+        {
+            cleanupSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressEvents) return;
+                Model.Settings.CleanupWithNotes = args.IsChecked;
                 Model.SaveSettings();
             };
         }
@@ -615,6 +633,8 @@ public sealed class SettingsFragment : Fragment
 
         // Card 3: 会议与纪要
         if (meetingHeader != null) meetingHeader.Text = L.T("会议与纪要");
+        if (cleanupTitle != null) cleanupTitle.Text = L.T("生成纪要时一并生成整理稿");
+        if (cleanupSub != null) cleanupSub.Text = L.T("整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。");
         if (liveNotesTitle != null) liveNotesTitle.Text = L.T("开会时实时整理纪要");
         if (liveNotesSub != null)
             liveNotesSub.Text = L.T("打开时，开会期间大约每 45 秒请 AI 更新一次纪要。关掉可以省下大部分 token：会议结束后整理一次，也可以随时点「生成纪要」。");
@@ -647,6 +667,7 @@ public sealed class SettingsFragment : Fragment
 
         suppressEvents = true;
         if (liveNotesSwitch != null) liveNotesSwitch.Checked = s.LiveNotes;
+        if (cleanupSwitch != null) cleanupSwitch.Checked = s.CleanupWithNotes;
         if (speakerVoicesSwitch != null) speakerVoicesSwitch.Checked = s.SpeakerVoices;
         if (redoSpeakersSwitch != null) redoSpeakersSwitch.Checked = s.RedoSpeakers;
         if (keepAudioSwitch != null) keepAudioSwitch.Checked = s.KeepAudio;

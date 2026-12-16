@@ -286,6 +286,20 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/detailTabCleaned"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingVertical="8dp"
+            android:text="整理稿"
+            android:textColor="@color/huiyi_muted"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/detailTabLines"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -405,7 +419,69 @@
       android:background="@color/huiyi_line"
       android:visibility="gone" />
 
-  <!-- Main Content: Notes vs Transcript -->
+  <!-- Local audio replay bar: shown with 整理稿 and 逐字稿 when the recording exists locally -->
+  <LinearLayout
+      android:id="@+id/detailAudioBar"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="@color/huiyi_ground"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingHorizontal="14dp"
+      android:paddingVertical="8dp"
+      android:visibility="gone">
+
+    <TextView
+        android:id="@+id/detailAudioPlayBtn"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="▶"
+        android:textColor="@color/huiyi_surface"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <SeekBar
+        android:id="@+id/detailAudioSeekBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="8dp"
+        android:layout_weight="1"
+        android:max="1000" />
+
+    <TextView
+        android:id="@+id/detailAudioTimeText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:text="00:00 / 00:00"
+        android:textColor="@color/huiyi_muted"
+        android:textSize="11.5sp" />
+
+    <TextView
+        android:id="@+id/detailAudioDeleteBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp"
+        android:text="✕"
+        android:textColor="@color/huiyi_muted"
+        android:textSize="13sp" />
+  </LinearLayout>
+
+  <View
+      android:id="@+id/detailAudioDivider"
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/huiyi_line"
+      android:visibility="gone" />
+
+  <!-- Main Content: Notes, cleaned transcript, transcript -->
   <FrameLayout
       android:layout_width="match_parent"
       android:layout_height="0dp"
@@ -420,6 +496,24 @@
 
       <LinearLayout
           android:id="@+id/detailNotesContainer"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingHorizontal="16dp"
+          android:paddingTop="14dp"
+          android:paddingBottom="24dp" />
+    </ScrollView>
+
+    <ScrollView
+        android:id="@+id/detailCleanedScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+      <LinearLayout
+          android:id="@+id/detailCleanedContainer"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="vertical"
@@ -484,67 +578,6 @@
             app:cornerRadius="16dp" />
       </LinearLayout>
 
-      <!-- Optional local audio replay bar (shown only when audio file exists locally) -->
-      <LinearLayout
-          android:id="@+id/detailAudioBar"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:background="@color/huiyi_ground"
-          android:gravity="center_vertical"
-          android:orientation="horizontal"
-          android:paddingHorizontal="14dp"
-          android:paddingVertical="8dp"
-          android:visibility="gone">
-
-        <TextView
-            android:id="@+id/detailAudioPlayBtn"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="▶"
-            android:textColor="@color/huiyi_surface"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <SeekBar
-            android:id="@+id/detailAudioSeekBar"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="8dp"
-            android:layout_weight="1"
-            android:max="1000" />
-
-        <TextView
-            android:id="@+id/detailAudioTimeText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:text="00:00 / 00:00"
-            android:textColor="@color/huiyi_muted"
-            android:textSize="11.5sp" />
-
-        <TextView
-            android:id="@+id/detailAudioDeleteBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="4dp"
-            android:text="✕"
-            android:textColor="@color/huiyi_muted"
-            android:textSize="13sp" />
-      </LinearLayout>
-
-      <View
-          android:id="@+id/detailAudioDivider"
-          android:layout_width="match_parent"
-          android:layout_height="1dp"
-          android:background="@color/huiyi_line"
-          android:visibility="gone" />
 
       <FrameLayout
           android:layout_width="match_parent"

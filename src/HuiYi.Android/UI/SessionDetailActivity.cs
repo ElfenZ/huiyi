@@ -45,7 +45,7 @@ namespace HuiYi.App.UI;
         | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize)]
 [Register("io.github.lingyichen.huiyi.UI.SessionDetailActivity")]
-public sealed class SessionDetailActivity : AppCompatActivity
+public sealed partial class SessionDetailActivity : AppCompatActivity
 {
     public const string ExtraSessionId = "session_id";
     public const string ExtraSearchQuery = "search_query";
@@ -53,7 +53,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
     private const string StateSessionId = "detail_session_id";
     private const string StateSearchQuery = "detail_search_query";
-    private const string StateShowNotes = "detail_show_notes";
+    private const string StateTab = "detail_tab";
     private const string StateSearchIndex = "detail_search_index";
     private const string StateUserPickedTab = "detail_user_picked_tab";
     private const string StateSearchSwitched = "detail_search_switched";
@@ -97,7 +97,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private MaterialButton? generateBtn;
     private LinearLayout? tabGroup;
     private TextView? tabNotes;
+    private TextView? tabCleaned;
     private TextView? tabLines;
+    private View? notesToolsBar;
     private LinearLayout? progressStrip;
     private LinearProgressIndicator? notesProgress;
     private TextView? notesStatusText;
@@ -111,6 +113,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
     private ScrollView? notesScroll;
     private LinearLayout? notesContainer;
     private View? linesPane;
+    private ScrollView? cleanedScroll;
+    private LinearLayout? cleanedContainer;
     private LinearLayout? linesActionBar;
     private MaterialButton? resumeBtn;
     private MaterialButton? insertLinesBtn;
@@ -139,7 +143,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
     private string sessionId = "";
     private string searchQuery = "";
-    private bool showNotes = true;
+    private DetailTab tab = DetailTab.Notes;
     private bool tabChosenByUser;
     private bool searchAutoSwitched;
     private bool isStarted;
@@ -166,18 +170,20 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
         if (savedInstanceState != null)
         {
-            showNotes = savedInstanceState.GetBoolean(StateShowNotes, true);
+            tab = Enum.IsDefined(typeof(DetailTab), savedInstanceState.GetInt(StateTab, (int)DetailTab.Notes))
+                ? (DetailTab)savedInstanceState.GetInt(StateTab, (int)DetailTab.Notes)
+                : DetailTab.Notes;
             searchMatchIndex = savedInstanceState.GetInt(StateSearchIndex, -1);
             tabChosenByUser = savedInstanceState.GetBoolean(StateUserPickedTab, false);
             searchAutoSwitched = savedInstanceState.GetBoolean(StateSearchSwitched, false);
         }
         else if (Intent?.GetBooleanExtra(ExtraPreferNotes, false) == true)
         {
-            showNotes = true;
+            tab = DetailTab.Notes;
         }
         else if (Model.Store.Snapshot(sessionId) is { } initial)
         {
-            showNotes = initial.Notes is { IsEmpty: false } || IsNotesBusyForSession();
+            tab = initial.Notes is { IsEmpty: false } || IsNotesBusyForSession() ? DetailTab.Notes : DetailTab.Lines;
         }
 
         BindViews();
@@ -197,6 +203,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         base.OnStart();
         isStarted = true;
         notesRenderKey = null;
+        cleanedRenderKey = null;
         SubscribeEvents(true);
         RefreshAll(allowSearchJump: !searchAutoSwitched && searchQuery.Length > 0);
     }
@@ -220,7 +227,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         base.OnSaveInstanceState(outState);
         outState.PutString(StateSessionId, sessionId);
         outState.PutString(StateSearchQuery, searchQuery);
-        outState.PutBoolean(StateShowNotes, showNotes);
+        outState.PutInt(StateTab, (int)tab);
         outState.PutInt(StateSearchIndex, searchMatchIndex);
         outState.PutBoolean(StateUserPickedTab, tabChosenByUser);
         outState.PutBoolean(StateSearchSwitched, searchAutoSwitched);
@@ -254,7 +261,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         generateBtn = FindViewById<MaterialButton>(Resource.Id.detailGenerateBtn);
         tabGroup = FindViewById<LinearLayout>(Resource.Id.detailTabGroup);
         tabNotes = FindViewById<TextView>(Resource.Id.detailTabNotes);
+        tabCleaned = FindViewById<TextView>(Resource.Id.detailTabCleaned);
         tabLines = FindViewById<TextView>(Resource.Id.detailTabLines);
+        notesToolsBar = FindViewById<View>(Resource.Id.detailNotesToolsBar);
         progressStrip = FindViewById<LinearLayout>(Resource.Id.detailProgressStrip);
         notesProgress = FindViewById<LinearProgressIndicator>(Resource.Id.detailNotesProgress);
         notesStatusText = FindViewById<TextView>(Resource.Id.detailNotesStatusText);
@@ -268,6 +277,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         notesScroll = FindViewById<ScrollView>(Resource.Id.detailNotesScroll);
         notesContainer = FindViewById<LinearLayout>(Resource.Id.detailNotesContainer);
         linesPane = FindViewById<View>(Resource.Id.detailLinesPane);
+        cleanedScroll = FindViewById<ScrollView>(Resource.Id.detailCleanedScroll);
+        cleanedContainer = FindViewById<LinearLayout>(Resource.Id.detailCleanedContainer);
         linesActionBar = FindViewById<LinearLayout>(Resource.Id.detailLinesActionBar);
         resumeBtn = FindViewById<MaterialButton>(Resource.Id.detailResumeBtn);
         insertLinesBtn = FindViewById<MaterialButton>(Resource.Id.detailInsertLinesBtn);
@@ -308,7 +319,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (root == null) return;
 
         ViewCompat.SetOnApplyWindowInsetsListener(root, new DetailInsetsListener(
-            topBar, controlsBar, progressStrip, searchBar, notesScroll, linesRecycler));
+            topBar, controlsBar, progressStrip, searchBar, notesScroll, cleanedScroll, linesRecycler));
         ViewCompat.RequestApplyInsets(root);
     }
 
@@ -336,8 +347,9 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (exportBtn != null) exportBtn.Click += (_, _) => ShowExportMenu();
         if (templatePicker != null) templatePicker.Click += (_, _) => ShowTemplatePicker();
         if (generateBtn != null) generateBtn.Click += (_, _) => OnGenerateNotesClicked();
-        if (tabNotes != null) tabNotes.Click += (_, _) => SelectTab(notes: true, byUser: true);
-        if (tabLines != null) tabLines.Click += (_, _) => SelectTab(notes: false, byUser: true);
+        if (tabNotes != null) tabNotes.Click += (_, _) => SelectTab(DetailTab.Notes, byUser: true);
+        if (tabCleaned != null) tabCleaned.Click += (_, _) => SelectTab(DetailTab.Cleaned, byUser: true);
+        if (tabLines != null) tabLines.Click += (_, _) => SelectTab(DetailTab.Lines, byUser: true);
         if (resumeBtn != null) resumeBtn.Click += (_, _) => OnResumeMeetingClicked();
         if (insertLinesBtn != null) insertLinesBtn.Click += (_, _) => ShowInsertLinesDialog();
         if (searchPrevBtn != null) searchPrevBtn.Click += (_, _) => MoveSearch(-1);
@@ -370,6 +382,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             L.Changed += OnLanguageChanged;
             Model.Store.Changed += OnStoreChanged;
             Model.NotesChanged += OnNotesChanged;
+            Model.CleanupChanged += OnCleanupChanged;
             Model.StateChanged += OnModelStateChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
             Model.LineChanged += OnLineChanged;
@@ -379,6 +392,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             L.Changed -= OnLanguageChanged;
             Model.Store.Changed -= OnStoreChanged;
             Model.NotesChanged -= OnNotesChanged;
+            Model.CleanupChanged -= OnCleanupChanged;
             Model.StateChanged -= OnModelStateChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
             Model.LineChanged -= OnLineChanged;
@@ -441,6 +455,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         RenderNotesToolsAndProgress(session);
         RenderNotes(session);
         RenderLines(session);
+        // After the lines: they find out whether the recording is here, which the 整理稿's times need.
+        RenderCleaned(session);
         RebuildSearchMatches(jumpToActive: allowSearchJump);
         ApplyTabVisuals();
     }
@@ -453,6 +469,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (exportBtn != null) exportBtn.Text = L.T("导出 ▾");
         if (templatePrefix != null) templatePrefix.Text = L.T("模板");
         if (tabNotes != null) tabNotes.Text = L.T("纪要");
+        if (tabCleaned != null) tabCleaned.Text = L.T("整理稿");
         if (tabLines != null) tabLines.Text = L.T("逐字稿");
         if (resumeBtn != null) resumeBtn.Text = L.T("继续会议");
         if (insertLinesBtn != null) insertLinesBtn.Text = L.T("＋ 补录内容");
@@ -1383,8 +1400,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (audioBar == null || audioDivider == null) return;
         var path = AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
         var hasAudio = !string.IsNullOrEmpty(path);
-        audioBar.Visibility = hasAudio ? ViewStates.Visible : ViewStates.Gone;
-        audioDivider.Visibility = hasAudio ? ViewStates.Visible : ViewStates.Gone;
+        audioAvailable = hasAudio;
+        ApplyAudioBarVisibility();
         if (!hasAudio)
         {
             ReleaseAudioPlayer();
@@ -1729,28 +1746,28 @@ public sealed class SessionDetailActivity : AppCompatActivity
         return items;
     }
 
-    private void SelectTab(bool notes, bool byUser)
+    private void SelectTab(DetailTab next, bool byUser)
     {
         if (byUser) tabChosenByUser = true;
-        showNotes = notes;
+        tab = next;
         ApplyTabVisuals();
     }
 
     private void ApplyTabVisuals()
     {
         var dp = Resources!.DisplayMetrics!.Density;
-        if (tabNotes != null)
+        foreach (var (view, which) in new[] { (tabNotes, DetailTab.Notes), (tabCleaned, DetailTab.Cleaned), (tabLines, DetailTab.Lines) })
         {
-            tabNotes.Background = showNotes ? LiveNotesViewBuilder.MakeRounded(AppColors.Surface(this), 8 * dp) : null;
-            tabNotes.SetTextColor(new Color(showNotes ? ColorPrimary : ColorMuted));
+            if (view == null) continue;
+            view.Background = tab == which ? LiveNotesViewBuilder.MakeRounded(AppColors.Surface(this), 8 * dp) : null;
+            view.SetTextColor(new Color(tab == which ? ColorPrimary : ColorMuted));
         }
-        if (tabLines != null)
-        {
-            tabLines.Background = !showNotes ? LiveNotesViewBuilder.MakeRounded(AppColors.Surface(this), 8 * dp) : null;
-            tabLines.SetTextColor(new Color(!showNotes ? ColorPrimary : ColorMuted));
-        }
-        if (notesScroll != null) notesScroll.Visibility = showNotes ? ViewStates.Visible : ViewStates.Gone;
-        if (linesPane != null) linesPane.Visibility = showNotes ? ViewStates.Gone : ViewStates.Visible;
+        if (notesScroll != null) notesScroll.Visibility = tab == DetailTab.Notes ? ViewStates.Visible : ViewStates.Gone;
+        if (cleanedScroll != null) cleanedScroll.Visibility = tab == DetailTab.Cleaned ? ViewStates.Visible : ViewStates.Gone;
+        if (linesPane != null) linesPane.Visibility = tab == DetailTab.Lines ? ViewStates.Visible : ViewStates.Gone;
+        // The template picker and 生成纪要 belong to the notes; 整理稿 has its own button.
+        if (notesToolsBar != null) notesToolsBar.Visibility = tab == DetailTab.Cleaned ? ViewStates.Gone : ViewStates.Visible;
+        ApplyAudioBarVisibility();
     }
 
     // MARK: Search & Match Navigation
@@ -1829,7 +1846,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         if (!searchAutoSwitched && !tabChosenByUser)
         {
             searchAutoSwitched = true;
-            SelectTab(notes: searchMatches[searchMatchIndex].IsNotes, byUser: false);
+            SelectTab(searchMatches[searchMatchIndex].IsNotes ? DetailTab.Notes : DetailTab.Lines, byUser: false);
         }
 
         FocusCurrentSearchMatch(scrollToTarget: jumpToActive);
@@ -1852,14 +1869,14 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
         if (current.IsNotes)
         {
-            if (scrollToTarget && !showNotes) SelectTab(notes: true, byUser: false);
+            if (scrollToTarget && tab != DetailTab.Notes) SelectTab(DetailTab.Notes, byUser: false);
             var targetView = notesSearch?.SetActiveIndex(current.NotesIndex);
             linesAdapter?.SetSearch(searchQuery, -1, false, -1);
             if (scrollToTarget && targetView != null) ScrollNotesToView(targetView);
         }
         else
         {
-            if (scrollToTarget && showNotes) SelectTab(notes: false, byUser: false);
+            if (scrollToTarget && tab != DetailTab.Lines) SelectTab(DetailTab.Lines, byUser: false);
             notesSearch?.SetActiveIndex(-1);
             linesAdapter?.SetSearch(searchQuery, current.LinePos, current.InDst, current.OrdinalInView);
             if (scrollToTarget) ScrollLinesToPosition(current.LinePos);
@@ -2219,7 +2236,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
                         {
                             waitingNotesResult = true;
                             Model.Notes.Generate(sessionId);
-                            SelectTab(notes: true, byUser: true);
+                            SelectTab(DetailTab.Notes, byUser: true);
                         }
                         else if (!Model.Ai.Usable && session.Lines.Count > 0)
                         {
@@ -2255,7 +2272,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
 
         waitingNotesResult = true;
         Model.Notes.Generate(sessionId);
-        SelectTab(notes: true, byUser: true);
+        SelectTab(DetailTab.Notes, byUser: true);
         RenderNotesToolsAndProgress(session);
         notesRenderKey = null;
         RenderNotes(session);
@@ -2277,7 +2294,12 @@ public sealed class SessionDetailActivity : AppCompatActivity
         var recording = sessionId == (Model.Store.LiveId ?? Model.LiveSessionId)
             ? null
             : AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
-        if (recording != null) menu.Menu.Add(1, 8, 7, L.T("另存录音…"));
+        if (CleanedOf(sessionId) is { Paragraphs.Count: > 0 })
+        {
+            menu.Menu.Add(0, 9, 7, L.T("整理稿（Markdown）"));
+            menu.Menu.Add(0, 10, 8, L.T("整理稿（纯文本）"));
+        }
+        if (recording != null) menu.Menu.Add(1, 8, 9, L.T("另存录音…"));
         menu.MenuItemClick += (_, args) =>
         {
             if (args.Item?.ItemId == 8 && recording != null)
@@ -2294,6 +2316,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 5 => ExportFormat.SrtBilingual,
                 6 => ExportFormat.SrtSource,
                 7 => ExportFormat.VttBilingual,
+                9 => ExportFormat.CleanedMarkdown,
+                10 => ExportFormat.CleanedText,
                 _ => ExportFormat.None,
             };
             if (format != ExportFormat.None)
@@ -2325,6 +2349,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             return;
         }
 
+        snapshot.Cleaned ??= CleanedOf(sessionId);
         isExporting = true;
         if (exportBtn != null) exportBtn.Enabled = false;
 
@@ -2341,6 +2366,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
                 ExportFormat.SrtSource => ("srt", "application/x-subrip", Encoding.UTF8.GetBytes(TranscriptExport.Srt(snapshot, TranscriptExport.SubtitleTrack.SourceOnly, false, defaultDisplay))),
                 ExportFormat.VttBilingual => ("vtt", "text/vtt", Encoding.UTF8.GetBytes(TranscriptExport.Vtt(snapshot, TranscriptExport.SubtitleTrack.Bilingual, false, defaultDisplay))),
                 ExportFormat.Zip => ("zip", "application/zip", SessionPackage.ExportZip(snapshot)),
+                ExportFormat.CleanedMarkdown => ("md", "text/markdown", Encoding.UTF8.GetBytes(TranscriptExport.Cleaned(snapshot, defaultDisplay, markdown: true))),
+                ExportFormat.CleanedText => ("txt", "text/plain", Encoding.UTF8.GetBytes(TranscriptExport.Cleaned(snapshot, defaultDisplay, markdown: false))),
                 _ => throw new ArgumentOutOfRangeException(nameof(format)),
             });
 
@@ -2850,6 +2877,8 @@ public sealed class SessionDetailActivity : AppCompatActivity
         SrtBilingual,
         SrtSource,
         VttBilingual,
+        CleanedMarkdown,
+        CleanedText,
     }
 
     private sealed record UnifiedSearchMatch(bool IsNotes, int NotesIndex, int LinePos, bool InDst, int OrdinalInView);
@@ -3104,6 +3133,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         View? progressStrip,
         View? searchBar,
         View? notesScroll,
+        View? cleanedScroll,
         View? linesRecycler)
         : Java.Lang.Object, IOnApplyWindowInsetsListener
     {
@@ -3132,6 +3162,11 @@ public sealed class SessionDetailActivity : AppCompatActivity
         private readonly int notesPadRight = notesScroll?.PaddingRight ?? 0;
         private readonly int notesPadBottom = notesScroll?.PaddingBottom ?? 0;
 
+        private readonly int cleanedPadLeft = cleanedScroll?.PaddingLeft ?? 0;
+        private readonly int cleanedPadTop = cleanedScroll?.PaddingTop ?? 0;
+        private readonly int cleanedPadRight = cleanedScroll?.PaddingRight ?? 0;
+        private readonly int cleanedPadBottom = cleanedScroll?.PaddingBottom ?? 0;
+
         private readonly int linesPadLeft = linesRecycler?.PaddingLeft ?? 0;
         private readonly int linesPadTop = linesRecycler?.PaddingTop ?? 0;
         private readonly int linesPadRight = linesRecycler?.PaddingRight ?? 0;
@@ -3148,6 +3183,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
             progressStrip?.SetPadding(progPadLeft + bars.Left, progPadTop, progPadRight + bars.Right, progPadBottom);
             searchBar?.SetPadding(searchPadLeft + bars.Left, searchPadTop, searchPadRight + bars.Right, searchPadBottom);
             notesScroll?.SetPadding(notesPadLeft + bars.Left, notesPadTop, notesPadRight + bars.Right, notesPadBottom + bars.Bottom);
+            cleanedScroll?.SetPadding(cleanedPadLeft + bars.Left, cleanedPadTop, cleanedPadRight + bars.Right, cleanedPadBottom + bars.Bottom);
             linesRecycler?.SetPadding(linesPadLeft + bars.Left, linesPadTop, linesPadRight + bars.Right, linesPadBottom + bars.Bottom);
             return insets;
         }

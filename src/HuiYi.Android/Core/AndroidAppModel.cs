@@ -26,6 +26,8 @@ public sealed class AndroidAppModel
     public ModelStore Models { get; }
     public TranslationService Translator { get; }
     public NotesEngine Notes { get; }
+    /// 整理稿 (issue #61): the transcript cleaned up by the AI, one meeting at a time.
+    public CleanupEngine Cleanup { get; }
     public Glossary Glossary { get; }
     public VoiceLibrary Voices { get; }
     public List<NoteTemplate> MyTemplates { get; }
@@ -65,6 +67,7 @@ public sealed class AndroidAppModel
     public event Action<string>? LineChanged;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
     public event Action? NotesChanged;
+    public event Action? CleanupChanged;
     public event Action<string>? Toast;
     /// The face-to-face engine's state changed (listening, translating, speaking, idle).
     public event Action? SpeakChanged;
@@ -123,6 +126,14 @@ public sealed class AndroidAppModel
             Language = () => Languages.EnglishName(Settings.NotesLanguage != "auto"
                 ? Settings.NotesLanguage
                 : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
+            OnFinalNotes = CleanupAfterNotes,
+        };
+        Cleanup = new CleanupEngine(Ai, Store)
+        {
+            Terms = Glossary,
+            UseGlossary = () => Settings.GlossaryOn,
+            GlossaryProject = s => Store.GroupOf(s.Id),
+            Template = s => TemplateFor(s).Id,
         };
 
         Translator.Terms = Glossary;
@@ -138,6 +149,11 @@ public sealed class AndroidAppModel
         Notes.Changed += () => Ui(() =>
         {
             NotesChanged?.Invoke();
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        });
+        Cleanup.Changed += () => Ui(() =>
+        {
+            CleanupChanged?.Invoke();
             if (!IsListening) Sync.RequestAutoSync(6000);
         });
         Store.Changed += () =>
@@ -164,6 +180,14 @@ public sealed class AndroidAppModel
         _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
         if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
         Sync.RequestAutoSync(2500);
+    }
+
+    /// 生成纪要时一并生成整理稿: once the final notes are in, write the 整理稿 too unless it already covers every line.
+    private Task CleanupAfterNotes(string id)
+    {
+        if (Settings.CleanupWithNotes && Store.Get(id) is { } s && (s.Cleaned == null || s.Cleaned.Covered < s.Lines.Count))
+            Cleanup.Generate(id);
+        return Task.CompletedTask;
     }
 
     public void Ui(Action action)
