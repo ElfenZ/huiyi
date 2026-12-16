@@ -250,7 +250,10 @@ public sealed class Dialog : CardWindow<bool>
     {
         WindowStartupLocation = WindowStartupLocation.Manual;
         if (TopLevel.GetTopLevel(anchor) is not { } top) return;
-        var scale = top.RenderScaling;
+        // Window positions (and PointToScreen, and the screens' areas) are in desktop units: points on a
+        // Mac, so DesktopScaling (1), not RenderScaling (2 on a Retina screen, which put the card a whole
+        // card's width too far left).
+        var scale = top is WindowBase w0 ? w0.DesktopScaling : 1;
         var topLeft = anchor.PointToScreen(new Point(0, 0));
         var bottomRight = anchor.PointToScreen(new Point(anchor.Bounds.Width, anchor.Bounds.Height));
         var gap = (int)Math.Round(6 * scale);
@@ -269,6 +272,7 @@ public sealed class Dialog : CardWindow<bool>
                 y = Math.Clamp(y, area.Y, Math.Max(area.Y, area.Bottom - h));
             }
             Position = new PixelPoint(x, y);
+            Log.Debug($"end-meeting: card {x},{y} {w}x{h} beside button {topLeft.X},{topLeft.Y}–{bottomRight.X},{bottomRight.Y} (scale {scale})");
         }
         Place(new Size(236 + 2 * (16 + CompactMargin), 140));
         Opened += (_, _) => Place(ClientSize);
