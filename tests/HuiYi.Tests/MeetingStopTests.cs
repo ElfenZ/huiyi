@@ -29,16 +29,12 @@ public sealed class MeetingStopTests
             controller.SubtitleChanged += frames.Add;
             var partial = typeof(MeetingController).GetMethod("OnPartial", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            // Seed the real store and controller without opening a capture device or loading VAD.
             string Begin()
             {
-                var session = store.Begin();
-                store.Mutate(session.Id, s => s.Lines.Add(new TranscriptLine { Src = "合成测试记录", SrcLang = "zh" }));
-                typeof(MeetingController).GetProperty(nameof(MeetingController.SessionId))!.SetValue(controller, session.Id);
-                typeof(MeetingController).GetProperty(nameof(MeetingController.ListeningRun))!.SetValue(controller, new object());
-                typeof(MeetingController).GetField("lastStartedSessionId", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(controller, session.Id);
-                typeof(MeetingController).GetField("partial", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(controller, "");
-                return session.Id;
+                controller.Start(new SilentSource());
+                var id = controller.SessionId!;
+                store.Mutate(id, s => s.Lines.Add(new TranscriptLine { Src = "合成测试记录", SrcLang = "zh" }));
+                return id;
             }
 
             var first = Begin();
@@ -68,6 +64,7 @@ public sealed class MeetingStopTests
                 Assert.True(firstClear.Ended);
                 Assert.Equal(first, firstClear.SessionId);
                 Assert.True(controller.AcceptsSubtitle(firstClear));
+                await listen.StopCompletion.WaitAsync(TimeSpan.FromSeconds(5));
                 next = Begin();
                 partial.Invoke(controller, ["新场原文", "zh", listen.InputEpoch]);
                 var nextFrame = frames[^1];
@@ -122,7 +119,7 @@ public sealed class MeetingStopTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
+    public async Task DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
     {
         var root = Path.Combine(Path.GetTempPath(), "huiyi-stop-" + Guid.NewGuid());
         var previousLocal = Paths.Local;
@@ -136,18 +133,19 @@ public sealed class MeetingStopTests
                 new NotesEngine(ai, store), listen, () => ["zh-CN"]);
 
             meeting.Start(new SilentSource());
-            var firstRun = Assert.IsType<object>(meeting.ListeningRun);
+            var firstRun = Assert.IsAssignableFrom<object>(meeting.ListeningRun);
             var firstId = Assert.IsType<string>(meeting.SessionId);
             store.Mutate(firstId, s => s.Lines.Add(new TranscriptLine { Id = "synthetic", Src = "合成测试文本。" }));
             meeting.Stop();
             Assert.False(meeting.TryStop(firstRun));
+            await listen.StopCompletion.WaitAsync(TimeSpan.FromSeconds(5));
 
             meeting.Start(new SilentSource(), resumeSessionId: resumeSameMeeting ? firstId : null);
             try
             {
                 var currentId = Assert.IsType<string>(meeting.SessionId);
                 Assert.Equal(resumeSameMeeting, currentId == firstId);
-                var currentRun = Assert.IsType<object>(meeting.ListeningRun);
+                var currentRun = Assert.IsAssignableFrom<object>(meeting.ListeningRun);
                 var states = 0;
                 meeting.StateChanged += () => states++;
                 Assert.False(meeting.TryStop(firstRun));

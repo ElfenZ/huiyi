@@ -238,13 +238,16 @@ public sealed partial class MacAppModel
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new MacSpeakPlatform());
-        meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+        meeting.SubtitleChanged += s => Ui(() =>
+        {
+            if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
+        });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => MacAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, MacAudioArchive.CompressToLocalArchive);
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -281,7 +284,7 @@ public sealed partial class MacAppModel
     /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
     public async Task<bool> ApplyRemoteAsrSettings(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true) return false;
         if (apiKeyTouched)
         {
             if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
@@ -309,6 +312,7 @@ public sealed partial class MacAppModel
         {
             try { await loading; } catch { }
         }
+        if (IsListening || Meeting?.IsStopping == true) return false;
         UnloadEngines();
         StateChanged?.Invoke();
         if (ModelsReady)
@@ -323,7 +327,7 @@ public sealed partial class MacAppModel
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true) return false;
         Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
@@ -332,6 +336,7 @@ public sealed partial class MacAppModel
         {
             try { await loading; } catch { }
         }
+        if (IsListening || Meeting?.IsStopping == true) return false;
         UnloadEngines();
         StateChanged?.Invoke();
         if (Models.IsReady(nextModel))
@@ -375,8 +380,11 @@ public sealed partial class MacAppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
+    private readonly object captureStartGate = new();
+
     public async Task<bool> StartListening(string? resumeSessionId = null)
     {
+        if (Volatile.Read(ref shutDown) != 0) return false;
         if (IsListening) return true;
         if (!await EnsureEngines()) return false;
         IAudioSource source;
@@ -401,10 +409,30 @@ public sealed partial class MacAppModel
                 mutePc: () => Speak?.IsMonitoringPlayback == true);
         }
         // Starting a Core Audio tap or device can take a moment: never on the UI thread.
-        var meeting = Meeting!;
-        await Task.Run(() => meeting.Start(source, resumeSessionId: resumeSessionId));
-        StateChanged?.Invoke();
-        return true;
+        bool started;
+        try
+        {
+            started = await Task.Run(() =>
+            {
+                lock (captureStartGate)
+                {
+                    if (Volatile.Read(ref shutDown) != 0 || Meeting is not { } meeting)
+                    {
+                        source.Dispose();
+                        return false;
+                    }
+                    return meeting.TryStart(source, project: null, resumeSessionId, refinement: null, includeInTodoCenter: null);
+                }
+            });
+        }
+        catch (IOException error)
+        {
+            if (!IsListening) micSwitch = null;
+            Say(error.Message);
+            return false;
+        }
+        if (started) StateChanged?.Invoke();
+        return started || IsListening;
     }
 
     /// System Audio Recording, and the microphone when it is on. False (with the reason said) when
@@ -869,7 +897,12 @@ public sealed partial class MacAppModel
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: {e.Message}"); }
-        if (IsListening) Meeting!.Stop();
+        // Stop serializes with automatic stop. The store tracks audio saves even after engine reload.
+        MeetingController? meeting;
+        lock (captureStartGate) meeting = Meeting;
+        meeting?.Stop();
+        Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
+        Store.DiscardRedoTracks();
         Store.Flush();
     }
 }

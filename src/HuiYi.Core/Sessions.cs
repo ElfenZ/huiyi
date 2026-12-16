@@ -223,7 +223,7 @@ public sealed partial class SessionStore
 
     public Session Begin(string? groupId = null) => Begin(groupId, null);
 
-    internal Session Begin(string? groupId, bool? includeInTodoCenter)
+    internal Session Begin(string? groupId, bool? includeInTodoCenter, Action<Session>? onBound = null)
     {
         var now = DateTime.UtcNow;
         var s = new Session
@@ -248,6 +248,7 @@ public sealed partial class SessionStore
             sessions.Insert(0, s);
             LiveId = s.Id;
         }
+        onBound?.Invoke(s);
         Changed?.Invoke();
         return s;
     }
@@ -288,26 +289,63 @@ public sealed partial class SessionStore
 
     public void Mutate(string id, Action<Session> change) => MutateIfChanged(id, s => { change(s); return true; });
 
-    internal void MutateIfChanged(string id, Func<Session, bool> change)
+    internal void MutateIfChanged(string id, Func<Session, bool> change) => MutateCore(id, change)?.Invoke();
+
+    // The listener commits a line and its run metadata together, then lets subscribers run outside its lock.
+    internal Action? MutateDeferred(string id, Action<Session> change) => MutateCore(id, s => { change(s); return true; });
+
+    private Action? MutateCore(string id, Func<Session, bool> change)
     {
         bool todoChanged;
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
+            if (s == null) return null;
             var priorNotes = s.Notes;
             var priorTitle = s.Title;
             var priorRenamed = s.Renamed;
             var priorStart = s.StartedAt;
             var priorIncluded = s.IncludeInTodoCenter;
-            if (!change(s)) return;
+            if (!change(s)) return null;
             todoChanged = (priorIncluded == true || s.IncludeInTodoCenter == true) &&
                 (priorIncluded != s.IncludeInTodoCenter || !ReferenceEquals(s.Notes, priorNotes)
                  || s.Title != priorTitle || s.Renamed != priorRenamed || s.StartedAt != priorStart);
             dirty.Add(id);
         }
         ScheduleSave();
-        if (todoChanged) TodoCenterChanged?.Invoke();
+        return () =>
+        {
+            if (todoChanged) TodoCenterChanged?.Invoke();
+            Changed?.Invoke();
+        };
+    }
+
+    internal void RollbackStart(string id, Session? before)
+    {
+        lock (gate)
+        {
+            if (LiveId != id) return;
+            LiveId = null;
+            var at = sessions.FindIndex(s => s.Id == id);
+            if (at < 0) return;
+            if (before != null)
+            {
+                sessions[at] = before;
+                dirty.Add(id);
+            }
+            else
+            {
+                sessions.RemoveAt(at);
+                meetingEdits.Remove(id);
+                dirty.Remove(id);
+                try { Directory.Delete(Folder(id), recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Debug($"store: failed start folder cleanup ({e.GetType().Name})"); }
+                try { RemoveOrganization(id); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+                { Log.Debug($"store: failed start organization cleanup ({e.GetType().Name})"); }
+            }
+        }
+        if (before != null) SaveNow(id);
         Changed?.Invoke();
     }
 

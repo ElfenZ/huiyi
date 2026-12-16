@@ -1593,16 +1593,16 @@ public partial class MainWindow : Window
     private void AudioDelete_Click(object sender, RoutedEventArgs e)
     {
         if (selected is not { } id) return;
+        var reviewed = model.Store.ReviewRecordingDeletion(id);
+        if (reviewed.Length == 0) return;
         if (!Dialog.Confirm(this, L.T("删除本场本地录音？"), L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"), L.T("删除"), danger: true))
             return;
         audioTimer.Stop();
         audioPlayer.Unload();
         currentAudioPath = null;
-        var folder = model.Store.SessionFolder(id);
-        AudioArchive.DeleteAudioFiles(folder);
-        var path = AudioArchive.FindAudioFile(folder);
-        model.Store.SetHasAudio(id, path != null);
-        ApplyAudioPath(path);
+        if (!model.Store.DeleteReviewedRecording(id, reviewed))
+            model.Say(L.T("录音已变化，请重新确认删除。"));
+        if (selected == id) ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)

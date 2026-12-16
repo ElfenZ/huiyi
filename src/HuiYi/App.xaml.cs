@@ -472,6 +472,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= WindowsPreferenceChanged;
+        Model?.Shutdown();
         base.OnExit(e);
     }
 

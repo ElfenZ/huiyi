@@ -479,8 +479,12 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
     }
 
     /// The voice of a line; nil when unsure. It counts towards that voice.
-    public int? Voice(float[] samples)
+    public int? Voice(float[] samples) => Voice(samples, null, Merged);
+
+    internal int? Voice(float[] samples, Func<bool>? accepts, Action<int, int>? onMerged)
     {
+        VoiceClusterer active;
+        lock (gate) active = clusterer;
         var m = model();
         if (m == null) return null;
         float[]? v;
@@ -495,13 +499,14 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
         List<(int From, int Into)> merged;
         lock (gate)
         {
+            if (!ReferenceEquals(active, clusterer) || accepts?.Invoke() == false) return null;
             voice = clusterer.Label(v, samples.Length / (double)Recognizer.SampleRate);
             merged = clusterer.FoldStrays();
         }
         foreach (var (from, into) in merged)
         {
             Log.Debug($"speakers: stray voice {from} folded into {into}");
-            Merged?.Invoke(from, into);
+            onMerged?.Invoke(from, into);
         }
         return voice;
     }

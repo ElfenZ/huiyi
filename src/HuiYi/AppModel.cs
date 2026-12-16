@@ -274,7 +274,7 @@ public sealed partial class AppModel
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
             ? RedoMeeting(id, slice, lines, vp, primaryLocal, echoLocal, step) : null;
-        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, WindowsAudioArchive.CompressToLocalArchive);
         meeting.CheckMeetingLine = CheckLine;
         meeting.VocabularyContext = GlossaryFor;
         meeting.SpeechVocabularyFor = (id, project) => Vocabulary(new(TemplateFor(Store.Get(id)).Id, project),
@@ -473,8 +473,8 @@ public sealed partial class AppModel
                 try
                 {
                     if (nextMic != null) nextMic.On = Settings.ListenMic;
+                    ownsSource = false; // TryStart owns the source even if binding the record throws.
                     var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation);
-                    ownsSource = false;
                     if (!started) return IsListening;
                 }
                 catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -903,6 +903,7 @@ public sealed partial class AppModel
     {
         lock (transcribeGate)
         {
+            if (shuttingDown) return;
             shuttingDown = true;
             cancelMeetingStart?.Cancel();
         }
@@ -911,7 +912,10 @@ public sealed partial class AppModel
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
         Speak?.CancelRecording();
-        if (IsListening) Meeting!.Stop();
+        // Stop serializes with automatic stop. The store tracks audio saves even after engine reload.
+        Meeting?.Stop();
+        Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
+        Store.DiscardRedoTracks();
         lock (transcribeGate)
         {
             // Busy workers still own these engines; process exit or the idle timer will release them.
