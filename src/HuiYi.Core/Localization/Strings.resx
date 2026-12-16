@@ -5430,4 +5430,61 @@
   <data name="会议记录与实时面板的阅读文字大小各自独立，互不影响。" xml:space="preserve">
     <value>会议记录与实时面板的阅读文字大小各自独立，互不影响。</value>
   </data>
+  <data name="整理稿" xml:space="preserve">
+    <value>整理稿</value>
+  </data>
+  <data name="基于词库 + AI 润色，未改变事实内容" xml:space="preserve">
+    <value>基于词库 + AI 润色，未改变事实内容</value>
+  </data>
+  <data name="生成整理稿" xml:space="preserve">
+    <value>生成整理稿</value>
+  </data>
+  <data name="重新生成整理稿" xml:space="preserve">
+    <value>重新生成整理稿</value>
+  </data>
+  <data name="正在整理…（{0}/{1}）" xml:space="preserve">
+    <value>正在整理…（{0}/{1}）</value>
+  </data>
+  <data name="排队中…" xml:space="preserve">
+    <value>排队中…</value>
+  </data>
+  <data name="整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。" xml:space="preserve">
+    <value>整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。" xml:space="preserve">
+    <value>在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。</value>
+  </data>
+  <data name="逐字稿有更新，可重新生成整理稿" xml:space="preserve">
+    <value>逐字稿有更新，可重新生成整理稿</value>
+  </data>
+  <data name="保留原话" xml:space="preserve">
+    <value>保留原话</value>
+  </data>
+  <data name="AI 未能在不改动事实的前提下整理这一段，保留原话" xml:space="preserve">
+    <value>AI 未能在不改动事实的前提下整理这一段，保留原话</value>
+  </data>
+  <data name="待确认：{0}" xml:space="preserve">
+    <value>待确认：{0}</value>
+  </data>
+  <data name="整理稿（Markdown）" xml:space="preserve">
+    <value>整理稿（Markdown）</value>
+  </data>
+  <data name="整理稿（纯文本）" xml:space="preserve">
+    <value>整理稿（纯文本）</value>
+  </data>
+  <data name="生成纪要时一并生成整理稿" xml:space="preserve">
+    <value>生成纪要时一并生成整理稿</value>
+  </data>
+  <data name="整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。" xml:space="preserve">
+    <value>整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。</value>
+  </data>
+  <data name="AI 生成整理稿超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>AI 生成整理稿超时，请检查网络或切换模型后重试</value>
+  </data>
+  <data name="AI 返回内容未能解析为有效整理稿，请重试或切换模型" xml:space="preserve">
+    <value>AI 返回内容未能解析为有效整理稿，请重试或切换模型</value>
+  </data>
+  <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
+    <value>生成整理稿时发生异常，请重试</value>
+  </data>
 </root>

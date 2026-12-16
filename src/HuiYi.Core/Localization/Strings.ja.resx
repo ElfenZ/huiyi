@@ -5430,4 +5430,61 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议记录与实时面板的阅读文字大小各自独立，互不影响。" xml:space="preserve">
     <value>会議記録とライブパネルの文字サイズは個別に設定できます。</value>
   </data>
+  <data name="整理稿" xml:space="preserve">
+    <value>整理稿</value>
+  </data>
+  <data name="基于词库 + AI 润色，未改变事实内容" xml:space="preserve">
+    <value>用語集 + AI で整文、事実は変えていません</value>
+  </data>
+  <data name="生成整理稿" xml:space="preserve">
+    <value>整理稿を作成</value>
+  </data>
+  <data name="重新生成整理稿" xml:space="preserve">
+    <value>整理稿を作り直す</value>
+  </data>
+  <data name="正在整理…（{0}/{1}）" xml:space="preserve">
+    <value>整理中…（{0}/{1}）</value>
+  </data>
+  <data name="排队中…" xml:space="preserve">
+    <value>順番待ち…</value>
+  </data>
+  <data name="整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。" xml:space="preserve">
+    <value>整理稿は口癖を除き、途切れた文を整えます。事実はすべて残るので、通読や共有に便利です。</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。" xml:space="preserve">
+    <value>「設定 › AI サービス」でモデルを接続すると整理稿を作成できます。</value>
+  </data>
+  <data name="逐字稿有更新，可重新生成整理稿" xml:space="preserve">
+    <value>文字起こしが更新されました。整理稿を作り直せます</value>
+  </data>
+  <data name="保留原话" xml:space="preserve">
+    <value>原文のまま</value>
+  </data>
+  <data name="AI 未能在不改动事实的前提下整理这一段，保留原话" xml:space="preserve">
+    <value>事実を変えずに整えられなかったため、原文のまま残しています</value>
+  </data>
+  <data name="待确认：{0}" xml:space="preserve">
+    <value>要確認：{0}</value>
+  </data>
+  <data name="整理稿（Markdown）" xml:space="preserve">
+    <value>整理稿（Markdown）</value>
+  </data>
+  <data name="整理稿（纯文本）" xml:space="preserve">
+    <value>整理稿（テキスト）</value>
+  </data>
+  <data name="生成纪要时一并生成整理稿" xml:space="preserve">
+    <value>議事録と一緒に整理稿も作成</value>
+  </data>
+  <data name="整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。" xml:space="preserve">
+    <value>整理稿は文字起こしとほぼ同じ長さのため、同程度の AI 使用量が追加でかかります。</value>
+  </data>
+  <data name="AI 生成整理稿超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>整理稿の作成がタイムアウトしました。ネットワークを確認するかモデルを切り替えて再試行してください</value>
+  </data>
+  <data name="AI 返回内容未能解析为有效整理稿，请重试或切换模型" xml:space="preserve">
+    <value>AI の返答を整理稿として読み取れませんでした。再試行するかモデルを切り替えてください</value>
+  </data>
+  <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
+    <value>整理稿の作成中にエラーが発生しました。再試行してください</value>
+  </data>
 </root>

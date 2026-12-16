@@ -5430,4 +5430,61 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="会议记录与实时面板的阅读文字大小各自独立，互不影响。" xml:space="preserve">
     <value>Reading text sizes for meeting records and the live panel are independent.</value>
   </data>
+  <data name="整理稿" xml:space="preserve">
+    <value>Clean copy</value>
+  </data>
+  <data name="基于词库 + AI 润色，未改变事实内容" xml:space="preserve">
+    <value>Polished by AI with your glossary; facts unchanged</value>
+  </data>
+  <data name="生成整理稿" xml:space="preserve">
+    <value>Create clean copy</value>
+  </data>
+  <data name="重新生成整理稿" xml:space="preserve">
+    <value>Recreate clean copy</value>
+  </data>
+  <data name="正在整理…（{0}/{1}）" xml:space="preserve">
+    <value>Cleaning up… ({0}/{1})</value>
+  </data>
+  <data name="排队中…" xml:space="preserve">
+    <value>Queued…</value>
+  </data>
+  <data name="整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。" xml:space="preserve">
+    <value>A clean copy drops filler words and fixes broken sentences while keeping every fact, so it's easy to read and share.</value>
+  </data>
+  <data name="在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。" xml:space="preserve">
+    <value>Connect a model in Settings › AI services to create a clean copy.</value>
+  </data>
+  <data name="逐字稿有更新，可重新生成整理稿" xml:space="preserve">
+    <value>The transcript has changed; you can recreate the clean copy</value>
+  </data>
+  <data name="保留原话" xml:space="preserve">
+    <value>As said</value>
+  </data>
+  <data name="AI 未能在不改动事实的前提下整理这一段，保留原话" xml:space="preserve">
+    <value>The AI couldn't tidy this part without changing facts, so it's kept as said</value>
+  </data>
+  <data name="待确认：{0}" xml:space="preserve">
+    <value>Check: {0}</value>
+  </data>
+  <data name="整理稿（Markdown）" xml:space="preserve">
+    <value>Clean copy (Markdown)</value>
+  </data>
+  <data name="整理稿（纯文本）" xml:space="preserve">
+    <value>Clean copy (plain text)</value>
+  </data>
+  <data name="生成纪要时一并生成整理稿" xml:space="preserve">
+    <value>Create a clean copy along with the notes</value>
+  </data>
+  <data name="整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。" xml:space="preserve">
+    <value>A clean copy is about as long as the transcript, so it uses about as much AI again.</value>
+  </data>
+  <data name="AI 生成整理稿超时，请检查网络或切换模型后重试" xml:space="preserve">
+    <value>Creating the clean copy timed out. Check your network or switch models, then retry.</value>
+  </data>
+  <data name="AI 返回内容未能解析为有效整理稿，请重试或切换模型" xml:space="preserve">
+    <value>The AI's reply couldn't be read as a clean copy. Retry or switch models.</value>
+  </data>
+  <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
+    <value>Something went wrong creating the clean copy. Please retry.</value>
+  </data>
 </root>
