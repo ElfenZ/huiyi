@@ -32,6 +32,11 @@ if ($LASTEXITCODE -ne 0) { throw "publish failed" }
     -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -p:DebugType=none -o "$out\cli" -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "cli publish failed" }
 Copy-Item "$root\LICENSE", "$root\NOTICE" $out
+# Native WebRTC AEC3 DLL for archive echo removal, built by tools\EchoAec\build.py.
+# It sits beside HuiYi.exe (AppContext.BaseDirectory); no EchoAec.exe is packaged.
+$echoDll = "$root\artifacts\EchoAec\huiyi_aec.dll"
+if (-not (Test-Path $echoDll)) { throw "missing $echoDll; build it first with: py -3.14 -B tools\EchoAec\build.py" }
+Copy-Item $echoDll $out -Force
 
 New-Item -ItemType Directory -Force $releases | Out-Null
 

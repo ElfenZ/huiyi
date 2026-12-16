@@ -1,4 +1,4 @@
-"""Build the x64 offline executable; put all downloads, caches and objects in EchoDeps."""
+"""Build the x64 native DLL and the command-line wrapper; put all downloads, caches and objects in EchoDeps."""
 
 import hashlib
 import os
@@ -94,17 +94,27 @@ def build():
     # Recover the release files from the pinned archive, then add only the local target.
     with tarfile.open(DOWNLOADS / f"{APM}.tar.xz") as archive:
         archive.extractall(src_root, filter="data")
+    # Upstream marks its static libraries with WEBRTC_ENABLE_SYMBOL_EXPORT, which makes every
+    # RTC_EXPORT class __declspec(dllexport) inside our DLL. rtc_export.h says RTC_EXPORT expands
+    # to nothing for a static build; drop the two defines so the DLL exports only huiyi_aec_process.
+    upstream_meson = src / "meson.build"
+    text = upstream_meson.read_text(encoding="utf-8")
+    exports = "  '-DWEBRTC_LIBRARY_IMPL',\n  '-DWEBRTC_ENABLE_SYMBOL_EXPORT',\n"
+    if exports not in text:
+        raise RuntimeError("Unexpected upstream meson.build: symbol export flags not found")
+    upstream_meson.write_text(text.replace(exports, "", 1), encoding="utf-8")
     example = src / "examples"
     local = example / "echo-aec-local"
     local.mkdir(exist_ok=True)
-    for name in ("Aec3.h", "Aec3.cpp", "Main.cpp", "meson.build"):
+    for name in ("Aec3.h", "Aec3.cpp", "EchoCore.h", "EchoCore.cpp", "EchoDll.cpp", "huiyi_aec.def", "Main.cpp",
+                 "meson.build"):
         shutil.copyfile(SOURCE / name, local / name)
     with (example / "meson.build").open("a", encoding="utf-8") as meson:
         meson.write("\nsubdir('echo-aec-local')\n")
 
     native_build = DEPS / "upstream-build"
     setup = " --reconfigure" if (native_build / "meson-private" / "coredata.dat").exists() else ""
-    target = "examples/echo-aec-local/EchoAec.exe"
+    targets = ("examples/echo-aec-local/EchoAec.exe", "examples/echo-aec-local/huiyi_aec.dll")
     batch = DEPS / "build-msvc.cmd"
     batch.write_text(
         '@echo off\n'
@@ -112,10 +122,11 @@ def build():
         'call "%ECHO_VCVARS%" || exit /b 1\n'
         '"%ECHO_PYTHON%" -B -m mesonbuild.mesonmain setup' + setup +
         f' "%~dp0upstream-build" "%~dp0src\\{APM}" --buildtype=release --default-library=static '
-        '-Db_vscrt=mt -Dcpp_std=c++20 -Dabseil-cpp:cpp_std=c++20 '
+        '-Db_vscrt=md -Dcpp_std=c++20 -Dabseil-cpp:cpp_std=c++20 '
         '--wrap-mode=nodownload --force-fallback-for=abseil-cpp || exit /b 1\n'
-        f'ninja -C "%~dp0upstream-build" -j 8 {target} || exit /b 1\n'
-        f'dumpbin /headers /dependents "%~dp0upstream-build\\{target}" > "%~dp0pe-inspection.txt" || exit /b 1\n',
+        f'ninja -C "%~dp0upstream-build" -j 8 {" ".join(targets)} || exit /b 1\n'
+        f'dumpbin /headers /dependents "%~dp0upstream-build\\examples\\echo-aec-local\\EchoAec.exe" > "%~dp0pe-inspection.txt" || exit /b 1\n'
+        f'dumpbin /headers /dependents "%~dp0upstream-build\\examples\\echo-aec-local\\huiyi_aec.dll" >> "%~dp0pe-inspection.txt" || exit /b 1\n',
         encoding="ascii",
     )
     log_path = DEPS / "build.log"
@@ -125,9 +136,10 @@ def build():
                        stdout=log, stderr=subprocess.STDOUT, check=True)
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    binary = OUTPUT / "EchoAec.exe"
-    shutil.copyfile(native_build / target, binary)
-    print(f"{sha256(binary)}  {binary}")
+    for name in ("EchoAec.exe", "huiyi_aec.dll"):
+        binary = OUTPUT / name
+        shutil.copyfile(native_build / "examples" / "echo-aec-local" / name, binary)
+        print(f"{sha256(binary)}  {binary}")
 
 
 if __name__ == "__main__":

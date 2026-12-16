@@ -1,20 +1,24 @@
-"""Run the delivered Windows executable against synthetic WAVs only."""
+"""Run the delivered DLL and Windows executable against synthetic WAVs only."""
 
 import array
+import ctypes
 import math
 from pathlib import Path
 import random
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 
 RATE = 16000
-DELAY = 64
+DELAYS = {"linear": 64, "full": 128}
 HUIYI = Path(__file__).resolve().parents[2]
 EXE = HUIYI / "artifacts" / "EchoAec" / "EchoAec.exe"
+DLL = HUIYI / "artifacts" / "EchoAec" / "huiyi_aec.dll"
 DEP = HUIYI / "artifacts" / "EchoDeps"
+_DLL = None
 
 
 def pcm(values):
@@ -27,29 +31,59 @@ def write_wav(path, data, *, rate=RATE, channels=1):
         wav.writeframes(data)
 
 
-def invoke(directory):
-    return subprocess.run([EXE, directory], text=True, capture_output=True, timeout=30)
+def invoke(directory, *args, exe=EXE):
+    return subprocess.run([exe, directory, *args], text=True, capture_output=True, timeout=30)
 
 
 def no_temp(directory):
     assert not list(directory.glob("clean-mic.wav.*.tmp")), directory
 
 
-def run_pair(directory, render, mic):
+def dll_function():
+    global _DLL
+    if _DLL is None:
+        library = ctypes.CDLL(str(DLL))
+        call = library.huiyi_aec_process
+        call.argtypes = [ctypes.c_int32, ctypes.POINTER(ctypes.c_int16), ctypes.POINTER(ctypes.c_int16),
+                         ctypes.c_int32, ctypes.POINTER(ctypes.c_int16)]
+        call.restype = ctypes.c_int32
+        _DLL = call
+    return _DLL
+
+
+def run_dll(render, mic, mode=None):
+    """Whole-track call to huiyi_aec.dll: equal-length input buffers, same-length output."""
+    mode_id = 1 if mode == "full" else 0
+    n = len(mic)
+    assert n > 0 and len(render) == n
+    r, m = array.array("h", render), array.array("h", mic)
+    out = array.array("h", bytes(2 * n))
+    pr = (ctypes.c_int16 * n).from_buffer(r)
+    pm = (ctypes.c_int16 * n).from_buffer(m)
+    po = (ctypes.c_int16 * n).from_buffer(out)
+    status = dll_function()(mode_id, pr, pm, n, po)
+    assert status == 0, f"huiyi_aec_process returned {status}"
+    return out
+
+
+def run_pair(directory, render, mic, mode=None, *, exe=EXE):
+    delay = DELAYS[mode or "linear"]
     directory.mkdir()
     write_wav(directory / "render.wav", pcm(render))
     write_wav(directory / "mic.wav", pcm(mic))
-    result = invoke(directory)
+    args = ("--mode", mode) if mode else ()
+    result = invoke(directory, *args, exe=exe)
     assert result.returncode == 0, result.stderr
-    assert f"compensated_delay_samples={DELAY}" in result.stdout, result.stdout
+    assert f"compensated_delay_samples={delay}" in result.stdout, result.stdout
     assert "WebRTC EchoCanceller3 (AEC3)" in result.stdout, result.stdout
-    pad = (len(mic) + DELAY + 159) // 160 * 160 - len(mic)
-    assert f"zero_pad_input_samples={pad} discard_output_tail_samples={pad-DELAY}" in result.stdout, result.stdout
+    pad = (len(mic) + delay + 159) // 160 * 160 - len(mic)
+    assert f"zero_pad_input_samples={pad} discard_output_tail_samples={pad-delay}" in result.stdout, result.stdout
     with wave.open(str(directory / "clean-mic.wav"), "rb") as wav:
         assert wav.getparams()[:4] == (1, 2, RATE, len(mic)), wav.getparams()
         out = array.array("h", wav.readframes(len(mic)))
         assert len(out) == len(mic)
     no_temp(directory)
+    assert run_dll(render, mic, mode) == out, f"DLL output differs from EXE for {mode or 'linear'}"
     return out
 
 
@@ -104,6 +138,10 @@ def signal_checks(root):
     dual = slice(4 * RATE, None)
     mic = echo[:dual.start] + [a + b for a, b in zip(echo[dual], near[dual], strict=True)]
     out = run_pair(root / "double talk", render, mic)
+    explicit = run_pair(root / "double talk explicit linear", render, mic, "linear")
+    previous = run_pair(root / "double talk previous build", render, mic, exe=EXE.with_name("EchoAec-verified-linear.exe"))
+    assert out == explicit == previous
+    print("default and explicit linear match the verified previous build sample for sample")
     gain, corr = fit(out[dual], near[dual])
     before_error = [a - b for a, b in zip(mic[dual], near[dual], strict=True)]
     after_error = [a - b for a, b in zip(out[dual], near[dual], strict=True)]
@@ -111,13 +149,70 @@ def signal_checks(root):
     assert -4 <= gain <= 1 and corr >= 0.80 and improvement >= 6, (gain, corr, improvement)
     print(f"double talk: near gain {gain:+.2f} dB, correlation {corr:.5f}, error vs near alone improved {improvement:.2f} dB")
 
-    # Test both sides of the frame/flush boundary, including frames shorter than the processing delay.
-    for n in (1, 64, 96, 97, 159, 160, 161):
-        marker = [0] * n
-        marker[-1] = 8000
-        out = run_pair(root / f"tail-{n}", [0] * n, marker)
-        assert out[-1] >= 7900 and max((abs(x) for x in out[:-1]), default=0) < 100, (n, out)
-    print("timeline/tail: last-sample marker retained at its original index for 1, 64, 96, 97, 159, 160, 161 samples")
+    full = run_pair(root / "double talk full", render, mic, "full")
+    gain, corr = fit(full[dual], near[dual])
+    error = [a - b for a, b in zip(full[dual], near[dual], strict=True)]
+    improvement = 10 * math.log10(dot(before_error, before_error) / dot(error, error))
+    assert full != out and -11 < gain < -7 and corr > 0.60, (gain, corr)
+    print(f"full double talk: near gain {gain:+.2f} dB, correlation {corr:.5f}, error improvement {improvement:+.2f} dB")
+
+    # Exercise the frame/flush boundary and validate actual alignment, not just WAV length.
+    for mode in DELAYS:
+        for n in (1, 32, 33, 96, 97, 159, 160, 161):
+            marker = [0] * n
+            marker[-1] = 8000
+            result = run_pair(root / f"tail-{mode}-{n}", [0] * n, marker, mode)
+            assert result[-1] >= 7900 and max((abs(x) for x in result[:-1]), default=0) < 100, (mode, n, result)
+    print("both modes: last-sample marker retained at its original index across frame/flush boundaries")
+
+
+def dll_checks():
+    call = dll_function()
+    n = 160
+    render = array.array("h", [0] * n)
+    mic = array.array("h", [0] * n)
+    output = array.array("h", [1234] * n)
+    pr = (ctypes.c_int16 * n).from_buffer(render)
+    pm = (ctypes.c_int16 * n).from_buffer(mic)
+    po = (ctypes.c_int16 * n).from_buffer(output)
+    null = ctypes.cast(0, ctypes.POINTER(ctypes.c_int16))
+    rejected = {
+        "mode -1": (-1, pr, pm, n, po),
+        "mode 2": (2, pr, pm, n, po),
+        "null render": (1, null, pm, n, po),
+        "null mic": (1, pr, null, n, po),
+        "null clean": (1, pr, pm, n, null),
+        "zero samples": (1, pr, pm, 0, po),
+        "negative samples": (1, pr, pm, -1, po),
+    }
+    for label, arguments in rejected.items():
+        assert call(*arguments) == 1, label
+    assert all(sample == 1234 for sample in output), "rejected call modified the output buffer"
+    assert call(0, pr, pm, n, po) == 0
+    assert call(1, pr, pm, n, po) == 0
+
+    length = 3 * RATE + 37
+    render = band_noise(length, 31, 14000)
+    mic = [0] * 960 + [round(0.6 * sample) for sample in render[:-960]]
+    expected = run_dll(render, mic, "full")
+    assert len(expected) == length
+    results = [None] * 4
+    errors = []
+
+    def worker(index):
+        try:
+            results[index] = run_dll(render, mic, "full")
+        except Exception as error:  # Surface thread failures on the main thread.
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker, args=(index,)) for index in range(len(results))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors, errors
+    assert all(result == expected for result in results), "concurrent DLL calls differ from the sequential result"
+    print("DLL rejects invalid modes, null buffers and non-positive lengths; four concurrent calls match sequential output")
 
 
 def bad_input_checks(root):
@@ -146,7 +241,7 @@ def bad_input_checks(root):
     assert result.returncode == 2 and "Usage:" in result.stderr, result
     result = invoke(r"\\echoaec-test.invalid\not-local")
     assert result.returncode == 1 and "not a network or device path" in result.stderr, result
-    print("abnormal inputs: missing, wrong rate, stereo, unequal lengths, empty, truncated, existing output, no arguments and UNC path rejected")
+    print("abnormal inputs: missing, wrong rate, stereo, unequal lengths, empty, truncated, existing output, no arguments invalid mode and UNC path rejected")
 
 
 def output_race(root):
@@ -158,7 +253,7 @@ def output_race(root):
     write_wav(mic, data)
     before = [path.read_bytes() for path in (render, mic)]
     output = directory / "clean-mic.wav"
-    with subprocess.Popen([EXE, directory], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+    with subprocess.Popen([EXE, directory, "--mode", "full"], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
         # Wait until processing started, then simulate a competing producer of the final name.
         deadline = time.monotonic() + 10
         while not list(directory.glob("clean-mic.wav.*.tmp")) and child.poll() is None and time.monotonic() < deadline:
@@ -178,5 +273,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="selftest-", dir=DEP) as directory:
         root = Path(directory)
         signal_checks(root)
+        print("EchoAec.exe and huiyi_aec.dll matched sample for sample in every synthetic scenario")
+        dll_checks()
         bad_input_checks(root)
         output_race(root)

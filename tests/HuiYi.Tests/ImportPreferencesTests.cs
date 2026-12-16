@@ -19,6 +19,21 @@ public sealed class ImportPreferencesTests : IDisposable
     }
 
     [Fact]
+    public void ArchiveEchoIsOnByDefaultAndCanBeTurnedOffPersistently()
+    {
+        Paths.Roaming = Path.Combine(root, "roaming");
+        Directory.CreateDirectory(Paths.Roaming);
+        File.WriteAllText(Path.Combine(Paths.Roaming, "settings.json"), "{\"keepAudio\":true}");
+        var settings = AppSettings.Load();
+        Assert.True(settings.ReduceArchiveEcho);
+        settings.ReduceArchiveEcho = false;
+        Assert.True(settings.TrySave());
+        var loaded = AppSettings.Load();
+        Assert.False(loaded.ReduceArchiveEcho);
+        Assert.True(loaded.KeepAudio);
+    }
+
+    [Fact]
     public void AnOlderSettingsFileStartsWithTheImportDefaults()
     {
         var settings = JsonSerializer.Deserialize<AppSettings>("{\"includeNewMeetingsInTodoCenter\":true}", Json.Options)!;

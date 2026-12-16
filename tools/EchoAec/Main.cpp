@@ -1,4 +1,4 @@
-#include "Aec3.h"
+#include "EchoCore.h"
 
 #include <windows.h>
 
@@ -6,15 +6,16 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 namespace fs = std::filesystem;
@@ -202,7 +203,9 @@ private:
     bool published_ = false;
 };
 
-void Run(const fs::path& directory) {
+void Run(const fs::path& directory, EchoAecMode mode) {
+    const bool full = mode == ECHO_AEC_FULL;
+    const uint64_t latency = full ? ECHO_AEC_FULL_LATENCY : ECHO_AEC_LINEAR_LATENCY;
     const fs::path destination = directory / L"clean-mic.wav";
     if (GetFileAttributesW(destination.c_str()) != INVALID_FILE_ATTRIBUTES)
         throw std::runtime_error("clean-mic.wav already exists; refusing to replace it");
@@ -213,43 +216,54 @@ void Run(const fs::path& directory) {
     if (render.samples() != samples) throw std::runtime_error("render.wav and mic.wav must contain the same sample count");
     if (samples > (UINT32_MAX - 36) / 2) throw std::runtime_error("output exceeds PCM WAV (RIFF) size limit");
 
-    std::unique_ptr<EchoAec3, decltype(&echo_aec3_destroy)> aec(echo_aec3_create(), &echo_aec3_destroy);
-    if (!aec) throw std::runtime_error("cannot initialize WebRTC EchoCanceller3");
+    const auto start = std::chrono::steady_clock::now();
+    // Open the temporary output before the long processing step, as before, so a competing
+    // producer sees it and the final no-replace publish still detects the conflict.
     WavOutput output(destination);
     output.WriteHeader(samples);
 
-    const auto start = std::chrono::steady_clock::now();
-    const uint64_t valid_end = uint64_t{samples} + ECHO_AEC_LATENCY;
-    uint64_t fed = 0;
-    // Keep only raw AEC output indices [latency, latency + samples); use paired zeroes to drain the tail.
-    for (; fed < valid_end; fed += ECHO_AEC_FRAME) {
-        const auto input_count = fed < samples ? std::min<uint64_t>(ECHO_AEC_FRAME, samples - fed) : 0;
-        const auto render_frame = render.ReadFrame(input_count);
-        const auto mic_frame = mic.ReadFrame(input_count);
-        Frame processed;
-        if (echo_aec3_process(aec.get(), render_frame.data(), mic_frame.data(), processed.data()) != 0)
-            throw std::runtime_error("WebRTC EchoCanceller3 processing failed");
-        const auto first = fed < ECHO_AEC_LATENCY ? ECHO_AEC_LATENCY - fed : 0;
-        const auto end = std::min<uint64_t>(ECHO_AEC_FRAME, valid_end - fed);
-        output.Write(processed.data() + first, static_cast<DWORD>((end - first) * sizeof(int16_t)));
+    std::vector<int16_t> render_samples(samples);
+    std::vector<int16_t> mic_samples(samples);
+    std::vector<int16_t> clean_samples(samples);
+    for (uint64_t at = 0; at < samples; at += ECHO_AEC_FRAME) {
+        const auto count = static_cast<size_t>(std::min<uint64_t>(ECHO_AEC_FRAME, samples - at));
+        const auto render_frame = render.ReadFrame(count);
+        const auto mic_frame = mic.ReadFrame(count);
+        std::memcpy(render_samples.data() + at, render_frame.data(), count * sizeof(int16_t));
+        std::memcpy(mic_samples.data() + at, mic_frame.data(), count * sizeof(int16_t));
     }
+    // Same core as huiyi_aec.dll: crop the head, pad to drain, return exactly the input count.
+    const int status = echo_aec_process_buffer(mode, render_samples.data(), mic_samples.data(),
+                                               static_cast<int32_t>(samples), clean_samples.data());
+    if (status == ECHO_AEC_INIT_FAILED) throw std::runtime_error("cannot initialize WebRTC EchoCanceller3");
+    if (status != ECHO_AEC_OK) throw std::runtime_error("WebRTC EchoCanceller3 processing failed");
+
+    output.Write(clean_samples.data(), static_cast<DWORD>(clean_samples.size() * sizeof(int16_t)));
     output.Publish();
+
+    const uint64_t valid_end = uint64_t{samples} + latency;
+    const uint64_t fed = (valid_end + ECHO_AEC_FRAME - 1) / ECHO_AEC_FRAME * ECHO_AEC_FRAME;
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
-    std::cout << "WebRTC EchoCanceller3 (AEC3), webrtc-audio-processing 2.1, linear output: wrote clean-mic.wav\n"
+    std::cout << "WebRTC EchoCanceller3 (AEC3), webrtc-audio-processing 2.1, "
+              << (full ? "full" : "linear") << " output: wrote clean-mic.wav\n"
               << "samples=" << samples << " frame_samples=" << ECHO_AEC_FRAME
-              << " compensated_delay_samples=" << ECHO_AEC_LATENCY << " (4 ms)\n"
+              << " compensated_delay_samples=" << latency << (full ? " (8 ms)\n" : " (4 ms)\n")
               << "zero_pad_input_samples=" << fed - samples << " discard_output_tail_samples=" << fed - valid_end
               << " elapsed_ms=" << std::fixed << std::setprecision(1) << ms.count() << '\n';
 }
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 2 || argv[1][0] == L'\0') {
-        std::cerr << "Usage: EchoAec.exe <directory containing render.wav and mic.wav>\n";
+    EchoAecMode mode = ECHO_AEC_LINEAR;
+    const bool valid_mode = argc == 4 && std::wstring_view(argv[2]) == L"--mode" &&
+                            (std::wstring_view(argv[3]) == L"linear" || std::wstring_view(argv[3]) == L"full");
+    if ((argc != 2 && !valid_mode) || argv[1][0] == L'\0') {
+        std::cerr << "Usage: EchoAec.exe <directory containing render.wav and mic.wav> [--mode linear|full]\n";
         return 2;
     }
+    if (valid_mode && std::wstring_view(argv[3]) == L"full") mode = ECHO_AEC_FULL;
     try {
-        Run(LocalDirectory(argv[1]));
+        Run(LocalDirectory(argv[1]), mode);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "EchoAec: " << error.what() << '\n';

@@ -325,6 +325,8 @@ public sealed class AppSettings
     public bool SnapshotVisionOn { get; set; } = true;
     /// Optional local compressed audio retention for click-to-replay transcript verification (off by default, never synced).
     public bool KeepAudio { get; set; }
+    /// Windows only: reduce loudspeaker echo when creating a new meeting playback archive.
+    public bool ReduceArchiveEcho { get; set; } = true;
     /// Automatic retention window in days for locally kept meeting audio (0 = keep until deleted).
     public int AudioRetentionDays { get; set; } = 30;
     /// Notify when a meeting app activates the microphone while HuiYi is idle (never auto-records without user click).

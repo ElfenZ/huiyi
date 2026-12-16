@@ -274,7 +274,8 @@ public sealed partial class AppModel
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
             ? RedoMeeting(id, slice, lines, vp, primaryLocal, echoLocal, step) : null;
-        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, WindowsAudioArchive.CompressToLocalArchive);
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, (folder, tracks) =>
+            WindowsAudioArchive.CompressToLocalArchive(folder, tracks, Settings.ReduceArchiveEcho, archiveEchoShutdown.Token));
         meeting.CheckMeetingLine = CheckLine;
         meeting.VocabularyContext = GlossaryFor;
         meeting.SpeechVocabularyFor = (id, project) => Vocabulary(new(TemplateFor(Store.Get(id)).Id, project),
@@ -356,6 +357,7 @@ public sealed partial class AppModel
     private TaskCompletionSource<bool>? startingMeeting;
     private CancellationTokenSource? cancelMeetingStart;
     private volatile bool shuttingDown;
+    private readonly CancellationTokenSource archiveEchoShutdown = new();
     private volatile bool openingMeetingCapture;
 
     public Task<bool> StartListening(string? project = null, string? choice = null,
@@ -912,6 +914,7 @@ public sealed partial class AppModel
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
         Speak?.CancelRecording();
+        archiveEchoShutdown.Cancel();
         // Stop serializes with automatic stop. The store tracks audio saves even after engine reload.
         Meeting?.Stop();
         Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();

@@ -3836,6 +3836,9 @@
   <data name="录音自动清理" xml:space="preserve">
     <value>錄音自動清理</value>
   </data>
+  <data name="降低外放回声" xml:space="preserve">
+    <value>降低喇叭回音</value>
+  </data>
   <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
     <value>會後保留本機壓縮錄音，支援逐字稿點句回聽（預設關閉）</value>
   </data>

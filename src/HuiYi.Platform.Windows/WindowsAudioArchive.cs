@@ -12,13 +12,20 @@ public static class WindowsAudioArchive
     private static readonly object MfGate = new();
 
     /// Mixes channel WAVs and compresses them into `<sessionFolder>/audio.m4a` (falls back to `audio.wav` if AAC unavailable).
-    public static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths)
+    public static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho: false, CancellationToken.None);
+
+    internal static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths,
+        bool reduceEcho, CancellationToken shutdown)
     {
         Directory.CreateDirectory(sessionFolder);
         var tempWav = Path.Combine(sessionFolder, "audio.tmp.wav");
         try
         {
-            if (!AudioArchive.MixWavsToMonoPcm16(wavPaths, tempWav)) return null;
+            var mixed = reduceEcho
+                ? ArchiveEchoCancellation.Bundled.Mix(wavPaths, tempWav, shutdown)
+                : AudioArchive.MixWavsToMonoPcm16(wavPaths, tempWav);
+            if (!mixed) return null;
             var m4aPath = Path.Combine(sessionFolder, AudioArchive.DefaultM4aName);
             var stagedM4a = Path.Combine(sessionFolder, "audio.tmp.m4a");
             try
