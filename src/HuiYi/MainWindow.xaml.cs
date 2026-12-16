@@ -70,6 +70,8 @@ public partial class MainWindow : Window
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
         model.StateChanged += () => Dispatcher.BeginInvoke(RefreshSelectedDetails);
         model.NotesChanged += OnNotesChanged;
+        model.CleanupChanged += OnCleanupChanged;
+        Closed += (_, _) => model.CleanupChanged -= OnCleanupChanged;
         // Deletes also come from the command-line tool: let go of the audio before, refresh after.
         void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
         void AfterDelete()
@@ -209,6 +211,7 @@ public partial class MainWindow : Window
             LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: currentAudioPath != null);
             RenderSpeakers(snap);
             RenderSnapshots(snap);
+            RenderCleaned(snap);
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
@@ -478,10 +481,23 @@ public partial class MainWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (NotesScroll == null) return;
+        if (NotesScroll == null || CleanedPane == null || LinesScroll == null || AudioReplayBar == null) return;
         var notes = TabNotes.IsChecked == true;
+        var cleaned = TabCleaned.IsChecked == true;
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
-        LinesScroll.Visibility = notes ? Visibility.Collapsed : Visibility.Visible;
+        CleanedPane.Visibility = cleaned ? Visibility.Visible : Visibility.Collapsed;
+        LinesScroll.Visibility = !notes && !cleaned ? Visibility.Visible : Visibility.Collapsed;
+        // One player for both: its bar goes with the tab that can play from a time (整理稿 or 逐字稿).
+        if (cleaned && AudioReplayBar.Parent == LinesDock)
+        {
+            LinesDock.Children.Remove(AudioReplayBar);
+            CleanedAudioSlot.Child = AudioReplayBar;
+        }
+        else if (!cleaned && AudioReplayBar.Parent == CleanedAudioSlot)
+        {
+            CleanedAudioSlot.Child = null;
+            LinesDock.Children.Insert(1, AudioReplayBar);
+        }
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
@@ -920,8 +936,19 @@ public partial class MainWindow : Window
             ("原文字幕 (.srt)", "srt-source"),
             ("双语字幕 (.vtt)", "vtt-bilingual"),
         };
+        var hasCleaned = model.Store.Get(selected)?.Cleaned is { Paragraphs.Count: > 0 };
         foreach (var (label, fmt) in items)
         {
+            if (fmt == "srt-bilingual" && hasCleaned)
+            {
+                menu.Items.Add(new Separator());
+                foreach (var (cleanedLabel, cleanedFmt) in new[] { ("整理稿（Markdown）", "cleaned-md"), ("整理稿（纯文本）", "cleaned-txt") })
+                {
+                    var cleanedItem = UiText.Bind(new MenuItem(), ("Header", () => L.T(cleanedLabel)));
+                    cleanedItem.Click += (_, _) => ExportTo(cleanedFmt);
+                    menu.Items.Add(cleanedItem);
+                }
+            }
             if (fmt == "srt-bilingual") menu.Items.Add(new Separator());
             var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
             item.Click += (_, _) => ExportTo(fmt);
@@ -936,10 +963,11 @@ public partial class MainWindow : Window
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
         var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars()));
+        if (format.StartsWith("cleaned-", StringComparison.Ordinal)) name += " " + L.T("整理稿");
         var (extension, filter) = format switch
         {
             "docx" => (".docx", L.T("Word 文档 (.docx)")),
-            "md" => (".md", "Markdown (.md)"),
+            "md" or "cleaned-md" => (".md", "Markdown (.md)"),
             "srt-bilingual" => (".srt", L.T("双语字幕 (.srt)")),
             "srt-source" => (".srt", L.T("原文字幕 (.srt)")),
             "vtt-bilingual" => (".vtt", L.T("双语字幕 (.vtt)")),
@@ -961,6 +989,10 @@ public partial class MainWindow : Window
                     break;
                 case "srt-source":
                     File.WriteAllText(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.SourceOnly, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
+                    break;
+                case "cleaned-md":
+                case "cleaned-txt":
+                    File.WriteAllText(temporary, TranscriptExport.Cleaned(s, model.Settings.SpeakerDisplay, markdown: format == "cleaned-md"), utf8NoBom);
                     break;
                 case "vtt-bilingual":
                     File.WriteAllText(temporary, TranscriptExport.Vtt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
@@ -1299,8 +1331,15 @@ public partial class MainWindow : Window
 
     private void PlayLine_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: LineVM vm } || selected is not { } id) return;
+        if (sender is not FrameworkElement { DataContext: LineVM vm }) return;
         e.Handled = true;
+        PlayFrom(vm.T);
+    }
+
+    /// Plays the meeting's recording from `t` seconds (a transcript line's or a 整理稿 paragraph's start).
+    private void PlayFrom(double t)
+    {
+        if (selected is not { } id) return;
         var path = AudioArchive.FindAudioFile(model.Store.SessionFolder(id));
         ApplyAudioPath(path);
         if (path == null)
@@ -1308,7 +1347,7 @@ public partial class MainWindow : Window
             model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
             return;
         }
-        audioPlayer.PlayFrom(path, Math.Max(0, vm.T - 0.3));
+        audioPlayer.PlayFrom(path, Math.Max(0, t - 0.3));
         RefreshAudioBar();
     }
 

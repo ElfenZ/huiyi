@@ -300,6 +300,7 @@
                         <Border Background="{DynamicResource SegTrack}" CornerRadius="5" Padding="2" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="TabNotes" Content="{local:Loc Key='纪要'}" GroupName="d" Style="{StaticResource Seg}" IsChecked="True" Checked="Tab_Checked"/>
+                                <RadioButton x:Name="TabCleaned" Content="{local:Loc Key='整理稿'}" GroupName="d" Style="{StaticResource Seg}" Checked="Tab_Checked"/>
                                 <RadioButton x:Name="TabLines" Content="{local:Loc Key='逐字稿'}" GroupName="d" Style="{StaticResource Seg}" Checked="Tab_Checked"/>
                             </StackPanel>
                         </Border>
@@ -375,8 +376,16 @@
                             <ContentControl x:Name="NotesHost"/>
                         </StackPanel>
                     </ScrollViewer>
+                    <!-- 整理稿: built in code (MainWindow.Cleaned.cs), rebuilt when the meeting, the engine or the theme changes. -->
+                    <DockPanel x:Name="CleanedPane" Visibility="Collapsed">
+                        <!-- The recording's bar moves here from the transcript while this tab is on (Tab_Checked). -->
+                        <Border x:Name="CleanedAudioSlot" DockPanel.Dock="Bottom" CornerRadius="6" ClipToBounds="True"/>
+                        <ScrollViewer x:Name="CleanedScroll" VerticalScrollBarVisibility="Auto">
+                            <ContentControl x:Name="CleanedHost" Margin="0,0,6,0" LayoutTransform="{StaticResource ReadingTransform}"/>
+                        </ScrollViewer>
+                    </DockPanel>
                     <Border x:Name="LinesScroll" Style="{StaticResource Panel}" Padding="0" Margin="0" Visibility="Collapsed">
-                        <DockPanel>
+                        <DockPanel x:Name="LinesDock">
                             <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,8">
                                 <DockPanel>
                                     <Button x:Name="InsertLinesBtn" DockPanel.Dock="Right" Content="{local:Loc Key='＋ 补录内容'}" Style="{StaticResource GhostBtn}" FontSize="12" Padding="8,3"

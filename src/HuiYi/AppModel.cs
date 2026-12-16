@@ -27,6 +27,8 @@ public sealed partial class AppModel
     public ModelStore Models { get; } = new();
     public TranslationService Translator { get; }
     public NotesEngine Notes { get; }
+    /// 整理稿: the transcript cleaned up by the AI, written on request (or with the notes, if asked).
+    public CleanupEngine Cleanup { get; }
     public MeetingController? Meeting { get; private set; }
     public SpeakEngine? Speak { get; private set; }
     /// 同声传译's microphone switch: CABLE Output as the system mic while it is on.
@@ -79,6 +81,7 @@ public sealed partial class AppModel
     public event Action<MeetingController.Subtitle>? Subtitle;
     public event Action<string>? LineChanged;
     public event Action? NotesChanged;
+    public event Action? CleanupChanged;
     public event Action? SpeakChanged;
     public event Action<string>? Toast;
     public event Action<MeetingEndWatch.Pending?>? EndPending;
@@ -136,7 +139,14 @@ public sealed partial class AppModel
             Language = () => Languages.EnglishName(
                 Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
                 : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
-            OnFinalNotes = ExportFinalNotesAsync,
+            OnFinalNotes = OnFinalNotesAsync,
+        };
+        Cleanup = new CleanupEngine(Ai, Store)
+        {
+            Terms = Glossary,
+            UseGlossary = () => Settings.GlossaryOn,
+            GlossaryProject = s => Store.GroupOf(s.Id),
+            Template = s => TemplateFor(s).Id,
         };
         Translator.Terms = Glossary;
         Translator.UseGlossary = () => Settings.GlossaryOn;
@@ -148,6 +158,11 @@ public sealed partial class AppModel
         Notes.Changed += () => Ui(() =>
         {
             NotesChanged?.Invoke();
+            if (!IsListening) Sync.RequestAutoSync(6000);
+        });
+        Cleanup.Changed += () => Ui(() =>
+        {
+            CleanupChanged?.Invoke();
             if (!IsListening) Sync.RequestAutoSync(6000);
         });
         Store.Changed += () =>
@@ -537,6 +552,14 @@ public sealed partial class AppModel
             ? text => Glossary.FixWithDetails(text, context.Template, context.Project)
             : null;
         return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
+    }
+
+    private async Task OnFinalNotesAsync(string id)
+    {
+        await ExportFinalNotesAsync(id);
+        // 生成纪要时一并生成整理稿: only when there is none yet or the transcript has grown since.
+        if (Settings.CleanupWithNotes && Store.Get(id) is { } s && (s.Cleaned == null || s.Cleaned.Covered < Store.LinesOf(id).Count))
+            Cleanup.Generate(id);
     }
 
     private Task ExportFinalNotesAsync(string id)

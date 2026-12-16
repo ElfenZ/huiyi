@@ -38,6 +38,8 @@ public static class Snapshot
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);
         SaveElement((FrameworkElement)main.NotesHost.Content, folder, "main-notes-terms", Theme.Ground);
+        main.ShowCleanedTab();
+        Save(main, folder, "main-cleaned", keepOpen: true);
         main.ShowTab(notes: false);
         Save(main, folder, "main-lines", keepOpen: true);
         SaveMultiSelection(model, main, folder);

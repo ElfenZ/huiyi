@@ -66,6 +66,7 @@ public partial class SettingsWindow : Window
         FillAsrThreads();
         RenderModels();
         LiveNotesOn.IsChecked = s.LiveNotes;
+        CleanupWithNotesOn.IsChecked = s.CleanupWithNotes;
         GlossaryOn.IsChecked = s.GlossaryOn;
         GlossaryAiOn.IsChecked = s.GlossaryAiCheck;
         UiText.Set(GlossaryHelp, "Text", () => L.F("词库里有 {0} 个词条。人名、产品名、术语被认错时会自动改对，翻译和纪要也按词库的写法和译法来。", model.Glossary.Terms.Count));
@@ -290,6 +291,7 @@ public partial class SettingsWindow : Window
         s.RedoSpeakers = RedoOn.IsChecked == true;
         if (Enum.TryParse<SpeakerDisplayMode>(TagOf(SpeakerDisplayBox), out var spMode)) s.SpeakerDisplay = spMode;
         s.LiveNotes = LiveNotesOn.IsChecked == true;
+        s.CleanupWithNotes = CleanupWithNotesOn.IsChecked == true;
         s.GlossaryOn = GlossaryOn.IsChecked == true;
         s.GlossaryAiCheck = GlossaryAiOn.IsChecked == true;
         s.HideFromCaptures = Capturable.IsChecked == true;

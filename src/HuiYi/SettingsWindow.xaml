@@ -312,6 +312,8 @@
                             </DockPanel>
                             <CheckBox x:Name="LiveNotesOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='开会时实时整理纪要'}" Margin="0,10,0,0" Checked="Changed" Unchecked="Changed"/>
                             <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='打开时，开会期间大约每 45 秒请 AI 更新一次纪要。关掉可以省下大部分 token：会议结束后整理一次，也可以随时点「生成纪要」。'}"/>
+                            <CheckBox x:Name="CleanupWithNotesOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='生成纪要时一并生成整理稿'}" Margin="0,10,0,0" Checked="Changed" Unchecked="Changed"/>
+                            <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='整理稿接近逐字稿的长度，会额外消耗与逐字稿相当的 AI 用量。'}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
