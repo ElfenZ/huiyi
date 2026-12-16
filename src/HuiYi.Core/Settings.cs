@@ -66,6 +66,8 @@ public sealed class AppSettings
     public List<string>? SpeakerNameKeywords { get; set; }
     /// Notes updated every ~45 s while the meeting runs; off, written once when it ends (issue #3: tokens).
     public bool LiveNotes { get; set; } = true;
+    /// 生成纪要时一并生成整理稿: off by default, as it costs about as much again as the transcript is long.
+    public bool CleanupWithNotes { get; set; }
     /// Correct recognized text against the glossary (its misheard spellings and sound-alikes). On by default.
     public bool GlossaryOn { get; set; } = true;
     /// When a line has words that sound close to a glossary term, ask the AI whether they were

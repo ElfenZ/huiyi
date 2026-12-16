@@ -70,6 +70,8 @@ public sealed class Session
     public List<TranscriptLine> Lines { get; set; } = [];
     public bool HasAudio { get; set; }
     public MeetingNotes? Notes { get; set; }
+    /// 整理稿 (not in Cicada's format; absent until written).
+    public CleanTranscript? Cleaned { get; set; }
     public bool? Renamed { get; set; }
     /// UTC timestamp of the last explicit title rename, enabling field-level LWW merge during sync (omitted when null).
     public DateTime? TitleUpdatedAt { get; set; }
@@ -279,6 +281,8 @@ public sealed partial class SessionStore
         EnsureTodoIds(notes);
         Mutate(id, s => s.Notes = notes);
     }
+
+    public void SetCleaned(string id, CleanTranscript? cleaned) => Mutate(id, s => s.Cleaned = cleaned);
 
     /// The notes template for one meeting (nil: the default).
     public void SetTemplate(string id, string? templateId) => Mutate(id, s => s.TemplateId = templateId);
@@ -862,6 +866,12 @@ public static class TranscriptExport
             }
             sb.AppendLine();
         }
+        if (s.Cleaned is { Paragraphs.Count: > 0 })
+        {
+            sb.AppendLine("## 整理稿");
+            sb.AppendLine();
+            AppendCleaned(sb, s, mode, markdown: true);
+        }
         sb.AppendLine("## 逐字稿");
         sb.AppendLine();
         var numbers = SpeakerLabels.Numbers(s);
@@ -875,6 +885,47 @@ public static class TranscriptExport
             sb.AppendLine();
         }
         return sb.ToString();
+    }
+
+    /// 整理稿 alone: Markdown, or plain text when `markdown` is false. Empty when none was written.
+    public static string Cleaned(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name, bool markdown = true)
+    {
+        var sb = new System.Text.StringBuilder();
+        if (s.Cleaned is not { Paragraphs.Count: > 0 }) return "";
+        var start = s.StartedAt.ToLocalTime();
+        var end = s.EndedAt?.ToLocalTime();
+        sb.AppendLine(markdown ? $"# {s.DisplayTitle} · 整理稿" : $"{s.DisplayTitle} · 整理稿");
+        sb.AppendLine();
+        sb.AppendLine($"{NotesPrompt.When(start)}{(end != null ? $" – {end:HH:mm}" : "")} · 时长 {Clock(s.Duration.TotalSeconds)}");
+        sb.AppendLine();
+        AppendCleaned(sb, s, SpeakerLabels.DisplayModeOf(s, defaultDisplay), markdown);
+        return sb.ToString();
+    }
+
+    /// The speaker a 整理稿 paragraph shows: its first line's.
+    public static string CleanedWho(Session s, CleanParagraph p, IReadOnlyDictionary<string, int> numbers, IReadOnlyDictionary<int, string> names,
+        SpeakerDisplayMode mode, Func<int, string>? numbered = null, string? meLabel = null, string? fallbackLabel = null)
+    {
+        var first = p.Lines.Count > 0 ? s.Lines.FirstOrDefault(l => l.Id == p.Lines[0]) : null;
+        return first == null ? (fallbackLabel ?? "发言人") : SpeakerLabels.Who(first, numbers, names, mode, numbered, meLabel, fallbackLabel);
+    }
+
+    private static void AppendCleaned(System.Text.StringBuilder sb, Session s, SpeakerDisplayMode mode, bool markdown)
+    {
+        var start = s.StartedAt.ToLocalTime();
+        var numbers = SpeakerLabels.Numbers(s);
+        var names = SpeakerLabels.Names(s);
+        foreach (var p in s.Cleaned!.Paragraphs)
+        {
+            var who = CleanedWho(s, p, numbers, names, mode);
+            var at = NotesPrompt.ClockAt(start, p.T);
+            sb.AppendLine(markdown ? $"**{at} {who}**  " : $"[{at}] {who}");
+            sb.AppendLine(p.Text);
+            if (p.Flags is { Count: > 0 } flags)
+                foreach (var f in flags)
+                    sb.AppendLine(markdown ? $"> 待确认：{f.Text}{(f.Note.Length > 0 ? $" — {f.Note}" : "")}" : $"  待确认：{f.Text}{(f.Note.Length > 0 ? $" — {f.Note}" : "")}");
+            sb.AppendLine();
+        }
     }
 
     public enum SubtitleTrack

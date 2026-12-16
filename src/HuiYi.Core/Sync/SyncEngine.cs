@@ -1074,6 +1074,10 @@ public sealed class SyncEngine : IDisposable
             copy.Renamed = true;
         }
 
+        // 整理稿: the newer one wins.
+        if (secondary.Cleaned is { } otherClean && (copy.Cleaned == null || otherClean.UpdatedAt > copy.Cleaned.UpdatedAt))
+            copy.Cleaned = JsonSerializer.Deserialize<CleanTranscript>(JsonSerializer.Serialize(otherClean, Json.Options), Json.Options);
+
         copy.TemplateId ??= secondary.TemplateId;
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
         if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
