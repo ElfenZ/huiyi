@@ -40,6 +40,12 @@ public static class Snapshot
             if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_READING_SCALE"), System.Globalization.CultureInfo.InvariantCulture, out var reading)) ReadingScale.Factor = reading;
             if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), System.Globalization.CultureInfo.InvariantCulture, out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
             if (Array.IndexOf(args, "--ui-language") is var i and >= 0 && i + 1 < args.Length) Localization.L.SetLanguage(args[i + 1]);
+            // --theme dark|light: render in that theme (default: light).
+            if (Array.IndexOf(args, "--theme") is var t and >= 0 && t + 1 < args.Length && args[t + 1] == "dark")
+            {
+                Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+                Palette.ApplyTheme(true);
+            }
             var shots = 0;
             void Shot(Window w, string name)
             {
