@@ -185,7 +185,8 @@ internal sealed class RecordingTranscriptWindow : Window
     {
         if (closed || running != null || stale || audioInvalid || archive == null) return;
         if (failedOnly && (archiveRoute == null || archiveWork?.CanRetry != true)) return;
-        if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
+        var folder = model.Store.SessionFolder(SessionId);
+        if (!AudioArchive.Matches(archive, AudioArchive.Identify(folder))) { InvalidateAudio(); return; }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
         var choice = ModelPicker.Choice;
         if (!failedOnly && !local && (choice == null || !model.IsAsrChoiceReady(choice, AsrScene.Transcribe)))
@@ -205,7 +206,7 @@ internal sealed class RecordingTranscriptWindow : Window
         }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
         if (closed) return;
-        using var audio = AudioArchive.OpenMatching(model.Store.SessionFolder(SessionId), archive);
+        using var audio = AudioArchive.OpenMatching(folder, archive);
         if (audio == null) { InvalidateAudio(); return; }
         candidate = null;
         // An owner can close this window without waiting for its Closing handler. While running,
@@ -258,7 +259,7 @@ internal sealed class RecordingTranscriptWindow : Window
                     UiText.Set(status, "Text", () => L.F("已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段。",
                         update.Completed, update.Total, update.WithTranscript, update.Empty, update.Failed));
                 });
-                var recognized = await model.TranscribeArchiveCloud(use, archive.Path, operationWork,
+                var recognized = await model.TranscribeArchiveCloud(use, audio.Name, operationWork,
                     reporter, segments, token, fileStages);
                 operationWork = recognized.Work;
                 result = recognized.Draft;
@@ -266,13 +267,13 @@ internal sealed class RecordingTranscriptWindow : Window
             else
             {
                 result = recognize == null
-                    ? await model.TranscribeMedia(use, archive.Path, reporter, token, null, archived: true)
-                    : await recognize(use, archive.Path, reporter, token, use.Vocabulary!);
+                    ? await model.TranscribeMedia(use, audio.Name, reporter, token, null, archived: true)
+                    : await recognize(use, audio.Name, reporter, token, use.Vocabulary!);
             }
             token.ThrowIfCancellationRequested();
             if (closed) return;
             if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
-            if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) { InvalidateAudio(); return; }
+            if (!AudioArchive.Matches(archive, AudioArchive.Identify(folder))) { InvalidateAudio(); return; }
             if (previewUpdate.IsEnabled) ShowArchivePreview();
             if (operationWork is { FailedCount: > 0 } incomplete)
             {
@@ -309,7 +310,7 @@ internal sealed class RecordingTranscriptWindow : Window
         {
             Log.Debug($"retranscribe: {e.GetType().Name}");
             if (closed) return;
-            if (AudioArchive.Identify(model.Store.SessionFolder(SessionId)) != archive) InvalidateAudio();
+            if (!AudioArchive.Matches(archive, AudioArchive.Identify(folder))) InvalidateAudio();
             else
             {
                 Status(e is InvalidOperationException ? e.Message : "无法识别这份录音，原稿未更改。");

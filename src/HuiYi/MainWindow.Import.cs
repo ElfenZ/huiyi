@@ -9,6 +9,7 @@ public partial class MainWindow
         var window = new MediaImportWindow(model) { Owner = this };
         window.ShowDialog();
         if (window.ImportedId is not { } id) return;
+        if (selected != id) LeaveRecordingDetail();
         selected = id;
         SearchBox.Clear();
         archiveScope = 0;

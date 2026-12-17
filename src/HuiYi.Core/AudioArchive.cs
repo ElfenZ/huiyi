@@ -11,6 +11,13 @@ public static class AudioArchive
 
     internal static bool IsFixedName(string name) => Candidates.Contains(name, FileNames);
 
+    internal static string ContinuationWavName(int number) => FormattableString.Invariant($"audio ({number}).wav");
+
+    private static int ContinuationWavNumber(string name) =>
+        name.StartsWith("audio (", StringComparison.OrdinalIgnoreCase) && name.EndsWith(").wav", StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(name.AsSpan(7, name.Length - 12), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number >= 2 ? number : 0;
+
     internal static bool IsArchiveName(string name)
     {
         if (!Extensions.Contains(Path.GetExtension(name), FileNames)) return false;
@@ -48,6 +55,14 @@ public static class AudioArchive
 
     public sealed record Identity(string Path, long Length, DateTime Written, DateTime Created);
 
+    /// Allows a title rename for a preview without weakening exact identity checks elsewhere.
+    public static bool Matches(Identity expected, Identity? actual) => expected == actual
+        || (actual != null && expected.Length == actual.Length && expected.Written == actual.Written
+            && expected.Created == actual.Created
+            && IsFixedName(Path.GetFileName(expected.Path)) && !IsFixedName(Path.GetFileName(actual.Path))
+            && Path.GetDirectoryName(expected.Path) == Path.GetDirectoryName(actual.Path)
+            && FileNames.Equals(Path.GetExtension(expected.Path), Path.GetExtension(actual.Path)));
+
     public static Identity? Identify(string sessionFolder)
     {
         var path = FindReadableAudioFile(sessionFolder);
@@ -61,17 +76,51 @@ public static class AudioArchive
     }
 
     /// Keep the checked archive open for a decode or commit; Windows disallows writes and replacement while held.
+    /// Resolve the current path first: the archive may have acquired its title since the preview was opened.
     public static FileStream? OpenMatching(string sessionFolder, Identity expected)
     {
         try
         {
-            var lease = File.Open(expected.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (Identify(sessionFolder) == expected) return lease;
+            if (Identify(sessionFolder) is not { } current || !Matches(expected, current)) return null;
+            var lease = File.Open(current.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                if (Identify(sessionFolder) == current) return lease;
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
             lease.Dispose();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;
     }
+
+    internal enum TitleMove { Finished, NoArchive, Busy }
+
+    internal static TitleMove TryApplyTitle(string folder, DateTime startedAt, string title)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return TitleMove.NoArchive;
+            var archives = new DirectoryInfo(folder).EnumerateFiles().Where(f => IsArchiveName(f.Name)).Take(2).ToArray();
+            if (archives.Length == 0) return TitleMove.NoArchive;
+            if (archives is [var source] && IsFixedName(source.Name) && source.Length > 44)
+                File.Move(source.FullName, AvailableTitledFile(folder, startedAt, title, source.Extension));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LogTitleMoveFailure(e);
+            if (OperatingSystem.IsWindows() && e is IOException && (e.HResult & 0xffff) is 32 or 33)
+                return TitleMove.Busy;
+        }
+        return TitleMove.Finished;
+    }
+
+    internal static void LogTitleMoveFailure(Exception e) =>
+        Log.Debug($"audio: automatic rename skipped ({e.GetType().Name})");
 
     /// Check open access, not just metadata. The decoder still validates the audio format.
     private static string? FindReadableAudioFile(string sessionFolder)
@@ -99,22 +148,26 @@ public static class AudioArchive
             var file = new FileInfo(Path.Combine(sessionFolder, name));
             if (Available(file, includeEmpty)) yield return file.FullName;
         }
-        if (UniqueNamedArchive(sessionFolder) is { } named && Available(named, includeEmpty))
-            yield return named.FullName;
+        var named = ReadNamedArchives(sessionFolder);
+        var titled = named.Where(file => ContinuationWavNumber(file.Name) == 0).Take(2).ToArray();
+        if (titled is [var single] && Available(single, includeEmpty)) yield return single.FullName;
+        foreach (var clip in named.Where(file => ContinuationWavNumber(file.Name) != 0)
+            .OrderBy(file => ContinuationWavNumber(file.Name)))
+        {
+            if (Available(clip, includeEmpty)) yield return clip.FullName;
+        }
     }
 
-    internal static FileInfo? UniqueNamedArchive(string folder)
+    private static FileInfo[] ReadNamedArchives(string folder)
     {
-        try
-        {
-            var found = new DirectoryInfo(folder).EnumerateFiles().Where(f => !IsFixedName(f.Name) && IsArchiveName(f.Name)).Take(2).ToArray();
-            return found.Length == 1 ? found[0] : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        try { return new DirectoryInfo(folder).EnumerateFiles().Where(f => !IsFixedName(f.Name) && IsArchiveName(f.Name)).ToArray(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     internal static bool HasNamedArchive(string folder) => new DirectoryInfo(folder).EnumerateFiles()
         .Any(f => !IsFixedName(f.Name) && IsArchiveName(f.Name));
+
+    internal static bool HasRecordingArchive(string folder) => FindAudioFiles(folder).Any() || ReadNamedArchives(folder).Length != 0;
 
     private static bool Available(FileInfo file, bool includeEmpty)
     {

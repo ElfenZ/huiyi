@@ -2268,7 +2268,7 @@ public sealed class SessionDetailActivity : AppCompatActivity
         // As on the desktop: a finished meeting with a local recording can save a copy of it.
         var recording = sessionId == (Model.Store.LiveId ?? Model.LiveSessionId)
             ? null
-            : AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
+            : AudioArchive.Identify(Model.Store.SessionFolder(sessionId));
         if (recording != null) menu.Menu.Add(1, 8, 7, L.T("另存录音…"));
         menu.MenuItemClick += (_, args) =>
         {
@@ -2296,15 +2296,16 @@ public sealed class SessionDetailActivity : AppCompatActivity
     }
 
     /// Saves a copy of the meeting's local recording wherever the user picks (system save picker).
-    private void SaveRecordingCopy(string source)
+    private void SaveRecordingCopy(AudioArchive.Identity recording)
     {
         if (recordingSave == null || recordingSave.Busy) return;
-        if (Model.Store.Snapshot(sessionId) is not { } session || !File.Exists(source))
+        if (Model.Store.Snapshot(sessionId) is not { } session
+            || !AudioArchive.Matches(recording, AudioArchive.Identify(Model.Store.SessionFolder(sessionId))))
         {
             ShowToast(L.T("本地录音已不存在。"));
             return;
         }
-        recordingSave.Save([source], session.StartedAt, LocalizedDisplayTitle(session), beforeDelete: false, _ => { });
+        recordingSave.Save([recording.Path], session.StartedAt, LocalizedDisplayTitle(session), beforeDelete: false, _ => { }, recording);
     }
 
     private async Task ExportAndShareAsync(ExportFormat format)

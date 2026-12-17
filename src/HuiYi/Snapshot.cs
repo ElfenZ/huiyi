@@ -412,6 +412,7 @@ public static partial class Snapshot
         }
 
         var bytes = File.ReadAllBytes(source);
+        var recording = AudioArchive.Identify(model.Store.SessionFolder(id))!;
         var saved = source + ".fixture";
         var destination = Path.Combine(folder, "export-verification.wav");
         var toasts = new List<string>();
@@ -438,7 +439,7 @@ public static partial class Snapshot
             Check(Entry(saveLabel) == null, "Left opening kept stale recording actions.");
             File.Move(saved, source);
 
-            await main.SaveRecording(id, source, picker =>
+            await main.SaveRecording(id, recording, picker =>
             {
                 picks++;
                 Check(picker.OverwritePrompt && picker.AddExtension && picker.DefaultExt == "wav"
@@ -449,7 +450,7 @@ public static partial class Snapshot
             Check(picks == 1 && !File.Exists(destination) && File.ReadAllBytes(source).SequenceEqual(bytes)
                 && toasts.Count == 1, "Cancelling the chooser changed files or showed a failure.");
 
-            await main.SaveRecording(id, source, picker =>
+            await main.SaveRecording(id, recording, picker =>
             {
                 picker.FileName = destination;
                 File.Move(source, saved);
@@ -458,7 +459,7 @@ public static partial class Snapshot
             Check(toasts.SequenceEqual([L.T(missing), L.T(missing)]) && !File.Exists(destination),
                 "Removing the archive during selection did not stop export.");
             File.Move(saved, source);
-            await main.SaveRecording(id, source, picker => { picker.FileName = destination; return true; });
+            await main.SaveRecording(id, recording, picker => { picker.FileName = destination; return true; });
             Check(File.ReadAllBytes(destination).SequenceEqual(bytes) && File.ReadAllBytes(source).SequenceEqual(bytes),
                 "Ordinary export did not preserve the WAV bytes.");
             File.WriteAllText(Path.Combine(folder, "recording-export-verification.txt"),

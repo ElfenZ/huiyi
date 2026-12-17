@@ -3,9 +3,83 @@ namespace HuiYi;
 public sealed partial class SessionStore
 {
     private readonly object audioSaveGate = new();
+    private readonly object recordingFileGate = new();
     private readonly HashSet<Task> audioSaves = [];
     private readonly HashSet<string> redoTracks = [];
     private bool discardingRedoTracks;
+
+    internal enum RecordingTitleStage { New, WaitingForArchive, Running, Retry }
+    internal sealed class RecordingTitleMove(string title)
+    {
+        internal string Title { get; } = title;
+        internal RecordingTitleStage Stage { get; set; }
+    }
+
+    /// The Windows details window runs the move between unloading and reopening its player.
+    /// Its dispatcher may queue the action; recording workers must not block waiting for it.
+    public Action<string, Action>? WithRecordingReleased { get; set; }
+
+    public void RetryRecordingTitle(string id) => QueueRecordingTitleMove(id, RecordingTitleStage.Retry);
+
+    private void QueueRecordingTitleMove(string id, RecordingTitleStage stage)
+    {
+        Session owner;
+        RecordingTitleMove change;
+        lock (gate)
+        {
+            if (Get(id) is not { UsesNotesTitle: true, PendingRecordingTitle: { } pending } session || pending.Stage != stage)
+                return;
+            owner = session;
+            change = pending;
+            change.Stage = RecordingTitleStage.Running;
+        }
+
+        bool Finish(AudioArchive.TitleMove result)
+        {
+            lock (gate)
+            {
+                if (owner.PendingRecordingTitle != change) return false;
+                if (result == AudioArchive.TitleMove.NoArchive && stage == RecordingTitleStage.New)
+                {
+                    change.Stage = RecordingTitleStage.WaitingForArchive;
+                    // SetHasAudio may already have arrived while this move was running.
+                    return owner.HasAudio;
+                }
+                if (result == AudioArchive.TitleMove.Busy && stage != RecordingTitleStage.Retry)
+                    change.Stage = RecordingTitleStage.Retry;
+                else
+                    owner.PendingRecordingTitle = null;
+                return false;
+            }
+        }
+
+        void Move()
+        {
+            bool published;
+            lock (recordingFileGate)
+            {
+                DateTime startedAt;
+                lock (gate)
+                {
+                    if (Get(id) != owner || owner.PendingRecordingTitle != change || !owner.UsesNotesTitle) return;
+                    startedAt = owner.StartedAt;
+                }
+                published = Finish(AudioArchive.TryApplyTitle(Folder(id), startedAt, change.Title));
+            }
+            if (published) QueueRecordingTitleMove(id, RecordingTitleStage.WaitingForArchive);
+        }
+
+        try
+        {
+            if (WithRecordingReleased is { } coordinate) coordinate(id, Move);
+            else Move();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Finish(AudioArchive.TitleMove.Finished);
+            AudioArchive.LogTitleMoveFailure(e);
+        }
+    }
 
     internal Task TrackRecordingSave(Func<Task> save) => TrackRecordingSave(Task.Run(save));
 
@@ -64,8 +138,17 @@ public sealed partial class SessionStore
         DeleteRecordingTracks(paths);
     }
 
-    /// Stage the single archive outside the meeting folder, then publish only for a still-existing meeting.
-    public string? WriteRecordingArchive(string id, string?[] tracks, Func<string, string?[], string?> create)
+    /// Stage the archive outside the meeting folder, then publish only for a still-existing meeting.
+    public string? WriteRecordingArchive(string id, string?[] tracks, Func<string, string?[], string?> create) =>
+        WriteRecordingArchive(id, tracks, create, ArchivePublication.Primary);
+
+    /// Android normally replaces a lone fixed-name WAV. Preserve all recordings once a titled archive exists.
+    public string? WriteAndroidWavArchive(string id, string?[] tracks) =>
+        WriteRecordingArchive(id, tracks, MixPlaybackWav, ArchivePublication.AndroidWav);
+
+    private enum ArchivePublication { Primary, AndroidWav, FallbackWav }
+
+    private string? WriteRecordingArchive(string id, string?[] tracks, Func<string, string?[], string?> create, ArchivePublication publication)
     {
         var source = tracks.FirstOrDefault(p => p != null);
         if (source == null) return null;
@@ -76,11 +159,24 @@ public sealed partial class SessionStore
             var produced = create(staging, tracks);
             if (string.IsNullOrEmpty(produced) || !AudioArchive.IsFixedName(Path.GetFileName(produced)) ||
                 !File.Exists(produced) || new FileInfo(produced).Length <= 44) return null;
+            lock (recordingFileGate)
             lock (gate)
             {
-                if (!sessions.Any(s => s.Id == id) || !Directory.Exists(Folder(id))) return null;
-                var output = Path.Combine(Folder(id), Path.GetFileName(produced));
-                File.Move(produced, output, overwrite: false);
+                var folder = Folder(id);
+                if (!sessions.Any(s => s.Id == id) || !Directory.Exists(folder)) return null;
+                var entries = Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var archives = entries.OfType<string>().Where(name => AudioArchive.IsArchiveName(name)
+                    && File.Exists(Path.Combine(folder, name))).ToArray();
+                if (publication == ArchivePublication.Primary && archives.Length != 0) return null;
+                var overwrite = publication == ArchivePublication.AndroidWav && archives is [var previous]
+                    && string.Equals(previous, "audio.wav", StringComparison.OrdinalIgnoreCase);
+                var name = Path.GetFileName(produced);
+                if (publication != ArchivePublication.Primary && !overwrite)
+                {
+                    for (var n = 2; entries.Contains(name); n++) name = AudioArchive.ContinuationWavName(n);
+                }
+                var output = Path.Combine(folder, name);
+                File.Move(produced, output, overwrite);
                 return output;
             }
         }
@@ -123,9 +219,12 @@ public sealed partial class SessionStore
         .Select(file => new AudioArchive.Identity(file.FullName, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc))
         .OrderBy(file => file.Path, StringComparer.Ordinal).ToArray();
 
-    internal string? KeepFallbackRecording(string id, string?[] tracks) => WriteRecordingArchive(id, tracks, (dir, inputs) =>
+    internal string? KeepFallbackRecording(string id, string?[] tracks) =>
+        WriteRecordingArchive(id, tracks, MixPlaybackWav, ArchivePublication.FallbackWav);
+
+    private static string? MixPlaybackWav(string folder, string?[] tracks)
     {
-        var wav = Path.Combine(dir, "audio.wav");
-        return AudioArchive.MixWavsToMonoPcm16(inputs, wav) ? wav : null;
-    });
+        var wav = Path.Combine(folder, "audio.wav");
+        return AudioArchive.MixWavsToMonoPcm16(tracks, wav) ? wav : null;
+    }
 }

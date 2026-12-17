@@ -502,9 +502,10 @@ public sealed class MeetingController
 
     // MARK: The recording for the after-meeting check
 
-    private void SaveRecordingArchive(string id, Func<string, string?[], string?> archive, string?[] audio)
+    internal void SaveRecordingArchive(string id, Func<string, string?[], string?> archive, string?[] audio)
     {
         if (store.Get(id) == null) return;
+        var continuing = AudioArchive.HasRecordingArchive(store.SessionFolder(id));
         string? saved = null;
         try { saved = archive(id, audio); }
         catch (Exception e) { Log.Debug($"audio: archive failed ({e.GetType().Name})"); }
@@ -513,7 +514,8 @@ public sealed class MeetingController
             Log.Debug("audio: normal archive unavailable; trying the playback WAV");
             try { saved = store.KeepFallbackRecording(id, audio); }
             catch (Exception e) { Log.Debug($"audio: archive WAV fallback failed ({e.GetType().Name})"); }
-            if (store.Get(id) != null)
+            // A resumed desktop meeting keeps the earlier recording and deliberately publishes a WAV.
+            if ((!continuing || saved == null) && store.Get(id) != null)
                 Error?.Invoke(HuiYi.Localization.L.T(saved != null ? "录音归档失败，已保留 WAV 回放" : "录音归档失败，未能保存回放"));
         }
         if (!string.IsNullOrEmpty(saved))

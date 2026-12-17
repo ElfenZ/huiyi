@@ -253,6 +253,48 @@ public sealed class RecordingLifecycleTests(ITestOutputHelper output)
         return data;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SavingContinuationKeepsTitledArchiveAndDoesNotReportAnArchiveFailure(bool android)
+    {
+        using var fixture = new Fixture();
+        var store = fixture.Store;
+        var meeting = store.Begin();
+        store.Mutate(meeting.Id, s => s.Lines.Add(new() { Src = "Original" }));
+        store.End();
+        var folder = store.SessionFolder(meeting.Id);
+        var originalTrack = Path.Combine(folder, android ? "audio.wav" : "audio.m4a");
+        var originalBytes = Enumerable.Repeat((byte)17, 100).ToArray();
+        File.WriteAllBytes(originalTrack, originalBytes);
+        Assert.True(store.TrySetGeneratedNotes(store.Snapshot(meeting.Id)!, new() { Title = "Meeting notes", Summary = "Summary" }));
+        var titled = Assert.Single(AudioArchive.FindAudioFiles(folder));
+        Assert.NotEqual(originalTrack, titled);
+
+        store.Resume(meeting.Id);
+        store.End();
+        var track = Path.Combine(fixture.Root, "continuation.wav");
+        using (var writer = new Pcm16WavWriter(track)) writer.Write(new float[160]);
+        var trackBytes = File.ReadAllBytes(track);
+        var errors = new List<string>();
+        fixture.Meeting.Error += errors.Add;
+        fixture.Meeting.SaveRecordingArchive(meeting.Id, android ? store.WriteAndroidWavArchive : ArchiveM4a, [track]);
+
+        Assert.Empty(errors);
+        Assert.True(meeting.HasAudio);
+        Assert.Equal(originalBytes, File.ReadAllBytes(titled));
+        Assert.Equal(trackBytes, File.ReadAllBytes(Path.Combine(folder, "audio.wav")));
+        Assert.Equal(trackBytes, File.ReadAllBytes(track));
+        Assert.Equal(2, AudioArchive.FindAudioFiles(folder).Count());
+
+        string? ArchiveM4a(string id, string?[] tracks) => store.WriteRecordingArchive(id, tracks, (stage, _) =>
+        {
+            var output = Path.Combine(stage, "audio.m4a");
+            File.WriteAllBytes(output, new byte[100]);
+            return output;
+        });
+    }
+
     private sealed class Fixture : IDisposable
     {
         public string Root { get; } = Directory.CreateTempSubdirectory("huiyi-recording-test-").FullName;

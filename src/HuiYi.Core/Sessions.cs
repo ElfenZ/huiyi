@@ -95,6 +95,8 @@ public sealed class Session
     /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
     public List<MeetingSnapshot>? Snapshots { get; set; }
     [JsonIgnore] internal SessionStore.TranscriptState? LocalTranscript { get; set; }
+    [JsonIgnore] internal SessionStore.RecordingTitleMove? PendingRecordingTitle { get; set; }
+    [JsonIgnore] internal bool UsesNotesTitle => !(Renamed ?? !Title.StartsWith("会议 ", StringComparison.Ordinal));
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
@@ -106,7 +108,7 @@ public sealed class Session
     public string DisplayTitleFor(string language)
     {
         // Older records use the default-title prefix when no explicit rename flag was saved.
-        if (Renamed ?? !Title.StartsWith("会议 ", StringComparison.Ordinal)) return Title;
+        if (!UsesNotesTitle) return Title;
         var name = Notes?.Title;
         if (language == "zh-CN")
         {
@@ -445,6 +447,7 @@ public sealed partial class SessionStore
     {
         Mutate(id, s => s.HasAudio = hasAudio);
         SaveNow(id);
+        if (hasAudio) QueueRecordingTitleMove(id, RecordingTitleStage.WaitingForArchive);
     }
 
     /// Saves personal scratchpad notes for a meeting (blank clears the field).
@@ -460,6 +463,7 @@ public sealed partial class SessionStore
 
     public void Rename(string id, string title) => MutateIfChanged(id, s =>
     {
+        s.PendingRecordingTitle = null;
         var next = title.Trim();
         if (s.Title == next && s.Renamed == true) return false;
         s.Title = next;

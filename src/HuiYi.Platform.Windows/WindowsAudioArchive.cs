@@ -330,6 +330,7 @@ public sealed class LocalAudioPlayer : IDisposable
 {
     private WaveOutEvent? output;
     private AudioFileReader? reader;
+    private FileStream? playbackLease;
     private string? loadedPath;
 
     public event Action? StateChanged;
@@ -348,6 +349,8 @@ public sealed class LocalAudioPlayer : IDisposable
         if (!File.Exists(path)) return false;
         try
         {
+            // Keep the name stable while the recording is loaded, regardless of decoder sharing flags.
+            playbackLease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             reader = new AudioFileReader(path);
             output = new WaveOutEvent();
             output.PlaybackStopped += (_, _) => StateChanged?.Invoke();
@@ -410,6 +413,8 @@ public sealed class LocalAudioPlayer : IDisposable
         try { output?.Stop(); } catch { }
         try { output?.Dispose(); } catch { }
         try { reader?.Dispose(); } catch { }
+        playbackLease?.Dispose();
+        playbackLease = null;
         output = null;
         reader = null;
     }

@@ -200,13 +200,18 @@ public sealed partial class SessionStore
         lock (gate)
         {
             if (Get(expected.Id) is not { } s || !CurrentNotesInput(s, expected)) return false;
+            var firstTitle = s.UsesNotesTitle && string.IsNullOrWhiteSpace(s.Notes?.Title)
+                && !string.IsNullOrWhiteSpace(notes.Title) ? notes.Title : null;
             s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits);
+            // Live notes can publish a title before the recording is finalized.
+            if (firstTitle != null) s.PendingRecordingTitle ??= new(firstTitle);
             todoChanged = s.IncludeInTodoCenter == true;
             if (!notes.IsEmpty && s.LocalTranscript is { } revision)
                 s.LocalTranscript = revision with { NotesStale = false, NotesNames = null };
             dirty.Add(s.Id);
         }
         ScheduleSave();
+        QueueRecordingTitleMove(expected.Id, RecordingTitleStage.New);
         if (todoChanged) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return true;

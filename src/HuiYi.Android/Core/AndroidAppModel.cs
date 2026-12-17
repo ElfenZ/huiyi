@@ -320,11 +320,7 @@ public sealed class AndroidAppModel
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
-            meeting.ArchiveAudio = (id, paths) =>
-            {
-                var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
-                return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
-            };
+            meeting.ArchiveAudio = Store.WriteAndroidWavArchive;
             meeting.CheckLine = CheckLine;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
                 L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",

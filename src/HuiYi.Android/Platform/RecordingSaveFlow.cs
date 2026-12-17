@@ -26,13 +26,15 @@ internal sealed class RecordingSaveFlow
     private Run? run;
 
     /// One save in progress: the recordings still to go, the names offered for them, and who to tell.
-    private sealed class Run(IReadOnlyList<string> sources, DateTime startedAt, string title, bool beforeDelete, Action<bool> done)
+    private sealed class Run(IReadOnlyList<string> sources, DateTime startedAt, string title, bool beforeDelete,
+        Action<bool> done, AudioArchive.Identity? recording)
     {
         public IReadOnlyList<string> Sources { get; } = sources;
         public DateTime StartedAt { get; } = startedAt;
         public string Title { get; } = title;
         public bool BeforeDelete { get; } = beforeDelete;
         public Action<bool> Done { get; } = done;
+        public AudioArchive.Identity? Recording { get; } = recording;
         public int Next { get; set; }
     }
 
@@ -50,10 +52,11 @@ internal sealed class RecordingSaveFlow
     /// Saves each of `sources` in turn; `done(true)` once all are copied, `done(false)` when the user
     /// cancels a picker or a copy fails (copies already finished stay where the user put them).
     /// `beforeDelete` words the failure message for the delete flow: nothing was deleted.
-    public void Save(IReadOnlyList<string> sources, DateTime startedAt, string title, bool beforeDelete, Action<bool> done)
+    public void Save(IReadOnlyList<string> sources, DateTime startedAt, string title, bool beforeDelete,
+        Action<bool> done, AudioArchive.Identity? recording = null)
     {
         if (run != null || sources.Count == 0) return;
-        run = new Run(sources, startedAt, title, beforeDelete, done);
+        run = new Run(sources, startedAt, title, beforeDelete, done, recording);
         LaunchNext();
     }
 
@@ -153,8 +156,11 @@ internal sealed class RecordingSaveFlow
         }
 
         var source = current.Sources[current.Next];
+        var folder = Path.GetDirectoryName(source)!;
+        bool SourceIsAvailable() => current.Recording is { } recording
+            ? AudioArchive.Matches(recording, AudioArchive.Identify(folder)) : File.Exists(source);
         var resolver = activity.ContentResolver!;
-        if (!File.Exists(source))
+        if (!SourceIsAvailable())
         {
             DeleteQuietly(resolver, target);
             Toast.MakeText(activity, L.T("本地录音已不存在。"), ToastLength.Short)?.Show();
@@ -166,7 +172,7 @@ internal sealed class RecordingSaveFlow
         Exception? failure = null;
         try
         {
-            await Task.Run(() => Copy(resolver, source, target));
+            await Task.Run(() => Copy(resolver, source, target, current.Recording));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Java.Lang.Exception
                                        or ArgumentException or NotSupportedException or InvalidOperationException)
@@ -181,7 +187,8 @@ internal sealed class RecordingSaveFlow
             DeleteQuietly(resolver, target);
             if (!activity.IsFinishing && !activity.IsDestroyed)
             {
-                if (!File.Exists(source)) Toast.MakeText(activity, L.T("本地录音已不存在。"), ToastLength.Short)?.Show();
+                if (failure is FileNotFoundException || !SourceIsAvailable())
+                    Toast.MakeText(activity, L.T("本地录音已不存在。"), ToastLength.Short)?.Show();
                 else ShowError(activity, current.BeforeDelete
                     ? L.T("未删除会议或本地录音。请检查保存位置是否可写，以及磁盘空间是否充足。")
                     : L.T("请检查保存位置是否可写，以及磁盘空间是否充足。"));
@@ -200,9 +207,10 @@ internal sealed class RecordingSaveFlow
     }
 
     /// Streams the recording into the picked document ("wt" replaces whatever the provider had there).
-    private static void Copy(ContentResolver resolver, string source, Uri target)
+    private static void Copy(ContentResolver resolver, string source, Uri target, AudioArchive.Identity? recording)
     {
-        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        using var input = recording == null ? new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16)
+            : AudioArchive.OpenMatching(Path.GetDirectoryName(source)!, recording) ?? throw new FileNotFoundException();
         using var output = resolver.OpenOutputStream(target, "wt")
             ?? throw new IOException("The picked document cannot be written.");
         input.CopyTo(output, 1 << 16);

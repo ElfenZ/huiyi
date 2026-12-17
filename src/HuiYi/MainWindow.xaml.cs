@@ -71,7 +71,36 @@ public partial class MainWindow : Window
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
         audioTimer.Tick += (_, _) => RefreshAudioBar();
         audioPlayer.StateChanged += () => Dispatcher.BeginInvoke(RefreshAudioBar);
-        Closed += (_, _) => { searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose(); };
+        bool detailClosed = false;
+        void WithRecordingReleased(string id, Action move)
+        {
+            void RenameRecording()
+            {
+                if (detailClosed || selected != id) { move(); return; }
+                var position = audioPlayer.PositionSeconds;
+                var playing = audioPlayer.IsPlaying;
+                audioTimer.Stop();
+                audioPlayer.Unload();
+                try { move(); }
+                finally
+                {
+                    ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
+                    audioPlayer.Seek(position);
+                    if (playing) audioPlayer.Play();
+                    RefreshAudioBar();
+                }
+            }
+            if (Dispatcher.CheckAccess()) RenameRecording();
+            else Dispatcher.BeginInvoke((Action)RenameRecording);
+        }
+        model.Store.WithRecordingReleased = WithRecordingReleased;
+        Closed += (_, _) =>
+        {
+            detailClosed = true;
+            if (model.Store.WithRecordingReleased == WithRecordingReleased) model.Store.WithRecordingReleased = null;
+            searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose();
+            if (selected is { } id) model.Store.RetryRecordingTitle(id);
+        };
         StateChanged += (_, _) => { if (WindowState != WindowState.Minimized && listPending) RefreshList(); };
         UiText.Set(this, "Title", () => L.F("{0} · 会议记录", L.T("会译")));
         Icon = Icons.Mark(64, false);
@@ -92,7 +121,7 @@ public partial class MainWindow : Window
         void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
         void AfterDelete()
         {
-            if (selected != null && model.Store.Get(selected) == null) selected = null;
+            if (selected != null && model.Store.Get(selected) == null) LeaveRecordingDetail();
             RefreshList();
         }
         model.MeetingsDeleting += BeforeDelete;
@@ -201,7 +230,7 @@ public partial class MainWindow : Window
         }
         if (row == null)
         {
-            selected = null;
+            LeaveRecordingDetail();
             lines.Clear();
             refreshingList = false;
             searchRevision++;
@@ -241,7 +270,11 @@ public partial class MainWindow : Window
         var s = model.Store.Get(id);
         if (s == null) { Detail.Visibility = Visibility.Collapsed; return; }
         var switched = selected != id;
-        if (switched) LibraryError.Visibility = Visibility.Collapsed;
+        if (switched)
+        {
+            LeaveRecordingDetail();
+            LibraryError.Visibility = Visibility.Collapsed;
+        }
         selected = id;
         RefreshTranscriptActions(s);
         Detail.Visibility = Visibility.Visible;
@@ -1124,7 +1157,7 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        if (AudioArchive.FindAudioFile(model.Store.SessionFolder(id)) is { } recording)
+        if (AudioArchive.Identify(model.Store.SessionFolder(id)) is { } recording)
         {
             AddRecordingAction("打开录音文件", (_, _) => LaunchRecording(id, reveal: false));
             AddRecordingAction("在文件夹中显示", (_, _) => LaunchRecording(id, reveal: true));
@@ -1496,6 +1529,15 @@ public partial class MainWindow : Window
             UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
             UserNotesSavedHint.Text = L.T("✓ 已保存");
         }) { Owner = this }.ShowDialog();
+    }
+
+    private void LeaveRecordingDetail()
+    {
+        if (selected is not { } previous) return;
+        // Clear selection so the rename coordinator does not reopen the old recording.
+        selected = null;
+        ApplyAudioPath(null);
+        model.Store.RetryRecordingTitle(previous);
     }
 
     private void RenderAudioSection(Session session)
