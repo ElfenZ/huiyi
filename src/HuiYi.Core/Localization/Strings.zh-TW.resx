@@ -6308,4 +6308,40 @@
   <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
     <value>已等候 Soniox 轉錄 3 小時，仍未取得結果。遠端工作和檔案已刪除。</value>
   </data>
+  <data name="并入其他发言人…" xml:space="preserve">
+    <value>併入其他發言人…</value>
+  </data>
+  <data name="并入其他发言人" xml:space="preserve">
+    <value>併入其他發言人</value>
+  </data>
+  <data name="将「{0}」并入" xml:space="preserve">
+    <value>將「{0}」併入</value>
+  </data>
+  <data name="{0} 行 · {1}" xml:space="preserve">
+    <value>{0} 行 · {1}</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。会议进行中不可撤销。" xml:space="preserve">
+    <value>將移動該發言人的全部逐字稿。會議進行中無法復原。</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。" xml:space="preserve">
+    <value>將移動該發言人的全部逐字稿。可在發言人選單復原一次；後續變更可能使復原失效。</value>
+  </data>
+  <data name="发言人已变化，请重新选择。" xml:space="preserve">
+    <value>發言人已變更，請重新選擇。</value>
+  </data>
+  <data name="已合并发言人" xml:space="preserve">
+    <value>已合併發言人</value>
+  </data>
+  <data name="撤销合并发言人" xml:space="preserve">
+    <value>復原發言人合併</value>
+  </data>
+  <data name="合并之后有其他改动，无法撤销。" xml:space="preserve">
+    <value>合併後有其他變更，無法復原。</value>
+  </data>
+  <data name="已撤销合并发言人" xml:space="preserve">
+    <value>已復原發言人合併</value>
+  </data>
+  <data name="点击修改、重命名或合并发言人" xml:space="preserve">
+    <value>點擊修改、重新命名或合併發言人</value>
+  </data>
 </root>

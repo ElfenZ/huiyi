@@ -6308,4 +6308,40 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
     <value>Soniox の文字起こし結果を 3 時間以内に取得できませんでした。クラウド上のジョブとファイルは削除しました。</value>
   </data>
+  <data name="并入其他发言人…" xml:space="preserve">
+    <value>別の発言者に統合…</value>
+  </data>
+  <data name="并入其他发言人" xml:space="preserve">
+    <value>別の発言者に統合</value>
+  </data>
+  <data name="将「{0}」并入" xml:space="preserve">
+    <value>「{0}」の統合先</value>
+  </data>
+  <data name="{0} 行 · {1}" xml:space="preserve">
+    <value>{0} 行 · {1}</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。会议进行中不可撤销。" xml:space="preserve">
+    <value>この発言者のすべての行を移します。会議中は元に戻せません。</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。" xml:space="preserve">
+    <value>この発言者のすべての行を移します。発言者メニューで一度だけ元に戻せます。その後の変更で元に戻せなくなる場合があります。</value>
+  </data>
+  <data name="发言人已变化，请重新选择。" xml:space="preserve">
+    <value>発言者が変わりました。選び直してください。</value>
+  </data>
+  <data name="已合并发言人" xml:space="preserve">
+    <value>発言者を統合しました</value>
+  </data>
+  <data name="撤销合并发言人" xml:space="preserve">
+    <value>発言者の統合を元に戻す</value>
+  </data>
+  <data name="合并之后有其他改动，无法撤销。" xml:space="preserve">
+    <value>統合後に別の変更があったため、元に戻せません。</value>
+  </data>
+  <data name="已撤销合并发言人" xml:space="preserve">
+    <value>発言者の統合を元に戻しました</value>
+  </data>
+  <data name="点击修改、重命名或合并发言人" xml:space="preserve">
+    <value>クリックして発言者を変更・改名・統合</value>
+  </data>
 </root>

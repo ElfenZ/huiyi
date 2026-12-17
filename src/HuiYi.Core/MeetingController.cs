@@ -1294,7 +1294,7 @@ public sealed class MeetingController
         LineChanged?.Invoke("");
     }
 
-    /// The user said two voices are one person (gave them the same name). In the meeting being
+    /// The user said two voices are one person. In the meeting being
     /// heard, what they say next goes to that one voice too.
     public void MergeVoices(string id, int from, int into)
     {
@@ -1306,7 +1306,7 @@ public sealed class MeetingController
         }
         store.Mutate(id, s => SpeakerLabels.MergeVoice(s, from, into));
         if (id == SessionId) EvaluateVoiceProfiles(id, key: null, reevaluate: true);
-        Log.Debug($"speakers: voice {from} merged into {into} (same name)");
+        Log.Debug($"speakers: voice {from} merged into {into}");
         LineChanged?.Invoke("");
     }
 

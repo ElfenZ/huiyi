@@ -757,6 +757,27 @@ public sealed partial class AppModel
         });
     }
 
+    public bool MergeVoice(string sessionId, int from, int into)
+    {
+        if (Meeting is { } live && live.SessionId == sessionId)
+        {
+            if (from == into || Store.Snapshot(sessionId) is not { } session ||
+                !session.Lines.Any(l => l.Speaker == "them" && l.Voice == from) ||
+                !session.Lines.Any(l => l.Speaker == "them" && l.Voice == into)) return false;
+            live.MergeVoices(sessionId, from, into);
+        }
+        else if (!Store.MergeArchivedVoices(sessionId, from, into)) return false;
+        NotesChanged?.Invoke();
+        return true;
+    }
+
+    public bool UndoVoiceMerge(string sessionId)
+    {
+        if (!Store.UndoVoiceMerge(sessionId)) return false;
+        NotesChanged?.Invoke();
+        return true;
+    }
+
     /// Reassigns a single transcript line to another speaker ("me", an existing voice, or a new named speaker).
     public bool ReassignLineSpeaker(string sessionId, string lineId, string speaker, int? voice, string? newSpeakerName = null)
     {
