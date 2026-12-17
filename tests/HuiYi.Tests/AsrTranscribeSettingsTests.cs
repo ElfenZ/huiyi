@@ -158,6 +158,71 @@ public class AsrTranscribeSettingsTests : IDisposable
         Assert.Equal("", loaded.WindowsAsrCredentials![AsrBackends.DashScope].Destination);
     }
 
+    [Fact]
+    public void LegacyDanglingTranscribeModelDoesNotOverrideAnExistingSceneChoice()
+    {
+        // The real user configuration: transcription is explicitly SenseVoice while the old
+        // single-scene field still names the removed local 1.7B. Reading it must ignore the
+        // dangling field, keep the scene choice, and never touch cloud settings.
+        File.WriteAllText(FilePath, """
+            {"asrModel":"sensevoice","asrTranscribeChoice":"local:sensevoice","asrTranscribeModel":"qwen3-asr-1.7b"}
+            """);
+        var settings = AppSettings.Load();
+        Assert.Equal("local:sensevoice", settings.TranscribeAsrChoice());
+        Assert.Equal(AsrModel.SenseVoice, settings.LocalTranscribeModel());
+        Assert.Equal("sensevoice", settings.AsrModel);
+        Assert.Equal("local:sensevoice", settings.RealtimeAsrChoice());
+        Assert.Equal(AsrBackends.Local, AsrBackends.Normalize(settings.AsrBackend));
+        Assert.False(AsrModelPolicy.IsRetiredLocalChoice(settings.TranscribeAsrChoice()));
+    }
+
+    [Fact]
+    public void OldLocal17BTranscribeModelStillParsesAndIsReportedAsUnavailableWithoutChangingCloudChoices()
+    {
+        File.WriteAllText(FilePath, """
+            {"asrModel":"sensevoice","asrTranscribeModel":"qwen3-asr-1.7b"}
+            """);
+        var settings = AppSettings.Load();
+        Assert.Equal(AsrModel.Qwen3Asr17B, settings.ExplicitTranscribeModel());
+        Assert.Equal("local:qwen3-asr-1.7b", settings.TranscribeAsrChoice());
+        Assert.Equal(AsrModel.Qwen3Asr17B, settings.LocalTranscribeModel());
+        Assert.Equal("local:sensevoice", settings.RealtimeAsrChoice());
+        Assert.Equal(RetiredModelHint.Download06B,
+            AsrModelPolicy.HintFor(settings.TranscribeAsrChoice(), AsrScene.Transcribe, installed17B: false, installed06B: false));
+        Assert.Equal(RetiredModelHint.UseInstalled06B,
+            AsrModelPolicy.HintFor(settings.TranscribeAsrChoice(), AsrScene.Transcribe, installed17B: false, installed06B: true));
+        // Migration pins the old transcription model as the explicit choice; it does not switch to cloud.
+        var migrated = File.ReadAllText(FilePath);
+        Assert.Contains("\"asrTranscribeChoice\":\"local:qwen3-asr-1.7b\"", migrated);
+        Assert.DoesNotContain("remote:", migrated);
+    }
+
+    [Fact]
+    public void OldLocal17BBaselineIsParsedButUnavailableForRealtime()
+    {
+        File.WriteAllText(FilePath, """{"asrModel":"qwen3-asr-1.7b"}""");
+        var settings = AppSettings.Load();
+        Assert.Equal(AsrModel.Qwen3Asr17B, AsrModels.Parse(settings.AsrModel));
+        Assert.Equal("local:qwen3-asr-1.7b", settings.RealtimeAsrChoice());
+        Assert.Equal(RetiredModelHint.Download06B,
+            AsrModelPolicy.HintFor(settings.RealtimeAsrChoice(), AsrScene.Realtime, installed17B: false, installed06B: false));
+        Assert.False(AsrModelPolicy.IsLocalReady(AsrModel.Qwen3Asr17B, AsrScene.Realtime, _ => true, _ => true));
+    }
+
+    [Fact]
+    public void CompanyRemoteModelsNamed17BAreNeverFilteredAsTheRetiredLocalModel()
+    {
+        // A company service configured with a model named Qwen3-ASR-1.7B is remote and never filtered.
+        var settings = new AppSettings { AsrRealtimeChoice = "remote:openai-compatible:custom", AsrTranscribeChoice = "remote:qwen-aligner",
+            OpenAiAsrModel = "Qwen3-ASR-1.7B", QwenAlignerAsrModel = "Qwen3-ASR-1.7B" };
+        Assert.Equal("remote:openai-compatible:custom", settings.RealtimeAsrChoice());
+        Assert.Equal("remote:qwen-aligner", settings.TranscribeAsrChoice());
+        Assert.False(AsrModelPolicy.IsRetiredLocalChoice(settings.RealtimeAsrChoice()));
+        Assert.False(AsrModelPolicy.IsRetiredLocalChoice(settings.TranscribeAsrChoice()));
+        Assert.Contains("remote:openai-compatible:custom", AsrModelPolicy.CandidateChoices(AsrScene.Realtime, _ => false, includeLegacy: true));
+        Assert.Contains("remote:qwen-aligner", AsrModelPolicy.CandidateChoices(AsrScene.Transcribe, _ => false, includeLegacy: true));
+    }
+
     private void WriteOld(string? backend, string? transcribe)
     {
         var values = new Dictionary<string, string> { ["asrModel"] = "whisper-small", ["asrLanguage"] = "ja" };

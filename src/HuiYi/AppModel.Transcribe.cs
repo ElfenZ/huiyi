@@ -36,10 +36,13 @@ public sealed partial class AppModel
 
     internal bool CanDeleteAsrModel(AsrModel model)
     {
+        // The retired local 1.7B is kept visible for deletion even if an old choice still names it;
+        // active use is already guarded below.
+        var selectedInScene = AsrModelPolicy.IsOffered(model) &&
+            (model == AppSettings.AsrChoiceLocalModel(RealtimeChoice) || model == AppSettings.AsrChoiceLocalModel(TranscribeChoice));
         lock (transcribeGate) return !reservedImportModels.ContainsKey(model) && !applyingWindowsAsr && loading is not { IsCompleted: false }
         && loadingRealtimeChoice == null && Volatile.Read(ref transcribing) == 0 && Meeting?.IsRedoing != true
-        && asrEngines?.HoldsModel(model) != true && model != AppSettings.AsrChoiceLocalModel(RealtimeChoice)
-        && model != AppSettings.AsrChoiceLocalModel(TranscribeChoice);
+        && asrEngines?.HoldsModel(model) != true && !selectedInScene;
     }
 
     internal sealed record MediaRecognitionRoute(AsrModel LocalModel, string? LocalLanguage, CloudAsrRoute? Cloud)
@@ -66,14 +69,8 @@ public sealed partial class AppModel
         var baseline = AsrModels.Parse(settings.AsrModel);
         if (choice == LegacyImportAsrChoice)
         {
-            var legacy = settings.RemoteAsr.Clone();
             var key = AIKey.Read(RemoteAsrSettings.KeyId);
-            var model = string.IsNullOrWhiteSpace(legacy.Model) ? legacy.Protocol : legacy.Model;
-            var remote = new CloudAsrRoute(LegacyImportAsrChoice, legacy.Language, model)
-            {
-                Legacy = legacy, ConfirmedKey = () => key, AutoFallback = legacy.FallbackToLocal,
-            };
-            return new(baseline, settings.AsrLanguage, remote);
+            return new(baseline, settings.AsrLanguage, DescribeLegacyImportAsr(settings.RemoteAsr.Clone()) with { ConfirmedKey = () => key });
         }
         choice = choice == null ? settings.TranscribeAsrChoice() : settings.ResolveAsrChoice(choice);
         var target = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
@@ -81,6 +78,12 @@ public sealed partial class AppModel
         return new(target, target == baseline ? settings.AsrLanguage : null,
             backend == null ? null : CaptureCloudAsrRoute(settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)));
     }
+
+    internal static CloudAsrRoute DescribeLegacyImportAsr(RemoteAsrSettings legacy) =>
+        new(LegacyImportAsrChoice, legacy.Language, string.IsNullOrWhiteSpace(legacy.Model) ? legacy.Protocol : legacy.Model)
+        {
+            Legacy = legacy, AutoFallback = legacy.FallbackToLocal,
+        };
 
     internal Func<float[], CancellationToken, Task<Recognized?>>? CaptureMeetingRefinement(string? effectiveRealtime,
         string? sessionId, string? project, Func<string, bool>? confirm,
@@ -136,7 +139,9 @@ public sealed partial class AppModel
         {
             StateChanged?.Invoke();
             if (!Models.IsVadReady || route.Cloud == null && !Models.IsAsrReady(route.LocalModel))
-                throw new InvalidOperationException(L.T("请先完成识别模型下载"));
+                throw new InvalidOperationException((route.Cloud == null
+                    ? RetiredAsrHintMessage(AppSettings.LocalAsrChoice(route.LocalModel), AsrScene.Transcribe) : null)
+                    ?? L.T("请先完成识别模型下载"));
             return await Task.Run(async () =>
             {
                 token.ThrowIfCancellationRequested();
@@ -232,7 +237,9 @@ public sealed partial class AppModel
         if (reusable is { } local && local.Model == target)
             return MeetingRedo.Run(slice, lines, prints.Embed,
                 samples => local.TryRecognize(samples, CancellationToken.None, vocabulary) ?? new("", ""), step);
-        if (!Models.IsAsrReady(target)) return MeetingRedo.Run(slice, lines, prints.Embed, recognize: null, step);
+        // Automatic cleanup is not a file-model selection. A saved 1.7B choice must not load it here.
+        if (!AsrModelPolicy.IsOffered(target) || !Models.IsAsrReady(target))
+            return MeetingRedo.Run(slice, lines, prints.Embed, recognize: null, step);
 
         Recognizer? owned = null;
         bool acquired = false, unavailable = false;

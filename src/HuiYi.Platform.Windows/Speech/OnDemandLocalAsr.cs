@@ -22,8 +22,7 @@ internal sealed class OnDemandLocalAsr(AsrModel model, string? language, Func<IS
             Recognizer.NormalizeLanguage(language), Recognizer.NormalizeLanguage(hint)));
 
     internal static AsrModel? FindAvailable(AsrModel preferred, Func<AsrModel, bool> ready) =>
-        AsrModels.All.Select(m => m.Model).Where(m => !AsrModels.IsQwen(m)).Prepend(preferred).Distinct()
-            .Where(ready).Select(m => (AsrModel?)m).FirstOrDefault();
+        AsrModelPolicy.FindFallback(preferred, ready);
 
     public SpeechCapabilities Capabilities => Recognizer.CapabilitiesFor(Model);
     public Recognized Recognize(float[] samples) => Recognize(samples, CancellationToken.None, null);

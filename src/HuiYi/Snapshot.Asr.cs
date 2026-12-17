@@ -59,9 +59,9 @@ public static partial class Snapshot
     }
 
     // Only the named model files enter the isolated workspace, never settings, recordings or keys.
-    internal static void CopyAsrSnapshotModels(string source)
+    internal static void CopyAsrSnapshotModels(string source, AsrModel model = AsrModel.SenseVoice)
     {
-        foreach (var item in ModelStore.FilesFor(AsrModel.SenseVoice))
+        foreach (var item in ModelStore.FilesFor(model))
         {
             var input = Path.Combine(source, item.RelativePath);
             var target = Path.Combine(Paths.Models, item.RelativePath);
@@ -69,6 +69,25 @@ public static partial class Snapshot
             File.Copy(input, target);
             File.Copy(input + ".ok", target + ".ok");
         }
+    }
+
+    private static void VerifySetupAfterQwenDownload(AppModel model, string folder, string source)
+    {
+        const AsrModel qwen = AsrModel.Qwen3Asr06B;
+        var local06 = AppSettings.LocalAsrChoice(qwen);
+        model.Settings.AsrRealtimeChoice = AppSettings.LocalAsrChoice(AsrModel.Qwen3Asr17B);
+        var setup = new SetupWindow(model, preview: true);
+        Prepare(setup);
+        bool HasQwenRow() => Elements<TextBlock>(setup.SetupLibraryHost).Any(label => label.Text == L.T(AsrModels.InfoOf(qwen).NameKey));
+        SyncCheck(!model.Models.IsReady(qwen) && HasQwenRow(), "Migration setup did not offer the recommended download");
+
+        // Stage verified weights in the snapshot workspace, then let the real picker save the new choice.
+        CopyAsrSnapshotModels(source, qwen);
+        setup.ShowStep(0);
+        Elements<AsrChoicePicker>(setup.SetupSceneHost).Single().SelectedValue = local06;
+        SyncCheck(model.RealtimeChoice == local06 && model.IsAsrChoiceReady(local06, AsrScene.Realtime) && HasQwenRow(),
+            "The ready 0.6B row disappeared when the old realtime choice was replaced");
+        Save(setup, folder, "setup-qwen-06b-ready");
     }
 
     /// The self-hosted Qwen3-ASR service in the settings: the address accepts its root, /v1 or the
@@ -82,7 +101,7 @@ public static partial class Snapshot
         model.Settings.QwenAlignerAsrLanguage = "auto";
         settings.PreviewAsrProvider(AsrBackends.QwenAligner);
         var form = library.ExpandedForm!;
-        SyncCheck(form != null && !model.IsAsrChoiceReady(choice), "an address-less self-hosted service was selectable");
+        SyncCheck(form != null && !model.IsAsrChoiceReady(choice, AsrScene.Realtime), "an address-less self-hosted service was selectable");
         form!.AddressEditor.Text = "http://127.0.0.1:19572";
         form.ModelEditor.Text = "Qwen3-ASR-1.7B";
         form.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -91,14 +110,14 @@ public static partial class Snapshot
         var (address, modelName, destination) = ReadAlignerRoute(model);
         SyncCheck(address == "http://127.0.0.1:19572" && modelName == "Qwen3-ASR-1.7B"
             && destination == "http://127.0.0.1:19572/v1/audio/transcriptions-with-timestamps"
-            && model.IsAsrChoiceReady(choice), "the self-hosted service did not save without a key or did not resolve its endpoint");
+            && model.IsAsrChoiceReady(choice, AsrScene.Realtime), "the self-hosted service did not save without a key or did not resolve its endpoint");
         SyncCheck(AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19572"
             && AppSettings.Load().QwenAlignerAsrModel == "Qwen3-ASR-1.7B", "the self-hosted service did not survive a reload");
         form.AddressEditor.Text = "http://127.0.0.1:19573/v1";
         form.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         WaitFor(() => AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19573/v1");
         SyncCheck(AppSettings.Load().QwenAlignerAsrBaseUrl == "http://127.0.0.1:19573/v1"
-            && model.IsAsrChoiceReady(choice), "a changed address was not saved");
+            && model.IsAsrChoiceReady(choice, AsrScene.Realtime), "a changed address was not saved");
         settings.UpdateLayout();
         library.ProviderHeader(AsrBackends.QwenAligner).BringIntoView();
         Save(settings, folder, "settings-qwen-aligner-configured", keepOpen: true);
@@ -108,7 +127,7 @@ public static partial class Snapshot
             + $"({destination} -> {changedDestination}). Saved without a key, survived a reload, and selectable in both pickers. "
             + "No request was sent to any service.");
         SyncCheck(model.TryDeleteAsrProvider(AsrBackends.QwenAligner, null), "could not delete the self-hosted service");
-        SyncCheck(!model.IsAsrChoiceReady(choice) && AppSettings.Load().QwenAlignerAsrBaseUrl == "",
+        SyncCheck(!model.IsAsrChoiceReady(choice, AsrScene.Realtime) && AppSettings.Load().QwenAlignerAsrBaseUrl == "",
             "deleting the self-hosted service left a dangling choice or address");
         model.Settings.QwenAlignerAsrBaseUrl = "";
         model.Settings.QwenAlignerAsrModel = QwenAlignerRecognizer.DefaultModel;
@@ -174,7 +193,7 @@ public static partial class Snapshot
         SaveDropDown(library.AddRemotePicker, folder, "settings-remote-add-dropdown", ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX);
         library.AddRemotePicker.SelectedValue = RemoteAsrPresets.Custom;
         var form = library.ExpandedForm!;
-        SyncCheck(form != null && !model.IsAsrChoiceReady(custom), "selecting an unconfigured provider made it selectable for recognition");
+        SyncCheck(form != null && !model.IsAsrChoiceReady(custom, AsrScene.Realtime), "selecting an unconfigured provider made it selectable for recognition");
         form!.AddressEditor.Text = "http://192.168.233.77:18081/v1";
         form.ModelEditor.Text = "Qwen3-ASR-1.7B";
         form.BringIntoView(new Rect(0, 0, form.ActualWidth, 230));
@@ -184,7 +203,7 @@ public static partial class Snapshot
         var route = AppModel.DescribeCloudAsrRoute(model.Settings, AsrBackends.OpenAi, RemoteAsrPresets.Custom);
         var keyId = model.Settings.WindowsOpenAiSlots![RemoteAsrPresets.Custom].Credential!.KeyId;
         SyncCheck(route.Model == "Qwen3-ASR-1.7B" && route.Address == "http://192.168.233.77:18081/v1" &&
-            AIKey.Read(keyId) != null && model.IsAsrChoiceReady(custom) &&
+            AIKey.Read(keyId) != null && model.IsAsrChoiceReady(custom, AsrScene.Realtime) &&
             library.AddRemotePicker.Items.OfType<ComboBoxItem>().All(i => !Equals(i.Tag, RemoteAsrPresets.Custom)),
             "custom route did not move from add candidates to configured routes");
         settings.PreviewAsrProvider(null);
@@ -192,7 +211,7 @@ public static partial class Snapshot
         Save(settings, folder, "settings-remote-configured", keepOpen: true);
         model.Settings.AsrRealtimeChoice = model.Settings.AsrTranscribeChoice = custom;
         SyncCheck(model.TryDeleteAsrProvider(AsrBackends.OpenAi, RemoteAsrPresets.Custom) &&
-            AIKey.Read(keyId) == null && !model.IsAsrChoiceReady(custom) && model.RealtimeChoice == local && model.TranscribeChoice == local &&
+            AIKey.Read(keyId) == null && !model.IsAsrChoiceReady(custom, AsrScene.Realtime) && model.RealtimeChoice == local && model.TranscribeChoice == local &&
             library.AddRemotePicker.Items.OfType<ComboBoxItem>().Any(i => Equals(i.Tag, RemoteAsrPresets.Custom)),
             "deleting custom ASR left a credential or dangling recognition choice");
         settings.Close();
@@ -259,7 +278,7 @@ public static partial class Snapshot
         var local = AppSettings.LocalAsrChoice(AsrModel.SenseVoice);
         var soniox = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
         var custom = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
-        SyncCheck(model.IsAsrChoiceReady(local), "SenseVoice model files are not ready");
+        SyncCheck(model.IsAsrChoiceReady(local, AsrScene.Realtime), "SenseVoice model files are not ready");
         VerifyRemoteLibraryConfiguration(model, folder, custom, local);
         await VerifyReadingScaleSliders(model, folder);
         SyncCheck(model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", SonioxRecognizer.DefaultModel), "isolated-snapshot-soniox"), "cannot seed Soniox");
@@ -338,7 +357,7 @@ public static partial class Snapshot
         var aligner = AppSettings.RemoteAsrChoice(AsrBackends.QwenAligner);
         foreach (var id in new[] { AsrBackends.Deepgram, AsrBackends.Mistral, AsrBackends.QwenAligner })
         {
-            SyncCheck(!model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(id)), "unsaved provider is selectable");
+            SyncCheck(!model.IsAsrChoiceReady(AppSettings.RemoteAsrChoice(id), AsrScene.Realtime), "unsaved provider is selectable");
             library.ProviderHeader(id).BringIntoView();
         }
         Save(settings, folder, "settings-new-providers", keepOpen: true);

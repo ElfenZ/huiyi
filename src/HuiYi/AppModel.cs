@@ -97,7 +97,7 @@ public sealed partial class AppModel
     public string? LiveSessionId => Meeting?.SessionId;
     internal object? ListeningRun => Meeting?.ListeningRun;
     public AsrModel ActiveAsrModel => AppSettings.AsrChoiceLocalModel(EffectiveRealtimeChoice) ?? AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice) && Models.IsVadReady;
+    public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice, AsrScene.Realtime) && Models.IsVadReady;
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -209,7 +209,9 @@ public sealed partial class AppModel
 
     private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
     {
-        choice ??= route == null ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel)) : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
+        choice ??= route == null
+            ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel))
+            : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
         var baseline = AsrModels.Parse(Settings.AsrModel);
         var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
         var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
@@ -219,6 +221,10 @@ public sealed partial class AppModel
         OnDemandLocalAsr? primaryLocal = null, fallback = null, echoLocal = null;
         if (route == null)
         {
+            // Realtime recognition never loads the retired local 1.7B, even when an old setting
+            // still names it as the preferred model.
+            if (!AsrModelPolicy.IsOffered(asrModel))
+                throw new InvalidOperationException(RetiredAsrHintMessage(AppSettings.LocalAsrChoice(asrModel), AsrScene.Realtime));
             rec = primaryLocal = DeferLocal(asrModel, asrLang);
         }
         else
@@ -323,7 +329,7 @@ public sealed partial class AppModel
     /// Switches the active ASR model (and/or Whisper hint); the new weights load on first use.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (AsrBusy) return false;
+        if (AsrBusy || !AsrModelPolicy.IsOffered(nextModel)) return false;
         Settings.AsrTranscribeChoice ??= Settings.OnboardingDone ? TranscribeChoice : AppSettings.LocalAsrChoice(nextModel);
         if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == null)
             Settings.AsrRealtimeChoice = AppSettings.LocalAsrChoice(nextModel);
@@ -398,7 +404,7 @@ public sealed partial class AppModel
         Func<string, bool>? confirmRefinement, bool? includeInTodoCenter, CancellationToken cancellation)
     {
         Log.Debug($"listen: start requested (model {choice ?? "default"}, {(resumeSessionId == null ? "new" : "resume")})");
-        if (choice != null && !IsAsrChoiceReady(choice))
+        if (choice != null && !IsAsrChoiceReady(choice, AsrScene.Realtime))
         {
             Log.Debug($"listen: start refused, model {choice} is not ready");
             Toast?.Invoke(StartBlockedMessage(choice));
@@ -533,7 +539,10 @@ public sealed partial class AppModel
     {
         if (Meeting?.IsRedoing == true) return L.T("正在后台校对上一场会议的发言人，校对完成后才能开始新会议。");
         if (applyingWindowsAsr || Volatile.Read(ref transcribing) != 0) return L.T("请等本机转录完成后再开始会议或同声传译。");
-        return IsAsrChoiceReady(choice ?? RealtimeChoice) && Models.IsVadReady
+        var selected = choice ?? RealtimeChoice;
+        if (RetiredAsrHintMessage(selected, AsrScene.Realtime) is { } retired)
+            return retired;
+        return IsAsrChoiceReady(selected, AsrScene.Realtime) && Models.IsVadReady
             ? L.T("识别引擎没能启动，请检查设置里的语音识别配置。")
             : L.T("请先完成识别模型下载");
     }

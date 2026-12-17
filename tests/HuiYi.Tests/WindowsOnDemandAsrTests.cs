@@ -13,7 +13,7 @@ public sealed class WindowsOnDemandAsrTests
         var clock = new Clock();
         var instances = new List<Decoder>();
         var meetingActive = true;
-        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr17B, null, () =>
+        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr06B, null, () =>
         {
             var decoder = new Decoder();
             instances.Add(decoder);
@@ -26,7 +26,7 @@ public sealed class WindowsOnDemandAsrTests
         });
 
         Assert.Equal(SpeechCapabilities.None, local.Capabilities);
-        Assert.True(local.Matches(AsrModel.Qwen3Asr17B, "auto"));
+        Assert.True(local.Matches(AsrModel.Qwen3Asr06B, "auto"));
         Assert.Empty(local.Recognize(new float[1600]).Text);
         Assert.Empty(instances);
         Assert.Equal("local", local.Recognize(Clip).Text);
@@ -58,7 +58,7 @@ public sealed class WindowsOnDemandAsrTests
     {
         var loads = 0;
         var notices = new List<bool>();
-        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr17B, null, () => { loads++; return new Decoder(); });
+        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr06B, null, () => { loads++; return new Decoder(); });
         using var cloud = new Cloud(automaticFallback ? local : null, notices.Add);
         using var echo = new WindowsEchoAsr(cloud, local: null);
 
@@ -79,7 +79,7 @@ public sealed class WindowsOnDemandAsrTests
     {
         var clock = new Clock();
         var attempts = 0;
-        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr17B, null,
+        using var local = new OnDemandLocalAsr(AsrModel.Qwen3Asr06B, null,
             () => ++attempts == 1 ? throw new IOException() : new Decoder(), clock);
         var notices = new List<bool>();
         using var cloud = new Cloud(local, notices.Add) { Fails = true };
@@ -96,7 +96,7 @@ public sealed class WindowsOnDemandAsrTests
     [Fact]
     public void EchoLoadsThePreferredLocalModelAndSharesItWithFailover()
     {
-        const AsrModel qwen = AsrModel.Qwen3Asr17B;
+        const AsrModel qwen = AsrModel.Qwen3Asr06B;
         Assert.Equal(qwen, OnDemandLocalAsr.FindAvailable(qwen, m => m is qwen or AsrModel.WhisperBase));
         var loads = 0;
         using var local = new OnDemandLocalAsr(qwen, null, () => { loads++; return new Decoder(); });
@@ -107,6 +107,32 @@ public sealed class WindowsOnDemandAsrTests
         cloud.Fails = true;
         Assert.Equal("local", cloud.Recognize(Clip).Text);
         Assert.Equal(1, loads);
+    }
+
+    [Theory]
+    // Non-preferred 0.6B wins whether or not the retired model is present.
+    [InlineData(true, false, AsrModel.SenseVoice, AsrModel.Qwen3Asr06B)]
+    [InlineData(true, true, AsrModel.SenseVoice, AsrModel.Qwen3Asr06B)]
+    [InlineData(false, true, AsrModel.SenseVoice, null)]
+    // Old preferred 1.7B is missing, 0.6B is ready: 0.6B is chosen.
+    [InlineData(true, false, AsrModel.Qwen3Asr17B, AsrModel.Qwen3Asr06B)]
+    // Old preferred 1.7B is installed, but the scene is realtime: never chosen; 0.6B used.
+    [InlineData(true, true, AsrModel.Qwen3Asr17B, AsrModel.Qwen3Asr06B)]
+    // Old preferred 1.7B installed and 0.6B missing in realtime: no fallback at all.
+    [InlineData(false, true, AsrModel.Qwen3Asr17B, null)]
+    // Preferred non-Qwen model stays first when ready.
+    [InlineData(true, true, AsrModel.WhisperBase, AsrModel.WhisperBase)]
+    public void FindAvailableNeverPicksTheRetired17BAndAlwaysSeesAReady06B(
+        bool ready06, bool ready17, AsrModel preferred, AsrModel? expected)
+    {
+        bool Ready(AsrModel m) => m switch
+        {
+            AsrModel.Qwen3Asr06B => ready06,
+            AsrModel.Qwen3Asr17B => ready17,
+            AsrModel.WhisperBase => preferred == AsrModel.WhisperBase,
+            _ => false,
+        };
+        Assert.Equal(expected, OnDemandLocalAsr.FindAvailable(preferred, Ready));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using HuiYi.Localization;
+using HuiYi.Speech;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
@@ -734,10 +735,13 @@ public partial class MainWindow : Window
         var todoPreference = model.Settings.IncludeNewMeetingsInTodoCenter;
         if (previousTodoPreference != todoPreference || model.IsListening)
             ListenTodos.IsChecked = previousTodoPreference = todoPreference;
-        if (model.IsListening || listenOverride != null && !model.IsAsrChoiceReady(listenOverride)) listenOverride = null;
-        ListenModelPicker.Refresh(model, listenOverride ?? model.RealtimeChoice,
+        if (model.IsListening || listenOverride != null && !model.IsAsrChoiceReady(listenOverride, AsrScene.Realtime)) listenOverride = null;
+        ListenModelPicker.Refresh(model, listenOverride ?? model.RealtimeChoice, AsrScene.Realtime,
             explicitChoice: listenOverride != null || model.Settings.AsrRealtimeChoice != null);
         listenModelHint.Visibility = ListenModelPicker.Choice == null ? Visibility.Visible : Visibility.Collapsed;
+        UiText.Set(listenModelHint, "Text", () => ListenModelPicker.Choice == null
+            ? model.RetiredAsrHintMessage(listenOverride ?? model.RealtimeChoice, AsrScene.Realtime) ?? L.T("到设置的模型库添加模型。")
+            : "");
         RefreshListenModelToolTip();
         var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(model.Store.Groups).ToArray();
         if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&

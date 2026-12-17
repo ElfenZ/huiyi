@@ -5668,6 +5668,12 @@ Tap a bubble to hear it again.</value>
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>Wait for the current recognition task to finish before changing this setting.</value></data>
   <data name="正在保存…" xml:space="preserve"><value>Saving…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>No local fallback model is ready.</value></data>
+  <data name="已停止提供，仅用于导入与重新转录" xml:space="preserve"><value>Retired. For file import and re-transcription only.</value></data>
+  <data name="{0} 已不再提供下载。" xml:space="preserve"><value>{0} is no longer available for download.</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>Local Qwen3-ASR 1.7B is missing or incomplete. Use the installed Qwen3-ASR 0.6B instead.</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>Local Qwen3-ASR 1.7B is missing or incomplete. Download Qwen3-ASR 0.6B from the model library and use that instead.</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>Live recognition no longer uses the local Qwen3-ASR 1.7B. Use the installed Qwen3-ASR 0.6B instead.</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>Live recognition no longer uses the local Qwen3-ASR 1.7B. Download Qwen3-ASR 0.6B from the model library and use that instead.</value></data>
   <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
     <value>Leave blank for detection, or enter a language code. Use multi for multilingual audio.</value>
   </data>

@@ -16,6 +16,7 @@ public sealed record AsrModelInfo(AsrModel Model, string Id, string NameKey, str
 
 public static class AsrModels
 {
+    /// Shared catalog, including models that must still resolve in old settings and on other platforms.
     public static readonly AsrModelInfo[] All =
     [
         new(AsrModel.SenseVoice, "sensevoice", "SenseVoice（默认）", "中/英/日/韩/粤首选 · 标点完整、极速实时 · 约 240 MB", 239_549_735, false),
@@ -221,8 +222,11 @@ public sealed partial class ModelStore
         Download(AsrModel.SenseVoice, progress, ct, preferChinaMirror);
 
     /// Downloads all required files for the chosen ASR model (including shared VAD & voiceprint models).
+    /// Windows refuses retired models before any request; their pinned files remain readable.
     public Task Download(AsrModel model, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool? preferChinaMirror = null) =>
-        DownloadFilesAsync(FilesFor(model), progress, ct, preferChinaMirror ?? PreferChinaMirror, AsrModels.IsQwen(model));
+        OperatingSystem.IsWindows() && !AsrModelPolicy.IsOffered(model)
+            ? Task.FromException(new InvalidOperationException(L.F("{0} 已不再提供下载。", L.T(AsrModels.InfoOf(model).NameKey))))
+            : DownloadFilesAsync(FilesFor(model), progress, ct, preferChinaMirror ?? PreferChinaMirror, AsrModels.IsQwen(model));
 
     private async Task DownloadFilesAsync(IReadOnlyList<ModelFile> files, IProgress<(long Done, long Total)>? progress, CancellationToken ct, bool mirror, bool allowQwenResume = false)
     {

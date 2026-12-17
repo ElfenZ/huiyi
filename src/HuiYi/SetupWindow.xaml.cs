@@ -115,12 +115,14 @@ public partial class SetupWindow : Window
     private void RenderModels()
     {
         var ready = TrialReady;
-        realtime.Refresh(model, model.RealtimeChoice);
+        realtime.Refresh(model, model.RealtimeChoice, AsrScene.Realtime);
         SetupSceneHost.Visibility = realtime.HasItems ? Visibility.Visible : Visibility.Collapsed;
         asrLibrary.Refresh();
         RenderTry(ready);
         NextBtn.IsEnabled = page != 0 || ready;
-        UiText.Set(DoneHint, "Text", () => page == 0 && !ready ? L.T("下载本机模型，或保存远程服务商后继续。") : "");
+        UiText.Set(DoneHint, "Text", () => page == 0 && !ready
+            ? model.RetiredAsrHintMessage(model.RealtimeChoice, AsrScene.Realtime) ?? L.T("下载本机模型，或保存远程服务商后继续。")
+            : "");
     }
 
     private async void Try_Click(object sender, RoutedEventArgs e)
@@ -131,7 +133,7 @@ public partial class SetupWindow : Window
     }
 
     private bool TrialReady => !asrLibrary.Busy && !model.AsrBusy && !asrLibrary.HasOtherDraft(model.RealtimeChoice)
-        && model.ModelsReady && model.IsAsrChoiceReady(model.RealtimeChoice);
+        && model.ModelsReady && model.IsAsrChoiceReady(model.RealtimeChoice, AsrScene.Realtime);
 
     private void RenderTry(bool ready)
     {

@@ -172,7 +172,7 @@ internal sealed partial class AsrModelLibrary : StackPanel
         }
         if (!setup) RefreshRemoteSettings();
         if (fallbackHint != null)
-            fallbackHint.Visibility = model.Settings.WindowsAsrFallback && !AsrModels.All.Any(m => model.Models.IsAsrReady(m.Model))
+            fallbackHint.Visibility = model.Settings.WindowsAsrFallback && !model.HasLocalAsrFallback
                 ? Visibility.Visible : Visibility.Collapsed;
         RenderLocal();
     }
@@ -180,18 +180,26 @@ internal sealed partial class AsrModelLibrary : StackPanel
     private void RenderLocal()
     {
         local.Children.Clear();
-        foreach (var info in AsrModels.All.Where(m => !setup || m.Model == AsrModel.SenseVoice))
+        // A fresh setup offers SenseVoice. Keep the recommended 0.6B row through download
+        // and after it becomes ready, when the selected model is no longer the retired 1.7B.
+        IReadOnlyList<AsrModel> choices = !setup
+            ? AsrModelPolicy.LocalChoices(AsrScene.Transcribe, model.Models.IsAsrReady)
+            : AsrModelPolicy.IsRetiredLocalChoice(model.RealtimeChoice) || downloading == AsrModel.Qwen3Asr06B
+                || model.Models.IsReady(AsrModel.Qwen3Asr06B)
+                ? [AsrModel.SenseVoice, AsrModel.Qwen3Asr06B] : [AsrModel.SenseVoice];
+        foreach (var target in choices)
         {
-            var target = info.Model;
-            var deployed = model.Models.IsReady(target);
+            var info = AsrModels.InfoOf(target);
+            var deployed = !AsrModelPolicy.IsOffered(target) || model.Models.IsReady(target);
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             labels.Children.Add(Text(info.NameKey, DesktopType.Label, strong: true));
-            var description = Text(info.DescKey, DesktopType.Detail);
+            var descriptionKey = AsrModelPolicy.IsOffered(target) ? info.DescKey : "已停止提供，仅用于导入与重新转录";
+            var description = Text(descriptionKey, DesktopType.Detail);
             description.LineHeight = Math.Ceiling(DesktopType.Detail * 1.35);
             description.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             description.MaxHeight = description.LineHeight * 2;
             description.TextTrimming = TextTrimming.CharacterEllipsis;
-            UiText.Set(description, "ToolTip", () => L.T(info.DescKey));
+            UiText.Set(description, "ToolTip", () => L.T(descriptionKey));
             description.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             labels.Children.Add(description);
 
@@ -280,6 +288,7 @@ internal sealed partial class AsrModelLibrary : StackPanel
                 if (setup && !model.TrySetRealtimeChoice(AppSettings.LocalAsrChoice(target), initializeTranscription: true))
                     downloadError = "设置未保存，请重试";
                 else if (model.RealtimeChoice == AppSettings.LocalAsrChoice(target)) await model.EnsureEngines();
+                else model.RefreshCloudFallbackAfterDownload();
             }
         }
         catch (OperationCanceledException) { }

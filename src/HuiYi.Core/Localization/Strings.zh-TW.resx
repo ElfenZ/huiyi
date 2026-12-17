@@ -5668,6 +5668,12 @@
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>請等目前的辨識結束後再調整設定。</value></data>
   <data name="正在保存…" xml:space="preserve"><value>儲存中…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>尚無可用的本機後援模型。</value></data>
+  <data name="已停止提供，仅用于导入与重新转录" xml:space="preserve"><value>已停止提供，僅用於匯入與重新轉錄</value></data>
+  <data name="{0} 已不再提供下载。" xml:space="preserve"><value>{0} 已不再提供下載。</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>本機 Qwen3-ASR 1.7B 未安裝或檔案不完整，建議改用已安裝的 Qwen3-ASR 0.6B。</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>本機 Qwen3-ASR 1.7B 未安裝或檔案不完整，請在模型庫下載 Qwen3-ASR 0.6B 後使用。</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>即時辨識不再使用本機 Qwen3-ASR 1.7B，建議改用已安裝的 Qwen3-ASR 0.6B。</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>即時辨識不再使用本機 Qwen3-ASR 1.7B，請在模型庫下載 Qwen3-ASR 0.6B 後使用。</value></data>
   <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
     <value>留空自動偵測，或填語言代碼；多語模式填 multi。</value>
   </data>

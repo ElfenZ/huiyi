@@ -122,8 +122,7 @@ public partial class App : Application
                     else if (e.Args.Contains("--theme-acceptance")) Snapshot.VerifyDesktopTheme(Model, shots);
                     else
                     {
-                        if (Arg("--asr-model-source") is { } source) Snapshot.CopyAsrSnapshotModels(source);
-                        await Snapshot.Run(Model, shots, demo: e.Args.Contains("--demo"));
+                        await Snapshot.Run(Model, shots, demo: e.Args.Contains("--demo"), asrModelSource: Arg("--asr-model-source"));
                     }
                 }
                 catch (Exception ex)

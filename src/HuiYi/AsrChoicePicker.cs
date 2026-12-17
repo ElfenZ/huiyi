@@ -54,14 +54,11 @@ internal sealed class AsrChoicePicker : ComboBox
     }
 
     /// Refreshes the ready models; the old single-service configuration is only offered for file import.
-    internal void Refresh(AppModel model, string desired, bool explicitChoice = true, bool includeLegacy = false)
+    /// Realtime hides the retired local 1.7B even when installed; file scenes show it only when installed.
+    internal void Refresh(AppModel model, string desired, AsrScene scene, bool explicitChoice = true, bool includeLegacy = false)
     {
-        var next = AsrModels.All.Select(m => AppSettings.LocalAsrChoice(m.Model))
-            .Concat(AsrBackends.Remote.Where(id => id != AsrBackends.OpenAi).Select(id => AppSettings.RemoteAsrChoice(id)))
-            .Concat(RemoteAsrPresets.All.Where(preset => preset.Id != RemoteAsrPresets.DeepSeek)
-                .Select(preset => AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, preset.Id)))
-            .Concat(includeLegacy ? [AppModel.LegacyImportAsrChoice] : Array.Empty<string>())
-            .Where(model.IsAsrChoiceReady)
+        var next = AsrModelPolicy.CandidateChoices(scene, model.Models.IsAsrReady, includeLegacy)
+            .Where(choice => model.IsAsrChoiceReady(choice, scene))
             .Select(choice => new Option(choice, ModelNameOf(model, choice),
                 L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
             .ToArray();

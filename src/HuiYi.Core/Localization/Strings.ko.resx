@@ -5668,6 +5668,12 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="请等当前识别结束后再改设置。" xml:space="preserve"><value>현재 인식 작업이 끝난 후 설정을 변경해 주세요.</value></data>
   <data name="正在保存…" xml:space="preserve"><value>저장 중…</value></data>
   <data name="尚无可用的本机回退模型。" xml:space="preserve"><value>사용할 수 있는 로컬 대체 모델이 없습니다.</value></data>
+  <data name="已停止提供，仅用于导入与重新转录" xml:space="preserve"><value>제공이 종료되었습니다. 파일 가져오기와 다시 전사에만 사용할 수 있습니다.</value></data>
+  <data name="{0} 已不再提供下载。" xml:space="preserve"><value>{0}은(는) 더 이상 다운로드할 수 없습니다.</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>로컬 Qwen3-ASR 1.7B가 설치되지 않았거나 파일이 누락되었습니다. 설치된 Qwen3-ASR 0.6B를 사용하세요.</value></data>
+  <data name="本机 Qwen3-ASR 1.7B 未安装或文件不完整，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>로컬 Qwen3-ASR 1.7B가 설치되지 않았거나 파일이 누락되었습니다. 모델 라이브러리에서 Qwen3-ASR 0.6B를 다운로드해 사용하세요.</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，推荐改用已安装的 Qwen3-ASR 0.6B。" xml:space="preserve"><value>실시간 인식은 로컬 Qwen3-ASR 1.7B를 더 이상 사용하지 않습니다. 설치된 Qwen3-ASR 0.6B를 사용하세요.</value></data>
+  <data name="实时识别不再使用本机 Qwen3-ASR 1.7B，请在模型库下载 Qwen3-ASR 0.6B 后使用。" xml:space="preserve"><value>실시간 인식은 로컬 Qwen3-ASR 1.7B를 더 이상 사용하지 않습니다. 모델 라이브러리에서 Qwen3-ASR 0.6B를 다운로드해 사용하세요.</value></data>
   <data name="可留空自动检测，或填语言代码；多语言模式填 multi。" xml:space="preserve">
     <value>자동 감지는 비워 두세요. 언어 코드 또는 다국어 모드에는 multi를 입력하세요.</value>
   </data>

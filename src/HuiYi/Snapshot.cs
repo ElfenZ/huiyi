@@ -13,9 +13,18 @@ namespace HuiYi.App;
 /// checking the UI without taking over the desktop (and the capture-proof panels render too).
 public static partial class Snapshot
 {
-    public static async Task Run(AppModel model, string folder, bool demo)
+    public static async Task Run(AppModel model, string folder, bool demo, string? asrModelSource = null)
     {
         Directory.CreateDirectory(folder);
+        // A 0.6B-only fixture is staged at the end, so the normal missing-model snapshots stay intact.
+        string? qwenSetupSource = null;
+        if (asrModelSource != null)
+        {
+            var fixture = new ModelStore(asrModelSource);
+            if (demo && !fixture.IsReady(AsrModel.SenseVoice) && fixture.IsReady(AsrModel.Qwen3Asr06B))
+                qwenSetupSource = asrModelSource;
+            else CopyAsrSnapshotModels(asrModelSource);
+        }
         // With --demo, render only the glossary windows and the review flow, for a machine without the
         // audio, the local model or a desktop to drive the recording checks with.
         if (demo && Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_GLOSSARY_ONLY") == "1")
@@ -124,7 +133,7 @@ public static partial class Snapshot
                 SyncCheck(recorded.AudioReplayBar.Visibility == Visibility.Visible && recorded.AudioFileMissing.Visibility == Visibility.Collapsed,
                     "The meeting with audio did not show the playback bar or incorrectly showed the missing recording note.");
                 Save(recorded, folder, "record-audio-available");
-                if (model.IsAsrChoiceReady(model.TranscribeChoice))
+                if (model.IsAsrChoiceReady(model.TranscribeChoice, AsrScene.Transcribe))
                     await VerifyRecordingTranscript(model, main, latest.Id, folder);
                 else
                 {
@@ -157,7 +166,7 @@ public static partial class Snapshot
             VerifyMediaImportSetup(model, folder);
             // Without a ready model the commit path cannot reserve its weights: say so instead of guessing.
             var fixture = Path.Combine(folder, "import-fixture.wav");
-            if (model.IsAsrChoiceReady(model.ImportAsrChoice))
+            if (model.IsAsrChoiceReady(model.ImportAsrChoice, AsrScene.Transcribe))
             {
                 using (var wav = new HuiYi.Audio.Pcm16WavWriter(fixture)) wav.Write(new float[16000]);
                 await VerifyImportCommit(model, folder, fixture);
@@ -345,6 +354,7 @@ public static partial class Snapshot
             "That article was incredibly inspiring to me. It can happen precisely because I don't know why I'm here. From last year to this year, I personally underwent some kind of magical change.",
             true));
         Save(subs, folder, "subtitle-long");
+        if (qwenSetupSource != null) VerifySetupAfterQwenDownload(model, folder, qwenSetupSource);
         await Task.Delay(100);
     }
 
@@ -906,7 +916,7 @@ public static partial class Snapshot
             var remoteChoice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
             model.Settings.OpenAiAsrBaseUrl = "http://127.0.0.1:19571/v1";
             model.Settings.OpenAiAsrModel = "isolated-asr";
-            local.ModelPicker.Refresh(model, localChoice);
+            local.ModelPicker.Refresh(model, localChoice, AsrScene.Transcribe);
             local.ModelPicker.SelectedValue = remoteChoice;
             Check(local.ModelPicker.Choice == remoteChoice && local.ModelPicker.Choice != localChoice, "the model did not change with a draft open");
             var second = new Session { Lines = [new() { Id = "demo-retranscribed-again", T = 0.4, Src = "换模型后的第二份预览。" }] };

@@ -186,6 +186,19 @@ public sealed partial class AppModel
     private AsrModel? FindLocalAsrFallback(AsrModel preferred) =>
         OnDemandLocalAsr.FindAvailable(preferred, Models.IsAsrReady);
 
+    /// The fallback model a cloud route would use, from the same candidate rule as live fallback.
+    internal bool HasLocalAsrFallback => FindLocalAsrFallback(AsrModels.Parse(Settings.AsrModel)) != null;
+
+    internal void RefreshCloudFallbackAfterDownload()
+    {
+        if (asrEngines is { Route: not null } engines
+            && engines.EchoLocal?.Model != FindLocalAsrFallback(AsrModels.Parse(Settings.AsrModel)))
+        {
+            refreshRealtime = true;
+            RefreshRealtimeWhenIdle();
+        }
+    }
+
     private void LiveCloudFailed(bool hasFallback) => Ui(() => Toast?.Invoke(hasFallback
         ? L.T("云识别暂不可用，已改用本机识别这一句。")
         : L.T("云识别暂不可用，且没有可用的本机模型。请检查设置或网络。")));

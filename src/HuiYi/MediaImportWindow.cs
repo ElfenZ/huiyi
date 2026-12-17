@@ -120,7 +120,7 @@ public sealed class MediaImportWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height * 0.95;
 
         RefreshGroups();
-        ModelPicker.Refresh(model, model.ImportAsrChoice,
+        ModelPicker.Refresh(model, model.ImportAsrChoice, AsrScene.Transcribe,
             explicitChoice: model.Settings.AsrTranscribeChoice != null, includeLegacy: true);
         ModelPicker.Picked += _ => PreviewRoute();
         PreviewRoute();
@@ -460,9 +460,13 @@ public sealed class MediaImportWindow : Window
     private void PreviewRoute()
     {
         var choice = ModelPicker.Choice;
-        var route = AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
-            ? AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : null;
-        UiText.Set(routeHint, "Text", () => choice == null ? L.T(AsrChoicePicker.ModelLibraryHint) : RouteDescription(route));
+        var route = choice == AppModel.LegacyImportAsrChoice
+            ? AppModel.DescribeLegacyImportAsr(model.Settings.RemoteAsr)
+            : AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
+                ? AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : null;
+        UiText.Set(routeHint, "Text", () => choice == null
+            ? model.RetiredAsrHintMessage(model.ImportAsrChoice, AsrScene.Transcribe) ?? L.T(AsrChoicePicker.ModelLibraryHint)
+            : RouteDescription(route));
         UpdateSource();
     }
 
@@ -483,9 +487,9 @@ public sealed class MediaImportWindow : Window
         chosen = input;
         chosenRemote = remote;
         UpdateSource();
-        if (ModelPicker.Choice is not { } choice || !model.IsAsrChoiceReady(choice))
+        if (ModelPicker.Choice is not { } choice || !model.IsAsrChoiceReady(choice, AsrScene.Transcribe))
         {
-            ModelPicker.Refresh(model, model.ImportAsrChoice,
+            ModelPicker.Refresh(model, model.ImportAsrChoice, AsrScene.Transcribe,
                 explicitChoice: model.Settings.AsrTranscribeChoice != null, includeLegacy: true);
             PreviewRoute();
             ShowStatus(() => L.T("请选择一个已就绪的识别模型。"));

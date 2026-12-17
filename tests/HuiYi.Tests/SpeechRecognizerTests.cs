@@ -20,7 +20,7 @@ public sealed class SpeechRecognizerTests
 
     [Theory]
     [InlineData(AsrModel.Qwen3Asr06B)]
-    [InlineData(AsrModel.Qwen3Asr17B)]
+    [InlineData(AsrModel.Qwen3Asr17B)] // Installed 1.7B still uses this decoder for file work.
     public void QwenHasNeitherRepeatedDecodingNorWordTimestamps(AsrModel model)
     {
         var capabilities = Recognizer.CapabilitiesFor(model);

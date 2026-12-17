@@ -12,12 +12,13 @@ public sealed partial class AppModel
     public string RealtimeChoice => Settings.RealtimeAsrChoice();
     public string TranscribeChoice => Settings.TranscribeAsrChoice();
 
-    /// Offers the old single-service configuration only for imports, without changing either scene default.
-    internal const string LegacyImportAsrChoice = "remote:configured";
+    /// Offers the old single-service configuration only when the user picks it in the import list,
+    /// without changing either scene default or silently replacing an unavailable local model.
+    internal const string LegacyImportAsrChoice = AsrModelPolicy.LegacyImportChoice;
 
-    /// Selects the existing remote service when the default file model cannot run.
-    internal string ImportAsrChoice => !IsAsrChoiceReady(TranscribeChoice) && IsAsrChoiceReady(LegacyImportAsrChoice)
-        ? LegacyImportAsrChoice : TranscribeChoice;
+    /// Keeps the saved transcription choice, including a missing local retired model, so the
+    /// import window shows the missing-model hint instead of jumping to an old remote service.
+    internal string ImportAsrChoice => TranscribeChoice;
 
     public string EffectiveRealtimeChoice => loadedRealtimeChoice ?? RealtimeChoice;
 
@@ -39,13 +40,21 @@ public sealed partial class AppModel
     }
 
     /// Checks a selected model, including the old remote configuration exposed by the import picker.
-    public bool IsAsrChoiceReady(string choice)
+    /// File scenes admit an already-installed retired local 1.7B; realtime never does.
+    public bool IsAsrChoiceReady(string choice, AsrScene scene)
     {
-        if (choice == LegacyImportAsrChoice) return Settings.RemoteAsr.IsConfigured();
-        if (AppSettings.AsrChoiceLocalModel(choice) is { } local) return Models.IsReady(local);
+        if (choice == LegacyImportAsrChoice) return scene == AsrScene.Transcribe && Settings.RemoteAsr.IsConfigured();
+        if (AppSettings.AsrChoiceLocalModel(choice) is { } local)
+            return AsrModelPolicy.IsLocalReady(local, scene, Models.IsReady, Models.IsAsrReady);
         if (AppSettings.AsrChoiceRemoteBackend(choice) is not { } backend) return false;
         return IsAsrProviderReady(backend, AppSettings.AsrChoiceOpenAiPreset(choice));
     }
+
+    /// Explains why a saved retired local 1.7B choice is unavailable in `scene`, with the 0.6B
+    /// recommendation; null when the choice is usable or unrelated to the retired model.
+    public string? RetiredAsrHintMessage(string? choice, AsrScene scene) => AsrModelPolicy.IsRetiredLocalChoice(choice)
+        ? AsrModelPolicy.HintMessage(choice, scene, Models.IsAsrReady(AsrModel.Qwen3Asr17B), Models.IsReady(AsrModel.Qwen3Asr06B))
+        : null;
 
     internal bool IsAsrProviderReady(string backend, string? presetId = null)
     {
@@ -69,7 +78,7 @@ public sealed partial class AppModel
     public bool TrySetTranscribeChoice(string choice)
     {
         choice = Settings.ResolveAsrChoice(choice);
-        if (!IsAsrChoiceReady(choice)) return false;
+        if (!IsAsrChoiceReady(choice, AsrScene.Transcribe)) return false;
         var copy = Settings.CopyForAsrEdit();
         copy.AsrTranscribeChoice = choice;
         if (!copy.TrySave()) return false;
@@ -81,7 +90,7 @@ public sealed partial class AppModel
     public bool TrySetRealtimeChoice(string choice, bool initializeTranscription = false)
     {
         choice = Settings.ResolveAsrChoice(choice);
-        if (!IsAsrChoiceReady(choice)) return false;
+        if (!IsAsrChoiceReady(choice, AsrScene.Realtime)) return false;
         var copy = Settings.CopyForAsrEdit();
         copy.AsrTranscribeChoice ??= initializeTranscription ? choice : TranscribeChoice;
         copy.AsrRealtimeChoice = choice;
@@ -148,9 +157,9 @@ public sealed partial class AppModel
                 else
                 {
                     if (Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy)) return true;
-                    if (AsrBusy || !IsAsrChoiceReady(choice) || !Models.IsVadReady)
+                    if (AsrBusy || !IsAsrChoiceReady(choice, AsrScene.Realtime) || !Models.IsVadReady)
                     {
-                        Log.Debug($"asr: recognizer not loaded for {choice}: busy={AsrBusy} ({BusyReason()}), ready={IsAsrChoiceReady(choice)}, vad={Models.IsVadReady}");
+                        Log.Debug($"asr: recognizer not loaded for {choice}: busy={AsrBusy} ({BusyReason()}), ready={IsAsrChoiceReady(choice, AsrScene.Realtime)}, vad={Models.IsVadReady}");
                         return false;
                     }
                     refreshRealtime = false;

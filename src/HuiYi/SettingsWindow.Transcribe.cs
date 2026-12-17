@@ -78,24 +78,27 @@ public partial class SettingsWindow
 
     private void RenderModels()
     {
-        realtimeAsr.Refresh(model, model.RealtimeChoice, explicitChoice: model.Settings.AsrRealtimeChoice != null);
-        transcribeAsr.Refresh(model, model.TranscribeChoice, explicitChoice: model.Settings.AsrTranscribeChoice != null);
-        ShowHint(asrMissing, realtimeAsr.Choice == null || transcribeAsr.Choice == null
-            ? () => L.T("可在下方模型库下载本机模型或配置远程服务。") : null);
+        realtimeAsr.Refresh(model, model.RealtimeChoice, AsrScene.Realtime, explicitChoice: model.Settings.AsrRealtimeChoice != null);
+        transcribeAsr.Refresh(model, model.TranscribeChoice, AsrScene.Transcribe, explicitChoice: model.Settings.AsrTranscribeChoice != null);
+        bool ordinaryMissing = realtimeAsr.Choice == null && !AsrModelPolicy.IsRetiredLocalChoice(model.RealtimeChoice)
+            || transcribeAsr.Choice == null && !AsrModelPolicy.IsRetiredLocalChoice(model.TranscribeChoice);
+        ShowHint(asrMissing, ordinaryMissing ? () => L.T("可在下方模型库下载本机模型或配置远程服务。") : null);
         refinementPanel.Visibility = AppSettings.AsrChoiceRemoteBackend(model.TranscribeChoice) != null
             ? Visibility.Visible : Visibility.Collapsed;
-        RenderScene(realtimeAsrHint, model.RealtimeChoice, model.IsListening);
-        RenderScene(transcribeAsrHint, model.TranscribeChoice, false);
+        RenderScene(realtimeAsrHint, model.RealtimeChoice, AsrScene.Realtime, model.IsListening);
+        RenderScene(transcribeAsrHint, model.TranscribeChoice, AsrScene.Transcribe, false);
         AsrLangBox.IsEnabled = AsrThreadsBox.IsEnabled = !model.AsrBusy && !asrLibrary.Busy;
         asrLibrary.Refresh();
         RenderAsrAbout();
     }
 
-    private void RenderScene(TextBlock hint, string choice, bool afterMeeting)
+    private void RenderScene(TextBlock hint, string choice, AsrScene scene, bool afterMeeting)
     {
-        bool remote = AppSettings.AsrChoiceRemoteBackend(choice) != null && model.IsAsrChoiceReady(choice);
-        ShowHint(hint, remote || afterMeeting ? () => string.Join("\n", new[]
+        var retired = AsrModelPolicy.IsRetiredLocalChoice(choice) && !model.IsAsrChoiceReady(choice, scene);
+        var remote = AppSettings.AsrChoiceRemoteBackend(choice) != null && model.IsAsrChoiceReady(choice, scene);
+        ShowHint(hint, retired || remote || afterMeeting ? () => string.Join("\n", new[]
         {
+            retired ? model.RetiredAsrHintMessage(choice, scene) : null,
             remote ? L.F("音频会发送到 {0}；导入或重转每次发送前会确认。", AsrChoicePicker.NameOf(model, choice)) : null,
             afterMeeting ? L.T("结束当前会议后生效。") : null,
         }.OfType<string>()) : null);

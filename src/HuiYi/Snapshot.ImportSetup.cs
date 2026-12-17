@@ -10,10 +10,47 @@ namespace HuiYi.App;
 /// writes (its group, its 待办 choice and the two remembered switches).
 public static partial class Snapshot
 {
+    private static void VerifyRetiredImportChoice(AppModel model, string folder)
+    {
+        var settings = model.Settings;
+        var saved = (settings.AsrRealtimeChoice, settings.AsrTranscribeChoice, settings.RemoteAsr);
+        var retired = AppSettings.LocalAsrChoice(AsrModel.Qwen3Asr17B);
+        try
+        {
+            settings.AsrRealtimeChoice = settings.AsrTranscribeChoice = retired;
+            Save(new SetupWindow(model, preview: true), folder, "setup-retired-17b");
+            var sceneSettings = new SettingsWindow(model);
+            Save(sceneSettings, folder, "settings-asr-retired-17b", keepOpen: true);
+            SyncCheck(sceneSettings.RealtimeAsrPicker.Choice == null && sceneSettings.TranscribeAsrPicker.Choice == null,
+                "A missing retired model must not be selected by either scene picker");
+            sceneSettings.Close();
+            settings.RemoteAsr = new RemoteAsrSettings
+            {
+                Provider = RemoteAsrPresets.Custom, Protocol = RemoteAsrProtocols.OpenAi,
+                BaseUrl = "http://127.0.0.1:19571/v1", Model = "Qwen3-ASR-1.7B",
+            };
+            var legacy = AppModel.LegacyImportAsrChoice;
+            SyncCheck(model.IsAsrChoiceReady(legacy, AsrScene.Transcribe), "Expected a selectable legacy import service");
+            var window = new MediaImportWindow(model);
+            Prepare(window);
+            SyncCheck(model.ImportAsrChoice == retired && window.ModelPicker.Choice == null && window.ModelPicker.HasItems,
+                "A missing local transcription model must not preselect a ready legacy service");
+            window.ChooseFile(Path.Combine(Path.GetTempPath(), "huiyi-import-fixture.mp4"));
+            SyncCheck(!window.StartButton.IsEnabled, "Import must wait for an explicit ready model selection");
+            Save(window, folder, "media-import-retired-17b", keepOpen: true);
+            window.ModelPicker.SelectedValue = legacy;
+            SyncCheck(window.ModelPicker.Choice == legacy && window.StartButton.IsEnabled && settings.AsrTranscribeChoice == retired,
+                "The legacy service must remain an explicit, one-import choice");
+            window.Close();
+        }
+        finally { (settings.AsrRealtimeChoice, settings.AsrTranscribeChoice, settings.RemoteAsr) = saved; }
+    }
+
     /// The window as the user meets it: nothing chosen, a link and a file that can be replaced or
     /// removed, the hint for each glossary combination, and the two switches.
     internal static void VerifyMediaImportSetup(AppModel model, string folder)
     {
+        VerifyRetiredImportChoice(model, folder);
         var store = model.Store;
         var group = store.CreateGroup("导入演示");
         var emptyGroup = store.CreateGroup("导入演示空组");
@@ -130,7 +167,7 @@ public static partial class Snapshot
         var term = new GlossaryTerm { Text = "导入验收词", Misheard = ["导入验收次"] };
         model.Glossary.SaveIn(group.Id, term);
         var before = AppSettings.Load();
-        SyncCheck(model.IsAsrChoiceReady(model.ImportAsrChoice), "the import acceptance needs a ready transcription model");
+        SyncCheck(model.IsAsrChoiceReady(model.ImportAsrChoice, AsrScene.Transcribe), "the import acceptance needs a ready transcription model");
         try
         {
             // 待办 on, local audio off: off means no temporary WAV, so this run saves cleanly and closes.
