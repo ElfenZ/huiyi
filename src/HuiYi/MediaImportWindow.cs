@@ -453,9 +453,12 @@ public sealed class MediaImportWindow : Window
         return true;
     }
 
-    private static string RouteDescription(AppModel.CloudAsrRoute? cloud) => cloud != null
-        ? L.F("云识别：{0}。音频将发送到此服务。", cloud.Destination)
-        : L.T("在本机识别，不上传音频。");
+    private static string RouteDescription(AppModel.CloudAsrRoute? cloud) => cloud switch
+    {
+        { Backend: AsrBackends.Soniox } => SonioxFileUi.Route(),
+        not null => L.F("云识别：{0}。音频将发送到此服务。", cloud.Destination),
+        _ => L.T("在本机识别，不上传音频。"),
+    };
 
     private void PreviewRoute()
     {
@@ -509,7 +512,8 @@ public sealed class MediaImportWindow : Window
         UiText.Set(routeHint, "Text", () => RouteDescription(route.Cloud));
         if (route.Cloud is { } cloud)
         {
-            var message = L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
+            var message = route.IsSonioxFile ? SonioxFileUi.Confirm()
+                : L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
             if (!(confirmation?.Invoke(message) ?? Dialog.Confirm(this, L.T("发送音频进行云识别？"), message, L.T("发送并识别")))) return;
         }
 
@@ -529,8 +533,10 @@ public sealed class MediaImportWindow : Window
         var copyFailed = false;
         // A temporary WAV the archive is made from. If the folder cannot take one, transcribing still
         // goes ahead; the meeting just says lines cannot be replayed.
-        var tempWav = keep ? TempWavPath() : null;
-        if (keep && tempWav == null) audioFailed = true;
+        var audioWork = keep ? TempWavPath() : null;
+        var sonioxArchive = route.IsSonioxFile && recognize == null && audioWork != null ? Path.ChangeExtension(audioWork, ".archive") : null;
+        var tempWav = sonioxArchive == null ? audioWork : null;
+        if (keep && audioWork == null) audioFailed = true;
         string? directory = null;
         try
         {
@@ -546,26 +552,31 @@ public sealed class MediaImportWindow : Window
                 path = downloaded.Path;
                 title = downloaded.Title;
             }
-            UiText.Set(status, "Text", () => L.T("正在识别音轨…"));
-            status.Visibility = Visibility.Visible;
-            progress.IsIndeterminate = false;
+            ShowStatus(() => route.IsSonioxFile ? SonioxFileUi.Stage(new(SonioxFileStage.Preparing)) : L.T("正在识别音轨…"));
+            progress.IsIndeterminate = route.IsSonioxFile;
             var reporter = new Progress<double>(value => progress.Value = value);
             var stages = new Progress<MediaExtractionStage>(stage =>
             {
                 if (cancellation?.Token != token || saving) return;
-                progress.IsIndeterminate = stage == MediaExtractionStage.Extracting;
+                progress.IsIndeterminate = route.IsSonioxFile || stage == MediaExtractionStage.Extracting;
                 UiText.Set(status, "Text", () => L.T(stage switch
                 {
                     MediaExtractionStage.Downloading => "正在下载 ffmpeg…",
                     MediaExtractionStage.Extracting => "正在提取音轨…",
-                    _ => "正在识别音轨…",
+                    _ => route.IsSonioxFile ? "正在准备整份音轨…" : "正在识别音轨…",
                 }));
             });
             var extractor = new WindowsMediaAudioExtractor((bytes, ct) => Dispatcher.InvokeAsync(() =>
                 Dialog.Confirm(this, L.T(FfmpegTitle), FfmpegMessage(bytes), L.T(FfmpegApprove)),
-                System.Windows.Threading.DispatcherPriority.Normal, ct).Task, stages);
+                System.Windows.Threading.DispatcherPriority.Normal, ct).Task, stages, padForVad: !route.IsSonioxFile);
+            var fileStages = new Progress<SonioxFileProgress>(stage =>
+            {
+                if (cancellation?.Token != token || saving) return;
+                progress.IsIndeterminate = true;
+                ShowStatus(() => SonioxFileUi.Stage(stage));
+            });
             var session = await (recognize == null ? model.TranscribeMedia(route, path, reporter, token, tempWav, extractor: extractor,
-                    audioCopyFailed: () => copyFailed = true)
+                    audioCopyFailed: () => copyFailed = true, fileProgress: fileStages, sonioxArchiveFolder: sonioxArchive)
                 : recognize(route, path, reporter, token, tempWav));
             // The copy is optional: a fault there leaves no file and the meeting is still made.
             if (copyFailed)
@@ -585,10 +596,11 @@ public sealed class MediaImportWindow : Window
             progress.IsIndeterminate = true;
             var id = await Task.Run(() => model.Store.Import(session, group));
             ImportedId = id;
-            if (tempWav != null && !copyFailed)
+            if (audioWork != null && !copyFailed)
             {
                 UiText.Set(status, "Text", () => L.T("正在保存本地音频…"));
-                audioFailed = !File.Exists(tempWav) || !await SaveAudio(id, tempWav);
+                var audio = sonioxArchive == null ? tempWav : AudioArchive.FindAudioFile(sonioxArchive);
+                audioFailed = audio == null || !File.Exists(audio) || !await SaveAudio(id, audio, preEncoded: sonioxArchive != null);
             }
             var remembered = model.Settings.TryRememberImportChoices(choices);
             if (!remembered)
@@ -611,6 +623,11 @@ public sealed class MediaImportWindow : Window
             RefreshGroups();
             ShowStatus(() => L.T("分组已不存在，请重新选择分组后再次开始转录。"));
         }
+        catch (SonioxFileException error)
+        {
+            Log.Debug($"soniox async: import failed ({error.Failure}, status={error.Status})");
+            ShowStatus(() => SonioxFileUi.Failure(error));
+        }
         catch (ModelsNotReadyException) { ShowStatus(() => L.T("导入失败") + " · " + L.T("请先完成识别模型下载")); }
         catch (MediaImportException known)
         {
@@ -629,6 +646,7 @@ public sealed class MediaImportWindow : Window
             saving = false;
             // The temporary WAV only feeds the archive; it is never the meeting's own copy.
             if (tempWav != null) { try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            if (sonioxArchive != null) { try { Directory.Delete(sonioxArchive, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             if (directory != null) { try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             var retry = ImportedId == null;
             file.IsEnabled = link.IsEnabled = keepAudio.IsEnabled = includeInTodos.IsEnabled
@@ -657,12 +675,19 @@ public sealed class MediaImportWindow : Window
         }
     }
 
-    private async Task<bool> SaveAudio(string id, string wav)
+    private async Task<bool> SaveAudio(string id, string source, bool preEncoded)
     {
         try
         {
-            var folder = model.Store.SessionFolder(id);
-            var archived = await Task.Run(() => WindowsAudioArchive.CompressToLocalArchive(folder, [wav]));
+            Func<string, string?[], string?> create = WindowsAudioArchive.CompressToLocalArchive;
+            if (preEncoded)
+                create = (staging, _) =>
+                {
+                    var staged = Path.Combine(staging, Path.GetFileName(source));
+                    File.Move(source, staged);
+                    return staged;
+                };
+            var archived = await Task.Run(() => model.Store.WriteRecordingArchive(id, [source], create));
             if (archived != null)
             {
                 model.Store.SetHasAudio(id, true);

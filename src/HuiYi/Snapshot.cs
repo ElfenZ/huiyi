@@ -58,6 +58,7 @@ public static partial class Snapshot
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
         if (demo)
         {
+            await VerifySonioxFileViews(model, folder);
             await VerifyMeetingMergeUi(model, folder);
             await VerifyNotesStayWithMeeting(model, folder);
             VerifyMeetingMultiSelection(model, folder);

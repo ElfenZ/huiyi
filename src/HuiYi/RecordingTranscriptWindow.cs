@@ -133,8 +133,9 @@ internal sealed class RecordingTranscriptWindow : Window
         var choice = ModelPicker.Choice;
         if (AppSettings.AsrChoiceRemoteBackend(choice) is { } backend)
         {
-            var cloud = AppModel.DescribeCloudAsrRoute(model.Settings, backend);
-            UiText.Set(routeText, "Text", () => L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel));
+            var cloud = AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice));
+            UiText.Set(routeText, "Text", () => backend == AsrBackends.Soniox ? SonioxFileUi.Route()
+                : L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel));
         }
         else if (AppSettings.AsrChoiceLocalModel(choice) is { } local)
             UiText.Set(routeText, "Text", () => L.F("本机 · {0}。音频不会上传。", L.T(AsrModels.InfoOf(local).NameKey)));
@@ -143,9 +144,12 @@ internal sealed class RecordingTranscriptWindow : Window
     }
 
     private void DescribeRoute(AppModel.MediaRecognitionRoute use) => UiText.Set(routeText, "Text", () =>
-        use.Cloud is { } cloud
-            ? L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel)
-            : L.F("本机 · {0}。音频不会上传。", L.T(AsrModels.InfoOf(use.LocalModel).NameKey)));
+        use.Cloud switch
+        {
+            { Backend: AsrBackends.Soniox } => SonioxFileUi.Route(),
+            { } cloud => L.F("云端 · {0} · {1}", cloud.Destination, cloud.ModelLabel),
+            _ => L.F("本机 · {0}。音频不会上传。", L.T(AsrModels.InfoOf(use.LocalModel).NameKey)),
+        });
 
     private void Status(string key) => UiText.Set(status, "Text", () => L.T(key));
     private bool SyncBlocked() => model.Settings.Sync.Enabled || model.Sync.Status.State == SyncState.Syncing;
@@ -195,7 +199,8 @@ internal sealed class RecordingTranscriptWindow : Window
         DescribeRoute(use);
         if (!failedOnly && use.Cloud is { } cloud)
         {
-            var message = L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
+            var message = use.IsSonioxFile ? SonioxFileUi.Confirm()
+                : L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
             if (!(confirmation?.Invoke(message) ?? Dialog.Confirm(this, L.T("发送音频进行云识别？"), message, L.T("发送并识别")))) return;
         }
         if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
@@ -234,7 +239,12 @@ internal sealed class RecordingTranscriptWindow : Window
             Session result;
             if (recognize == null && use.Cloud is { Legacy: null })
             {
-                if (!failedOnly) Status("正在切分录音…");
+                if (!failedOnly && !use.IsSonioxFile) Status("正在切分录音…");
+                var fileStages = new Progress<SonioxFileProgress>(stage =>
+                {
+                    if (closed || running != operation) return;
+                    UiText.Set(status, "Text", () => SonioxFileUi.Stage(stage));
+                });
                 var segments = new Progress<ArchiveTranscriptProgress>(update =>
                 {
                     if (closed || running != operation) return;
@@ -245,10 +255,11 @@ internal sealed class RecordingTranscriptWindow : Window
                     }
                     progress.IsIndeterminate = false;
                     progress.Value = update.Total == 0 ? 0 : (double)update.Completed / update.Total;
-                    UiText.Set(status, "Text", () => L.F("已处理 {0}/{1} 段，失败 {2} 段。", update.Completed, update.Total, update.Failed));
+                    UiText.Set(status, "Text", () => L.F("已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段。",
+                        update.Completed, update.Total, update.WithTranscript, update.Empty, update.Failed));
                 });
                 var recognized = await model.TranscribeArchiveCloud(use, archive.Path, operationWork,
-                    reporter, segments, token);
+                    reporter, segments, token, fileStages);
                 operationWork = recognized.Work;
                 result = recognized.Draft;
             }
@@ -266,18 +277,33 @@ internal sealed class RecordingTranscriptWindow : Window
             if (operationWork is { FailedCount: > 0 } incomplete)
             {
                 if (incomplete.CanAdopt(acceptMissing: true)) candidate = result;
-                UiText.Set(status, "Text", () => L.F("有 {0} 段识别失败。请点“仅重试失败部分”。", incomplete.FailedCount));
+                UiText.Set(status, "Text", () => L.F("有稿 {0} 段，无文字 {1} 段，失败 {2} 段。可仅重试失败部分。",
+                    incomplete.WithTranscriptCount, incomplete.EmptyCount, incomplete.FailedCount));
                 return;
             }
-            if (!result.Lines.Any(l => !string.IsNullOrWhiteSpace(l.Src))) { Status("文件中未识别到语音"); return; }
+            if (!result.Lines.Any(l => !string.IsNullOrWhiteSpace(l.Src)))
+            {
+                if (operationWork is { EmptyCount: > 0 } empty)
+                    UiText.Set(status, "Text", () => L.F("识别已完成，但 {0} 段均无文字。", empty.EmptyCount));
+                else Status("文件中未识别到语音");
+                return;
+            }
             candidate = result;
             candidateText.Text = Format(result);
-            Status("请核对新稿。采用前不会改变当前逐字稿。");
+            if (operationWork is { EmptyCount: > 0 } finished)
+                UiText.Set(status, "Text", () => L.F("有稿 {0} 段，无文字 {1} 段。请核对新稿；采用前不会改变当前逐字稿。",
+                    finished.WithTranscriptCount, finished.EmptyCount));
+            else Status("请核对新稿。采用前不会改变当前逐字稿。");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             if (!closed) Status(failedOnly && operationWork?.CanRetry == true
                 ? "已取消重试，原稿未更改。可以继续重试剩余部分。" : "已取消转录，原稿未更改。");
+        }
+        catch (SonioxFileException e)
+        {
+            Log.Debug($"soniox async: recording transcription failed ({e.Failure}, status={e.Status})");
+            if (!closed) UiText.Set(status, "Text", () => SonioxFileUi.Failure(e));
         }
         catch (Exception e)
         {

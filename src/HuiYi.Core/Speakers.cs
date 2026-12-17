@@ -494,13 +494,20 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
             Log.Debug($"voiceprint failed: {e.Message}");
             return null;
         }
-        if (v == null) return null;
+        return v == null ? null : LabelEmbedding(v, samples.Length / (double)Recognizer.SampleRate, active, accepts, onMerged);
+    }
+
+    internal int? LabelEmbedding(float[] embedding, double duration) => LabelEmbedding(embedding, duration, null, null, Merged);
+
+    private int? LabelEmbedding(float[] embedding, double duration, VoiceClusterer? active,
+        Func<bool>? accepts, Action<int, int>? onMerged)
+    {
         int? voice;
         List<(int From, int Into)> merged;
         lock (gate)
         {
-            if (!ReferenceEquals(active, clusterer) || accepts?.Invoke() == false) return null;
-            voice = clusterer.Label(v, samples.Length / (double)Recognizer.SampleRate);
+            if ((active != null && !ReferenceEquals(active, clusterer)) || accepts?.Invoke() == false) return null;
+            voice = clusterer.Label(embedding, duration);
             merged = clusterer.FoldStrays();
         }
         foreach (var (from, into) in merged)

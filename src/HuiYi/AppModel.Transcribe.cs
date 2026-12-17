@@ -47,6 +47,7 @@ public sealed partial class AppModel
 
     internal sealed record MediaRecognitionRoute(AsrModel LocalModel, string? LocalLanguage, CloudAsrRoute? Cloud)
     {
+        internal bool IsSonioxFile => Cloud?.Backend == AsrBackends.Soniox;
         internal SpeechVocabulary? Vocabulary { get; init; }
         internal AsrModel? ImportFallbackModel { get; init; }
     }
@@ -57,7 +58,7 @@ public sealed partial class AppModel
         if (localOnly) route = route with { Cloud = null };
         return route with
         {
-            ImportFallbackModel = sessionId == null && route.Cloud is { AutoFallback: true } ? FindLocalAsrFallback(route.LocalModel) : null,
+            ImportFallbackModel = !route.IsSonioxFile && sessionId == null && route.Cloud is { AutoFallback: true } ? FindLocalAsrFallback(route.LocalModel) : null,
             Vocabulary = Vocabulary(sessionId == null && project != null
                 ? new(TemplateFor(null).Id, project) : GlossaryFor(sessionId), route.Cloud == null ? route.LocalLanguage : route.Cloud.Language, freeze: true),
         };
@@ -118,9 +119,9 @@ public sealed partial class AppModel
     /// itself is unaffected.
     internal async Task<Session> TranscribeMedia(MediaRecognitionRoute route, string path, IProgress<double> progress,
         CancellationToken token, string? saveAudioWavPath, bool archived = false, IMediaAudioExtractor? extractor = null,
-        Action? audioCopyFailed = null)
+        Action? audioCopyFailed = null, IProgress<SonioxFileProgress>? fileProgress = null, string? sonioxArchiveFolder = null)
     {
-        var fallbackTarget = archived ? null : route.ImportFallbackModel;
+        var fallbackTarget = archived || route.IsSonioxFile ? null : route.ImportFallbackModel;
         OnDemandLocalAsr? reusable;
         bool separate;
         lock (transcribeGate)
@@ -138,13 +139,15 @@ public sealed partial class AppModel
         try
         {
             StateChanged?.Invoke();
-            if (!Models.IsVadReady || route.Cloud == null && !Models.IsAsrReady(route.LocalModel))
+            if (!route.IsSonioxFile && (!Models.IsVadReady || route.Cloud == null && !Models.IsAsrReady(route.LocalModel)))
                 throw new InvalidOperationException((route.Cloud == null
                     ? RetiredAsrHintMessage(AppSettings.LocalAsrChoice(route.LocalModel), AsrScene.Transcribe) : null)
                     ?? L.T("请先完成识别模型下载"));
             return await Task.Run(async () =>
             {
                 token.ThrowIfCancellationRequested();
+                if (route.IsSonioxFile)
+                    return await TranscribeSonioxFile(route, path, extractor, fileProgress, token, sonioxArchiveFolder, audioCopyFailed);
                 // Use the route the user confirmed, even if live settings changed during a download.
                 Recognizer? LoadFallback() => fallbackTarget is { } fallback
                     ? LoadLocal(fallback, fallback == route.LocalModel ? route.LocalLanguage : null) : null;
@@ -176,10 +179,13 @@ public sealed partial class AppModel
         finally { EndTranscribing(); }
     }
 
-    internal async Task<(ArchiveTranscription Work, Session Draft)> TranscribeArchiveCloud(
+    internal async Task<(ArchiveTranscription? Work, Session Draft)> TranscribeArchiveCloud(
         MediaRecognitionRoute route, string path, ArchiveTranscription? retry,
-        IProgress<double> preparing, IProgress<ArchiveTranscriptProgress> progress, CancellationToken token)
+        IProgress<double> preparing, IProgress<ArchiveTranscriptProgress> progress, CancellationToken token,
+        IProgress<SonioxFileProgress>? fileProgress = null)
     {
+        if (route.IsSonioxFile)
+            return (null, await TranscribeMedia(route, path, preparing, token, null, archived: true, fileProgress: fileProgress));
         lock (transcribeGate)
         {
             if (shuttingDown || applyingWindowsAsr || loading != null || transcribing != 0)
@@ -217,6 +223,33 @@ public sealed partial class AppModel
         }
         finally { EndTranscribing(); }
     }
+
+    private Task<Session> TranscribeSonioxFile(MediaRecognitionRoute route, string path, IMediaAudioExtractor? extractor,
+        IProgress<SonioxFileProgress>? progress, CancellationToken token, string? archiveFolder, Action? copyFailed)
+    {
+        Action<string>? prepareArchive = null;
+        if (archiveFolder != null) prepareArchive = wav => PrepareSonioxArchive(archiveFolder, wav, token, copyFailed);
+        var speakerModels = Settings.SpeakerVoices && Models.IsSpeakerReady ? Models : null;
+        var cloud = route.Cloud!;
+        return SonioxFileTranscription.RunAsync(path, extractor ?? new WindowsMediaAudioExtractor(padForVad: false),
+            CreateSonioxFileClient(cloud.ConfirmedKey?.Invoke() ?? ""), cloud.Language, route.Vocabulary,
+            progress, token, prepareArchive, speakerModels, Voices);
+    }
+
+    private static void PrepareSonioxArchive(string folder, string wav, CancellationToken token, Action? copyFailed)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (WindowsAudioArchive.CompressToLocalArchive(folder, [wav], reduceEcho: false, shutdown: token) != null) return;
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        { Log.Debug($"import: Soniox local archive preparation failed ({e.GetType().Name})"); }
+        copyFailed?.Invoke();
+    }
+
+    // Production uses the bound AIKey and the real endpoint; isolated acceptance snapshots supply a handler.
+    internal Func<string, SonioxAsyncClient> CreateSonioxFileClient { get; set; } = key => new(key);
 
     private void EndTranscribing()
     {

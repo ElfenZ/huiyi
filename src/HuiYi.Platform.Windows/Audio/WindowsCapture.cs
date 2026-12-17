@@ -200,6 +200,7 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
     public event Action<string>? Failed;
     public event Action? Finished;
     private CancellationTokenSource? cts;
+    internal bool PadForVad { get; init; } = true;
     internal TemporaryImportWave? TemporaryWave { get; init; }
     internal Func<CancellationToken, Task<TemporaryImportWave>>? RecoverDecoder { get; init; }
     private TaskCompletionSource? ready;
@@ -278,7 +279,7 @@ public sealed class FileSource(string path, bool realTime = true) : IFiniteAudio
                 if (ready is { Task.IsCompleted: false } pending)
                     pending.TrySetException(new InvalidDataException(L.T("文件没有可识别的音轨")));
                 // A little silence so the last sentence ends.
-                for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+                for (var i = 0; PadForVad && i < 20 && !token.IsCancellationRequested; i++)
                 {
                     Samples?.Invoke(new float[1600]);
                     if (realTime) await Task.Delay(100, token);

@@ -26,6 +26,13 @@ if (args.FirstOrDefault() == "import-delive")
     Environment.ExitCode = await DeliveCommand.Run(args[1..]);
     return;
 }
+if (args.FirstOrDefault() == "soniox-file")
+{
+    using var stop = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+    Environment.ExitCode = await SonioxFileCommand.Run(args[1..], Console.Out, stop.Token);
+    return;
+}
 Log.Echo = l => Console.Error.WriteLine("  · " + l);
 // HUIYI_DATA=<dir>: settings and keys from there instead of the app's own (models stay shared), e.g.
 // to point the AI service at a test server.
@@ -569,6 +576,7 @@ switch (cmd)
     default:
         Console.WriteLine("usage: models | transcribe <f> | listen <f> [target] | loopback <f> [target] | translate <text> <src> <dst> | voices | say <text> <lang> | micusers");
         Console.WriteLine(DeliveCommand.Usage);
+        Console.WriteLine(SonioxFileCommand.Usage);
         break;
 }
 

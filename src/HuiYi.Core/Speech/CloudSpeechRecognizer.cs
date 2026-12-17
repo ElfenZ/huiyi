@@ -184,7 +184,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
 
     protected abstract Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary);
 
-    protected static string? LanguageHint(string? value)
+    protected internal static string? LanguageHint(string? value)
     {
         var code = value?.Trim().Split('-')[0].ToLowerInvariant();
         return code is { Length: 2 or 3 } && code != "auto" && code.All(char.IsAsciiLetterLower) ? code : null;

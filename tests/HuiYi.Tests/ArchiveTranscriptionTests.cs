@@ -89,14 +89,19 @@ public sealed class ArchiveTranscriptionTests
         {
             if (samples[0] == 1) return new("second word", "en");
             Assert.Equal(2, samples[0]);
-            lastStarted.SetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
-            finally
+            // The production provider runs outside the UI context. Simulate that worker so its
+            // cancellation acknowledgement does not depend on a free xUnit scheduler slot.
+            return await Task.Run<Recognized>(async () =>
             {
-                requestEnding.SetResult();
-                await releaseRequest.Task;
-            }
-            throw new InvalidOperationException("Cancellation should end the request");
+                lastStarted.SetResult();
+                try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+                finally
+                {
+                    requestEnding.SetResult();
+                    await releaseRequest.Task;
+                }
+                throw new InvalidOperationException("Cancellation should end the request");
+            });
         }, true, new InlineProgress(update =>
         {
             if (update.Segment is { Index: 1, Failed: false }) published.SetResult();

@@ -6236,4 +6236,76 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="已保存 {0} 项；另有 {1} 项发生变化，已重新核对。" xml:space="preserve">
     <value>{0}개를 저장했고 바뀐 {1}개를 다시 확인했습니다.</value>
   </data>
+  <data name="Soniox 整份文件识别 · {0}" xml:space="preserve">
+    <value>Soniox 전체 파일 인식 · {0}</value>
+  </data>
+  <data name="整份录音和支持的词库术语将上传至 Soniox（api.soniox.com）云端识别，按音频时长计费。识别模型：{0}。" xml:space="preserve">
+    <value>전체 녹음과 지원되는 용어집 항목을 Soniox(api.soniox.com)에 업로드해 인식합니다. 오디오 길이에 따라 요금이 부과됩니다. 모델: {0}.</value>
+  </data>
+  <data name="正在准备整份音轨…" xml:space="preserve">
+    <value>전체 오디오 트랙 준비 중…</value>
+  </data>
+  <data name="正在上传整份录音至 Soniox…" xml:space="preserve">
+    <value>전체 녹음을 Soniox에 업로드 중…</value>
+  </data>
+  <data name="Soniox 已收件，正在排队…" xml:space="preserve">
+    <value>Soniox가 녹음을 받았습니다. 처리 대기 중…</value>
+  </data>
+  <data name="Soniox 正在识别整份录音…" xml:space="preserve">
+    <value>Soniox에서 전체 녹음 인식 중…</value>
+  </data>
+  <data name="正在整理逐字稿…" xml:space="preserve">
+    <value>전사문 정리 중…</value>
+  </data>
+  <data name="Soniox 单份录音最长 300 分钟。此录音未上传。" xml:space="preserve">
+    <value>Soniox는 녹음 한 건당 최대 300분을 지원합니다. 이 녹음은 업로드되지 않았습니다.</value>
+  </data>
+  <data name="Soniox 已完成识别，但没有返回有效文字。" xml:space="preserve">
+    <value>Soniox가 인식을 완료했지만 사용할 수 있는 텍스트를 반환하지 않았습니다.</value>
+  </data>
+  <data name="未能确认 Soniox 是否创建转录任务。没有自动重提；如再次开始，可能重复计费。" xml:space="preserve">
+    <value>Soniox에서 전사 작업을 만들었는지 확인하지 못했습니다. 자동으로 다시 제출하지 않았습니다. 다시 시작하면 요금이 중복 청구될 수 있습니다.</value>
+  </data>
+  <data name="Soniox 无法验证密钥，请检查识别服务设置。" xml:space="preserve">
+    <value>Soniox에서 키를 확인하지 못했습니다. 음성 인식 설정을 확인하세요.</value>
+  </data>
+  <data name="Soniox 请求过多，请稍后重试。" xml:space="preserve">
+    <value>Soniox 요청이 너무 많습니다. 잠시 후 다시 시도하세요.</value>
+  </data>
+  <data name="无法连接 Soniox，请检查网络后重试。" xml:space="preserve">
+    <value>Soniox에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="Soniox 未能完成识别，请稍后重试。" xml:space="preserve">
+    <value>Soniox가 인식을 완료하지 못했습니다. 잠시 후 다시 시도하세요.</value>
+  </data>
+  <data name="已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段。" xml:space="preserve">
+    <value>{0}/{1}구간 처리: 텍스트 있음 {2}, 텍스트 없음 {3}, 실패 {4}.</value>
+  </data>
+  <data name="有稿 {0} 段，无文字 {1} 段，失败 {2} 段。可仅重试失败部分。" xml:space="preserve">
+    <value>텍스트 있음 {0}구간, 텍스트 없음 {1}구간, 실패 {2}구간. 실패한 구간만 다시 시도할 수 있습니다.</value>
+  </data>
+  <data name="有稿 {0} 段，无文字 {1} 段。请核对新稿；采用前不会改变当前逐字稿。" xml:space="preserve">
+    <value>텍스트 있음 {0}구간, 텍스트 없음 {1}구간. 새 전사문을 확인하세요. 적용 전에는 현재 전사문이 바뀌지 않습니다.</value>
+  </data>
+  <data name="识别已完成，但 {0} 段均无文字。" xml:space="preserve">
+    <value>인식이 완료되었지만 {0}구간 모두 텍스트가 없습니다.</value>
+  </data>
+  <data name="正在识别发言人…" xml:space="preserve">
+    <value>발언자 식별 중…</value>
+  </data>
+  <data name="{0} · 已等待 {1}" xml:space="preserve">
+    <value>{0} · 경과 {1}</value>
+  </data>
+  <data name="Soniox 拒绝了请求，请检查服务配置、账户余额或上传文件。" xml:space="preserve">
+    <value>Soniox가 요청을 거부했습니다. 서비스 설정, 계정 잔액 또는 업로드 파일을 확인하세요.</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。已停止查询。" xml:space="preserve">
+    <value>3시간 동안 Soniox 전사 결과를 받지 못해 조회를 중단했습니다.</value>
+  </data>
+  <data name="Soniox 转录任务已被删除或不存在。" xml:space="preserve">
+    <value>Soniox 전사 작업이 삭제되었거나 존재하지 않습니다.</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
+    <value>3시간 동안 Soniox 전사 결과를 받지 못했습니다. 원격 작업과 파일은 삭제했습니다.</value>
+  </data>
 </root>

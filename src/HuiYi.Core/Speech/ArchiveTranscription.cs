@@ -9,7 +9,11 @@ public sealed record ArchiveSegmentPreview(int Index, double Start, double End, 
     /// fills several; the others fill one. `Line` is the first of them.
     public IReadOnlyList<TranscriptLine> Lines { get; init; } = Line == null ? [] : [Line];
 }
-public sealed record ArchiveTranscriptProgress(ArchiveSegmentPreview? Segment, int Completed, int Total, int Failed);
+public sealed record ArchiveTranscriptProgress(ArchiveSegmentPreview? Segment, int Completed, int Total, int Failed)
+{
+    public int Empty { get; init; }
+    public int WithTranscript { get; init; }
+}
 
 /// Owns the local VAD clips and the draft for one re-transcription dialog. Nothing is applied to the meeting here.
 public sealed class ArchiveTranscription : IDisposable
@@ -71,6 +75,8 @@ public sealed class ArchiveTranscription : IDisposable
     }
 
     public int FailedCount => segments.Count(clip => clip.Preview is { Failed: true });
+    public int EmptyCount => segments.Count(clip => clip.Preview is { Failed: false, Lines.Count: 0 });
+    public int WithTranscriptCount => segments.Count(clip => clip.Preview is { Lines.Count: > 0 });
     /// How many clips this recording was cut into: progress, retries and the requests are counted by
     /// these, never by the lines a clip turns out to make.
     public int SegmentCount => segments.Count;
@@ -110,11 +116,13 @@ public sealed class ArchiveTranscription : IDisposable
         var active = new Dictionary<Task<Attempt>, Work>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var failed = FailedCount;
+        var empty = EmptyCount;
+        var withTranscript = WithTranscriptCount;
         var completed = segments.Count(clip => clip.Preview != null) - (retryFailed ? failed : 0);
         var terminal = "failed";
         foreach (var clip in segments.Where(clip => clip.Preview == null || retryFailed && clip.Preview.Failed))
             Enqueue(new Work(clip, 0, 0));
-        progress?.Report(new(null, completed, segments.Count, failed));
+        Report(null);
         Log.Debug($"retranscribe: task={id:N} segments={segments.Count} concurrency={concurrency} retry_pass={retryFailed}");
         try
         {
@@ -202,6 +210,9 @@ public sealed class ArchiveTranscription : IDisposable
 
         void Enqueue(Work work) => pending.Enqueue(work, (work.ReadyAt, work.Clip.Index));
 
+        void Report(ArchiveSegmentPreview? preview) =>
+            progress?.Report(new(preview, completed, segments.Count, failed) { Empty = empty, WithTranscript = withTranscript });
+
         void Publish(Work work, Attempt outcome)
         {
             var clip = work.Clip;
@@ -223,7 +234,10 @@ public sealed class ArchiveTranscription : IDisposable
             {
                 Lines = lines,
             };
-            progress?.Report(new(clip.Preview, ++completed, segments.Count, failed));
+            if (lines.Count > 0) withTranscript++;
+            else if (outcome.Failure == null) empty++;
+            completed++;
+            Report(clip.Preview);
         }
 
         async Task<Attempt> Decode(Work work, float[] samples)

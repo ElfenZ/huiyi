@@ -12,7 +12,7 @@ public enum MediaExtractionStage { Downloading, Extracting, Recognizing }
 
 /// Media Foundation is always tried first. The optional fallback requires consent before any download.
 public sealed class WindowsMediaAudioExtractor(Func<long, CancellationToken, Task<bool>>? consent = null,
-    IProgress<MediaExtractionStage>? stages = null) : IMediaAudioExtractor
+    IProgress<MediaExtractionStage>? stages = null, bool padForVad = true) : IMediaAudioExtractor
 {
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
     private const string Version = "9.1";
@@ -37,11 +37,11 @@ public sealed class WindowsMediaAudioExtractor(Func<long, CancellationToken, Tas
             try
             {
                 using var reader = new WaveFileReader(wave.Path);
-                return new(new FileSource(wave.Path, realTime: false) { TemporaryWave = wave }, reader.TotalTime.TotalSeconds);
+                return new(new FileSource(wave.Path, realTime: false) { TemporaryWave = wave, PadForVad = padForVad }, reader.TotalTime.TotalSeconds);
             }
             catch { wave.Dispose(); throw; }
         }
-        return new(new FileSource(path, realTime: false) { RecoverDecoder = ct => Extract(path, progress, ct) }, duration);
+        return new(new FileSource(path, realTime: false) { RecoverDecoder = ct => Extract(path, progress, ct), PadForVad = padForVad }, duration);
     }
 
     internal static bool IsDecoderError(Exception e) => e is COMException or InvalidDataException or NotSupportedException or

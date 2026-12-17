@@ -71,6 +71,14 @@ public sealed class TimedLinesTests
     }
 
     [Fact]
+    public void AOneSampleRoundingOverflowIsClampedButTwoSamplesAreRejected()
+    {
+        var whole = Timed(("sentence", 0f, 1f));
+        Assert.Equal(Rate - 1, Assert.Single(TimedLines.Split(whole, Rate - 1, Rate, null)!).ToSample);
+        Assert.Null(TimedLines.Split(whole, Rate - 2, Rate, null));
+    }
+
+    [Fact]
     public void AnUnusableClockKeepsTheWholeClipAsOneLine()
     {
         var backwards = new Recognized("前一句。后一句。", "zh-CN", ["前一句。", "后一句。"], [2f, 1f]) { Raw = "前一句。后一句。" };

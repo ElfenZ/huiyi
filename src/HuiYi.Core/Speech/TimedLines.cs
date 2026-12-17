@@ -51,8 +51,9 @@ public static class TimedLines
             var start = times[i];
             var end = ends[i];
             if (!float.IsFinite(start) || !float.IsFinite(end) || start < previousEnd || end <= start
-                || end > (float)(sampleCount / (double)rate)) return null;
-            if (Sample(end, rate) <= Sample(start, rate) || Sample(end, rate) > sampleCount) return null;
+                || (double)end * rate > sampleCount + 1.5) return null;
+            var endSample = Sample(end, rate);
+            if (endSample > (long)sampleCount + 1 || Math.Min(sampleCount, endSample) <= Sample(start, rate)) return null;
             previousEnd = end;
         }
 
@@ -71,7 +72,22 @@ public static class TimedLines
         }
         // Inspect the original text, including marks that the aligner omitted between segments.
         var protectedSpans = ProtectedText.Matches(text);
-        bool CanCut(int i) => !protectedSpans.Any(span => span.Index < starts[i] && starts[i] < span.Index + span.Length);
+        bool CanCut(int i)
+        {
+            // Matches are sorted and do not overlap. Avoid scanning every number or address again
+            // at every token boundary when the input is an entire recording.
+            int low = 0, high = protectedSpans.Count - 1;
+            var position = starts[i];
+            while (low <= high)
+            {
+                var mid = low + (high - low) / 2;
+                var span = protectedSpans[mid];
+                if (position <= span.Index) high = mid - 1;
+                else if (position >= span.Index + span.Length) low = mid + 1;
+                else return false;
+            }
+            return true;
+        }
 
         // Where each line begins: token indices, in order, always starting at 0.
         var boundaries = new List<int> { 0 };
@@ -97,7 +113,7 @@ public static class TimedLines
             var (lineText, fixes) = Clean(raw, vocabulary);
             if (!lineText.Any(char.IsLetterOrDigit)) return null;
             var from = Sample(times[first], rate);
-            var to = Sample(ends[after - 1], rate);
+            var to = Math.Min(sampleCount, Sample(ends[after - 1], rate));
             lines.Add(new TimedLine(lineText, from / (double)rate, to / (double)rate, from, to, fixes,
                 k > 0 && turnAt.Contains(first)));
         }

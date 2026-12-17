@@ -59,7 +59,7 @@ internal sealed class AsrChoicePicker : ComboBox
     {
         var next = AsrModelPolicy.CandidateChoices(scene, model.Models.IsAsrReady, includeLegacy)
             .Where(choice => model.IsAsrChoiceReady(choice, scene))
-            .Select(choice => new Option(choice, ModelNameOf(model, choice),
+            .Select(choice => new Option(choice, ModelNameOf(model, choice, scene),
                 L.T(AppSettings.AsrChoiceLocalModel(choice) != null ? "本机" : "远程")))
             .ToArray();
         updating = true;
@@ -95,8 +95,14 @@ internal sealed class AsrChoicePicker : ComboBox
             ? ProviderName(backend, AppSettings.AsrChoiceOpenAiPreset(choice)) : choice;
     }
 
-    internal static string ModelNameOf(AppModel model, string choice) => AppSettings.AsrChoiceRemoteBackend(choice) is { } backend
-        ? RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice))) : NameOf(model, choice);
+    internal static string ModelNameOf(AppModel model, string choice, AsrScene scene = AsrScene.Realtime)
+    {
+        var backend = AppSettings.AsrChoiceRemoteBackend(choice);
+        if (scene == AsrScene.Transcribe && backend == AsrBackends.Soniox)
+            return $"{AppModel.AsrBackendName(backend)} · {SonioxAsyncClient.Model}";
+        return backend == null ? NameOf(model, choice)
+            : RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)));
+    }
 
     internal static string RouteName(AppModel.CloudAsrRoute route)
     {
