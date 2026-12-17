@@ -9,13 +9,39 @@ public sealed class SonioxFileCommandTests
     [Fact]
     public void ParseRequiresExplicitOutputAndOnlyEnablesUploadViaItsFlag()
     {
-        Assert.Equal(new SonioxFileCommand.Options("some clip.mp4", "lines.json", false),
+        var baseline = Assert.IsType<SonioxFileCommand.Options>(
             SonioxFileCommand.Parse(["some clip.mp4", "--out", "lines.json"]));
-        Assert.Equal(new SonioxFileCommand.Options("some clip.mp4", "lines.json", true),
-            SonioxFileCommand.Parse(["some clip.mp4", "--confirm-upload", "--out", "lines.json"]));
+        Assert.Equal("some clip.mp4", baseline.Input);
+        Assert.Equal("lines.json", baseline.Output);
+        Assert.False(baseline.ConfirmUpload);
+        Assert.False(baseline.NoGlossary);
+        Assert.Empty(baseline.Terms);
+        Assert.True(SonioxFileCommand.Parse(["some clip.mp4", "--confirm-upload", "--out", "lines.json"])!.ConfirmUpload);
         Assert.Null(SonioxFileCommand.Parse(["clip.mp4", "--out", "--confirm-upload"]));
         Assert.Null(SonioxFileCommand.Parse(["clip.mp4", "--out", "lines.json", "--confirm-uploads"]));
         Assert.Null(SonioxFileCommand.Parse(["clip.mp4", "--confirm-upload"]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParseOnlyDisablesGlossaryWhenAskedAndKeepsRepeatedTerms(bool noGlossary)
+    {
+        string[] args = ["clip.wav", "--term", " Felix ", "--out", "lines.json", "--term", "Team Name"];
+        if (noGlossary) args = [.. args, "--no-glossary"];
+        var options = Assert.IsType<SonioxFileCommand.Options>(SonioxFileCommand.Parse(args));
+        Assert.Equal(noGlossary, options.NoGlossary);
+        Assert.False(options.ConfirmUpload);
+        Assert.Equal(new[] { "Felix", "Team Name" }, options.Terms);
+    }
+
+    [Fact]
+    public void ParseRejectsMissingTermOrRepeatedGlossarySwitch()
+    {
+        Assert.Null(SonioxFileCommand.Parse(["clip.wav", "--out", "lines.json", "--term"]));
+        Assert.Null(SonioxFileCommand.Parse(["clip.wav", "--out", "lines.json", "--term", "  "]));
+        Assert.Null(SonioxFileCommand.Parse(["clip.wav", "--out", "lines.json", "--term", "--confirm-upload"]));
+        Assert.Null(SonioxFileCommand.Parse(["clip.wav", "--out", "lines.json", "--no-glossary", "--no-glossary"]));
     }
 
     [Fact]

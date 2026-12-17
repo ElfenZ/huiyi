@@ -6,22 +6,33 @@ using HuiYi.Speech;
 
 internal static class SonioxFileCommand
 {
-    internal const string Usage = "soniox-file <media file> --out <json file> [--confirm-upload]";
-    internal sealed record Options(string Input, string Output, bool ConfirmUpload);
+    internal const string Usage = "soniox-file <media file> --out <json file> [--confirm-upload] [--no-glossary] [--term <word>]...";
+    internal sealed record Options(string Input, string Output, bool ConfirmUpload, bool NoGlossary, IReadOnlyList<string> Terms);
 
     internal static Options? Parse(string[] args)
     {
-        if (args.Length == 0 || string.IsNullOrWhiteSpace(args[0]) || args[0].StartsWith("--", StringComparison.Ordinal)) return null;
+        static bool IsValue(string arg) => !string.IsNullOrWhiteSpace(arg) && !arg.StartsWith("--", StringComparison.Ordinal);
+        if (args.Length == 0 || !IsValue(args[0])) return null;
         string? output = null;
         var confirmed = false;
+        var noGlossary = false;
+        var terms = new List<string>();
         for (var i = 1; i < args.Length; i++)
         {
-            if (args[i] == "--out" && output == null && i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1])
-                && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) output = args[++i];
-            else if (args[i] == "--confirm-upload" && !confirmed) confirmed = true;
-            else return null;
+            switch (args[i])
+            {
+                case "--out" when output == null && i + 1 < args.Length && IsValue(args[i + 1]):
+                    output = args[++i]; break;
+                case "--term" when i + 1 < args.Length && IsValue(args[i + 1]):
+                    terms.Add(args[++i].Trim()); break;
+                case "--confirm-upload" when !confirmed:
+                    confirmed = true; break;
+                case "--no-glossary" when !noGlossary:
+                    noGlossary = true; break;
+                default: return null;
+            }
         }
-        return output == null ? null : new(args[0], output, confirmed);
+        return output == null ? null : new(args[0], output, confirmed, noGlossary, terms);
     }
 
     internal static async Task<int> Run(string[] args, TextWriter output, CancellationToken token,
@@ -60,6 +71,8 @@ internal static class SonioxFileCommand
 
     private static async Task Submit(Options options, CancellationToken token)
     {
+        // A development run should not write to the app's debug log.
+        Log.Disabled = true;
         if (Environment.GetEnvironmentVariable("HUIYI_DATA") is { Length: > 0 } dataDir) Paths.Roaming = dataDir;
         WindowsPlatform.EnsureRegistered();
         var settings = AppSettings.Load(writeMigration: false);
@@ -69,14 +82,22 @@ internal static class SonioxFileCommand
         if (string.IsNullOrWhiteSpace(key)) throw new SonioxFileException(SonioxFileFailure.Configuration);
 
         SpeechVocabulary? vocabulary = null;
-        if (settings.GlossaryOn)
+        if (!options.NoGlossary && settings.GlossaryOn)
         {
             var glossary = new Glossary();
             var context = settings.DefaultTemplateId;
-            var fixer = new TermFixer(glossary.ActiveTerms(context));
-            vocabulary = new SpeechVocabulary(glossary.ActiveTerms(context), fixer.Fix) { HotwordTerms = glossary.HotwordTerms(context) };
+            var active = glossary.ActiveTerms(context);
+            vocabulary = new SpeechVocabulary(active, new TermFixer(active).Fix) { HotwordTerms = glossary.HotwordTerms(context) };
         }
-        var models = new ModelStore();
+        if (options.Terms.Count > 0)
+        {
+            // CLI hints must not rewrite the returned text; the comparison measures Soniox alone.
+            var added = options.Terms.Select(term => new GlossaryTerm { Text = term });
+            vocabulary = vocabulary == null
+                ? new SpeechVocabulary([], text => (text, [])) { HotwordTerms = added.ToArray() }
+                : vocabulary with { HotwordTerms = [.. vocabulary.HotwordTerms, .. added] };
+        }
+        var models = new ModelStore(Environment.GetEnvironmentVariable("HUIYI_LOCAL_MODELS"));
         var withVoices = settings.SpeakerVoices && models.IsSpeakerReady;
         var stages = new StageTimes();
         SonioxFileDiagnostics? diagnostics = null;
