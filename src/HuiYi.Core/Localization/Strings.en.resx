@@ -2021,6 +2021,15 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>This file has no readable audio track</value>
   </data>
+  <data name="无法连接 Qwen Aligner 服务（{0}）。请确认当前网络能访问该地址，或改用本机 Qwen3-ASR 0.6B / Soniox 整份识别。" xml:space="preserve">
+    <value>Cannot reach the Qwen Aligner service ({0}). Check that your network can reach this address, or switch to on-device Qwen3-ASR 0.6B or Soniox whole-file transcription.</value>
+  </data>
+  <data name="网络恢复后，请重新开始转录。" xml:space="preserve">
+    <value>Start transcription again when the service is reachable.</value>
+  </data>
+  <data name="网络恢复后，点「仅重试失败部分」继续。" xml:space="preserve">
+    <value>Once the service is reachable, select “Retry failed segments” to continue.</value>
+  </data>
   <data name="文件中未识别到语音" xml:space="preserve">
     <value>No speech was detected in this file</value>
   </data>

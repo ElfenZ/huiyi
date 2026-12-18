@@ -2021,6 +2021,15 @@
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>檔案沒有可識別的音軌</value>
   </data>
+  <data name="无法连接 Qwen Aligner 服务（{0}）。请确认当前网络能访问该地址，或改用本机 Qwen3-ASR 0.6B / Soniox 整份识别。" xml:space="preserve">
+    <value>無法連線至 Qwen Aligner 服務（{0}）。請確認目前的網路可連上該地址，或改用本機 Qwen3-ASR 0.6B / Soniox 整份辨識。</value>
+  </data>
+  <data name="网络恢复后，请重新开始转录。" xml:space="preserve">
+    <value>網路恢復後，請重新開始轉錄。</value>
+  </data>
+  <data name="网络恢复后，点「仅重试失败部分」继续。" xml:space="preserve">
+    <value>網路恢復後，點選「只重試失敗片段」繼續。</value>
+  </data>
   <data name="文件中未识别到语音" xml:space="preserve">
     <value>檔案中未識別到語音</value>
   </data>

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using HuiYi.Speech;
 
@@ -117,6 +118,53 @@ public sealed class QwenAlignerTests
         Assert.Equal("Cantonese", SentLanguage("yue"));
         static string SentLanguage(string? code) =>
             new QwenAlignerRecognizer("http://127.0.0.1:1", "", "m", code).SentLanguage;
+    }
+
+    [Fact]
+    public void OfflineTransportSeparatesConnectFailureFromRequestFailure()
+    {
+        var token = CancellationToken.None;
+        var connectTimeout = new TaskCanceledException("connection deadline", new TimeoutException());
+        Assert.Equal("connect_timeout", QwenAlignerRecognizer.OfflineTransportFailure(new OperationCanceledException(), token));
+        Assert.Equal("connect_timeout", QwenAlignerRecognizer.OfflineTransportFailure(connectTimeout, token));
+        Assert.Equal("connect_timeout", QwenAlignerRecognizer.OfflineTransportFailure(
+            new HttpRequestException(HttpRequestError.ConnectionError, null, new SocketException((int)SocketError.TimedOut)), token));
+        Assert.Equal("connect_failed", QwenAlignerRecognizer.OfflineTransportFailure(
+            new HttpRequestException(HttpRequestError.ConnectionError, null, new SocketException((int)SocketError.ConnectionRefused)), token));
+        Assert.Equal("connect_failed", QwenAlignerRecognizer.OfflineTransportFailure(
+            new HttpRequestException(HttpRequestError.NameResolutionError), token));
+        Assert.Equal("disconnected", QwenAlignerRecognizer.OfflineTransportFailure(
+            new HttpRequestException(HttpRequestError.ConnectionError, null, new SocketException((int)SocketError.ConnectionReset)), token));
+        Assert.Equal("disconnected", QwenAlignerRecognizer.OfflineTransportFailure(
+            new HttpIOException(HttpRequestError.ResponseEnded), token));
+        Assert.Null(QwenAlignerRecognizer.OfflineTransportFailure(connectTimeout, new CancellationToken(canceled: true)));
+        Assert.Null(QwenAlignerRecognizer.OfflineTransportFailure(new IOException(), token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OfflineResponseDeadlineIsDistinctFromExternalCancellation(bool cancelExternally)
+    {
+        using var listener = TestHttpListener.Start(out var prefix);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var recognizer = new QwenAlignerRecognizer(prefix, "", QwenAlignerRecognizer.DefaultModel,
+            timeout: TimeSpan.FromSeconds(cancelExternally ? 15 : 2), allowsAnonymous: true);
+        var request = recognizer.RecognizeArchiveSegmentAsync(Clip, null, _ => { }, stop.Token);
+        // Accept and read the upload, but do not answer it: the connection was established.
+        var context = await listener.GetContextAsync().WaitAsync(stop.Token);
+        await context.Request.InputStream.CopyToAsync(Stream.Null, stop.Token);
+        if (cancelExternally)
+        {
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<CloudRequestException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("timeout", error.Kind);
+            Assert.False(error.IsConnectFailure);
+        }
     }
 
     [Fact]

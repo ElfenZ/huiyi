@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
@@ -24,6 +25,16 @@ public sealed class QwenAlignerRecognizer : CloudSpeechRecognizer
     public static readonly string[] SupportedLanguages = ["zh", "yue", "en", "ja", "ko", "fr", "es", "de", "ru", "it", "pt"];
 
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
+    // Offline work can probe several clips at once; a missing network route need not consume
+    // the full upload/recognition budget. Keep the live client's connection behavior unchanged.
+    private static readonly HttpClient OfflineClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3),
+    }) { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient OfflineLanClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), UseProxy = false,
+    }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly Uri? endpoint;
     private readonly string key;
     private readonly string model;
@@ -44,6 +55,7 @@ public sealed class QwenAlignerRecognizer : CloudSpeechRecognizer
 
     /// What this recognizer puts in `language`: the model's own default when the user set nothing.
     internal string SentLanguage => language;
+    internal string? ServiceAddress => endpoint == null ? null : CloudEndpoint.Root(endpoint);
 
     /// One request returns the whole clip with its pieces timed; there is no live draft, and nothing
     /// is resent per cut. `Metered`: a second request would cost a second call.
@@ -102,7 +114,63 @@ public sealed class QwenAlignerRecognizer : CloudSpeechRecognizer
         };
     }
 
-    protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    protected override Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
+        RequestAsync(Client, samples, token);
+
+    private protected override async Task<Recognized> RequestArchiveAsync(float[] samples, CancellationToken token,
+        SpeechVocabulary? vocabulary, Action<string> stage)
+    {
+        stage("request");
+        try { return await OfflineRequest(samples, token, vocabulary).ConfigureAwait(false); }
+        catch (Exception e) when (e is HttpRequestException { StatusCode: null } or IOException)
+        {
+            // OfflineRequest already classified transport failures. Keep other I/O failures
+            // retryable, without letting the archive's generic transport handler label them offline.
+            throw new CloudRequestException("request_failed");
+        }
+    }
+
+    internal Recognized RecognizeImport(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
+        RecognizeOffline(samples, token, vocabulary, ServiceAddress, OfflineRequest);
+
+    private HttpClient OfflineHttpClient => endpoint != null && CloudEndpoint.IsLocalNetwork(endpoint)
+        ? OfflineLanClient : OfflineClient;
+
+    private async Task<Recognized> OfflineRequest(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    {
+        try { return await RequestAsync(OfflineHttpClient, samples, token).ConfigureAwait(false); }
+        catch (Exception e) when (OfflineTransportFailure(e, token) is { } kind)
+        {
+            throw new CloudRequestException(kind);
+        }
+    }
+
+    internal static string? OfflineTransportFailure(Exception error, CancellationToken token)
+    {
+        // The caller owns the request deadline and cancellation. With HttpClient.Timeout disabled,
+        // cancellation from the handler alone means its separate connect timer expired.
+        if (token.IsCancellationRequested) return null;
+        if (error is OperationCanceledException) return "connect_timeout";
+        if (error is HttpRequestException { StatusCode: null } request)
+        {
+            if (request.InnerException is OperationCanceledException) return "connect_timeout";
+            if (request.HttpRequestError == HttpRequestError.NameResolutionError) return "connect_failed";
+            if (request.HttpRequestError == HttpRequestError.ConnectionError)
+                return (request.InnerException as SocketException)?.SocketErrorCode switch
+                {
+                    SocketError.TimedOut => "connect_timeout",
+                    SocketError.ConnectionRefused => "connect_failed",
+                    _ => "disconnected",
+                };
+            if (request.HttpRequestError == HttpRequestError.ResponseEnded) return "disconnected";
+        }
+        // A response-body read can surface EOF or a socket reset directly, outside SendAsync.
+        return error is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } or
+            IOException { InnerException: SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted } }
+            ? "disconnected" : null;
+    }
+
+    private async Task<Recognized> RequestAsync(HttpClient client, float[] samples, CancellationToken token)
     {
         if (endpoint == null || model.Length == 0 || !allowsAnonymous && string.IsNullOrWhiteSpace(key))
             throw new CloudRequestException("missing_configuration", retryable: false);
@@ -115,7 +183,7 @@ public sealed class QwenAlignerRecognizer : CloudSpeechRecognizer
         form.Add(wav, "file", "speech.wav");
         form.Add(new StringContent(model, Encoding.UTF8), "model");
         form.Add(new StringContent(language, Encoding.UTF8), "language");
-        using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             var status = (int)response.StatusCode;

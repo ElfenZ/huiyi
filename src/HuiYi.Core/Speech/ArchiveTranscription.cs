@@ -21,6 +21,7 @@ public sealed class ArchiveTranscription : IDisposable
     public const int DefaultConcurrency = 4;
     public const int MaximumConcurrency = 8;
     private const int AutomaticRetries = 2;
+    private const int ReachabilityClips = 3;
     private readonly Guid id = Guid.NewGuid();
     private readonly FileStream clips;
     private readonly List<Clip> segments = [];
@@ -80,7 +81,9 @@ public sealed class ArchiveTranscription : IDisposable
     /// How many clips this recording was cut into: progress, retries and the requests are counted by
     /// these, never by the lines a clip turns out to make.
     public int SegmentCount => segments.Count;
-    // A canceled pass can leave successful clips alongside failed or unfinished clips.
+    /// Address of the Qwen Aligner service if the pass stopped before it could reach it.
+    public string? UnreachableService { get; private set; }
+    // An interrupted pass can leave successful clips alongside failed or unfinished clips.
     public bool CanRetry => started && !running && (!passCompleted || FailedCount > 0);
     public bool CanAdopt(bool acceptMissing = false) => passCompleted && !running &&
         (acceptMissing || FailedCount == 0) && segments.Any(clip => clip.Preview?.Lines.Count > 0);
@@ -91,12 +94,13 @@ public sealed class ArchiveTranscription : IDisposable
             retryFailed, progress, token, models, distinguishVoices, vocabulary,
             // The capability decides the layout, not the shape of one answer: a decoder that also
             // reports token times is not thereby a timed-segment decoder.
-            recognizer.Capabilities.HasFlag(SpeechCapabilities.TimedSegments));
+            recognizer.Capabilities.HasFlag(SpeechCapabilities.TimedSegments),
+            probeAddress: (recognizer as QwenAlignerRecognizer)?.ServiceAddress);
 
     internal async Task<Session> RunAsync(Func<float[], Action<string>, CancellationToken, Task<Recognized>> decode,
         bool retryFailed, IProgress<ArchiveTranscriptProgress>? progress, CancellationToken token,
         ModelStore? models = null, bool distinguishVoices = false, SpeechVocabulary? vocabulary = null,
-        bool timedSegments = false, Func<float[], float[]?>? embed = null)
+        bool timedSegments = false, Func<float[], float[]?>? embed = null, string? probeAddress = null)
     {
         if (running || (retryFailed ? !CanRetry : started)) throw new InvalidOperationException();
         token.ThrowIfCancellationRequested();
@@ -112,6 +116,7 @@ public sealed class ArchiveTranscription : IDisposable
         var turns = timedSegments && embed != null && voices != null ? new TurnFinder(embed, voices.Nearest) : null;
         started = running = true;
         passCompleted = false;
+        UnreachableService = null;
         var pending = new PriorityQueue<Work, (long ReadyAt, int Index)>();
         var active = new Dictionary<Task<Attempt>, Work>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -122,6 +127,9 @@ public sealed class ArchiveTranscription : IDisposable
         var terminal = "failed";
         foreach (var clip in segments.Where(clip => clip.Preview == null || retryFailed && clip.Preview.Failed))
             Enqueue(new Work(clip, 0, 0));
+        var probeLimit = probeAddress == null || segments.Any(clip => clip.Preview is { Failed: false })
+            ? 0 : Math.Min(ReachabilityClips, pending.Count);
+        var offline = new List<(Work Work, Attempt Outcome)>();
         Report(null);
         Log.Debug($"retranscribe: task={id:N} segments={segments.Count} concurrency={concurrency} retry_pass={retryFailed}");
         try
@@ -136,28 +144,33 @@ public sealed class ArchiveTranscription : IDisposable
                     var work = active[finished];
                     active.Remove(finished);
                     var outcome = await finished.ConfigureAwait(false);
-                    if (outcome.Failure is { } failure)
+                    if (probeLimit > 0)
                     {
-                        token.ThrowIfCancellationRequested();
-                        if (failure.RateLimited)
+                        if (outcome.Failure is { IsConnectFailure: true })
                         {
-                            concurrency = Math.Max(1, concurrency / 2);
-                            coolingUntil = Math.Max(coolingUntil, After(TimeSpan.FromSeconds(2 * (1 << work.Retry))));
-                            Log.Debug($"retranscribe: task={id:N} concurrency={concurrency} state=backoff");
+                            token.ThrowIfCancellationRequested();
+                            offline.Add((work, outcome));
+                            if (offline.Count < probeLimit) continue;
+                            // Leave unattempted clips unfinished so retry includes them without
+                            // claiming a request actually failed for each of them.
+                            UnreachableService = probeAddress;
+                            terminal = "unreachable";
+                            foreach (var item in offline) Publish(item.Work, item.Outcome);
+                            return BuildSession(token);
                         }
-                        if (failure.Retryable && work.Retry < AutomaticRetries)
-                        {
-                            var delay = TimeSpan.FromMilliseconds(500 * (1 << work.Retry));
-                            Enqueue(work with { Retry = work.Retry + 1, ReadyAt = After(delay) });
-                            continue;
-                        }
+                        // Only unanimous connection failures can stop the pass. Publish the
+                        // current outcome first: releasing a held failure can observe cancellation.
+                        probeLimit = 0;
+                        CompleteOrRetry(work, outcome);
+                        foreach (var item in offline) CompleteOrRetry(item.Work, item.Outcome);
+                        offline.Clear();
                     }
-
-                    Publish(work, outcome);
+                    else CompleteOrRetry(work, outcome);
                     continue;
                 }
 
                 var readyAt = pending.TryPeek(out var next, out _) && active.Count < concurrency
+                    && (probeLimit == 0 || active.Count + offline.Count < probeLimit)
                     ? Math.Max(next.ReadyAt, coolingUntil) : long.MaxValue;
                 if (readyAt <= Stopwatch.GetTimestamp())
                 {
@@ -212,6 +225,27 @@ public sealed class ArchiveTranscription : IDisposable
 
         void Report(ArchiveSegmentPreview? preview) =>
             progress?.Report(new(preview, completed, segments.Count, failed) { Empty = empty, WithTranscript = withTranscript });
+
+        void CompleteOrRetry(Work work, Attempt outcome)
+        {
+            if (outcome.Failure is { } failure)
+            {
+                token.ThrowIfCancellationRequested();
+                if (failure.RateLimited)
+                {
+                    concurrency = Math.Max(1, concurrency / 2);
+                    coolingUntil = Math.Max(coolingUntil, After(TimeSpan.FromSeconds(2 * (1 << work.Retry))));
+                    Log.Debug($"retranscribe: task={id:N} concurrency={concurrency} state=backoff");
+                }
+                if (failure.Retryable && work.Retry < AutomaticRetries)
+                {
+                    var delay = TimeSpan.FromMilliseconds(500 * (1 << work.Retry));
+                    Enqueue(work with { Retry = work.Retry + 1, ReadyAt = After(delay) });
+                    return;
+                }
+            }
+            Publish(work, outcome);
+        }
 
         void Publish(Work work, Attempt outcome)
         {

@@ -2021,6 +2021,15 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="文件没有可识别的音轨" xml:space="preserve">
     <value>읽을 수 있는 오디오 트랙이 없습니다</value>
   </data>
+  <data name="无法连接 Qwen Aligner 服务（{0}）。请确认当前网络能访问该地址，或改用本机 Qwen3-ASR 0.6B / Soniox 整份识别。" xml:space="preserve">
+    <value>Qwen Aligner 서비스({0})에 연결할 수 없습니다. 현재 네트워크에서 이 주소에 연결할 수 있는지 확인하거나, 기기 내 Qwen3-ASR 0.6B 또는 Soniox 전체 파일 전사로 전환하세요.</value>
+  </data>
+  <data name="网络恢复后，请重新开始转录。" xml:space="preserve">
+    <value>연결이 복구되면 전사를 다시 시작하세요.</value>
+  </data>
+  <data name="网络恢复后，点「仅重试失败部分」继续。" xml:space="preserve">
+    <value>연결이 복구되면 ‘실패한 구간만 재시도’를 선택하여 계속하세요.</value>
+  </data>
   <data name="文件中未识别到语音" xml:space="preserve">
     <value>파일에서 음성이 감지되지 않았습니다</value>
   </data>

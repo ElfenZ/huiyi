@@ -33,7 +33,7 @@ public static class MediaImport
         // Declare audioTap before engine so LIFO disposal stops the engine worker thread before
         // closing/deleting the WAV writer on failure or cancellation.
         using var audioTap = AudioTap.TryCreate(saveAudioWavPath);
-        using var engine = new ListenEngine(recognizer, models);
+        using var engine = new ListenEngine(recognizer, models) { IsMediaImport = true };
         string? failure = null;
         void OnFailed(string message) { failure = message; source.Stop(); engine.CancelInput(); }
         void OnAudio(int _, float[] samples)
@@ -83,6 +83,7 @@ public static class MediaImport
             engine.Audio -= OnAudio;
         }
         token.ThrowIfCancellationRequested();
+        if (engine.ImportFailure is { } importFailure) throw importFailure;
         if (failure != null) throw new InvalidOperationException(failure);
         if (result.Lines.Count == 0) throw new MediaImportException(MediaFailure.NoSpeech);
         // File sources append ~2 s of trailing silence for VAD flush; prefer actual decoded length over header estimate.

@@ -33,6 +33,13 @@ public sealed partial class ListenEngine : IDisposable
     internal event Action<string, string, int>? PartialWithEpoch;
     public event Action<HeardSegment>? Final;
     internal Action<long, float[]>? CollectArchiveSegment { get; init; }
+    internal bool IsMediaImport { get; init; }
+    internal MediaImportException? ImportFailure { get; private set; }
+
+    private Recognized Decode(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
+        IsMediaImport && recognizer is QwenAlignerRecognizer aligner
+            ? aligner.RecognizeImport(samples, token, vocabulary)
+            : recognizer.Recognize(samples, token, vocabulary);
     public event Action<string>? Failed;
     /// Every chunk dequeued by recognition, 16 kHz mono, per channel, on that channel's thread.
     /// A full live recognition queue can make this stream shorter than the capture stream.
@@ -801,7 +808,7 @@ public sealed partial class ListenEngine : IDisposable
                         long cutAt;
                         if (CollectArchiveSegment == null && CanRedecodeWithTimestamps)
                         {
-                            var whole = recognizer.Recognize(full, token, c.Vocabulary?.Invoke());
+                            var whole = Decode(full, token, c.Vocabulary?.Invoke());
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
                             {
                                 var head = full[..smart.CutSamples];
@@ -868,7 +875,7 @@ public sealed partial class ListenEngine : IDisposable
                                 from = fed - PartialSeconds * rate;
                             }
                             var slice = history.Read(from, fed)!;
-                            var r = recognizer.Recognize(slice, token, c.Vocabulary?.Invoke());
+                            var r = Decode(slice, token, c.Vocabulary?.Invoke());
                             if (IsPaused || c.WorkerEpoch != InputEpoch) continue;
                             lastHeard = r;
                             lastFrom = from;
@@ -939,6 +946,11 @@ public sealed partial class ListenEngine : IDisposable
             }
         }
         catch (OperationCanceledException) { }
+        catch (MediaImportException e) when (IsMediaImport && e.Failure == MediaFailure.QwenAlignerUnreachable)
+        {
+            ImportFailure = e;
+            Failed?.Invoke(e.Localized);
+        }
         catch (Exception e)
         {
             Log.Debug($"listen: worker {c.Index} failed {e}");
@@ -1009,7 +1021,7 @@ public sealed partial class ListenEngine : IDisposable
         var startsAfterGap = c.StartsAfterGap;
         var workerEpoch = c.WorkerEpoch;
         var whole = predecoded ?? (c.Soniox == null ? null : RecognizeSoniox(c, start, start + samples.Length,
-            nextStart, cut, vocabulary, token)) ?? recognizer.Recognize(samples, token, vocabulary);
+            nextStart, cut, vocabulary, token)) ?? Decode(samples, token, vocabulary);
         token.ThrowIfCancellationRequested();
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
@@ -1036,7 +1048,7 @@ public sealed partial class ListenEngine : IDisposable
         {
             var piece = points.Count == 0 ? samples : samples[edges[k]..edges[k + 1]];
             // One part: the whole decode serves; parts are decoded on their own.
-            var r = points.Count == 0 ? whole : recognizer.Recognize(piece, token, c.Vocabulary?.Invoke());
+            var r = points.Count == 0 ? whole : Decode(piece, token, c.Vocabulary?.Invoke());
             var text = HeardText.Clean(r.Text);
             var last = k + 2 == edges.Count;
             Log.Debug($"listen: final [{c.Index}] {piece.Length / (double)rate:F1} s audio, {text.Length} chars, {r.Lang}" +

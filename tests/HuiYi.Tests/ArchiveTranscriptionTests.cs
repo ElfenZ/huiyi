@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
 using HuiYi.Speech;
 
 namespace HuiYi.Tests;
@@ -128,6 +130,158 @@ public sealed class ArchiveTranscriptionTests
         Assert.Equal(new[] { 2 }, calls);
         Assert.Equal(new[] { "first word", "second word", "third word" }, draft.Lines.Select(l => l.Src));
         Assert.True(archive.CanAdopt());
+    }
+
+    [Theory]
+    [InlineData("connect_failed")]
+    [InlineData("connect_timeout")]
+    public async Task QwenAlignerStopsAfterThreeUnreachableClipsAndLeavesAllRemainingForRetry(string kind)
+    {
+        using var archive = Clips(4, count: 12);
+        var calls = 0;
+        var draft = await archive.RunAsync((_, _, _) =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromException<Recognized>(new CloudRequestException(kind));
+        }, false, null, CancellationToken.None, probeAddress: "http://127.0.0.1:1");
+
+        Assert.Equal(3, calls);
+        Assert.Equal("http://127.0.0.1:1", archive.UnreachableService);
+        Assert.Equal(3, archive.FailedCount);
+        Assert.True(archive.CanRetry);
+        Assert.Empty(draft.Lines);
+    }
+
+    [Fact]
+    public async Task QwenAlignerRetriesFailedAndUnsubmittedClipsAfterConnectionRefusal()
+    {
+        using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var address = $"http://{reserved.LocalEndPoint}";
+        using var archive = Clips(4, count: 8);
+        using var offline = new QwenAlignerRecognizer(address, "", QwenAlignerRecognizer.DefaultModel, allowsAnonymous: true);
+        var models = new ModelStore();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var interrupted = await archive.RunAsync(offline, null, models, false, false, null, timeout.Token);
+        Assert.Empty(interrupted.Lines);
+        Assert.Equal(3, archive.FailedCount);
+        Assert.Equal(address, archive.UnreachableService);
+        Assert.True(archive.CanRetry);
+        Assert.False(archive.CanAdopt(acceptMissing: true));
+
+        using var listener = TestHttpListener.Start(out var prefix);
+        var server = Task.Run(async () =>
+        {
+            for (var i = 0; i < archive.SegmentCount; i++)
+            {
+                var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
+                await context.Request.InputStream.CopyToAsync(Stream.Null, timeout.Token);
+                await context.Response.OutputStream.WriteAsync("""{"text":"恢复。"}"""u8.ToArray(), timeout.Token);
+                context.Response.Close();
+            }
+        });
+        using var online = new QwenAlignerRecognizer(prefix, "", QwenAlignerRecognizer.DefaultModel, allowsAnonymous: true);
+        var retry = await archive.RunAsync(online, null, models, false, true, null, timeout.Token);
+        await server;
+        Assert.Equal(8, retry.Lines.Count);
+        Assert.Null(archive.UnreachableService);
+        Assert.Equal(0, archive.FailedCount);
+        Assert.False(archive.CanRetry);
+        Assert.True(archive.CanAdopt());
+    }
+
+    [Fact]
+    public async Task QwenAlignerReleasesProbeFailuresWhenAClipAnswers()
+    {
+        using var archive = Clips(2, count: 3);
+        var calls = new int[3];
+        var draft = await archive.RunAsync((samples, _, _) =>
+        {
+            var index = (int)samples[0];
+            calls[index]++;
+            return index == 1
+                ? Task.FromResult(new Recognized("online", "en"))
+                : Task.FromException<Recognized>(new CloudRequestException("connect_failed"));
+        }, false, null, CancellationToken.None, probeAddress: "http://127.0.0.1:1");
+
+        Assert.Null(archive.UnreachableService);
+        Assert.Equal("online", Assert.Single(draft.Lines).Src);
+        Assert.Equal(7, calls.Sum());
+    }
+
+    [Theory]
+    [InlineData("timeout", null)]
+    [InlineData("http_error", 408)]
+    [InlineData("http_error", 504)]
+    [InlineData("disconnected", null)]
+    public async Task QwenAlignerRequestFailuresUseRetriesWithoutMarkingTheServiceUnreachable(string kind, int? status)
+    {
+        using var archive = Clips(4);
+        var calls = 0;
+        var draft = await archive.RunAsync((_, _, _) =>
+        {
+            calls++;
+            return Task.FromException<Recognized>(new CloudRequestException(kind, status));
+        }, false, null, CancellationToken.None, probeAddress: "http://127.0.0.1:1");
+
+        Assert.Empty(draft.Lines);
+        Assert.Null(archive.UnreachableService);
+        Assert.Equal(3, archive.FailedCount);
+        Assert.Equal(9, calls);
+    }
+
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("connect_failed")]
+    public async Task QwenAlignerRetryKeepsTheDraftAdoptableWhenOnlyTheGapFailsAgain(string kind)
+    {
+        const string address = "http://127.0.0.1:1";
+        using var archive = Clips(4);
+        var original = await archive.RunAsync((samples, _, _) => samples[0] == 0
+            ? Task.FromResult(new Recognized("kept", "en"))
+            : Task.FromException<Recognized>(new CloudRequestException("http_error", 400, retryable: false)),
+            false, null, CancellationToken.None, probeAddress: address);
+        var calls = new List<int>();
+        var retry = await archive.RunAsync((samples, _, _) =>
+        {
+            calls.Add((int)samples[0]);
+            return Task.FromException<Recognized>(new CloudRequestException(kind));
+        }, true, null, CancellationToken.None, probeAddress: address);
+
+        Assert.Equal(Assert.Single(original.Lines).Id, Assert.Single(retry.Lines).Id);
+        Assert.Null(archive.UnreachableService);
+        Assert.Equal(3, calls.Count(i => i == 1));
+        Assert.Equal(3, calls.Count(i => i == 2));
+        Assert.DoesNotContain(0, calls);
+        Assert.True(archive.CanRetry);
+        Assert.True(archive.CanAdopt(acceptMissing: true));
+    }
+
+    [Fact]
+    public async Task CancelingWhileReleasingProbeFailuresRetainsTheSuccessfulProbe()
+    {
+        const string address = "http://127.0.0.1:1";
+        using var archive = Clips(1);
+        using var cancel = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => archive.RunAsync((samples, _, _) => (int)samples[0] switch
+        {
+            0 => Task.FromException<Recognized>(new CloudRequestException("connect_failed", retryable: false)),
+            1 => Task.FromException<Recognized>(new CloudRequestException("connect_failed")),
+            _ => Task.FromResult(new Recognized("kept", "en")),
+        }, false, new InlineProgress(p =>
+        {
+            if (p.Segment is { Index: 0, Failed: true }) cancel.Cancel();
+        }), cancel.Token, probeAddress: address));
+
+        var requests = new List<int>();
+        var recovered = await archive.RunAsync((samples, _, _) =>
+        {
+            var index = (int)samples[0];
+            requests.Add(index);
+            return Task.FromResult(new Recognized($"word {index}", "en"));
+        }, true, null, CancellationToken.None, probeAddress: address);
+        Assert.Equal(new[] { 0, 1 }, requests);
+        Assert.Equal(new[] { "word 0", "word 1", "kept" }, recovered.Lines.Select(line => line.Src));
     }
 
     [Fact]

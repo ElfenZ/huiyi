@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using HuiYi.Audio;
 using HuiYi.Speech;
 
@@ -182,6 +184,98 @@ public sealed class TimedSegmentConsumerTests
             Assert.InRange(line.End!.Value, line.T, seconds);
         }
         Assert.True(session.Lines[0].End <= session.Lines[1].T + 0.01);
+    }
+
+    [VadFact]
+    public async Task QwenAlignerImportStopsOnConnectionRefusalAndReportsItsAddress()
+    {
+        // Keep a loopback TCP port reserved but not listening, so nobody else can answer it.
+        using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var address = $"http://{reserved.LocalEndPoint}";
+        var fallbackCalled = false;
+        using var recognizer = new QwenAlignerRecognizer(address, "", QwenAlignerRecognizer.DefaultModel,
+            fallback: new SingleLine(), failed: _ => fallbackCalled = true, allowsAnonymous: true);
+        using var source = new FiniteSource(Speech(2).Concat(new float[Rate * 2]).Concat(Speech(2)).ToArray());
+        var error = await Assert.ThrowsAsync<MediaImportException>(() => MediaImport.Recognize("fixture", 6, source, recognizer,
+            new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(8)));
+
+        Assert.Equal(MediaFailure.QwenAlignerUnreachable, error.Failure);
+        Assert.Equal(address, error.Detail);
+        Assert.Contains(address, error.Localized);
+        Assert.Contains("Qwen3-ASR 0.6B", error.Localized);
+        Assert.Contains("Soniox", error.Localized);
+        Assert.False(fallbackCalled);
+    }
+
+    [VadFact]
+    public async Task QwenAlignerImportCanFallBackAfterRequestsTimeOut()
+    {
+        foreach (var status in new[] { 408, 504, 0 })
+        {
+            using var listener = TestHttpListener.Start(out var address);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            var expectedRequests = status == 504 ? 2 : 1;
+            var server = Task.Run(async () =>
+            {
+                for (var i = 0; i < expectedRequests; i++)
+                {
+                    var request = await listener.GetContextAsync().WaitAsync(timeout.Token);
+                    await request.Request.InputStream.CopyToAsync(Stream.Null, timeout.Token);
+                    if (status == 0) continue; // Accepted the upload, but never sent a response.
+                    request.Response.StatusCode = status;
+                    request.Response.Close();
+                }
+            });
+            bool? usedFallback = null;
+            using var recognizer = new QwenAlignerRecognizer(address, "", QwenAlignerRecognizer.DefaultModel,
+                fallback: new SingleLine(), failed: fallback => usedFallback = fallback,
+                timeout: TimeSpan.FromSeconds(2), allowsAnonymous: true);
+            using var source = new FiniteSource(Speech(2));
+            var session = await MediaImport.Recognize("fixture", 2, source, recognizer,
+                new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, timeout.Token);
+            await server;
+            Assert.True(usedFallback);
+            Assert.Equal("一整句。", Assert.Single(session.Lines).Src);
+        }
+    }
+
+    [VadFact]
+    public async Task QwenAlignerImportRetriesTruncatedResponsesAndKeepsEarlierLines()
+    {
+        using var listener = TestHttpListener.Start(out var address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var server = Task.Run(async () =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var request = await listener.GetContextAsync().WaitAsync(timeout.Token);
+                await request.Request.InputStream.CopyToAsync(Stream.Null, timeout.Token);
+                if (i == 0)
+                {
+                    var answer = """{"text":"第一句。","segments":[{"text":"第一句。","start_time":0,"end_time":1}]}"""u8.ToArray();
+                    request.Response.ContentLength64 = answer.Length;
+                    await request.Response.OutputStream.WriteAsync(answer, timeout.Token);
+                    request.Response.Close();
+                }
+                else
+                {
+                    request.Response.ContentLength64 = 100;
+                    await request.Response.OutputStream.WriteAsync("{"u8.ToArray(), timeout.Token);
+                    request.Response.Abort();
+                }
+            }
+        });
+        bool? usedFallback = null;
+        using var recognizer = new QwenAlignerRecognizer(address, "", QwenAlignerRecognizer.DefaultModel,
+            fallback: new SingleLine(), failed: fallback => usedFallback = fallback, allowsAnonymous: true);
+        using var source = new FiniteSource(Speech(2).Concat(new float[Rate * 2]).Concat(Speech(2)).ToArray());
+        var session = await MediaImport.Recognize("fixture", 6, source, recognizer,
+            new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, timeout.Token);
+        Assert.True(usedFallback, $"Lines: {string.Join(" / ", session.Lines.Select(line => line.Src))}");
+        Assert.Equal(new[] { "第一句。", "一整句。" }, session.Lines.Select(line => line.Src));
+        await server;
     }
 
     [Fact]

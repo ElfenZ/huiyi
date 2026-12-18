@@ -47,7 +47,12 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     internal Recognized RecognizeRemoteOnly(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary) =>
         Recognize(samples, token, vocabulary, allowFallback: false);
 
-    private Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary, bool allowFallback)
+    private protected Recognized RecognizeOffline(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary,
+        string? address, Func<float[], CancellationToken, SpeechVocabulary?, Task<Recognized>> request) =>
+        Recognize(samples, token, vocabulary, allowFallback: true, request, address);
+
+    private Recognized Recognize(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary, bool allowFallback,
+        Func<float[], CancellationToken, SpeechVocabulary?, Task<Recognized>>? offlineRequest = null, string? address = null)
     {
         token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested || samples.Length < Recognizer.SampleRate / 10 ||
@@ -60,7 +65,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             var watch = Stopwatch.StartNew();
             try
             {
-                var result = RequestAsync(samples, deadline.Token, vocabulary).GetAwaiter().GetResult();
+                var result = (offlineRequest ?? RequestAsync)(samples, deadline.Token, vocabulary).GetAwaiter().GetResult();
                 token.ThrowIfCancellationRequested();
                 Log.Debug($"asr: {service} completed in {watch.ElapsedMilliseconds} ms");
                 return ApplyVocabulary(result, vocabulary);
@@ -69,6 +74,11 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
             {
                 var status = e.Status is { } code ? $", {code}" : "";
                 Log.Debug($"asr: {service} failed ({e.Kind}{status}) in {watch.ElapsedMilliseconds} ms");
+                if (address != null && e.IsConnectFailure)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new MediaImportException(MediaFailure.QwenAlignerUnreachable, address);
+                }
                 if (!e.Retryable || e.Status == 408) break;
             }
             catch (Exception e) when (e is OperationCanceledException or HttpRequestException or WebSocketException
@@ -213,6 +223,7 @@ internal sealed class CloudRequestException(string kind, int? status = null, boo
     public CloudQuotaFailure Quota { get; } = quota ?? (status == 429 && retryable ? CloudQuotaFailure.Throttled : CloudQuotaFailure.None);
     public bool RateLimited => Retryable && Quota == CloudQuotaFailure.Throttled;
     public bool Retryable { get; } = retryable && quota != CloudQuotaFailure.Exhausted;
+    public bool IsConnectFailure => Status == null && Kind is "connect_failed" or "connect_timeout";
 
     public static bool TransientStatus(int status) => status is 408 or 429 || status >= 500;
 }

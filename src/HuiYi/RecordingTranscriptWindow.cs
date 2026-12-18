@@ -275,6 +275,12 @@ internal sealed class RecordingTranscriptWindow : Window
             if (!model.Store.IsCurrentTranscript(original)) { InvalidateTranscript(); return; }
             if (!AudioArchive.Matches(archive, AudioArchive.Identify(folder))) { InvalidateAudio(); return; }
             if (previewUpdate.IsEnabled) ShowArchivePreview();
+            if (operationWork?.UnreachableService is { } address)
+            {
+                UiText.Set(status, "Text", () => MediaImportException.QwenAlignerMessage(address) + " "
+                    + L.T("网络恢复后，点「仅重试失败部分」继续。"));
+                return;
+            }
             if (operationWork is { FailedCount: > 0 } incomplete)
             {
                 if (incomplete.CanAdopt(acceptMissing: true)) candidate = result;

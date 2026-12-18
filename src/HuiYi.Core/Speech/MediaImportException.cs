@@ -23,6 +23,8 @@ public enum MediaFailure
     AudioConversion,
     /// The video download failed for another reason.
     Download,
+    /// Qwen Aligner's configured service could not be reached; `Detail` is its address.
+    QwenAlignerUnreachable,
 }
 
 /// An import or transcription failure of a known kind. `Message` is fixed English, for the command-line tool (it never
@@ -33,7 +35,7 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
     /// Which failure this is.
     public MediaFailure Failure { get; } = failure;
 
-    /// The status code or file extension some failures mention.
+    /// The status code, file extension, or service address some failures mention.
     public string? Detail { get; } = detail;
 
     /// The message in the user's language, worked out each time it is read so a language switch shows.
@@ -47,8 +49,12 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
         MediaFailure.Unreadable => L.T("无法读取这个音频文件：") + Detail,
         MediaFailure.DownloadHttp => L.F("网站下载请求失败（HTTP {0}），请稍后重试或下载文件后导入", Detail ?? ""),
         MediaFailure.AudioConversion => L.T("音轨转换失败，请检查 FFmpeg 是否安装完整"),
+        MediaFailure.QwenAlignerUnreachable => QwenAlignerMessage(Detail ?? "") + " " + L.T("网络恢复后，请重新开始转录。"),
         _ => L.T("视频下载失败，请检查链接或网络"),
     };
+
+    public static string QwenAlignerMessage(string address) =>
+        L.F("无法连接 Qwen Aligner 服务（{0}）。请确认当前网络能访问该地址，或改用本机 Qwen3-ASR 0.6B / Soniox 整份识别。", address);
 
     private static string English(MediaFailure failure, string? detail) => failure switch
     {
@@ -60,6 +66,7 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
         MediaFailure.Unreadable => "could not read this audio file" + (detail is { Length: > 0 } ext ? $" ({ext})" : ""),
         MediaFailure.DownloadHttp => $"video download failed (HTTP {detail})",
         MediaFailure.AudioConversion => "audio conversion failed; check the FFmpeg installation",
+        MediaFailure.QwenAlignerUnreachable => "Qwen Aligner service is unreachable",
         _ => "video download failed; check the link or network",
     };
 }

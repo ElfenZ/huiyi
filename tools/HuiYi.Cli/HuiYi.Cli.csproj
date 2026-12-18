@@ -30,7 +30,7 @@
 
   <ItemGroup Condition="'$(HuiYiPlatform)' == 'mac'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Mac\HuiYi.Platform.Mac.csproj" />
-    <Compile Remove="Program.cs;SpeakerEval.cs;DeliveCommand.cs;SonioxFileCommand.cs" />
+    <Compile Remove="Program.cs;SpeakerEval.cs;DeliveCommand.cs;SonioxFileCommand.cs;QwenAlignerCommand.cs" />
   </ItemGroup>
 
 </Project>

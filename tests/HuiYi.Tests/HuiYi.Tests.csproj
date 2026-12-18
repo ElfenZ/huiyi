@@ -44,6 +44,7 @@
   <ItemGroup Condition="'$(HuiYiPlatform)' == 'windows'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
     <Compile Include="../../tools/HuiYi.Cli/SonioxFileCommand.cs" Link="SonioxFileCommand.cs" />
+    <Compile Include="../../tools/HuiYi.Cli/QwenAlignerCommand.cs" Link="QwenAlignerCommand.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(HuiYiPlatform)' != 'windows'">
