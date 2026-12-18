@@ -33,7 +33,7 @@ public partial class SettingsWindow
         };
         sonioxContinuousPanel.Children.Add(sonioxContinuous);
         var sonioxHint = AsrHint();
-        ShowHint(sonioxHint, () => L.T("实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。"));
+        ShowHint(sonioxHint, () => L.T("实验功能。边说边显示草稿，说完定稿。整场连接，按流时长计费；双声道各开一条连接。下场会议生效。"));
         sonioxContinuousPanel.Children.Add(sonioxHint);
         AsrScenesHost.Children.Add(sonioxContinuousPanel);
         AddScene("转录（导入音视频、会后重转）", transcribeAsr, transcribeAsrHint, model.TrySetTranscribeChoice);

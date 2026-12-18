@@ -6356,8 +6356,8 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="Soniox 持续识别" xml:space="preserve">
     <value>Soniox の連続音声認識</value>
   </data>
-  <data name="实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。" xml:space="preserve">
-    <value>実験機能です。会議中は接続を維持し、ストリーム時間に応じて課金されます。2 チャンネルを同時に認識する場合は、それぞれ接続します。次の会議から有効です。</value>
+  <data name="实验功能。边说边显示草稿，说完定稿。整场连接，按流时长计费；双声道各开一条连接。下场会议生效。" xml:space="preserve">
+    <value>実験機能です。話すそばから下書きを表示し、話し終えると確定します。会議中はチャンネルごとに接続を維持し、接続時間に応じて課金されます。次の会議から有効です。</value>
   </data>
   <data name="Soniox 持续识别不可用，已改用逐段识别。" xml:space="preserve">
     <value>Soniox の連続音声認識を利用できないため、区間ごとの認識に切り替えました。</value>

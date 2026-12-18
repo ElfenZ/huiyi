@@ -13,6 +13,8 @@ internal sealed class SonioxStreamClient
     internal const int GapSamples = 300 * Rate / 1000;
     private const int MaxQueuedSamples = 20 * Rate;
     private const int FinalWatermarkToleranceMs = 250;
+    private const int MaxDraftChars = 120;
+    private const int MaxTranslationDraftChars = 600;
     private static readonly TimeSpan CloseWithin = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan FinalizeSpacing = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan CoalescedWait = TimeSpan.FromMilliseconds(1500);
@@ -25,6 +27,9 @@ internal sealed class SonioxStreamClient
     private readonly Channel<Write> writes = Channel.CreateUnbounded<Write>(new() { SingleReader = true });
     private readonly Queue<Fence> awaiting = new();
     private readonly List<Word> words = [];
+    private readonly List<Word> provisional = [];
+    private DraftSnapshot draft = new("", "", null, 0);
+    private long draftRevision;
     private readonly TaskCompletionSource<bool> finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeSpan pingEvery;
     private bool ended, closing;
@@ -42,6 +47,7 @@ internal sealed class SonioxStreamClient
     internal (int Final, int Total) Watermarks { get { lock (gate) return (finalMs, totalMs); } }
     internal sealed record Exit(CloudRequestException? Failure);
     internal readonly record struct Segment(Recognized? Result, bool TimedOut = false);
+    internal readonly record struct DraftSnapshot(string Text, string TranslationText, string? Language, long Revision);
     private sealed record Write(float[]? Samples = null, Fence? Fence = null, bool Close = false);
     private sealed class Fence
     {
@@ -128,6 +134,82 @@ internal sealed class SonioxStreamClient
         }
     }
 
+    /// Materialize only the latest reply when the listener polls, not every intermediate reply.
+    internal DraftSnapshot Draft()
+    {
+        lock (gate)
+        {
+            if (closing || ended) return new("", "", null, draftRevision);
+            if (draft.Revision == draftRevision) return draft;
+            if (words.Count + provisional.Count == 0) return draft = new("", "", null, draftRevision);
+
+            Dictionary<string, int>? counts = null;
+            Span<char> translation = stackalloc char[MaxTranslationDraftChars];
+            var length = 0;
+            var boundary = 0;
+            foreach (var word in words) AppendWord(word, translation);
+            foreach (var word in provisional) AppendWord(word, translation);
+            string? language = null;
+            var mostLetters = -1;
+            if (counts != null)
+                foreach (var (lang, letters) in counts)
+                    if (letters > mostLetters) (language, mostLetters) = (lang, letters);
+
+            Span<char> tail = stackalloc char[MaxDraftChars];
+            var start = tail.Length;
+            for (var i = provisional.Count - 1; i >= 0 && start > 0; i--)
+                Prepend(provisional[i].Text!, tail, ref start);
+            for (var i = words.Count - 1; i >= 0 && start > 0; i--)
+                Prepend(words[i].Text!, tail, ref start);
+            if (start < tail.Length && char.IsLowSurrogate(tail[start])) start++;
+            var text = tail[start..].Trim();
+            if (text.IsEmpty) return draft = new("", "", null, draftRevision);
+            var value = new string(text);
+            if (length > 0 && char.IsHighSurrogate(translation[length - 1])) length--;
+            var alignment = translation[..length].Trim();
+            var source = alignment.SequenceEqual(text) ? value : new string(alignment);
+            return draft = new(value, source, CloudSpeechRecognizer.RecognizedLanguage(language, value), draftRevision);
+
+            void AppendWord(Word word, Span<char> buffer)
+            {
+                var letters = 0;
+                foreach (var ch in word.Text!)
+                {
+                    if (char.IsLetter(ch)) letters++;
+                    if (length == buffer.Length)
+                    {
+                        if (char.IsWhiteSpace(ch)) continue;
+                        // Advance by a whole clause, not one character at a time. An overlong
+                        // clause with no break keeps its prefix until the next clause starts.
+                        if (boundary == 0)
+                        {
+                            if (StableDraft.Ends(ch)) boundary = length;
+                            continue;
+                        }
+                        buffer[boundary..length].CopyTo(buffer);
+                        length -= boundary;
+                        boundary = 0;
+                    }
+                    if (length == 0 && char.IsWhiteSpace(ch)) continue;
+                    buffer[length++] = ch;
+                    if (StableDraft.Ends(ch)) boundary = length;
+                }
+                if (word.Language is not { Length: > 0 } lang) return;
+                counts ??= new(StringComparer.Ordinal);
+                counts[lang] = counts.GetValueOrDefault(lang) + letters;
+            }
+        }
+    }
+
+    private static void Prepend(string text, Span<char> tail, ref int start)
+    {
+        var source = text.AsSpan();
+        if (start == tail.Length) source = source.TrimEnd();
+        var take = Math.Min(source.Length, start);
+        start -= take;
+        source[^take..].CopyTo(tail[start..]);
+    }
+
     private Fence PlanFence()
     {
         var delay = lastFinalize + FinalizeSpacing - Age;
@@ -155,6 +237,9 @@ internal sealed class SonioxStreamClient
     {
         retiredThrough = Math.Max(retiredThrough, sample);
         discarded += words.RemoveAll(w => Sample(w.StartMs!.Value) < retiredThrough) - kept;
+        // A provisional token with no start cannot be assigned beyond this line.
+        provisional.RemoveAll(w => w.StartMs is not >= 0 || Sample(w.StartMs.Value) < retiredThrough);
+        draftRevision++;
     }
 
     private long Sample(int milliseconds) => StartSample + milliseconds * (long)Rate / 1000;
@@ -219,6 +304,8 @@ internal sealed class SonioxStreamClient
             lock (gate)
             {
                 ended = true;
+                provisional.Clear();
+                draft = new("", "", null, ++draftRevision);
                 writes.Writer.TryComplete();
                 while (writes.Reader.TryRead(out var write)) write.Fence?.Acknowledged.TrySetResult(false);
                 while (awaiting.TryDequeue(out var fence)) fence.Acknowledged.TrySetResult(false);
@@ -318,9 +405,21 @@ internal sealed class SonioxStreamClient
                 totalMs = Math.Max(totalMs, response.TotalMs ?? -1);
                 List<Fence>? acknowledged = null;
                 var untimed = false;
+                // Control replies (such as pong) are not a replacement token snapshot.
+                if (response.Tokens != null)
+                {
+                    provisional.Clear();
+                    draftRevision++;
+                }
                 foreach (var word in response.Tokens ?? [])
                 {
-                    if (!word.IsFinal || word.TranslationStatus == "translation" || word.Text is null or "" or "<end>") continue;
+                    if (word.TranslationStatus == "translation" || word.Text is null or "" or "<end>") continue;
+                    if (!word.IsFinal)
+                    {
+                        if (word.Text != "<fin>" && (word.StartMs is not >= 0 || Sample(word.StartMs.Value) >= retiredThrough))
+                            provisional.Add(word);
+                        continue;
+                    }
                     if (word.Text == "<fin>")
                     {
                         // A stale or extra marker must not consume the next fence or settle an empty line.

@@ -173,7 +173,10 @@ public sealed class MeetingController
     /// swapped in, the sentence just read turned into other words saying the same thing.
     private readonly HashSet<string> settled = [];
     private int partialEpoch;
+    private int? snapshotChannel;
+    private string snapshotText = "";
     private bool draftInFlight;
+    private CancellationTokenSource? snapshotRetry;
     private string lastDraftSent = "";
     private DateTime lastDraftAt = DateTime.MinValue;
     private MeetingEndWatch? endWatch;
@@ -295,6 +298,8 @@ public sealed class MeetingController
                     voiceSampleCounts.Clear();
                     partialEpoch++;
                     draftInFlight = false;
+                    snapshotChannel = null;
+                    snapshotText = "";
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                 }
                 var run = ListeningRun!;
@@ -520,6 +525,7 @@ public sealed class MeetingController
         refineLine = null;
         LiveProject = null;
         ListeningRun = null;
+        CancelSnapshotRetry();
         IsPaused = false;
         pausedSinceUtc = null;
         totalPausedDuration = TimeSpan.Zero;
@@ -729,6 +735,9 @@ public sealed class MeetingController
                 {
                     IsPaused = true;
                     pausedSinceUtc = DateTime.UtcNow;
+                    snapshotChannel = null;
+                    snapshotText = "";
+                    CancelSnapshotRetry();
                     Array.Clear(lastThemId);
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                     lastDraftSent = "";
@@ -786,16 +795,39 @@ public sealed class MeetingController
 
     // MARK: Listening
 
-    private void OnPartial(string text, string lang, int inputEpoch)
+    private void OnPartial(string text, string lang, int inputEpoch, int? channel, string? translationSource)
     {
         int epoch;
-        string shown;
+        string source;
         string? id;
         object? run;
         lock (gate)
         {
             if (SessionId == null || IsPaused || inputEpoch != listen.InputEpoch) return;
-            partial = shown = HeardText.Stitch(partial, text);
+            if (snapshotChannel != channel)
+            {
+                snapshotChannel = channel;
+                CancelSnapshotRetry();
+                partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = lastDraftSent = "";
+                partialEpoch++;
+            }
+            snapshotText = translationSource ?? "";
+            if (channel != null)
+            {
+                // Compare the translation source, not the short tail displayed on the subtitle.
+                var languageChanged = lang != partialLang;
+                if (languageChanged) lastDraftSent = "";
+                if (languageChanged || !snapshotText.StartsWith(frozenSrc, StringComparison.Ordinal))
+                    frozenSrc = frozenDst = "";
+                if (languageChanged || !snapshotText.StartsWith(partialTranslatedFrom, StringComparison.Ordinal))
+                {
+                    partialTranslation = frozenDst;
+                    partialTranslatedFrom = frozenSrc;
+                    lastDraftSent = "";
+                }
+            }
+            partial = channel == null ? HeardText.Stitch(partial, text) : text;
+            source = channel == null ? partial : snapshotText;
             partialLang = lang;
             if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
             epoch = partialEpoch;
@@ -806,11 +838,11 @@ public sealed class MeetingController
         if (id != null)
         {
             Render(id, run);
-            TranslateDraft(id, shown, lang, epoch, run);
+            TranslateDraft(id, source, lang, epoch, run, snapshot: channel != null);
         }
     }
 
-    private void TranslateDraft(string id, string text, string lang, int epoch, object? run)
+    private void TranslateDraft(string id, string text, string lang, int epoch, object? run, bool snapshot = false)
     {
         if (!settings.TranslationOn || text.Length < 2 || translator.MachineResting) return;
         var target = TargetFor(lang);
@@ -819,10 +851,19 @@ public sealed class MeetingController
         lock (gate)
         {
             // One draft at a time, at most one a second: the free endpoint blocks eager clients.
-            if (!ReferenceEquals(ListeningRun, run) || id != SessionId || IsPaused || epoch != partialEpoch || draftInFlight || text == lastDraftSent || DateTime.Now - lastDraftAt < TimeSpan.FromSeconds(1)) return;
+            if (!ReferenceEquals(ListeningRun, run) || id != SessionId || IsPaused || epoch != partialEpoch || draftInFlight || text == lastDraftSent) return;
+            if (snapshot && (text != snapshotText || lang != partialLang)) return;
+            var wait = TimeSpan.FromSeconds(1) - (DateTime.Now - lastDraftAt);
+            if (wait > TimeSpan.Zero)
+            {
+                // Unchanged snapshots are not emitted again, so retry the latest one when allowed.
+                if (snapshot && snapshotRetry == null)
+                    _ = RetrySnapshotDraft(id, run, wait, snapshotRetry = new());
+                return;
+            }
             // Where the kept pieces end in the text now (its punctuation, a word or two, may have been
             // redone). Lost: what is on screen stays, and the line's end fills in the rest.
-            var at = frozenSrc.Length == 0 ? 0 : StableDraft.After(frozenSrc, text);
+            var at = snapshot || frozenSrc.Length == 0 ? frozenSrc.Length : StableDraft.After(frozenSrc, text);
             if (at < 0) return;
             keptSrc = frozenSrc;
             keptDst = frozenDst;
@@ -846,24 +887,62 @@ public sealed class MeetingController
             string? endedOut = ended.Any(char.IsLetterOrDigit) ? await translator.Translate(ended, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
             string? goingOut = endedOut != null && going.Any(char.IsLetterOrDigit)
                 ? await translator.Translate(going, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
-            bool again;
+            bool again, retrySnapshot;
             lock (gate)
             {
                 if (!ReferenceEquals(ListeningRun, run)) return;
                 draftInFlight = false;
-                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc)
+                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc &&
+                    (!snapshot || partialLang == lang && snapshotText.StartsWith(nextSrc, StringComparison.Ordinal)))
                 {
                     frozenSrc = nextSrc;
                     frozenDst = StableDraft.Join(keptDst, endedOut, target);
-                    partialTranslation = StableDraft.Join(frozenDst, goingOut ?? "", target);
-                    partialTranslatedFrom = goingOut != null ? text : frozenSrc;
+                    var keepTail = goingOut != null && (!snapshot || snapshotText.StartsWith(text, StringComparison.Ordinal));
+                    partialTranslation = StableDraft.Join(frozenDst, keepTail ? goingOut! : "", target);
+                    partialTranslatedFrom = keepTail ? text : frozenSrc;
                 }
                 // The line grew while this one was out: translate what is there now.
+                retrySnapshot = snapshotChannel != null;
                 again = partial.Length > 0 && partial != lastDraftSent && epoch == partialEpoch;
             }
             Render(id, run);
-            if (again) TranslateDraft(id, partial, partialLang, epoch, run);
+            if (retrySnapshot) TranslateCurrentSnapshot(id, run);
+            else if (again) TranslateDraft(id, partial, partialLang, epoch, run);
         });
+    }
+
+    // Called under gate when the snapshot is no longer on screen.
+    private void CancelSnapshotRetry()
+    {
+        var retry = snapshotRetry;
+        snapshotRetry = null;
+        retry?.Cancel();
+        retry?.Dispose();
+    }
+
+    private async Task RetrySnapshotDraft(string id, object? run, TimeSpan wait, CancellationTokenSource retry)
+    {
+        try { await Task.Delay(wait, retry.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        lock (gate)
+        {
+            if (snapshotRetry != retry) return;
+            snapshotRetry = null;
+            retry.Dispose();
+        }
+        TranslateCurrentSnapshot(id, run);
+    }
+
+    private void TranslateCurrentSnapshot(string id, object? run)
+    {
+        string text, lang;
+        int epoch;
+        lock (gate)
+        {
+            if (snapshotChannel == null || !ReferenceEquals(ListeningRun, run)) return;
+            (text, lang, epoch) = (snapshotText, partialLang, partialEpoch);
+        }
+        TranslateDraft(id, text, lang, epoch, run, snapshot: true);
     }
 
     private void OnFinal(HeardSegment seg)
@@ -905,6 +984,7 @@ public sealed class MeetingController
         string lineId;
         bool joined;
         string draft, draftFrom, endedSrc, endedDst;
+        var fromSnapshot = false;
         Func<float[], CancellationToken, Task<Recognized?>>? refine;
         Action? notifyStore;
         lock (gate)
@@ -918,13 +998,18 @@ public sealed class MeetingController
             draft = draftFrom = endedSrc = endedDst = "";
             // A delayed final is still valid for the transcript, but cannot consume the live draft
             // from a newer interval (the other audio channel may already have resumed).
-            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
+            if (!IsPaused && (snapshotChannel == null || snapshotChannel == seg.Channel) &&
+                (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
             {
+                fromSnapshot = snapshotChannel != null;
                 draft = partialTranslation;
                 draftFrom = partialTranslatedFrom;
                 endedSrc = frozenSrc;
                 endedDst = frozenDst;
                 partial = "";
+                snapshotChannel = null;
+                snapshotText = "";
+                CancelSnapshotRetry();
                 partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                 lastDraftSent = "";
                 partialEpoch++;
@@ -989,10 +1074,12 @@ public sealed class MeetingController
             {
                 // What the draft lacks of the line, null when the recognizer heard it again differently.
                 bool Within(string from) => from.Length > 0 && StableDraft.Letters(from) <= StableDraft.Letters(seg.Text) + StableDraft.MaxDrift;
-                var rest = draft.Length > 0 && Within(draftFrom) ? StableDraft.Rest(draftFrom, seg.Text) ?? StableDraft.RestLoosely(draftFrom, seg.Text) : null;
+                string? Rest(string from) => fromSnapshot ? StableDraft.RestFromPrefix(from, seg.Text)
+                    : Within(from) ? StableDraft.Rest(from, seg.Text) ?? StableDraft.RestLoosely(from, seg.Text) : null;
+                var rest = draft.Length > 0 ? Rest(draftFrom) : null;
                 // The sentence being said came out differently once finished: keep the sentences that had
                 // ended, and translate the rest of the line after them.
-                if (rest == null && endedDst.Length > 0 && Within(endedSrc) && (StableDraft.Rest(endedSrc, seg.Text) ?? StableDraft.RestLoosely(endedSrc, seg.Text)) is { } afterEnded)
+                if (rest == null && endedDst.Length > 0 && Rest(endedSrc) is { } afterEnded)
                 {
                     draft = endedDst;
                     rest = afterEnded;
@@ -1014,7 +1101,7 @@ public sealed class MeetingController
                 else
                 {
                     // No draft to keep: the line's own translation shows when it comes.
-                    if (draft.Length > 0 && Within(draftFrom))
+                    if (!fromSnapshot && draft.Length > 0 && Within(draftFrom))
                     {
                         var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
                         standIns[lineId] = StableDraft.Join(before ?? "", draft, target);

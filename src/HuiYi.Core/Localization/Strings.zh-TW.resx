@@ -6356,8 +6356,8 @@
   <data name="Soniox 持续识别" xml:space="preserve">
     <value>Soniox 持續辨識</value>
   </data>
-  <data name="实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。" xml:space="preserve">
-    <value>實驗功能。整場保持連線，依串流時間計費；同時辨識兩個聲道時各開一條連線。下場會議生效。</value>
+  <data name="实验功能。边说边显示草稿，说完定稿。整场连接，按流时长计费；双声道各开一条连接。下场会议生效。" xml:space="preserve">
+    <value>實驗功能。邊說邊顯示草稿，說完定稿。整場連線，依串流時間計費；雙聲道各開一條連線。下場會議生效。</value>
   </data>
   <data name="Soniox 持续识别不可用，已改用逐段识别。" xml:space="preserve">
     <value>Soniox 持續辨識無法使用，已改用逐段辨識。</value>

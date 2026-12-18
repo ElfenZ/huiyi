@@ -39,7 +39,7 @@ public sealed class MeetingStopTests
 
             var first = Begin();
             var firstRun = controller.ListeningRun!;
-            partial.Invoke(controller, ["旧场原文", "zh", listen.InputEpoch]);
+            partial.Invoke(controller, ["旧场原文", "zh", listen.InputEpoch, null, null]);
             var firstFrame = Assert.Single(frames);
             Assert.Equal(first, firstFrame.SessionId);
             Assert.True(controller.AcceptsSubtitle(firstFrame));
@@ -66,7 +66,7 @@ public sealed class MeetingStopTests
                 Assert.True(controller.AcceptsSubtitle(firstClear));
                 await listen.StopCompletion.WaitAsync(TimeSpan.FromSeconds(5));
                 next = Begin();
-                partial.Invoke(controller, ["新场原文", "zh", listen.InputEpoch]);
+                partial.Invoke(controller, ["新场原文", "zh", listen.InputEpoch, null, null]);
                 var nextFrame = frames[^1];
                 Assert.Equal(next, nextFrame.SessionId);
                 Assert.True(controller.AcceptsSubtitle(nextFrame));

@@ -245,6 +245,8 @@ public sealed partial class CloudSpeechTests
             Assert.Single(finals);
         }
 
+        var partials = new ConcurrentQueue<string>();
+        engine.Partial += (text, _) => partials.Enqueue(text);
         var next = new StreamSource();
         engine.Start(next, () => glossary);
         Assert.False(engine.UsesSonioxContinuousStream);
@@ -254,8 +256,10 @@ public sealed partial class CloudSpeechTests
         using var clip = await LiveWire.Accept(request);
         Assert.Equal("", await clip.Control()); // Same empty-text finish on one connection per VAD segment; no manual finalize.
         Assert.Equal("会译", clip.Start.GetProperty("context").GetProperty("terms")[0].GetString());
+        await SendDraft(clip, "逐段路径不显示这段草稿");
         await clip.SegmentedResult("会议");
         await Until(() => finals.Count == 2);
+        Assert.Empty(partials);
         Assert.Equal("会译", finals.Last().Text);
         Assert.Single(finals.Last().Fixes!);
         engine.Stop();
@@ -399,19 +403,26 @@ public sealed partial class CloudSpeechTests
         var source = new StreamSource();
         var finals = new ConcurrentQueue<HeardSegment>();
         engine.Final += finals.Enqueue;
+        var partials = new ConcurrentQueue<string>();
+        engine.Partial += (text, _) => partials.Enqueue(text);
         engine.Start(source, null, recording: null, continuousSoniox: true, recentTranscript: () => finals.Select(f => f.Text).ToArray());
         using (var dead = await LiveWire.Accept(listener))
         {
-            source.Speech();
+            source.Speech(silence: false);
+            await SendDraft(dead, "断线前的草稿");
+            await PumpDraft(() => partials.LastOrDefault() == "断线前的草稿", source);
+            source.Silence(200);
             Assert.Equal("finalize", await dead.Control());
             dead.Socket.Abort();
         }
         using (var clip = await LiveWire.Accept(listener))
         {
             Assert.Equal("", await clip.Control());
+            Assert.Equal("", partials.Last()); // The continuous draft is gone before the clip even replies.
             await clip.SegmentedResult("segment fallback");
+            await Until(() => finals.Count == 1);
         }
-        await Until(() => finals.Count == 1);
+        Assert.Equal(new[] { "断线前的草稿", "" }, partials);
         using (var replacement = await LiveWire.Accept(listener))
         {
             Assert.Equal("segment fallback", replacement.Start.GetProperty("context").GetProperty("text").GetString());

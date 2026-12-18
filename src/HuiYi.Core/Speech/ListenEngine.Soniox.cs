@@ -6,6 +6,9 @@ public sealed partial class ListenEngine
 {
     private static readonly TimeSpan StreamSegmentWait = TimeSpan.FromMilliseconds(850);
     private static readonly TimeSpan StreamTailWait = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan SonioxDraftEvery = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan SonioxDraftQuietLimit = TimeSpan.FromSeconds(6);
+    internal TimeProvider SonioxDraftClock { get; init; } = TimeProvider.System;
     private static readonly TimeSpan[] StreamRetry = [TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
     internal TimeSpan SonioxRollAge { get; init; } = TimeSpan.FromMinutes(299);
     internal TimeSpan SonioxCooldown { get; init; } = TimeSpan.FromMinutes(1);
@@ -123,6 +126,67 @@ public sealed partial class ListenEngine
                 path.Retry = path.Timeouts = 0;
             }
             OpenSoniox(c);
+        }
+    }
+
+    private sealed class SonioxDraftState
+    {
+        public long? LastPoll;
+        public long LastChangeOrSpeech;
+        public bool Hidden;
+        public SonioxStreamClient? Stream;
+        public string Text = "";
+        public string TranslationText = "";
+        public string Language = "";
+    }
+
+    private void RefreshSonioxDraft(Channel c, SonioxDraftState state, bool speaking)
+    {
+        var now = SonioxDraftClock.GetTimestamp();
+        if (speaking) state.LastChangeOrSpeech = now;
+        if (state.LastPoll is { } last && SonioxDraftClock.GetElapsedTime(last, now) < SonioxDraftEvery) return;
+        state.LastPoll = now;
+        SonioxStreamClient? stream;
+        lock (inputGate)
+        {
+            if (IsPaused || c.WorkerEpoch != InputEpoch) return;
+            stream = c.Soniox is { Disabled: false, SourceUnavailable: false } path ? path.Stream : null;
+        }
+        try
+        {
+            var draft = stream?.Draft() ?? new("", "", null, 0);
+            // The stream may have been replaced while we read its snapshot.
+            lock (inputGate)
+                if (c.Soniox is not { Disabled: false, SourceUnavailable: false } path || path.Stream != stream)
+                {
+                    stream = null;
+                    draft = new("", "", null, 0);
+                }
+            var language = draft.Language ?? "";
+            if (state.Stream != stream || state.Text != draft.Text || state.TranslationText != draft.TranslationText || state.Language != language)
+            {
+                (state.Stream, state.Text, state.TranslationText, state.Language) = (stream, draft.Text, draft.TranslationText, language);
+                state.LastChangeOrSpeech = now;
+                state.Hidden = false;
+            }
+            // A quiet, unchanged draft may have no VAD segment to retire it. Hide it without
+            // dropping any tokens: the stream's sample ownership is independent of the display.
+            if (!speaking && SonioxDraftClock.GetElapsedTime(state.LastChangeOrSpeech, now) >= SonioxDraftQuietLimit)
+                state.Hidden = true;
+            if (state.Hidden) SetSonioxDraft(c, "", "");
+            else SetSonioxDraft(c, draft.Text, language, draft.TranslationText);
+        }
+        catch (Exception e) { Log.Debug($"asr: soniox draft [{c.Index}] failed ({e.GetType().Name})"); }
+    }
+
+    private void SetSonioxDraft(Channel c, string text, string lang, string? translationSource = null)
+    {
+        if (text.Length == 0) translationSource = null;
+        if (c.PartialEpoch != c.WorkerEpoch ? text.Length > 0 :
+            c.Partial != text || c.PartialLang != lang || c.PartialTranslationSource != translationSource)
+        {
+            try { SetPartial(c, text, lang, translationSource); }
+            catch (Exception e) { Log.Debug($"asr: soniox draft [{c.Index}] failed ({e.GetType().Name})"); }
         }
     }
 

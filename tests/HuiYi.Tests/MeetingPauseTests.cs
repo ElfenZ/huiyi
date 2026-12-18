@@ -66,13 +66,13 @@ public sealed class MeetingPauseTests
                 var onFinal = typeof(MeetingController).GetMethod("OnFinal", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 var before = listen.InputEpoch;
                 controller.SetPaused(true);
-                onPartial.Invoke(controller, ["late draft", "en", before]);
+                onPartial.Invoke(controller, ["late draft", "en", before, null, null]);
                 Assert.Empty(shown!.Partial);
 
                 controller.SetPaused(false);
                 var after = listen.InputEpoch;
-                onPartial.Invoke(controller, ["resumed draft", "en", after]);
-                onPartial.Invoke(controller, ["late draft", "en", before]);
+                onPartial.Invoke(controller, ["resumed draft", "en", after, null, null]);
+                onPartial.Invoke(controller, ["late draft", "en", before, null, null]);
                 Assert.Equal("resumed draft", shown!.Partial);
 
                 onFinal.Invoke(controller, [new HeardSegment("before pause", "en", 0, 1, false) { InputEpoch = before }]);
@@ -90,6 +90,73 @@ public sealed class MeetingPauseTests
         {
             Paths.Local = previousLocal;
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SnapshotTranslationCanRevertAndPendingRetriesEndOnPauseOrStop()
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-draft-retry-");
+        var store = new SessionStore(root.FullName);
+        var ai = new AiClient();
+        var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var settings = new AppSettings { TranslationOn = true, Target = "zh-CN", SpeakerVoices = false, KeepAudio = false };
+        var translator = new TranslationService(ai)
+        {
+            Catalog = [new("fixture", "Fixture", (lang, _) => lang, (text, _, _, _) =>
+            {
+                sent.Enqueue(text);
+                return Task.FromResult($"[{text}]");
+            })],
+        };
+        using var listen = new ListenEngine(new SilentRecognizer(), new ModelStore());
+        var meeting = new MeetingController(settings, store, translator, new NotesEngine(ai, store), listen, () => ["zh-CN"]);
+        var visible = System.Threading.Channels.Channel.CreateUnbounded<MeetingController.Subtitle>();
+        meeting.SubtitleChanged += frame => visible.Writer.TryWrite(frame);
+        const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var onPartial = typeof(MeetingController).GetMethod("OnPartial", privateInstance)!;
+        var lastDraftAt = typeof(MeetingController).GetField("lastDraftAt", privateInstance)!;
+        var retry = typeof(MeetingController).GetField("snapshotRetry", privateInstance)!;
+        void Snapshot(string text) => onPartial.Invoke(meeting, [text, "en", listen.InputEpoch, 0, text]);
+        async Task WaitForTranslation(string text)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while ((await visible.Reader.ReadAsync(timeout.Token)).PartialTranslation != $"[{text}]") { }
+        }
+        CancellationToken PendingRetry(string text)
+        {
+            lastDraftAt.SetValue(meeting, DateTime.Now.AddSeconds(2));
+            Snapshot(text);
+            return Assert.IsType<CancellationTokenSource>(retry.GetValue(meeting)).Token;
+        }
+
+        meeting.Start(new PushAudioSource());
+        try
+        {
+            Snapshot("Original draft");
+            await WaitForTranslation("Original draft");
+            var pending = PendingRetry("Changed draft");
+            lastDraftAt.SetValue(meeting, DateTime.MinValue);
+            Snapshot("Original draft");
+            await WaitForTranslation("Original draft");
+            Assert.Equal(new[] { "Original draft", "Original draft" }, sent);
+
+            meeting.SetPaused(true);
+            Assert.True(pending.IsCancellationRequested);
+            Assert.Null(retry.GetValue(meeting));
+            meeting.SetPaused(false);
+            pending = PendingRetry("After resume");
+            meeting.Stop();
+            Assert.True(pending.IsCancellationRequested);
+            Assert.Null(retry.GetValue(meeting));
+            Assert.Equal(2, sent.Count);
+        }
+        finally
+        {
+            meeting.Stop();
+            await listen.StopCompletion;
+            await meeting.WaitPostProcessAsync();
+            root.Delete(true);
         }
     }
 

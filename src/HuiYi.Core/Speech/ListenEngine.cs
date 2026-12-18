@@ -30,7 +30,7 @@ public sealed record HeardSegment(string Text, string Lang, double Start, double
 public sealed partial class ListenEngine : IDisposable
 {
     public event Action<string, string>? Partial;   // text, lang ("" clears)
-    internal event Action<string, string, int>? PartialWithEpoch;
+    internal event Action<string, string, int, int?, string?>? PartialWithEpoch;
     public event Action<HeardSegment>? Final;
     internal Action<long, float[]>? CollectArchiveSegment { get; init; }
     internal bool IsMediaImport { get; init; }
@@ -211,6 +211,7 @@ public sealed partial class ListenEngine : IDisposable
         public Action<float[]>? Feed;
         public Action<string>? SourceFailed;
         public string Partial = "", PartialLang = "";
+        public string? PartialTranslationSource;
     }
 
     /// Builds live recognition with an optional free decoder for echo checks.
@@ -607,7 +608,7 @@ public sealed partial class ListenEngine : IDisposable
     /// shows, unless it is only the PC's words coming back through the microphone. Each partial taking
     /// the line as it came, the two versions of one sentence (speakers and their echo) took turns on
     /// screen, a different sentence every moment.
-    private void SetPartial(Channel c, string text, string lang)
+    private void SetPartial(Channel c, string text, string lang, string? translationSource = null)
     {
         lock (partialGate)
         {
@@ -621,6 +622,7 @@ public sealed partial class ListenEngine : IDisposable
             }
             c.Partial = text;
             c.PartialLang = lang;
+            c.PartialTranslationSource = translationSource;
             c.PartialEpoch = epoch;
             // What the PC said lately, not only its line now: the microphone hears the speakers a moment
             // late, still on words the PC's line has already handed to the transcript.
@@ -640,7 +642,9 @@ public sealed partial class ListenEngine : IDisposable
             {
                 var shownText = showing?.Partial ?? "";
                 var shownLang = showing?.PartialLang ?? "";
-                PartialWithEpoch?.Invoke(shownText, shownLang, epoch);
+                // Only streaming drafts are full snapshots; the chosen channel owns that snapshot.
+                PartialWithEpoch?.Invoke(shownText, shownLang, epoch, UsesSonioxContinuousStream ? showing?.Index : null,
+                    showing?.PartialTranslationSource);
                 if (!IsPaused && epoch == InputEpoch) Partial?.Invoke(shownText, shownLang);
             }
         }
@@ -698,6 +702,7 @@ public sealed partial class ListenEngine : IDisposable
         long consumed = 0, runStart = -1;
         var lastPartial = Stopwatch.StartNew();
         var partialShown = false;
+        var streamDraft = c.Soniox != null && !offline ? new SonioxDraftState() : null;
         string lastPartialText = "";
         // The live line of a long stretch of talk: only its last PartialSeconds are decoded again each
         // time. Sliding that window anywhere cut a word in two and the line read differently every
@@ -731,6 +736,7 @@ public sealed partial class ListenEngine : IDisposable
                 // never read stale ring contents or join speech from opposite sides of the loss.
                 c.StartsAfterGap = true;
                 if (partialShown) SetPartial(c, "", "");
+                if (UsesSonioxContinuousStream) SetSonioxDraft(c, "", "");
             }
             intervalStart = consumed = fed = nextSample;
             speechStart = runStart = -1;
@@ -799,7 +805,8 @@ public sealed partial class ListenEngine : IDisposable
                     partialShown = false;
                 }
 
-                if (vad.IsSpeechDetected())
+                var speaking = vad.IsSpeechDetected();
+                if (speaking)
                 {
                     if (runStart < 0) runStart = Math.Max(Math.Max(consumed, intervalStart), fed - (long)(0.6 * rate));
                     if (fed - runStart >= (long)(maxSpeech * rate))
@@ -844,6 +851,8 @@ public sealed partial class ListenEngine : IDisposable
                     runStart = -1;
                     if (c.Soniox is { } streamAtGap) lock (inputGate) streamAtGap.VadIsQuiet = true;
                 }
+
+                if (streamDraft != null) RefreshSonioxDraft(c, streamDraft, speaking);
 
                 if (!offline && PartialEvery > TimeSpan.Zero && !IsPaused && c.WorkerEpoch == InputEpoch && vad.IsSpeechDetected())
                 {
@@ -1020,8 +1029,13 @@ public sealed partial class ListenEngine : IDisposable
         var startsAfterPause = c.StartsAfterPause;
         var startsAfterGap = c.StartsAfterGap;
         var workerEpoch = c.WorkerEpoch;
-        var whole = predecoded ?? (c.Soniox == null ? null : RecognizeSoniox(c, start, start + samples.Length,
-            nextStart, cut, vocabulary, token)) ?? Decode(samples, token, vocabulary);
+        var whole = predecoded;
+        if (whole == null && c.Soniox != null)
+        {
+            whole = RecognizeSoniox(c, start, start + samples.Length, nextStart, cut, vocabulary, token);
+            if (whole == null) SetSonioxDraft(c, "", "");
+        }
+        whole ??= Decode(samples, token, vocabulary);
         token.ThrowIfCancellationRequested();
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
@@ -1069,6 +1083,7 @@ public sealed partial class ListenEngine : IDisposable
                 { StartsAfterPause = startsAfterPause, InputEpoch = workerEpoch, KeepSeparate = startsAfterGap, ListeningRun = c.ListeningRun });
             c.StartsAfterPause = c.StartsAfterGap = startsAfterPause = startsAfterGap = false;
         }
+        if (c.Soniox != null) SetSonioxDraft(c, "", "");
         return said;
     }
 
