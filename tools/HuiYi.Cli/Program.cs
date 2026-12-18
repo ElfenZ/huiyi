@@ -26,6 +26,7 @@ if (args.FirstOrDefault() == "import-delive")
     Environment.ExitCode = await DeliveCommand.Run(args[1..]);
     return;
 }
+if (args.FirstOrDefault() == "soniox-rt-compare") { Environment.ExitCode = await SonioxCompareCommand.Run(args[1..]); return; }
 if (args.FirstOrDefault() == "soniox-file")
 {
     using var stop = new CancellationTokenSource();
