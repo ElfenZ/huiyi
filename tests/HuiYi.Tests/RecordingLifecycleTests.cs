@@ -144,6 +144,23 @@ public sealed class RecordingLifecycleTests(ITestOutputHelper output)
         finally { release.Set(); fixture.Meeting.Stop(); await oldWorker.WaitAsync(Deadline); }
     }
 
+    [Fact]
+    public async Task CancelingTheSaveWaitDoesNotCancelOrUntrackTheSave()
+    {
+        using var fixture = new Fixture();
+        var save = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = fixture.Store.TrackRecordingSave(save.Task);
+        using var deadline = new CancellationTokenSource();
+        var bounded = fixture.Store.WaitRecordingSavesAsync(deadline.Token);
+        Assert.False(bounded.IsCompleted);
+        deadline.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bounded);
+        var unbounded = fixture.Store.WaitRecordingSavesAsync();
+        Assert.False(unbounded.IsCompleted);
+        save.SetResult();
+        await unbounded.WaitAsync(Deadline);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

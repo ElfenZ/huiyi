@@ -46,17 +46,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         Action<string>? stage)
     {
         stage?.Invoke("connect");
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
-            throw new CloudRequestException("missing_configuration", retryable: false);
-        using var socket = new ClientWebSocket();
-        socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
-        socket.Options.CollectHttpResponseDetails = stage != null;
-        try { await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false); }
-        catch (WebSocketException) when (stage != null && (int)socket.HttpStatusCode is >= 300 and <= 599)
-        {
-            var status = (int)socket.HttpStatusCode;
-            throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status));
-        }
+        using var socket = CreateSocket(stage != null);
+        await Connect(socket, stage != null, token).ConfigureAwait(false);
         var config = StartFrame(glossary);
         stage?.Invoke("send");
         var reading = ReadFinal(socket, archive: stage != null, token);
@@ -78,6 +69,55 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             try { await Task.WhenAll(sending, reading).ConfigureAwait(false); }
             catch { /* Observe both tasks; report the initial fault or already-received service error. */ }
             if (rejected != null) throw rejected;
+            throw;
+        }
+    }
+
+    private ClientWebSocket CreateSocket(bool collectHttpStatus)
+    {
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
+            throw new CloudRequestException("missing_configuration", retryable: false);
+        var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
+        socket.Options.CollectHttpResponseDetails = collectHttpStatus;
+        return socket;
+    }
+
+    private async Task Connect(ClientWebSocket socket, bool collectHttpStatus, CancellationToken token)
+    {
+        try { await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false); }
+        catch (WebSocketException) when (collectHttpStatus && (int)socket.HttpStatusCode is >= 300 and <= 599)
+        {
+            var status = (int)socket.HttpStatusCode;
+            throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status));
+        }
+    }
+
+    internal async Task<ClientWebSocket> OpenStream(Func<SpeechVocabulary>? vocabulary,
+        Func<IReadOnlyList<string>>? recent, CancellationToken token)
+    {
+        var socket = CreateSocket(collectHttpStatus: true);
+        socket.Options.KeepAliveInterval = Timeout.InfiniteTimeSpan;
+        try
+        {
+            byte[] start;
+            try
+            {
+                var glossary = vocabulary?.Invoke();
+                var seed = SonioxContext.ForStream(glossary, glossary == null ? context?.Invoke() : null, recent?.Invoke() ?? []);
+                start = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, seed), SonioxContext.StreamJson);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                throw new CloudRequestException(e.GetType().Name, retryable: false);
+            }
+            await Connect(socket, collectHttpStatus: true, token).ConfigureAwait(false);
+            await socket.SendAsync(start.AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
             throw;
         }
     }
@@ -129,15 +169,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
                 ?? throw new CloudRequestException("invalid_response");
             if (response.ErrorCode is { } status)
             {
-                var kind = ErrorKind(response.ErrorType);
-                if (!archive) throw new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status));
-                throw kind switch
-                {
-                    "insufficient_balance" => new CloudRequestException(kind, status, false, CloudQuotaFailure.Exhausted),
-                    "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached" =>
-                        new CloudRequestException(kind, status, true, CloudQuotaFailure.Throttled),
-                    _ => new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status)),
-                };
+                throw ServiceError(response.ErrorType, status, classifyQuota: archive);
             }
             foreach (var word in response.Tokens ?? [])
             {
@@ -153,6 +185,18 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             var timed = words.Count > 0 && words.Count == times.Count;
             return new(value, RecognizedLanguage(langCode, value), timed ? [.. words] : null, timed ? [.. times] : null);
         }
+    }
+
+    internal static CloudRequestException ServiceError(string? type, int status, bool classifyQuota)
+    {
+        var kind = ErrorKind(type);
+        return (classifyQuota, kind) switch
+        {
+            (true, "insufficient_balance") => new CloudRequestException(kind, status, false, CloudQuotaFailure.Exhausted),
+            (true, "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached") =>
+                new CloudRequestException(kind, status, true, CloudQuotaFailure.Throttled),
+            _ => new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status)),
+        };
     }
 
     private static string ErrorKind(string? value) => value switch

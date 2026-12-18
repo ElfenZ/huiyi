@@ -6344,4 +6344,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="点击修改、重命名或合并发言人" xml:space="preserve">
     <value>클릭하여 발언자 변경, 이름 변경 또는 병합</value>
   </data>
+  <data name="Soniox 持续识别" xml:space="preserve">
+    <value>Soniox 연속 음성 인식</value>
+  </data>
+  <data name="实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。" xml:space="preserve">
+    <value>실험 기능입니다. 회의 내내 연결을 유지하며 스트림 시간에 따라 요금이 부과됩니다. 두 채널을 동시에 인식하면 채널마다 연결을 엽니다. 다음 회의부터 적용됩니다.</value>
+  </data>
+  <data name="Soniox 持续识别不可用，已改用逐段识别。" xml:space="preserve">
+    <value>Soniox 연속 인식을 사용할 수 없어 구간별 인식으로 전환했습니다.</value>
+  </data>
 </root>

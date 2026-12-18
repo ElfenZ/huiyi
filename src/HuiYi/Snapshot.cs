@@ -206,7 +206,20 @@ public static partial class Snapshot
         settings.AsrScenesHost.BringIntoView();
         settings.UpdateLayout();
         Save(settings, folder, "settings-asr-scenes", keepOpen: true);
-        if (demo) VerifyUnavailableAsrChoices(model, settings, folder);
+        if (demo)
+        {
+            VerifyUnavailableAsrChoices(model, settings, folder);
+            var oldChoice = model.Settings.AsrRealtimeChoice;
+            if (model.TrySaveAsrProvider(new(AsrBackends.Soniox, "en", SonioxRecognizer.DefaultModel), "isolated-snapshot-soniox"))
+            {
+                model.Settings.AsrRealtimeChoice = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
+                var soniox = new SettingsWindow(model) { Width = settings.Width };
+                Save(soniox, folder, "settings-soniox-continuous", keepOpen: true);
+                soniox.AsrScenesHost.BringIntoView();
+                Save(soniox, folder, "settings-soniox-continuous");
+                model.Settings.AsrRealtimeChoice = oldChoice;
+            }
+        }
         settings.PreviewAsrProvider(AsrBackends.Soniox);
         Save(settings, folder, "settings-soniox", keepOpen: true);
         settings.Width = settingsWidth;

@@ -949,7 +949,14 @@ public sealed partial class AppModel
         archiveEchoShutdown.Cancel();
         // Stop serializes with automatic stop. The store tracks audio saves even after engine reload.
         Meeting?.Stop();
-        Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
+        using (var saveDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+        {
+            try { Store.WaitRecordingSavesAsync(saveDeadline.Token).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (saveDeadline.IsCancellationRequested)
+            {
+                Log.Debug("app: stopped waiting for recording saves after 15 s");
+            }
+        }
         Store.DiscardRedoTracks();
         lock (transcribeGate)
         {

@@ -6344,4 +6344,13 @@
   <data name="点击修改、重命名或合并发言人" xml:space="preserve">
     <value>点击修改、重命名或合并发言人</value>
   </data>
+  <data name="Soniox 持续识别" xml:space="preserve">
+    <value>Soniox 持续识别</value>
+  </data>
+  <data name="实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。" xml:space="preserve">
+    <value>实验功能。整场保持连接，按流时长计费；同时识别两个声道时各开一条连接。下场会议生效。</value>
+  </data>
+  <data name="Soniox 持续识别不可用，已改用逐段识别。" xml:space="preserve">
+    <value>Soniox 持续识别不可用，已改用逐段识别。</value>
+  </data>
 </root>

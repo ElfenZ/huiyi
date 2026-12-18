@@ -168,6 +168,8 @@ public sealed class AppSettings
         AsrChoiceLocalModel(TranscribeAsrChoice()) ?? currentLocal ?? Speech.AsrModels.Parse(AsrModel);
     public string? AsrRealtimeChoice { get; set; }
     public string? AsrTranscribeChoice { get; set; }
+    /// Use one continuous Soniox connection for each active channel of the next meeting.
+    public bool SonioxContinuousStream { get; set; }
 
     public static string LocalAsrChoice(Speech.AsrModel model) => "local:" + Speech.AsrModels.IdOf(model);
     public static string RemoteAsrChoice(string backend, string? preset = null) => "remote:" + backend + (preset == null ? "" : ":" + preset);

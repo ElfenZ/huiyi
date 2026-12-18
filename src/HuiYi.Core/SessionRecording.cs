@@ -92,14 +92,18 @@ public sealed partial class SessionStore
     }
 
     /// Includes completed meetings whose listener has already been replaced. Does not wait for speaker correction.
-    public async Task WaitRecordingSavesAsync()
+    public Task WaitRecordingSavesAsync() => WaitRecordingSavesAsync(CancellationToken.None);
+
+    /// Cancels the wait, not the saves themselves.
+    public async Task WaitRecordingSavesAsync(CancellationToken cancellationToken)
     {
         while (true)
         {
             Task[] active;
             lock (audioSaveGate) active = [.. audioSaves];
             if (active.Length == 0) return;
-            try { await Task.WhenAll(active).ConfigureAwait(false); }
+            try { await Task.WhenAll(active).WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception e) { Log.Debug($"audio: saving failed ({e.GetType().Name})"); }
         }
     }

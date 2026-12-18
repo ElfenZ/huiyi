@@ -129,7 +129,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         catch (JsonException) { throw new CloudRequestException("invalid_response"); }
     }
 
-    private Recognized ApplyVocabulary(Recognized result, SpeechVocabulary? vocabulary)
+    internal Recognized ApplyVocabulary(Recognized result, SpeechVocabulary? vocabulary)
     {
         // A timed-segment decoder lays its lines out from the raw pieces: the glossary runs per line
         // there, so a replacement never moves another line's offsets.
@@ -190,7 +190,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         return code is { Length: 2 or 3 } && code != "auto" && code.All(char.IsAsciiLetterLower) ? code : null;
     }
 
-    protected static string RecognizedLanguage(string? code, string text) =>
+    protected internal static string RecognizedLanguage(string? code, string text) =>
         LanguageHint(code) != null ? Languages.TranslationCode(code!) : Languages.FromRecognizer(null, text, multilingual: true);
 
     public void Dispose()

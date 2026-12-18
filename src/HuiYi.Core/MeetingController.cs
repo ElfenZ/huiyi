@@ -298,13 +298,16 @@ public sealed class MeetingController
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                 }
                 var run = ListeningRun!;
+                var sessionId = s.Id;
                 if (resuming) speakers?.Seed(s);
                 else speakers?.Reset();
                 if (!resuming) recording = StartRecording(s.Id);
                 notes.Language = NotesLanguage;
                 notes.Begin(s.Id);
                 handedToListen = true;
-                listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null, recording?.Queue, run);
+                listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null,
+                    recording?.Queue, run, settings.SonioxContinuousStream,
+                    () => store.LinesOf(sessionId).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray());
                 var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
                 endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
             }
@@ -355,25 +358,49 @@ public sealed class MeetingController
 
     private bool StopCore(DateTime? at, object? expectedRun)
     {
-        string? savedSessionId = null;
         RunState stoppingRun;
         var stopSentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sentinelTask = stopSentinel.Task;
+        bool continuous;
         lock (lifecycleGate)
         {
             if (stopping || SessionId == null || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stopping = true;
             stoppingRun = (RunState)ListeningRun!;
             lock (postProcessGate) postProcessTasks.Add(sentinelTask);
-            if (recording != null) store.TrackRecordingSave(sentinelTask);
+            continuous = listen.UsesSonioxContinuousStream;
+            // Shutdown waits for the store, including a resumed run without a recording sink.
+            if (recording != null || continuous) store.TrackRecordingSave(sentinelTask);
             endTimer?.Dispose();
             endTimer = null;
             endWatch = null;
             listen.RequestStop();
         }
 
-        // No lifecycle lock is held while a normal tail final gets its short opportunity.
-        listen.DrainTailBriefly();
+        if (continuous)
+        {
+            var endedAt = at ?? DateTime.UtcNow;
+            var cleanup = listen.StopCompletion;
+            _ = Task.Run(async () =>
+            {
+                // Give the stream and its cancellation-aware clip fallback a short opportunity,
+                // but always end and persist the meeting even if a decoder or device hangs.
+                await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
+                FinishStop(endedAt, stoppingRun, stopSentinel);
+            });
+        }
+        else
+        {
+            // No lifecycle lock is held while a normal tail final gets its short opportunity.
+            listen.DrainTailBriefly();
+            FinishStop(at, stoppingRun, stopSentinel);
+        }
+        return true;
+    }
+
+    private void FinishStop(DateTime? at, RunState stoppingRun, TaskCompletionSource stopSentinel)
+    {
+        string? savedSessionId = null;
         lock (lifecycleGate)
         {
             try
@@ -467,7 +494,7 @@ public sealed class MeetingController
             }
             finally
             {
-                lock (postProcessGate) postProcessTasks.Remove(sentinelTask);
+                lock (postProcessGate) postProcessTasks.Remove(stopSentinel.Task);
                 stopping = false;
                 stopSentinel.TrySetResult();
             }
@@ -478,7 +505,6 @@ public sealed class MeetingController
         StateChanged?.Invoke();
         EndPending?.Invoke(null);
         if (savedSessionId != null) MeetingEnded?.Invoke(savedSessionId);
-        return true;
     }
 
     private async Task NotifyStopCompleted(Task cleanup)
@@ -695,7 +721,7 @@ public sealed class MeetingController
         string? id;
         lock (lifecycleGate)
         {
-            if (!IsListening || IsPaused == paused) return;
+            if (!IsListening || IsPaused == paused || stopping && listen.UsesSonioxContinuousStream) return;
             id = SessionId;
             if (paused)
             {
