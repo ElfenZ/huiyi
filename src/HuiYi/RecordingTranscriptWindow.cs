@@ -256,8 +256,11 @@ internal sealed class RecordingTranscriptWindow : Window
                     }
                     progress.IsIndeterminate = false;
                     progress.Value = update.Total == 0 ? 0 : (double)update.Completed / update.Total;
-                    UiText.Set(status, "Text", () => L.F("已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段。",
-                        update.Completed, update.Total, update.WithTranscript, update.Empty, update.Failed));
+                    UiText.Set(status, "Text", () => update.Retrying > 0
+                        ? L.F("已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段，待重试 {5} 段。",
+                            update.Completed, update.Total, update.WithTranscript, update.Empty, update.Failed, update.Retrying)
+                        : L.F("已处理 {0}/{1} 段：有稿 {2} 段，无文字 {3} 段，失败 {4} 段。",
+                            update.Completed, update.Total, update.WithTranscript, update.Empty, update.Failed));
                 });
                 var recognized = await model.TranscribeArchiveCloud(use, audio.Name, operationWork,
                     reporter, segments, token, fileStages);
@@ -375,10 +378,12 @@ internal sealed class RecordingTranscriptWindow : Window
     {
         previewUpdate.Stop();
         var offset = candidateText.VerticalOffset;
-        candidateText.Text = string.Join("\n\n", archivePreview.Values.Where(item => item.Lines.Count > 0 || item.Failed).SelectMany(item =>
+        candidateText.Text = string.Join("\n\n", archivePreview.Values.Where(item => item.Lines.Count > 0 || item.Failed || item.Retrying).SelectMany(item =>
             item.Failed
                 ? [L.F("{0}–{1} 识别失败", TranscriptExport.Clock(item.Start), TranscriptExport.Clock(item.End))]
-                : item.Lines.Select(line => $"{TranscriptExport.Clock(line.T)}  {line.Src}")));
+                : item.Retrying
+                    ? [L.F("{0}–{1} 待重试", TranscriptExport.Clock(item.Start), TranscriptExport.Clock(item.End))]
+                    : item.Lines.Select(line => $"{TranscriptExport.Clock(line.T)}  {line.Src}")));
         candidateText.ScrollToVerticalOffset(offset);
     }
 

@@ -350,6 +350,93 @@ public sealed class ArchiveTranscriptionTests
         Assert.False(archive.CanAdopt(acceptMissing: true));
     }
 
+    [Fact]
+    public async Task QwenAlignerServiceNeverGetsMoreThanOneRequestAtATime()
+    {
+        // The self-hosted service answers 429 while another clip is being aligned. A pass asked
+        // for four at once must still keep only one request in flight for a decoder with that ceiling.
+        using var archive = Clips(4, count: 6);
+        using var recognizer = new CappedAligner();
+        var draft = await archive.RunAsync(recognizer, null, new ModelStore(), false, false, null, CancellationToken.None);
+        Assert.Equal(6, draft.Lines.Count);
+        Assert.Equal(1, recognizer.MaxInFlight);
+        Assert.Equal(6, recognizer.Requests);
+    }
+
+    private sealed class CappedAligner() : CloudSpeechRecognizer("fixture", null, null, null)
+    {
+        private int inFlight;
+        private int maxInFlight;
+        public int MaxInFlight => Volatile.Read(ref maxInFlight);
+        public int Requests;
+        public override SpeechCapabilities Capabilities =>
+            SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps | SpeechCapabilities.TimedSegments |
+            SpeechCapabilities.LongWindows;
+        internal override int MaxConcurrentRequests => 1;
+
+        protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token,
+            SpeechVocabulary? vocabulary)
+        {
+            Interlocked.Increment(ref Requests);
+            var now = Interlocked.Increment(ref inFlight);
+            lock (this) if (now > maxInFlight) maxInFlight = now;
+            try
+            {
+                await Task.Delay(40, token);
+                return new("word", "en");
+            }
+            finally { Interlocked.Decrement(ref inFlight); }
+        }
+    }
+
+    [Fact]
+    public async Task AFailedClipIsRetriedBeforeUnattemptedClips()
+    {
+        using var archive = Clips(1, count: 4);
+        var order = new List<int>();
+        var failures = 0;
+        var draft = await archive.RunAsync((samples, _, _) =>
+        {
+            var index = (int)samples[0];
+            order.Add(index);
+            if (index == 0 && Interlocked.Increment(ref failures) == 1)
+                return Task.FromException<Recognized>(new CloudRequestException("http_error", 503));
+            return Task.FromResult(new Recognized($"word {index}", "en"));
+        }, false, null, CancellationToken.None);
+        Assert.Equal(new[] { 0, 0, 1, 2, 3 }, order);
+        Assert.Equal(new[] { "word 0", "word 1", "word 2", "word 3" }, draft.Lines.Select(l => l.Src));
+        Assert.Equal(0, archive.FailedCount);
+    }
+
+    [Fact]
+    public async Task AClipWaitingForItsAutomaticRetryIsShownAsRetryingNotFailedOrMissing()
+    {
+        using var archive = Clips(1, count: 3);
+        var reports = new List<ArchiveTranscriptProgress>();
+        var failures = 0;
+        var draft = await archive.RunAsync((samples, _, _) =>
+        {
+            var index = (int)samples[0];
+            if (index == 1 && Interlocked.Increment(ref failures) == 1)
+                return Task.FromException<Recognized>(new CloudRequestException("http_error", 503));
+            return Task.FromResult(new Recognized($"word {index}", "en"));
+        }, false, new InlineProgress(reports.Add), CancellationToken.None);
+        Assert.Equal(3, draft.Lines.Count);
+        // While clip 1 waits for its retry: reported as retrying, not counted as completed or failed.
+        var waiting = Assert.Single(reports, r => r.Segment is { Retrying: true });
+        Assert.Equal(1, waiting.Segment!.Index);
+        Assert.False(waiting.Segment.Failed);
+        Assert.Equal(1, waiting.Retrying);
+        Assert.Equal(0, waiting.Failed);
+        Assert.Equal(1, waiting.Completed);
+        Assert.Equal("word 1", draft.Lines[1].Src);
+        // Once everything finished nothing is left waiting.
+        Assert.Equal(0, reports[^1].Retrying);
+        Assert.Equal(3, reports[^1].Completed);
+        Assert.Equal(0, reports[^1].Failed);
+        Assert.Equal(0, archive.FailedCount);
+    }
+
     private static ArchiveTranscription Clips(int concurrency, int count = 3)
     {
         var archive = new ArchiveTranscription("fixture", concurrency);

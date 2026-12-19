@@ -92,13 +92,56 @@ public sealed class TimedLinesReviewTests
     [Theory]
     [InlineData(0f, 3f, 2f, 4f)]     // the second piece starts before the first ends
     [InlineData(0f, 1f, 5.5f, 6f)]   // starts after the 5 s clip ends
-    [InlineData(1f, 1f, 2f, 3f)]     // zero length
     [InlineData(2f, 1f, 3f, 4f)]     // ends before it starts
+    [InlineData(0f, 1.5f, 1f, 2f)]   // the next piece overlaps the one before
     public void AnUntrustworthyClockMakesTheWholeClipOneLine(float a0, float a1, float b0, float b1)
     {
         // The caller keeps the clip whole. Nothing is pinched to the clip's end, so no time is invented.
         var whole = Answer("第一句。12345", ("第一句。", a0, a1), ("12345", b0, b1));
         Assert.Null(Split(whole, 5));
+    }
+
+    [Fact]
+    public void AZeroLengthPieceIsTheAlignersRoundingNotABadClock()
+    {
+        // The service legitimately reports "了" as {"start_time":2.0,"end_time":2.0}; the clip must
+        // still be laid out line by line instead of falling back to one whole line.
+        var whole = Answer("韵达进来了吗？进来，咱们就开始了。",
+            ("韵", 0f, 0f), ("达", 0f, 0.16f), ("进", 0.16f, 0.4f), ("来", 0.4f, 0.48f), ("了", 0.48f, 0.56f),
+            ("吗", 0.56f, 0.72f), ("进", 0.8f, 0.96f), ("来", 0.96f, 1.04f), ("咱", 1.04f, 1.2f), ("们", 1.2f, 1.28f),
+            ("就", 1.28f, 1.36f), ("开", 1.36f, 1.52f), ("始", 1.52f, 1.6f), ("了", 1.76f, 1.76f));
+        var lines = Split(whole, 3.2)!;
+        Assert.Equal(new[] { "韵达进来了吗？", "进来，咱们就开始了。" }, lines.Select(l => l.Text));
+        Assert.Equal(0, lines[0].FromSample);
+        Assert.True(lines[1].FromSample < lines[1].ToSample);
+        Assert.True(lines[0].ToSample <= lines[1].FromSample);
+        Assert.InRange(lines[1].ToSample, (int)(1.76f * Rate) - 1, (int)(1.76f * Rate) + 1);
+    }
+
+    [Fact]
+    public void AZeroLengthPieceClosingALineUsesItsStartAsItsEnd()
+    {
+        // "好了。吧。" with the aligner giving "了" no length at all: the first line still ends at
+        // that piece's time and the second line starts at the next piece.
+        var whole = Answer("好了。吧。", ("好", 0f, 0.5f), ("了", 0.5f, 0.5f), ("吧", 1.0f, 1.5f));
+        var lines = Split(whole, 1.6)!;
+        Assert.Equal(new[] { "好了。", "吧。" }, lines.Select(l => l.Text));
+        Assert.Equal((int)(0.5f * Rate), lines[0].FromSample is 0 ? lines[0].ToSample : -1);
+        Assert.Equal((int)(1.0f * Rate), lines[1].FromSample);
+        Assert.True(lines[0].ToSample <= lines[1].FromSample);
+    }
+
+    [Fact]
+    public void AZeroLengthOnlyLineGetsAShortSpanOfItsOwn()
+    {
+        // A line whose only piece has no length runs at most half a second from its start (and to
+        // the next piece if that comes sooner), so it replays without borrowing the next speaker's words.
+        var whole = Answer("啊。好。", ("啊", 0.5f, 0.5f), ("好", 1.2f, 1.6f));
+        var lines = Split(whole, 2.0)!;
+        Assert.Equal(new[] { "啊。", "好。" }, lines.Select(l => l.Text));
+        Assert.Equal((int)(0.5f * Rate), lines[0].FromSample);
+        Assert.Equal((int)(1.0f * Rate), lines[0].ToSample);
+        Assert.Equal((int)(1.2f * Rate), lines[1].FromSample);
     }
 
     [Fact]

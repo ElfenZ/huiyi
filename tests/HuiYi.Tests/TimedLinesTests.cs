@@ -71,11 +71,15 @@ public sealed class TimedLinesTests
     }
 
     [Fact]
-    public void AOneSampleRoundingOverflowIsClampedButTwoSamplesAreRejected()
+    public void AClockSlightlyPastTheClipEndIsClippedButAFarOneIsRejected()
     {
         var whole = Timed(("sentence", 0f, 1f));
-        Assert.Equal(Rate - 1, Assert.Single(TimedLines.Split(whole, Rate - 1, Rate, null)!).ToSample);
-        Assert.Null(TimedLines.Split(whole, Rate - 2, Rate, null));
+        // Rounding at the very end may land a few milliseconds (here 6 ms) past the clip: clipped, kept.
+        var clipped = Assert.Single(TimedLines.Split(whole, Rate - 96, Rate, null)!);
+        Assert.Equal(Rate - 96, clipped.ToSample);
+        Assert.Equal(clipped.ToSample / (double)Rate, clipped.End, 6);
+        // Beyond the rounding slack the clock still cannot be trusted.
+        Assert.Null(TimedLines.Split(whole, Rate - (int)(TimedLines.ClipEndSlackSeconds * Rate) - 2, Rate, null));
     }
 
     [Fact]

@@ -16,6 +16,8 @@ public sealed record TimedLine(string Text, double Start, double End, int FromSa
 /// line has run long. Signed numbers, decimals, version numbers and e-mail addresses are never cut.
 /// Pieces whose times are unusable, out of order or outside the clip fall back to one line over
 /// the whole clip, so a bad clock costs the layout of that clip only and never drops speech.
+/// A piece the aligner gave no length (start == end) is a real answer, not a bad clock, and a last
+/// piece ending a little past the clip is clipped to the clip's end.
 public static class TimedLines
 {
     /// A line this long is cut at its last clause end, or at its longest pause when it has none.
@@ -26,6 +28,9 @@ public static class TimedLines
     public const double MinPieceSeconds = 0.7;
     /// A speaker change this close to a timed word boundary moves onto it.
     public const double SnapSeconds = 0.8;
+    /// How far past the clip's end a decoder's piece may land (rounding at the very end) before the
+    /// clock is distrusted; such an end is clipped to the clip's end.
+    public const double ClipEndSlackSeconds = 0.1;
     private static readonly char[] SentenceMarks = ['。', '？', '！', '?', '!', '.'];
     private static readonly char[] ClauseMarks = ['，', '、', '；', ',', ';', ':', '：'];
     private static readonly Regex ProtectedText = new(
@@ -46,14 +51,17 @@ public static class TimedLines
         if (tokens == null || times == null || tokens.Length == 0 || tokens.Length != times.Length) return null;
         if (ends == null || ends.Length != times.Length || sampleCount <= 0) return null;
         var previousEnd = 0f;
+        var limit = sampleCount + rate * ClipEndSlackSeconds;
         for (var i = 0; i < times.Length; i++)
         {
             var start = times[i];
             var end = ends[i];
-            if (!float.IsFinite(start) || !float.IsFinite(end) || start < previousEnd || end <= start
-                || (double)end * rate > sampleCount + 1.5) return null;
-            var endSample = Sample(end, rate);
-            if (endSample > (long)sampleCount + 1 || Math.Min(sampleCount, endSample) <= Sample(start, rate)) return null;
+            // Zero-length pieces (start == end) are the aligner's normal rounding and stay; only a
+            // piece that ends before it starts, overlaps the one before, or sits past the clip's
+            // end by more than the rounding slack is a clock that cannot be trusted. Compare in
+            // double seconds: a huge time overflows an integer sample index into a small one.
+            if (!float.IsFinite(start) || !float.IsFinite(end) || start < previousEnd || end < start
+                || (double)start * rate > limit || (double)end * rate > limit) return null;
             previousEnd = end;
         }
 
@@ -101,7 +109,7 @@ public static class TimedLines
         // Speaker changes found by the local voiceprint become line starts too, and a line that
         // starts at one is someone else: the two never share a line, with voices on or off.
         var turnAt = new HashSet<int>();
-        if (turns is { Count: > 0 }) (boundaries, turnAt) = AddTurns(boundaries, times, ends, rate, turns, CanCut);
+        if (turns is { Count: > 0 }) (boundaries, turnAt) = AddTurns(boundaries, times, ends, sampleCount, rate, turns, CanCut);
         (boundaries, turnAt) = DropEmpty(text, starts, boundaries, turnAt);
 
         var lines = new List<TimedLine>(boundaries.Count);
@@ -112,8 +120,17 @@ public static class TimedLines
             var raw = text[(k == 0 ? 0 : starts[first])..(after < tokens.Length ? starts[after] : text.Length)];
             var (lineText, fixes) = Clean(raw, vocabulary);
             if (!lineText.Any(char.IsLetterOrDigit)) return null;
-            var from = Sample(times[first], rate);
-            var to = Math.Min(sampleCount, Sample(ends[after - 1], rate));
+            var from = Math.Clamp(Sample(times[first], rate), 0, sampleCount - 1);
+            var to = Math.Clamp(Sample(ends[after - 1], rate), 0, sampleCount);
+            if (to <= from)
+            {
+                // Only a line the aligner gave no length (a single zero-length piece, or one past
+                // the clip's end): it runs to the next piece, or a short span when that is far away
+                // or there is none, so it can still be replayed without borrowing another line's words.
+                from = Math.Min(from, sampleCount - 1);
+                var next = after < tokens.Length ? Sample(times[after], rate) : sampleCount;
+                to = Math.Min(sampleCount, Math.Max(from + 1, Math.Min(next, from + rate / 2)));
+            }
             lines.Add(new TimedLine(lineText, from / (double)rate, to / (double)rate, from, to, fixes,
                 k > 0 && turnAt.Contains(first)));
         }
@@ -189,12 +206,12 @@ public static class TimedLines
     /// that still leaves a line on both sides of it. Returns the starts in order, and which of them
     /// are the speaker changes.
     private static (List<int> Boundaries, HashSet<int> Turns) AddTurns(List<int> boundaries, float[] times,
-        float[] ends, int rate, IReadOnlyList<int> turns, Func<int, bool> canCut)
+        float[] ends, int sampleCount, int rate, IReadOnlyList<int> turns, Func<int, bool> canCut)
     {
         var all = new SortedSet<int>(boundaries);
         var moved = new HashSet<int>();
         var margin = (int)(MinPieceSeconds * rate);
-        var speechEnd = Sample(ends[^1], rate);
+        var speechEnd = Math.Min(sampleCount, Sample(ends[^1], rate));
         foreach (var turn in turns)
         {
             var best = -1;

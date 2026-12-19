@@ -8,11 +8,16 @@ public sealed record ArchiveSegmentPreview(int Index, double Start, double End, 
     /// Every line this clip produced, in order. A decoder that returns one clip with timed pieces
     /// fills several; the others fill one. `Line` is the first of them.
     public IReadOnlyList<TranscriptLine> Lines { get; init; } = Line == null ? [] : [Line];
+    /// The clip failed once and is waiting for its automatic retry: it is neither finished nor
+    /// given up on, and a preview must say so rather than leave a silent gap.
+    public bool Retrying { get; init; }
 }
 public sealed record ArchiveTranscriptProgress(ArchiveSegmentPreview? Segment, int Completed, int Total, int Failed)
 {
     public int Empty { get; init; }
     public int WithTranscript { get; init; }
+    /// Clips waiting for an automatic retry right now.
+    public int Retrying { get; init; }
 }
 
 /// Owns the local VAD clips and the draft for one re-transcription dialog. Nothing is applied to the meeting here.
@@ -48,6 +53,8 @@ public sealed class ArchiveTranscription : IDisposable
     private sealed record Clip(int Index, long StartSample, int SampleCount, long Offset)
     {
         public ArchiveSegmentPreview? Preview { get; set; }
+        /// Attempted and failed, queued for an automatic retry: not yet counted as finished.
+        public bool Retrying { get; set; }
         public double Start => StartSample / (double)Recognizer.SampleRate;
         public double End => (StartSample + SampleCount) / (double)Recognizer.SampleRate;
     }
@@ -95,15 +102,20 @@ public sealed class ArchiveTranscription : IDisposable
             // The capability decides the layout, not the shape of one answer: a decoder that also
             // reports token times is not thereby a timed-segment decoder.
             recognizer.Capabilities.HasFlag(SpeechCapabilities.TimedSegments),
-            probeAddress: (recognizer as QwenAlignerRecognizer)?.ServiceAddress);
+            probeAddress: (recognizer as QwenAlignerRecognizer)?.ServiceAddress,
+            maxConcurrency: recognizer.MaxConcurrentRequests);
 
     internal async Task<Session> RunAsync(Func<float[], Action<string>, CancellationToken, Task<Recognized>> decode,
         bool retryFailed, IProgress<ArchiveTranscriptProgress>? progress, CancellationToken token,
         ModelStore? models = null, bool distinguishVoices = false, SpeechVocabulary? vocabulary = null,
-        bool timedSegments = false, Func<float[], float[]?>? embed = null, string? probeAddress = null)
+        bool timedSegments = false, Func<float[], float[]?>? embed = null, string? probeAddress = null,
+        int? maxConcurrency = null)
     {
         if (running || (retryFailed ? !CanRetry : started)) throw new InvalidOperationException();
         token.ThrowIfCancellationRequested();
+        // A service with a lower ceiling (the self-hosted aligner takes one clip at a time) is never
+        // sent more at once, whatever the caller's concurrency was.
+        if (maxConcurrency is { } cap) concurrency = Math.Min(concurrency, Math.Clamp(cap, 1, MaximumConcurrency));
         if (!started && distinguishVoices && (models != null || embed != null))
         {
             voices = new VoiceClusterer();
@@ -117,7 +129,11 @@ public sealed class ArchiveTranscription : IDisposable
         started = running = true;
         passCompleted = false;
         UnreachableService = null;
-        var pending = new PriorityQueue<Work, (long ReadyAt, int Index)>();
+        // Unattempted clips wait in a plain queue; failed clips wait for their backoff in the retry
+        // queue. A retry that is due takes the next free slot before any unattempted clip, so a
+        // throttled clip is never starved behind the rest of a long recording.
+        var fresh = new Queue<Work>();
+        var retries = new PriorityQueue<Work, (long ReadyAt, int Index)>();
         var active = new Dictionary<Task<Attempt>, Work>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var failed = FailedCount;
@@ -126,15 +142,19 @@ public sealed class ArchiveTranscription : IDisposable
         var completed = segments.Count(clip => clip.Preview != null) - (retryFailed ? failed : 0);
         var terminal = "failed";
         foreach (var clip in segments.Where(clip => clip.Preview == null || retryFailed && clip.Preview.Failed))
+        {
+            clip.Retrying = false;
             Enqueue(new Work(clip, 0, 0));
+        }
         var probeLimit = probeAddress == null || segments.Any(clip => clip.Preview is { Failed: false })
-            ? 0 : Math.Min(ReachabilityClips, pending.Count);
+            ? 0 : Math.Min(ReachabilityClips, pendingCount());
+        int pendingCount() => fresh.Count + retries.Count;
         var offline = new List<(Work Work, Attempt Outcome)>();
         Report(null);
         Log.Debug($"retranscribe: task={id:N} segments={segments.Count} concurrency={concurrency} retry_pass={retryFailed}");
         try
         {
-            while (active.Count > 0 || pending.Count > 0)
+            while (active.Count > 0 || pendingCount() > 0)
             {
                 token.ThrowIfCancellationRequested();
                 // Observe completed requests before filling slots: a known throttle immediately shrinks the window.
@@ -169,24 +189,40 @@ public sealed class ArchiveTranscription : IDisposable
                     continue;
                 }
 
-                var readyAt = pending.TryPeek(out var next, out _) && active.Count < concurrency
-                    && (probeLimit == 0 || active.Count + offline.Count < probeLimit)
-                    ? Math.Max(next.ReadyAt, coolingUntil) : long.MaxValue;
-                if (readyAt <= Stopwatch.GetTimestamp())
+                var now = Stopwatch.GetTimestamp();
+                var mayStart = active.Count < concurrency && (probeLimit == 0 || active.Count + offline.Count < probeLimit);
+                Work? next = null;
+                if (mayStart && retries.TryPeek(out var retry, out _))
                 {
-                    pending.Dequeue();
-                    var work = next!;
+                    // A clip waiting to be retried goes next as soon as its wait is over; nothing
+                    // unattempted starts while any retry is still waiting, so none can be starved.
+                    if (Math.Max(retry.ReadyAt, coolingUntil) <= now)
+                    {
+                        retries.Dequeue();
+                        next = retry;
+                    }
+                }
+                else if (mayStart && coolingUntil <= now && fresh.Count > 0) next = fresh.Dequeue();
+                if (next != null)
+                {
                     // The spool is accessed only by the scheduler; each asynchronous request owns its buffer.
-                    active.Add(Decode(work, LoadSamples(work.Clip)), work);
+                    active.Add(Decode(next, LoadSamples(next.Clip)), next);
                     continue;
                 }
 
+                // When neither queue may start now, wait for the next due time (or a finishing request).
+                var readyAt = long.MaxValue;
+                if (mayStart)
+                {
+                    if (retries.TryPeek(out var waiting, out _)) readyAt = Math.Max(waiting.ReadyAt, coolingUntil);
+                    else if (fresh.Count > 0) readyAt = coolingUntil;
+                }
                 if (readyAt == long.MaxValue)
                     await Task.WhenAny(active.Keys).WaitAsync(token).ConfigureAwait(false);
                 else
                 {
                     using var wake = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    var remaining = Stopwatch.GetElapsedTime(Math.Min(Stopwatch.GetTimestamp(), readyAt), readyAt);
+                    var remaining = Stopwatch.GetElapsedTime(Math.Min(now, readyAt), Math.Max(now, readyAt));
                     var delay = Task.Delay(remaining, wake.Token);
                     await Task.WhenAny(active.Keys.Cast<Task>().Append(delay)).WaitAsync(token).ConfigureAwait(false);
                     wake.Cancel();
@@ -221,10 +257,18 @@ public sealed class ArchiveTranscription : IDisposable
             Log.Debug($"retranscribe: task={id:N} state={terminal} completed={completed}/{segments.Count} failed={failed}");
         }
 
-        void Enqueue(Work work) => pending.Enqueue(work, (work.ReadyAt, work.Clip.Index));
+        void Enqueue(Work work)
+        {
+            if (work.Retry > 0) retries.Enqueue(work, (work.ReadyAt, work.Clip.Index));
+            else fresh.Enqueue(work);
+        }
 
         void Report(ArchiveSegmentPreview? preview) =>
-            progress?.Report(new(preview, completed, segments.Count, failed) { Empty = empty, WithTranscript = withTranscript });
+            progress?.Report(new(preview, completed, segments.Count, failed)
+            {
+                Empty = empty, WithTranscript = withTranscript,
+                Retrying = segments.Count(clip => clip.Retrying),
+            });
 
         void CompleteOrRetry(Work work, Attempt outcome)
         {
@@ -240,6 +284,10 @@ public sealed class ArchiveTranscription : IDisposable
                 if (failure.Retryable && work.Retry < AutomaticRetries)
                 {
                     var delay = TimeSpan.FromMilliseconds(500 * (1 << work.Retry));
+                    var clip = work.Clip;
+                    clip.Retrying = true;
+                    // Shown as waiting for retry right away, so a throttled clip never looks lost.
+                    Report(new ArchiveSegmentPreview(clip.Index, clip.Start, clip.End, null, Failed: false) { Retrying = true });
                     Enqueue(work with { Retry = work.Retry + 1, ReadyAt = After(delay) });
                     return;
                 }
@@ -250,6 +298,7 @@ public sealed class ArchiveTranscription : IDisposable
         void Publish(Work work, Attempt outcome)
         {
             var clip = work.Clip;
+            clip.Retrying = false;
             if (clip.Preview is { Failed: true }) failed--;
             if (outcome.Failure != null) failed++;
             IReadOnlyList<TranscriptLine> lines = [];

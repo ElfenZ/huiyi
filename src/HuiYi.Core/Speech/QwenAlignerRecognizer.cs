@@ -58,9 +58,15 @@ public sealed class QwenAlignerRecognizer : CloudSpeechRecognizer
     internal string? ServiceAddress => endpoint == null ? null : CloudEndpoint.Root(endpoint);
 
     /// One request returns the whole clip with its pieces timed; there is no live draft, and nothing
-    /// is resent per cut. `Metered`: a second request would cost a second call.
+    /// is resent per cut. `Metered`: a second request would cost a second call. The service takes
+    /// one request at a time and at most a minute of audio per request, so a file pass hands it
+    /// long windows cut at the longest pauses.
     public override SpeechCapabilities Capabilities =>
-        SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps | SpeechCapabilities.TimedSegments;
+        SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps | SpeechCapabilities.TimedSegments |
+        SpeechCapabilities.LongWindows;
+
+    /// The service answers 429 while another request is being transcribed: one clip at a time.
+    internal override int MaxConcurrentRequests => 1;
 
 
     /// Root, `/v1` and the full endpoint all resolve to the one endpoint. False for an address that

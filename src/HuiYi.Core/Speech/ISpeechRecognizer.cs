@@ -11,6 +11,10 @@ public enum SpeechCapabilities
     /// lines from that single answer. Never implies another request: no live draft and no re-decode
     /// per cut.
     TimedSegments = 8,
+    /// A whole-clip decoder that is meant to be handed long windows (tens of seconds, cut at the
+    /// longest pauses) rather than short utterances when a file is imported or re-transcribed.
+    /// Live meetings keep the short utterance window so the subtitles keep flowing.
+    LongWindows = 16,
 }
 
 /// Decodes a 16 kHz mono clip. Implementations may be shared by multiple worker threads.

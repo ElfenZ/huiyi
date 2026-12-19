@@ -108,6 +108,10 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     }
 
     // The archive scheduler owns retries. Never turn a failed request into an empty success or use live fallback.
+    /// Most clips one pass may have in flight against this service. A service that refuses
+    /// concurrent requests lowers the pass to one, whatever the caller asked for.
+    internal virtual int MaxConcurrentRequests => ArchiveTranscription.MaximumConcurrency;
+
     internal async Task<Recognized> RecognizeArchiveSegmentAsync(float[] samples, SpeechVocabulary? vocabulary,
         Action<string> stage, CancellationToken token)
     {

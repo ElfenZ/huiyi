@@ -16,12 +16,16 @@ public sealed class TimedSegmentConsumerTests
     private sealed class TwoSentences(Func<float[], Recognized>? answer = null) : ISpeechRecognizer
     {
         public int Requests { get; private set; }
+        public List<int> Lengths { get; } = [];
+        public bool LongWindows { get; init; }
         public SpeechCapabilities Capabilities =>
-            SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps | SpeechCapabilities.TimedSegments;
+            SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps | SpeechCapabilities.TimedSegments |
+            (LongWindows ? SpeechCapabilities.LongWindows : SpeechCapabilities.None);
 
         public Recognized Recognize(float[] samples)
         {
             Requests++;
+            lock (Lengths) Lengths.Add(samples.Length);
             if (answer != null) return answer(samples);
             const string text = "第一句。第二句。";
             var seconds = samples.Length / (double)Rate;
@@ -74,9 +78,10 @@ public sealed class TimedSegmentConsumerTests
         }
     }
 
-    private static void PushClip(PushSource source, double seconds)
+    private static void PushClip(PushSource source, double seconds) => PushClip(source, Speech(seconds));
+
+    private static void PushClip(PushSource source, float[] audio)
     {
-        var audio = Speech(seconds);
         for (var i = 0; i + 512 <= audio.Length; i += 512) source.Push(audio[i..(i + 512)]);
         for (var i = 0; i < 64; i++) source.Push(new float[512]);
     }
@@ -270,12 +275,64 @@ public sealed class TimedSegmentConsumerTests
         bool? usedFallback = null;
         using var recognizer = new QwenAlignerRecognizer(address, "", QwenAlignerRecognizer.DefaultModel,
             fallback: new SingleLine(), failed: fallback => usedFallback = fallback, allowsAnonymous: true);
-        using var source = new FiniteSource(Speech(2).Concat(new float[Rate * 2]).Concat(Speech(2)).ToArray());
-        var session = await MediaImport.Recognize("fixture", 6, source, recognizer,
+        using var source = new FiniteSource(Speech(2).Concat(new float[Rate * 3]).Concat(Speech(2)).ToArray());
+        var session = await MediaImport.Recognize("fixture", 7, source, recognizer,
             new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, timeout.Token);
         Assert.True(usedFallback, $"Lines: {string.Join(" / ", session.Lines.Select(line => line.Src))}");
         Assert.Equal(new[] { "第一句。", "一整句。" }, session.Lines.Select(line => line.Src));
         await server;
+    }
+
+    [VadFact]
+    public async Task ALongWindowImportMergesShortPausesIntoOneRequestAndSplitsAtLongOnes()
+    {
+        // 2 s speech + 1 s quiet + 2 s speech: short VAD gives two clips to the aligner; a decoder
+        // that takes long windows gets one clip holding the whole exchange.
+        var shortAnswer = await Import(new TwoSentences(), Speech(2).Concat(new float[Rate]).Concat(Speech(2)).ToArray());
+        Assert.Equal(2, shortAnswer.Requests);
+        var longAnswer = await Import(new TwoSentences { LongWindows = true }, Speech(2).Concat(new float[Rate]).Concat(Speech(2)).ToArray());
+        Assert.Equal(1, longAnswer.Requests);
+
+        // A real pause (3 s of quiet) still ends the window, so talk across a gap is never guessed.
+        var afterPause = await Import(new TwoSentences { LongWindows = true }, Speech(2).Concat(new float[Rate * 3]).Concat(Speech(2)).ToArray());
+        Assert.Equal(2, afterPause.Requests);
+    }
+
+    [VadFact]
+    public async Task ALongWindowImportNeverSendsMoreThanTheServiceAccepts()
+    {
+        // 15 bursts of 4 s speech with 0.25 s gaps (~63 s without a real pause): the aligner service
+        // refuses anything over 60 s, so the pass must cut the stretch itself below that limit.
+        var audio = new List<float>();
+        var gap = new float[Rate / 4];
+        for (var i = 0; i < 15; i++) { audio.AddRange(Speech(4)); audio.AddRange(gap); }
+        var recognizer = new TwoSentences { LongWindows = true };
+        await MediaImport.Recognize("fixture", 63, new FiniteSource(audio.ToArray()), recognizer,
+            new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, CancellationToken.None);
+        Assert.True(recognizer.Requests >= 2, $"expected the stretch to be cut, got {recognizer.Requests} request(s)");
+        Assert.All(recognizer.Lengths, length => Assert.InRange(length, 1, (int)(ListenEngine.LongWindowSeconds * Rate)));
+    }
+
+    [VadFact]
+    public async Task ALiveMeetingOfALongWindowDecoderKeepsTheShortUtteranceWindow()
+    {
+        // The same 1 s quiet that a file pass merges still ends the live line, so subtitles keep flowing.
+        using var recognizer = new TwoSentences { LongWindows = true };
+        using var engine = new ListenEngine(recognizer, new ModelStore(VadModelRoot));
+        var source = new PushSource();
+        engine.Start(source);
+        PushClip(source, Speech(2).Concat(new float[Rate]).Concat(Speech(2)).ToArray());
+        engine.CompleteInput();
+        await engine.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(2, recognizer.Requests);
+    }
+
+    private static async Task<TwoSentences> Import(TwoSentences recognizer, float[] audio)
+    {
+        using var owned = recognizer;
+        await MediaImport.Recognize("fixture", audio.Length / (double)Rate, new FiniteSource(audio), recognizer,
+            new ModelStore(VadModelRoot), distinguishVoices: false, progress: null, CancellationToken.None);
+        return recognizer;
     }
 
     [Fact]
@@ -300,7 +357,8 @@ public sealed class TimedSegmentConsumerTests
         public event Action? Finished;
         public void Start()
         {
-            for (var i = 0; i < audio.Length; i += Rate) Samples?.Invoke(audio[i..Math.Min(i + Rate, audio.Length)]);
+            // 100 ms chunks, as FileSource and Pcm16WavSource feed a real import.
+            for (var i = 0; i < audio.Length; i += Rate / 10) Samples?.Invoke(audio[i..Math.Min(i + Rate / 10, audio.Length)]);
             Finished?.Invoke();
         }
         public void Stop() => Finished?.Invoke();

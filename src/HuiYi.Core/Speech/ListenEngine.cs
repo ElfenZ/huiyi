@@ -82,6 +82,20 @@ public sealed partial class ListenEngine : IDisposable
         SpeechCapabilities.RepeatedDecoding | SpeechCapabilities.WordTimestamps);
     private readonly float vadThreshold;
     private readonly float maxSpeech;
+    /// A file pass (import or re-transcription) of a decoder that takes long windows
+    /// (SpeechCapabilities.LongWindows) hands it up to LongWindowSeconds of speech at once, split
+    /// only at a real pause. Live meetings keep the short utterance window so subtitles keep flowing.
+    private bool LongFilePass => (IsMediaImport || CollectArchiveSegment != null)
+        && recognizer.Capabilities.HasFlag(SpeechCapabilities.LongWindows);
+    /// The longest clip given to a long-window decoder. The self-hosted aligner service refuses
+    /// clips over 60 seconds; Silero is capped a little lower so its own cut comes first.
+    internal const float LongWindowSeconds = 57f;
+    /// Silero's own hardest stretch in a long file window (it overshoots by up to about a second).
+    private const float LongVadSeconds = 55f;
+    /// The pause that separates two long windows of a file pass.
+    internal const float LongPauseSeconds = 2f;
+    /// Extra ring samples kept beyond a window so a forced cut can read its whole audio back.
+    private const int HistorySlackSeconds = 10;
     private List<Channel> channels = [];
     private TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CancellationTokenSource cancellation = new();
@@ -150,7 +164,8 @@ public sealed partial class ListenEngine : IDisposable
         }
     }
 
-    private sealed class Channel(int index, IAudioSource source, Func<SpeechVocabulary>? vocabulary, object? listeningRun)
+    private sealed class Channel(int index, IAudioSource source, Func<SpeechVocabulary>? vocabulary, object? listeningRun,
+        int historySamples)
     {
         public readonly int Index = index;
         public bool StartsAfterPause;
@@ -169,7 +184,7 @@ public sealed partial class ListenEngine : IDisposable
         public int WorkerEpoch;
         public int PartialEpoch;
         public readonly object? ListeningRun = listeningRun;
-        public readonly RecognitionHistory History = new(HistorySeconds * Recognizer.SampleRate);
+        public readonly RecognitionHistory History = new(historySamples);
         public long Fed;
         public long QueuedSamples;
         private long droppedChunks;
@@ -242,9 +257,11 @@ public sealed partial class ListenEngine : IDisposable
             if (IsStopping) throw new InvalidOperationException("The previous listening run is still stopping.");
             var both = audio as BothEnds;
             var pc = both == null ? audio : both.Pc;
+            var historySamples = (LongFilePass
+                ? (int)Math.Ceiling(LongWindowSeconds) + HistorySlackSeconds : HistorySeconds) * Recognizer.SampleRate;
             var list = new List<Channel>();
-            if (pc != null) list.Add(new Channel(0, pc, vocabulary, listeningRun));
-            if (both?.Mic != null) list.Add(new Channel(1, both.Mic, vocabulary, listeningRun));
+            if (pc != null) list.Add(new Channel(0, pc, vocabulary, listeningRun, historySamples));
+            if (both?.Mic != null) list.Add(new Channel(1, both.Mic, vocabulary, listeningRun, historySamples));
             var epochAtStart = Interlocked.Add(ref inputPhase, 2) >> 1;
             var done = completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             cancellation = new();
@@ -668,20 +685,24 @@ public sealed partial class ListenEngine : IDisposable
 
     private void Run(Channel c, CancellationToken token, bool offline)
     {
+        var longPass = LongFilePass;
         var config = new VadModelConfig();
         config.SileroVad.Model = models.Vad;
         config.SileroVad.Threshold = vadThreshold;
-        // 0.4 s of quiet ends a line without chopping English mid-breath or mid-phrase.
-        config.SileroVad.MinSilenceDuration = 0.4f;
+        // 0.4 s of quiet ends a line without chopping English mid-breath or mid-phrase. A long file
+        // window keeps short pauses inside the clip so one request holds a whole stretch of talk.
+        config.SileroVad.MinSilenceDuration = longPass ? LongPauseSeconds : 0.4f;
         config.SileroVad.MinSpeechDuration = 0.25f;
         // Keep Silero's hard ceiling well above maxSpeech so ListenEngine's smart-cut (sentence/clause
         // boundary or acoustic energy valley) runs first instead of Silero blindly slicing mid-word.
-        var vadMaxSpeech = Math.Clamp(maxSpeech + 12f, 20f, 30f);
+        // A long file window is itself capped by that same cut just above Silero's ceiling.
+        var vadMaxSpeech = longPass ? LongVadSeconds : Math.Clamp(maxSpeech + 12f, 20f, 30f);
         config.SileroVad.MaxSpeechDuration = vadMaxSpeech;
         config.SileroVad.WindowSize = 512;
         config.SampleRate = Recognizer.SampleRate;
         config.NumThreads = 1;
         config.Provider = "cpu";
+        var window = longPass ? LongWindowSeconds : maxSpeech;
         VoiceActivityDetector vad;
         try { vad = new VoiceActivityDetector(config, 60); }
         catch (Exception e)
@@ -809,7 +830,7 @@ public sealed partial class ListenEngine : IDisposable
                 if (speaking)
                 {
                     if (runStart < 0) runStart = Math.Max(Math.Max(consumed, intervalStart), fed - (long)(0.6 * rate));
-                    if (fed - runStart >= (long)(maxSpeech * rate))
+                    if (fed - runStart >= (long)(window * rate))
                     {
                         var full = history.Read(runStart, fed)!;
                         long cutAt;
