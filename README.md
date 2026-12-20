@@ -58,7 +58,7 @@ You can pause during a meeting. Speech already captured is kept in the transcrip
 | 💬 **AI Meeting Notes, Q&amp;A &amp; Global Todos** | 15+ customizable note templates, single-session &amp; cross-meeting folder **AI Q&amp;A** with timestamp citations, **Global Todo Center** with `.ics` calendar export, starred transcript lines, personal scratchpad, and mid-meeting screenshot/photo multimodal OCR. |
 | 📁 **Workflow &amp; Multi-Format Exports** | Resume interrupted meetings in place, multi-select merge related sessions into one unified summary, auto-export Markdown (`YYYY-MM-DD Title.md`) to a local folder for **Obsidian / Logseq**, and export Word (`.docx`), Markdown, TXT, and bilingual `.srt` / `.vtt` subtitles. |
 | 🧹 **Clean Copy (整理稿)** | A third tab between notes and transcript: the AI removes filler words and stutters and fixes broken sentences, paragraph by speaker with timestamps you can click to replay. Numbers, names and conclusions are never changed (a paragraph whose numbers changed keeps the original words), and doubtful words are flagged for you to check against the transcript. Export as Markdown or plain text. |
-| 🎧 **Optional Local-Only Audio Replay** | Off by default and never synced to the cloud. When enabled, stores compressed local audio (`audio.m4a` / WAV) with configurable retention days so you can click any transcript sentence to replay the original voice. |
+| 🎧 **Optional Local-Only Audio Replay** | Off by default and never synced to the cloud. Stores compressed local audio (`audio.m4a` / WAV) with configurable retention days so you can replay any transcript sentence. On Windows, new recordings can reduce loudspeaker echo when the native library is available. |
 | ☁️ **Free Tri-Platform E2EE Sync (BYOS)** | Zero official servers and zero fees. Sync completed meetings, folders, todo checkmarks, glossaries, templates, and voiceprint vectors across **macOS, Windows, and Android** via your own WebDAV (Nextcloud, NAS, Nutstore) or S3-compatible bucket (Cloudflare R2 10 GB free, MinIO, AWS S3, Aliyun OSS, Tencent COS) with optional **AES-256-GCM** end-to-end encryption and 6-digit PIN QR pairing to Android. |
 | 🌐 **5-Language UI** | Built-in **English**, **Simplified Chinese**, **Traditional Chinese**, **Japanese**, and **Korean** UI (follows system language by default; switchable in `Settings › General`). |
 
@@ -166,7 +166,7 @@ tests/                      # Cross-platform unit tests
 tools/HuiYi.Cli             # Headless CLI for testing ASR, diarization, translation & audio pipelines
 ```
 
-- **Windows**: `.NET 8 SDK` → `dotnet build HuiYi.sln` / `dotnet test tests/HuiYi.Tests`
+- **Windows**: `.NET 8 SDK` → `dotnet build HuiYi.sln` / `dotnet test tests/HuiYi.Tests`. See [EchoAec](tools/EchoAec/README.md) for building the native library before local packaging.
 - **macOS**: `.NET 8 + .NET 10 SDK` + Xcode Command Line Tools → `scripts/mac-app.sh` / `scripts/package-mac.sh <version>`
 - **Android**: `.NET 10 SDK` + `dotnet workload install android` → `dotnet build src/HuiYi.Android/HuiYi.Android.csproj -f net10.0-android`
 

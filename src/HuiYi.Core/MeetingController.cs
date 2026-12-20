@@ -309,6 +309,7 @@ public sealed class MeetingController
                     {
                         lock (postProcessGate)
                         {
+                            if (keepAudio) store.BeginRecordingArchive();
                             Task? redoTask = null;
                             redoTask = Task.Run(() =>
                             {
@@ -329,6 +330,7 @@ public sealed class MeetingController
                                         {
                                             Log.Debug($"audio: archive failed ({ex.GetType().Name})");
                                         }
+                                        finally { store.EndRecordingArchive(); }
                                     }
                                     if (wantRedo) RedoSpeakers(id, audio);
                                     else foreach (var p in audio) if (p != null) { try { File.Delete(p); } catch { } }

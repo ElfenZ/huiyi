@@ -114,10 +114,11 @@ public sealed partial class AppModel
         ReadingScale.Instance.LivePanelFactor = Settings.EffectiveLivePanelReadingScale();
         ReadingScale.Instance.UiFactor = Settings.UiScale;
         Routing = new MicRouting(Settings);
-        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
+        // Keep the raw tracks if a previous echo reduction was interrupted, and persist the disabled switch.
         if (!preview)
         {
-            try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
+            ArchiveEchoCancellation.PrepareRecordingsOnStartup(Paths.Recordings, Settings, out var echoSettingChanged);
+            if (echoSettingChanged) Settings.Save();
         }
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
@@ -279,7 +280,8 @@ public sealed partial class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
+        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressMeetingArchive(
+            Store.SessionFolder(id), paths, Settings, archiveEchoShutdown.Token);
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -839,13 +841,18 @@ public sealed partial class AppModel
         };
     }
 
+    private readonly CancellationTokenSource archiveEchoShutdown = new();
+
     public void Shutdown()
     {
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
-        if (IsListening) Meeting!.Stop();
+        // Skip optional echo processing on exit, but give pending recording saves time to finish.
+        archiveEchoShutdown.Cancel();
+        Meeting?.Stop();
+        Store.WaitRecordingArchives();
         Store.Flush();
     }
 }

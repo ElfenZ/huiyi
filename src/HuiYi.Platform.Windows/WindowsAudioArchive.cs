@@ -11,13 +11,26 @@ public static class WindowsAudioArchive
     private static readonly object MfGate = new();
 
     /// Mixes channel WAVs and compresses them into `<sessionFolder>/audio.m4a` (falls back to `audio.wav` if AAC unavailable).
-    public static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths)
+    public static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho: false, CancellationToken.None, null);
+
+    internal static string? CompressMeetingArchive(string sessionFolder, string?[] wavPaths, AppSettings settings,
+        CancellationToken shutdown, ArchiveEchoCancellation? echo = null)
+    {
+        var reduceEcho = settings.ReduceArchiveEcho;
+        var archive = CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho, shutdown, echo);
+        if (archive != null && reduceEcho) ArchiveEchoCancellation.MarkArchiveSaved(wavPaths);
+        return archive;
+    }
+
+    private static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths, bool reduceEcho,
+        CancellationToken shutdown, ArchiveEchoCancellation? echo)
     {
         Directory.CreateDirectory(sessionFolder);
         var tempWav = Path.Combine(sessionFolder, "audio.tmp.wav");
         try
         {
-            if (!AudioArchive.MixWavsToMonoPcm16(wavPaths, tempWav)) return null;
+            if (!MixTracks(tempWav, wavPaths, reduceEcho, shutdown, echo)) return null;
             var m4aPath = Path.Combine(sessionFolder, "audio.m4a");
             try
             {
@@ -43,6 +56,12 @@ public static class WindowsAudioArchive
             try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
         }
     }
+
+    private static bool MixTracks(string outputWav, string?[] wavPaths, bool reduceEcho, CancellationToken shutdown,
+        ArchiveEchoCancellation? echo) =>
+        reduceEcho
+            ? (echo ?? ArchiveEchoCancellation.Bundled).Mix(wavPaths, outputWav, shutdown)
+            : AudioArchive.MixWavsToMonoPcm16(wavPaths, outputWav);
 
     private static void EnsureMediaFoundation()
     {

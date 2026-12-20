@@ -3771,6 +3771,9 @@ Choose another location, such as D:\Apps\HuiYi.</value>
   <data name="录音自动清理" xml:space="preserve">
     <value>Auto-delete audio</value>
   </data>
+  <data name="降低外放回声" xml:space="preserve">
+    <value>Reduce speaker echo</value>
+  </data>
   <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
     <value>Keep compressed local audio after meetings for click-to-replay (off by default)</value>
   </data>

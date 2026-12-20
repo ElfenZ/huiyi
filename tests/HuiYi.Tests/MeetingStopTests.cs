@@ -15,6 +15,57 @@ public sealed class MeetingStopTests
         public void Dispose() { }
     }
 
+    [Fact]
+    public async Task ShutdownWaitsForQueuedRecordingArchive()
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-archive-stop-").FullName;
+        var previousLocal = Paths.Local;
+        Paths.Local = root;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var save = new ManualResetEventSlim();
+        Task? waitForArchive = null;
+        try
+        {
+            var store = new SessionStore(Path.Combine(root, "sessions"));
+            var ai = new AiClient();
+            using var listen = new ListenEngine(null!, new ModelStore(Path.Combine(root, "models")));
+            var meeting = new MeetingController(new AppSettings { KeepAudio = true }, store, new TranslationService(ai),
+                new NotesEngine(ai, store), listen, () => ["zh-CN"])
+            {
+                ArchiveAudio = (id, paths) =>
+                {
+                    started.SetResult();
+                    save.Wait(TimeSpan.FromSeconds(20));
+                    var archive = Path.Combine(store.SessionFolder(id), "audio.wav");
+                    File.Copy(paths[0]!, archive);
+                    return archive;
+                },
+            };
+
+            meeting.Start(new SilentSource());
+            var sessionId = Assert.IsType<string>(meeting.SessionId);
+            store.Mutate(sessionId, s => s.Lines.Add(new TranscriptLine { Id = "synthetic", Src = "合成测试文本。" }));
+            meeting.Record(0, [0.1f, 0.2f]);
+            meeting.Stop();
+
+            // Replacing the controller does not lose the already queued archive.
+            waitForArchive = Task.Run(store.WaitRecordingArchives);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assert.ThrowsAsync<TimeoutException>(() => waitForArchive.WaitAsync(TimeSpan.FromMilliseconds(100)));
+            save.Set();
+            await waitForArchive.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(store.Get(sessionId)?.HasAudio);
+            await meeting.WaitPostProcessAsync();
+        }
+        finally
+        {
+            save.Set();
+            if (waitForArchive != null) await waitForArchive.WaitAsync(TimeSpan.FromSeconds(10));
+            Paths.Local = previousLocal;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
