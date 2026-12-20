@@ -4610,6 +4610,30 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="去配置远程 ASR" xml:space="preserve">
     <value>リモート ASR を設定</value>
   </data>
+  <data name="合并后保留原会议和录音" xml:space="preserve">
+    <value>結合後も元の会議と録音を残す</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，新记录不含录音。" xml:space="preserve">
+    <value>会議間の空き時間が合計で 2 時間を超えています。結合後の記録に録音は含まれません。</value>
+  </data>
+  <data name="有会议缺少本地录音，新记录不含录音。" xml:space="preserve">
+    <value>ローカル録音がない会議があります。結合後の記録に録音は含まれません。</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>元の時間軸に沿ってローカル録音をつなぎます。失敗した場合は結合を中止し、元の会議と録音を残します。</value>
+  </data>
+  <data name="合并成功后，原会议和录音仍保留。" xml:space="preserve">
+    <value>結合後も元の会議と録音は残ります。</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>結合に成功すると、元の会議と録音は削除されます。この操作は取り消せません。</value>
+  </data>
+  <data name="新记录不包含原纪要，可以重新生成。" xml:space="preserve">
+    <value>元の議事録は引き継がれません。結合後に新しく生成できます。</value>
+  </data>
+  <data name="会议已合并，但新记录没有录音。" xml:space="preserve">
+    <value>会議を結合しましたが、新しい記録に録音は含まれていません。</value>
+  </data>
   <data name="确认合并" xml:space="preserve">
     <value>結合する</value>
   </data>

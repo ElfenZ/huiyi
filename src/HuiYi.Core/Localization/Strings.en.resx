@@ -4610,6 +4610,30 @@ Bob: I will handle integration testing</value>
   <data name="去配置远程 ASR" xml:space="preserve">
     <value>Configure Remote ASR</value>
   </data>
+  <data name="合并后保留原会议和录音" xml:space="preserve">
+    <value>Keep original meetings and recordings</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，新记录不含录音。" xml:space="preserve">
+    <value>The gaps between meetings add up to more than 2 hours. The merged record will have no audio.</value>
+  </data>
+  <data name="有会议缺少本地录音，新记录不含录音。" xml:space="preserve">
+    <value>Some meetings have no local recording. The merged record will have no audio.</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>Local recordings will be joined on the original timeline. If that fails, the merge will stop and the original meetings and recordings will be kept.</value>
+  </data>
+  <data name="合并成功后，原会议和录音仍保留。" xml:space="preserve">
+    <value>The original meetings and recordings will be kept after merging.</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>A successful merge deletes the original meetings and recordings. This cannot be undone.</value>
+  </data>
+  <data name="新记录不包含原纪要，可以重新生成。" xml:space="preserve">
+    <value>The original notes are not copied. You can generate new notes after merging.</value>
+  </data>
+  <data name="会议已合并，但新记录没有录音。" xml:space="preserve">
+    <value>The meetings were merged, but the new record has no audio.</value>
+  </data>
   <data name="确认合并" xml:space="preserve">
     <value>Merge</value>
   </data>

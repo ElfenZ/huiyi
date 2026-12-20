@@ -9,6 +9,10 @@ public static class AudioArchive
     /// Returns the local archived audio file path inside `sessionFolder`, or null if none exists.
     public static string? FindAudioFile(string sessionFolder) => FindAudioFiles(sessionFolder).FirstOrDefault();
 
+    /// Uses a playable recording if available, but lets a merge reject a damaged file rather than skip it silently.
+    internal static string? FindAudioFileForMerge(string sessionFolder) => FindAudioFile(sessionFolder) ??
+        Candidates.Select(name => Path.Combine(sessionFolder, name)).FirstOrDefault(File.Exists);
+
     /// All recognized local recordings, in playback preference order.
     public static IEnumerable<string> FindAudioFiles(string sessionFolder)
     {
