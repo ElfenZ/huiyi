@@ -9,6 +9,22 @@ namespace HuiYi.App;
 /// checking the UI without taking over the desktop (and the capture-proof panels render too).
 public static class Snapshot
 {
+    private static void SaveSpeakerMergeConfirmation(string folder)
+    {
+        var example = new Session
+        {
+            VoiceNames = new() { ["1"] = "Daniel" },
+            Lines = Enumerable.Range(0, 18).Select(i => new TranscriptLine
+            {
+                Voice = i < 12 ? 1 : i < 16 ? 2 : i == 16 ? 3 : 4,
+                Src = "演示句子", T = i * 10, End = i * 10 + 7,
+            }).ToList(),
+        };
+        var speakers = SpeakerMergeWindow.Choices(example, SpeakerDisplayMode.Name);
+        Save(new SpeakerMergeWindow(speakers.Single(s => s.Voice == 4), speakers.Where(s => s.Voice != 4), live: false),
+            folder, "transcript-speaker-merge");
+    }
+
     public static async Task Run(AppModel model, string folder)
     {
         Directory.CreateDirectory(folder);
@@ -34,6 +50,7 @@ public static class Snapshot
 
         if (latest != null) SaveRecordingActions(model, latest, folder);
         Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
+        SaveSpeakerMergeConfirmation(folder);
         Save(new SetupWindow(model), folder, "setup");
         var main = new MainWindow(model);
         Save(main, folder, "main-notes", keepOpen: true);

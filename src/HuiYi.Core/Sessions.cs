@@ -92,6 +92,9 @@ public sealed class Session
     /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
     public List<MeetingSnapshot>? Snapshots { get; set; }
 
+    // A manual merge takes precedence over automatic speaker review queued in this process.
+    internal bool HasExplicitVoiceMerge { get; set; }
+
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
 
@@ -263,17 +266,23 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void Mutate(string id, Action<Session> change)
+    public void Mutate(string id, Action<Session> change) => MutateIfChanged(id, s =>
+    {
+        change(s);
+        return true;
+    });
+
+    internal bool MutateIfChanged(string id, Func<Session, bool> change)
     {
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
-            change(s);
+            if (s == null || !change(s)) return false;
             dirty.Add(id);
         }
         ScheduleSave();
         Changed?.Invoke();
+        return true;
     }
 
     public void SetNotes(string id, MeetingNotes notes)

@@ -5487,4 +5487,40 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>정리본을 만드는 중 오류가 발생했습니다. 다시 시도하세요</value>
   </data>
+  <data name="并入其他发言人…" xml:space="preserve">
+    <value>다른 발언자로 병합…</value>
+  </data>
+  <data name="并入其他发言人" xml:space="preserve">
+    <value>다른 발언자로 병합</value>
+  </data>
+  <data name="将「{0}」并入" xml:space="preserve">
+    <value>「{0}」의 병합 대상</value>
+  </data>
+  <data name="{0} 行 · {1}" xml:space="preserve">
+    <value>{0}줄 · {1}</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。会议中做的合并无法撤销。" xml:space="preserve">
+    <value>이 화자의 발언을 모두 옮깁니다. 회의 중에 한 병합은 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。" xml:space="preserve">
+    <value>이 발언자의 모든 줄을 옮깁니다. 발언자 메뉴에서 한 번 되돌릴 수 있습니다. 이후 변경으로 되돌릴 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="会议或发言人已变化，请重新选择。" xml:space="preserve">
+    <value>회의 상태 또는 화자가 변경되었습니다. 다시 선택해 주세요.</value>
+  </data>
+  <data name="已合并发言人" xml:space="preserve">
+    <value>발언자를 병합했습니다</value>
+  </data>
+  <data name="撤销合并发言人" xml:space="preserve">
+    <value>발언자 병합 되돌리기</value>
+  </data>
+  <data name="合并之后有其他改动，无法撤销。" xml:space="preserve">
+    <value>병합 후 다른 변경이 있어 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="已撤销合并发言人" xml:space="preserve">
+    <value>발언자 병합을 되돌렸습니다</value>
+  </data>
+  <data name="点击修改、重命名或合并发言人" xml:space="preserve">
+    <value>클릭하여 발언자 변경, 이름 변경 또는 병합</value>
+  </data>
 </root>

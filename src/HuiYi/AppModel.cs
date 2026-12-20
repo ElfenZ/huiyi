@@ -681,6 +681,21 @@ public sealed partial class AppModel
         });
     }
 
+    public bool MergeVoice(string sessionId, int from, int into, bool live)
+    {
+        var merged = live ? Meeting?.MergeLiveVoices(sessionId, from, into) == true
+            : Store.MergeArchivedVoices(sessionId, from, into);
+        if (merged) NotesChanged?.Invoke();
+        return merged;
+    }
+
+    public bool UndoVoiceMerge(string sessionId)
+    {
+        if (!Store.UndoVoiceMerge(sessionId)) return false;
+        NotesChanged?.Invoke();
+        return true;
+    }
+
     /// Reassigns a single transcript line to another speaker ("me", an existing voice, or a new named speaker).
     public bool ReassignLineSpeaker(string sessionId, string lineId, string speaker, int? voice, string? newSpeakerName = null)
     {
