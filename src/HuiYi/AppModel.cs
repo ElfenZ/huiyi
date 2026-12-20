@@ -38,6 +38,7 @@ public sealed partial class AppModel
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
     public Glossary Glossary { get; }
+    public GlossaryReview GlossaryReview { get; } = new();
     /// Cross-meeting voiceprint library (stores normalized embeddings only, never raw audio).
     public VoiceLibrary Voices { get; } = new();
     /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
@@ -516,7 +517,7 @@ public sealed partial class AppModel
         return (label, number);
     }
 
-    private GlossaryContext GlossaryFor(string? sessionId) => new(
+    internal GlossaryContext GlossaryFor(string? sessionId) => new(
         TemplateFor(sessionId == null ? null : Store.Get(sessionId)).Id,
         sessionId == null ? null : Store.GroupOf(sessionId));
 

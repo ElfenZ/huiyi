@@ -5489,4 +5489,144 @@
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>生成整理稿時發生異常，請重試</value>
   </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>詞條已移動，但未能更新候選記錄。</value>
+  </data>
+  <data name="保存到" xml:space="preserve">
+    <value>儲存至</value>
+  </data>
+  <data name="整理术语" xml:space="preserve">
+    <value>整理術語</value>
+  </data>
+  <data name="整理术语…" xml:space="preserve">
+    <value>整理術語…</value>
+  </data>
+  <data name="编辑后加入…" xml:space="preserve">
+    <value>編輯後加入…</value>
+  </data>
+  <data name="编辑词条…" xml:space="preserve">
+    <value>編輯詞條…</value>
+  </data>
+  <data name="{0} · 编辑词条…" xml:space="preserve">
+    <value>{0} · 編輯詞條…</value>
+  </data>
+  <data name="本次所选在同一词库内有重名，请改名或取消勾选。" xml:space="preserve">
+    <value>本次所選在同一詞庫內有重名，請改名或取消勾選。</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项" xml:space="preserve">
+    <value>已儲存 {0} 項，所選項目還有 {1} 項待處理</value>
+  </data>
+  <data name="确认保存" xml:space="preserve">
+    <value>確認儲存</value>
+  </data>
+  <data name="已写入{0}，候选状态未保存；可重试。" xml:space="preserve">
+    <value>已寫入{0}，未能儲存候選狀態；可以重試。</value>
+  </data>
+  <data name="整理术语（{0}）…" xml:space="preserve">
+    <value>整理術語（{0}）…</value>
+  </data>
+  <data name="从过往纪要挑选要收录的词。相似词默认不选中，原纪要不变。" xml:space="preserve"><value>從過往紀要挑選要收錄的詞。相似詞預設不勾選，原紀要不變。</value></data>
+  <data name="确认要收录的词和要补充的误听写法。相似词默认不选中，原纪要不变。" xml:space="preserve"><value>確認要收錄的詞和要補充的誤聽寫法。相似詞預設不勾選，原紀要不變。</value></data>
+  <data name="词库已有「{0}」，只补新的误听写法。原词条的说明、译法、分组和开关都不变。" xml:space="preserve">
+    <value>詞庫已有「{0}」，只補新的誤聽寫法。原詞條的說明、譯法、分組和開關都不變。</value>
+  </data>
+  <data name="本次补充：{0}" xml:space="preserve">
+    <value>本次補充：{0}</value>
+  </data>
+  <data name="目标词条：{0}（{1}）" xml:space="preserve">
+    <value>目標詞條：{0}（{1}）</value>
+  </data>
+  <data name="相似词条" xml:space="preserve">
+    <value>相似詞條</value>
+  </data>
+  <data name="只关联" xml:space="preserve">
+    <value>只關聯</value>
+  </data>
+  <data name="仍然另建新词" xml:space="preserve">
+    <value>仍然另建新詞</value>
+  </data>
+  <data name="就是它的误听写法" xml:space="preserve">
+    <value>就是它的誤聽寫法</value>
+  </data>
+  <data name="只差分隔符或大小写" xml:space="preserve">
+    <value>只差分隔符或大小寫</value>
+  </data>
+  <data name="写法相近" xml:space="preserve">
+    <value>寫法相近</value>
+  </data>
+  <data name="同名但已停用" xml:space="preserve">
+    <value>同名但已停用</value>
+  </data>
+  <data name="同名但受纪要模板限制" xml:space="preserve">
+    <value>同名但受紀要模板限制</value>
+  </data>
+  <data name="相近" xml:space="preserve">
+    <value>相近</value>
+  </data>
+  <data name="同名词条已停用，请先打开它确认要不要启用，而不是新建重复词条。" xml:space="preserve">
+    <value>同名词條已停用，請先開啟它確認要不要啟用，而不是新建重複詞條。</value>
+  </data>
+  <data name="同名全局词条只在本组某些纪要模板里生效，这里不宜另建。可打开原词条维护。" xml:space="preserve">
+    <value>同名全域詞條只在本組某些紀要模板裡生效，這裡不宜另建。可開啟原詞條維護。</value>
+  </data>
+  <data name="这条误听写法已被其他词条使用。请打开那个词条维护，或换一个写法。" xml:space="preserve">
+    <value>這條誤聽寫法已被其他詞條使用。請開啟那個詞條維護，或換一個寫法。</value>
+  </data>
+  <data name="同名条目状态冲突，请打开已有词条确认。" xml:space="preserve">
+    <value>同名條目狀態衝突，請開啟已有詞條確認。</value>
+  </data>
+  <data name="相似或冲突的词条不会自动加入。请选择只关联、编辑已有词条，或勾选「仍然另建新词」。" xml:space="preserve">
+    <value>相似或衝突的詞條不會自動加入。請選擇只關聯、編輯已有詞條，或勾選「仍然另建新詞」。</value>
+  </data>
+  <data name="已有同名词条或写法冲突。" xml:space="preserve">
+    <value>已有同名詞條或寫法衝突。</value>
+  </data>
+  <data name="已关联到已有词条，词库没有改动。" xml:space="preserve">
+    <value>已關聯到已有詞條，詞庫沒有改動。</value>
+  </data>
+  <data name="已写入{0}，但候选状态未保存；再次勾选并保存只会补记关联。" xml:space="preserve">
+    <value>已寫入{0}，但候選狀態未儲存；再次勾選並儲存只會補記關聯。</value>
+  </data>
+  <data name="词条已不在目标词库，请重新确认保存范围。" xml:space="preserve">
+    <value>詞條已不在目標詞庫，請重新確認儲存範圍。</value>
+  </data>
+  <data name="{0} · 补充误听…" xml:space="preserve">
+    <value>{0} · 補充誤聽…</value>
+  </data>
+  <data name="已收录（{0}）" xml:space="preserve">
+    <value>已收錄（{0}）</value>
+  </data>
+  <data name="查看词库对照…" xml:space="preserve">
+    <value>查看詞庫對照…</value>
+  </data>
+  <data name="补充误听写法？" xml:space="preserve">
+    <value>補充誤聽寫法？</value>
+  </data>
+  <data name="会议或词库有变化，请确认更新后的候选。" xml:space="preserve">
+    <value>會議或詞庫有變化，請確認更新後的候選。</value>
+  </data>
+  <data name="原会议或术语已不存在。" xml:space="preserve">
+    <value>原會議或術語已不存在。</value>
+  </data>
+  <data name="这个改动会影响全局词条：适用的会议会用到，原纪要不变。" xml:space="preserve">
+    <value>這個改動會影響全域詞條：適用的會議會用到，原紀要不變。</value>
+  </data>
+  <data name="只关联、补充误听或另建词条；相似项默认不选中。" xml:space="preserve">
+    <value>只關聯、補充誤聽或另建詞條；相似項預設不選取。</value>
+  </data>
+  <data name="新词按所选词库生效。" xml:space="preserve">
+    <value>新詞按所選詞庫生效。</value>
+  </data>
+  <data name="已忽略 {0} 项；出现新的误听写法时会再提示。" xml:space="preserve">
+    <value>已忽略 {0} 項；出現新的誤聽寫法時會再提示。</value>
+  </data>
+  <data name="已保存 {0} 项；另有 {1} 项发生变化，已重新核对。" xml:space="preserve">
+    <value>已儲存 {0} 項；另有 {1} 項發生變化，已重新核對。</value>
+  </data>
+  <data name="「{0}」已移至{1}" xml:space="preserve">
+    <value>「{0}」已移至{1}</value>
+  </data>
+  <data name="会议或词库有变化，请关闭词条并重新打开审阅。" xml:space="preserve"><value>會議或詞庫有變更，請關閉此視窗並重新開啟審閱。</value></data>
+  <data name="使用已有词条" xml:space="preserve"><value>使用現有詞條</value></data>
+  <data name="已收录到{0}" xml:space="preserve"><value>已收錄到{0}</value></data>
 </root>
