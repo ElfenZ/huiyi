@@ -256,45 +256,25 @@ internal static class LiveNotesViewBuilder
         var notes = SpeakerLabels.FormatNotes(rawNotes, names, displayMode, num => L.F("发言人 {0}", num));
         var localStart = startedAtUtc.ToLocalTime();
 
-        AddOverview(ctx, container, notes, p, dp, availWidthPx, search, highlightQuery);
+        if (notes.TemplateLayout == null || notes.Summary.Length > 0)
+            AddOverview(ctx, container, notes, p, dp, availWidthPx, search, highlightQuery);
 
         if (notes.Topics.Count > 0)
         {
             AddSection(ctx, container, L.T("议题"), notes.Topics.Count, p, dp, search, highlightQuery, body =>
-                AddTimeline(ctx, body, notes, localStart, p, dp, search, highlightQuery));
+                AddTimeline(ctx, body, notes, localStart, names, p, dp, search, highlightQuery));
         }
 
         foreach (var part in notes.Parts().Where(part => part.Items.Count > 0))
         {
-            var title = localizeHeadings ? L.T(part.Title) : part.Title;
+            var title = localizeHeadings && part.Owner == null ? L.T(part.Title) : part.Title;
             AddSection(ctx, container, title, part.Items.Count, p, dp, search, highlightQuery, body =>
             {
-                if (cards && part.Style == "todo")
-                {
+                if (cards && part.Style == "todo" && part.Owner != false && part.Due != false)
                     body.AddView(CreateTodoTable(ctx, part.Items, localStart, names, p, dp, search, highlightQuery));
-                    return;
-                }
-
-                for (var i = 0; i < part.Items.Count; i++)
-                {
-                    var item = part.Items[i];
-                    var mark = CreateMark(ctx, part.Style, p, dp);
-                    body.AddView(CreateItemRow(
-                        ctx,
-                        mark,
-                        item.Text,
-                        item.Owner,
-                        item.T,
-                        item.Due,
-                        localStart,
-                        names,
-                        p,
-                        dp,
-                        availWidthPx - (cards ? (int)(32 * dp) : 0),
-                        topMarginDp: i == 0 ? 0 : 8,
-                        search,
-                        highlightQuery));
-                }
+                else
+                    AddSectionItems(ctx, body, part, localStart, names, p, dp,
+                        availWidthPx - (cards ? (int)(32 * dp) : 0), search, highlightQuery);
             });
         }
 
@@ -396,11 +376,24 @@ internal static class LiveNotesViewBuilder
         root.AddView(box);
     }
 
+    private static void AddSectionItems(Context ctx, LinearLayout body, NoteSection part, DateTime localStart,
+        IReadOnlyDictionary<int, string> names, Palette p, float dp, int availableWidth,
+        NotesSearchSession search, string? highlightQuery)
+    {
+        for (var i = 0; i < part.Items.Count; i++)
+        {
+            var item = part.Items[i];
+            body.AddView(CreateItemRow(ctx, CreateMark(ctx, part.Style, p, dp), item.Text, item.Owner, item.T,
+                item.Due, localStart, names, p, dp, availableWidth, topMarginDp: i == 0 ? 0 : 8, search, highlightQuery));
+        }
+    }
+
     private static void AddTimeline(
         Context ctx,
         LinearLayout panel,
         MeetingNotes notes,
         DateTime localStart,
+        IReadOnlyDictionary<int, string> names,
         Palette p,
         float dp,
         NotesSearchSession search,
@@ -493,6 +486,15 @@ internal static class LiveNotesViewBuilder
             if (topic.Fishbone is { } f)
             {
                 body.AddView(CreateFishboneCard(ctx, f, p, dp, search, highlightQuery));
+            }
+
+            foreach (var part in (topic.Sections ?? []).Where(s => s.Items.Count > 0))
+            {
+                var heading = MakeLabel(ctx, part.Title, p, dp, bottomDp: 4);
+                if (heading.LayoutParameters is ViewGroup.MarginLayoutParams layout) layout.TopMargin = (int)(8 * dp);
+                search.Register(heading, highlightQuery);
+                body.AddView(heading);
+                AddSectionItems(ctx, body, part, localStart, names, p, dp, (int)(220 * dp), search, highlightQuery);
             }
 
             row.AddView(body);

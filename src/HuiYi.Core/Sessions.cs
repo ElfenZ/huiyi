@@ -360,11 +360,7 @@ public sealed partial class SessionStore
     internal static void EnsureTodoIds(MeetingNotes? notes)
     {
         if (notes == null) return;
-        var all = new List<NoteItem>();
-        all.AddRange(notes.Todos);
-        if (notes.Sections != null)
-            foreach (var sec in notes.Sections.Where(TodoCenter.IsTodoSection))
-                all.AddRange(sec.Items);
+        var all = TodoCenter.RawItems(notes).ToList();
         var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in all)
         {
@@ -402,10 +398,7 @@ public sealed partial class SessionStore
     /// Todos and the todos section are the same list.
     private static IEnumerable<NoteItem> TodoCopies(MeetingNotes notes, string key)
     {
-        var all = notes.Todos.AsEnumerable();
-        if (notes.Sections != null)
-            all = all.Concat(notes.Sections.Where(TodoCenter.IsTodoSection).SelectMany(sec => sec.Items));
-        return all.Where(t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due) == key).ToList();
+        return TodoCenter.RawItems(notes).Where(t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due) == key);
     }
 
     /// Returns the local directory path for meeting `id` (for resolving attached snapshots or local recordings).
@@ -804,7 +797,7 @@ public static class TranscriptExport
                 sb.AppendLine();
                 foreach (var t in n.Topics)
                 {
-                    sb.AppendLine($"**{At(t.Start)} {t.Title}**");
+                    sb.AppendLine(t.Sections is { Count: > 0 } ? $"#### {At(t.Start)} {t.Title}" : $"**{At(t.Start)} {t.Title}**");
                     if (!string.IsNullOrEmpty(t.Summary)) sb.AppendLine($"{t.Summary}");
                     for (var i = 0; i < t.Points.Count; i++)
                         sb.AppendLine($"- {t.Points[i]}{(t.PointTime(i) is { } pt ? $"（{At(pt)}）" : "")}");
@@ -814,29 +807,10 @@ public static class TranscriptExport
                         foreach (var b in f.Branches) sb.AppendLine($"  - {b.Label}：{b.Detail}");
                     }
                     sb.AppendLine();
+                    WriteSections(t.Sections ?? [], "#####");
                 }
             }
-            foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
-            {
-                sb.AppendLine($"### {part.Title}");
-                sb.AppendLine();
-                if (part.Style == "todo")
-                {
-                    // To-dos read best as a table: what, who, by when.
-                    sb.AppendLine("| 事项 | 负责人 | 截止时间 |");
-                    sb.AppendLine("|---|---|---|");
-                    foreach (var i in part.Items) sb.AppendLine($"| {i.Text} | {i.Owner ?? "—"} | {i.Due ?? "—"} |");
-                }
-                else
-                {
-                    foreach (var i in part.Items)
-                    {
-                        var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
-                        sb.AppendLine($"- {i.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}");
-                    }
-                }
-                sb.AppendLine();
-            }
+            WriteSections(n.Parts(), "###");
             if (n.Terms.Count > 0)
             {
                 sb.AppendLine("### 人名与术语");
@@ -844,6 +818,35 @@ public static class TranscriptExport
                 foreach (var t in NoteTerm.Ordered(n.Terms))
                     sb.AppendLine($"- **{t.Name}** {t.Note}{(t.Heard.Count > 0 ? $"（识别成 {string.Join("、", t.Heard)}）" : "")}");
                 sb.AppendLine();
+            }
+
+            void WriteSections(IEnumerable<NoteSection> sections, string heading)
+            {
+                foreach (var part in sections.Where(p => p.Items.Count > 0))
+                {
+                    sb.AppendLine($"{heading} {part.Title}");
+                    sb.AppendLine();
+                    string Evidence(NoteItem item) => part.Owner != null && item.T is { } t ? $"（{At(t)}）" : "";
+                    if (part.Style == "todo")
+                    {
+                        var columns = new List<(string Title, Func<NoteItem, string?> Value)> { ("事项", i => i.Text + Evidence(i)) };
+                        if (part.Owner != false) columns.Add(("负责人", i => i.Owner));
+                        if (part.Due != false) columns.Add(("截止时间", i => i.Due));
+                        sb.AppendLine($"| {string.Join(" | ", columns.Select(c => c.Title))} |");
+                        sb.AppendLine($"|{string.Concat(columns.Select(_ => "---|"))}");
+                        foreach (var item in part.Items)
+                            sb.AppendLine($"| {string.Join(" | ", columns.Select(c => (c.Value(item) ?? "—").Replace("|", @"\|")))} |");
+                    }
+                    else
+                    {
+                        foreach (var item in part.Items)
+                        {
+                            var extra = new[] { item.Owner, item.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+                            sb.AppendLine($"- {item.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}{Evidence(item)}");
+                        }
+                    }
+                    sb.AppendLine();
+                }
             }
         }
         if (!string.IsNullOrWhiteSpace(s.UserNotes))

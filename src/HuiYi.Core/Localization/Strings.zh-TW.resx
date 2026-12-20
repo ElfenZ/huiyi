@@ -5487,4 +5487,20 @@
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>生成整理稿時發生異常，請重試</value>
   </data>
+  <data name="纪要结构" xml:space="preserve"><value>紀要結構</value></data>
+  <data name="概括整场会议" xml:space="preserve"><value>概括整場會議</value></data>
+  <data name="每个议题下" xml:space="preserve"><value>每個議題下</value></data>
+  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>開啟時間線後，討論原因的議題會列出問題與原因。</value></data>
+  <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>關閉時間線時，議題欄位會依下列順序彙整在紀要末尾，排在整場會議欄位之前。重新開啟後，這些欄位會回到每個議題下。</value></data>
+  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>未新增議題欄位時，每個議題仍會顯示概要與重點。</value></data>
+  <data name="整场会议末尾" xml:space="preserve"><value>整場會議末尾</value></data>
+  <data name="未添加整场栏目。" xml:space="preserve"><value>尚未新增整場會議欄位。</value></data>
+  <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ 新增議題欄位</value></data>
+  <data name="＋ 添加整场栏目" xml:space="preserve"><value>＋ 新增整場會議欄位</value></data>
+  <data name="栏目名称" xml:space="preserve"><value>欄位名稱</value></data>
+  <data name="生成要求" xml:space="preserve"><value>撰寫要求</value></data>
+  <data name="移到每个议题下" xml:space="preserve"><value>移到每個議題下</value></data>
+  <data name="移到整场会议末尾" xml:space="preserve"><value>移到整場會議末尾</value></data>
+  <data name="请填写栏目名称。" xml:space="preserve"><value>請填寫欄位名稱。</value></data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve"><value>請至少開啟一個選項或新增一個欄位。</value></data>
 </root>

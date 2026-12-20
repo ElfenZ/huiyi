@@ -320,7 +320,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             topicsSwitch.CheckedChange += (_, args) =>
             {
                 if (suppressEditorEvents || editingTemplate == null) return;
-                editingTemplate.Topics = args.IsChecked;
+                editingTemplate.SetTimeline(args.IsChecked);
             };
         }
         if (fishboneSwitch != null)
@@ -412,7 +412,11 @@ public sealed class TemplatesActivity : AppCompatActivity
         }
 
         if (fixedHeader != null) fixedHeader.Text = L.T("固定部分");
-        if (fixedDesc != null) fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        if (fixedDesc != null)
+        {
+            fixedDesc.Visibility = editingTemplate?.Configurable == true ? ViewStates.Gone : ViewStates.Visible;
+            fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        }
         if (topicsTitle != null) topicsTitle.Text = L.T("议题时间线");
         if (topicsSub != null) topicsSub.Text = L.T("按时间列出议题和要点，每条标出在会上的真实时间");
         if (fishboneTitle != null) fishboneTitle.Text = L.T("原因分析");
@@ -672,7 +676,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         card.Click += (_, _) =>
         {
             if (template.BuiltIn) ShowBuiltInDetailDialog(template);
-            else OpenEditor(CloneTemplate(template), isNewDraft: false);
+            else OpenEditor(template.Clone(), isNewDraft: false);
         };
 
         return card;
@@ -697,7 +701,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             switch (args.Item?.ItemId)
             {
                 case 1:
-                    OpenEditor(CloneTemplate(latest), isNewDraft: false);
+                    OpenEditor(latest.Clone(), isNewDraft: false);
                     break;
                 case 2:
                     SetDefaultTemplate(latest.Id);
@@ -1281,6 +1285,7 @@ public sealed class TemplatesActivity : AppCompatActivity
                     editingTemplate.Sections.Add(new TemplateSection
                     {
                         Key = NextSectionKey(editingTemplate.Sections),
+                        Placement = editingTemplate.Configurable ? NoteSectionPlacement.Meeting : null,
                         Title = nextTitle,
                         Instruction = nextInstruction,
                         Style = pickedStyle,
@@ -1352,7 +1357,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         if (string.IsNullOrWhiteSpace(editingTemplate.Id))
             editingTemplate.Id = "my-" + Guid.NewGuid().ToString("N")[..8];
 
-        var toSave = CloneTemplate(editingTemplate);
+        var toSave = editingTemplate.Clone();
         var existingIdx = Model.MyTemplates.FindIndex(t => t.Id == toSave.Id);
         if (isNewDraft || existingIdx < 0)
         {
@@ -1572,20 +1577,6 @@ public sealed class TemplatesActivity : AppCompatActivity
         while (used.Contains($"sec_{n}")) n++;
         return $"sec_{n}";
     }
-
-    private static NoteTemplate CloneTemplate(NoteTemplate t) => new()
-    {
-        Id = t.Id,
-        Name = t.Name,
-        Category = t.Category,
-        Description = t.Description,
-        Focus = t.Focus,
-        Topics = t.Topics,
-        Fishbone = t.Fishbone,
-        Terms = t.Terms,
-        BuiltIn = t.BuiltIn,
-        Sections = t.Sections.Select(s => s.Clone()).ToList(),
-    };
 
     private void HideKeyboard()
     {

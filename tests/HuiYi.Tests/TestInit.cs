@@ -16,6 +16,10 @@ internal static class TestInit
         // real app's keys. This store does, as DPAPI does on Windows.
         AIKey.Backend ??= new FolderKeyStore();
 #endif
+        // Tests that log parse failures must not append to the installed app's log.
+        var root = Directory.CreateTempSubdirectory("huiyi-tests-").FullName;
+        Paths.Roaming = Path.Combine(root, "roaming");
+        Paths.Local = Path.Combine(root, "local");
     }
 }
 

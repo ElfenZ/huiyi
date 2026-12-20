@@ -5487,4 +5487,20 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>Something went wrong creating the clean copy. Please retry.</value>
   </data>
+  <data name="纪要结构" xml:space="preserve"><value>Notes structure</value></data>
+  <data name="概括整场会议" xml:space="preserve"><value>Summarize the entire meeting</value></data>
+  <data name="每个议题下" xml:space="preserve"><value>Under each topic</value></data>
+  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>When the timeline is on, topics that discuss causes list the problem and its causes.</value></data>
+  <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>With the timeline off, these sections appear in this order at the end of the notes, before the meeting-wide sections. Turn it back on to put them under each topic again.</value></data>
+  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>Each topic still has a summary and key points without custom sections.</value></data>
+  <data name="整场会议末尾" xml:space="preserve"><value>End of the meeting notes</value></data>
+  <data name="未添加整场栏目。" xml:space="preserve"><value>No meeting-wide sections yet.</value></data>
+  <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ Add topic section</value></data>
+  <data name="＋ 添加整场栏目" xml:space="preserve"><value>＋ Add meeting-wide section</value></data>
+  <data name="栏目名称" xml:space="preserve"><value>Section name</value></data>
+  <data name="生成要求" xml:space="preserve"><value>Writing instructions</value></data>
+  <data name="移到每个议题下" xml:space="preserve"><value>Move under each topic</value></data>
+  <data name="移到整场会议末尾" xml:space="preserve"><value>Move to the end of the notes</value></data>
+  <data name="请填写栏目名称。" xml:space="preserve"><value>Enter a name for this section.</value></data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve"><value>Turn on at least one option or add a section.</value></data>
 </root>

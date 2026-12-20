@@ -5487,4 +5487,20 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>정리본을 만드는 중 오류가 발생했습니다. 다시 시도하세요</value>
   </data>
+  <data name="纪要结构" xml:space="preserve"><value>회의록 구성</value></data>
+  <data name="概括整场会议" xml:space="preserve"><value>회의 전체 요약</value></data>
+  <data name="每个议题下" xml:space="preserve"><value>각 안건 아래</value></data>
+  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>타임라인을 켜면 원인을 논의한 안건에 문제와 원인을 정리합니다.</value></data>
+  <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>타임라인을 끄면 이 항목들을 아래 순서대로 회의록 끝에 모아, 회의 전체 항목보다 먼저 표시합니다. 다시 켜면 각 안건 아래에 표시합니다.</value></data>
+  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>안건 항목을 추가하지 않아도 안건마다 개요와 요점을 표시합니다.</value></data>
+  <data name="整场会议末尾" xml:space="preserve"><value>회의록 끝</value></data>
+  <data name="未添加整场栏目。" xml:space="preserve"><value>아직 회의 전체 항목이 없습니다.</value></data>
+  <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ 안건 항목 추가</value></data>
+  <data name="＋ 添加整场栏目" xml:space="preserve"><value>＋ 회의 전체 항목 추가</value></data>
+  <data name="栏目名称" xml:space="preserve"><value>항목 이름</value></data>
+  <data name="生成要求" xml:space="preserve"><value>작성 지침</value></data>
+  <data name="移到每个议题下" xml:space="preserve"><value>각 안건 아래로 이동</value></data>
+  <data name="移到整场会议末尾" xml:space="preserve"><value>회의록 끝으로 이동</value></data>
+  <data name="请填写栏目名称。" xml:space="preserve"><value>항목 이름을 입력하세요.</value></data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve"><value>옵션을 하나 이상 켜거나 항목을 추가하세요.</value></data>
 </root>

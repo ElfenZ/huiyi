@@ -382,22 +382,59 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         Assert.Equal(0, old.Covered);
     }
 
-    [Fact]
-    public async Task MergeFailureKeepsPreviousNotesAfterSuccessfulChunks()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnusableMergeKeepsPreviousNotesAfterSuccessfulChunks(bool omitVerifiedItems)
     {
         var store = new SessionStore(Path.Combine(folder, "sessions"));
         var session = store.Begin();
-        session.Lines = [new() { Id = "a", Src = new string('x', 50000) }];
+        session.Lines = [new() { Id = "a", Src = new string('x', 30000) }];
         var old = new MeetingNotes { Summary = "Original summary" };
         session.Notes = old;
         var engine = new NotesEngine(client, store) { Language = () => "English" };
         engine.Show(session.Id);
-        reply = p => p.Contains("Ordered partial notes (JSON)") ? "invalid" : Good;
+        if (omitVerifiedItems)
+        {
+            var template = NoteTemplates.BuiltIn[0].CopyAsMine("Meeting actions");
+            engine.Template = _ => template;
+            const string withoutActions = """
+                {"summary":"New summary","topics":[{"title":"Release plan","evidence":["L1"]}],"sections":{},"terms":[]}
+                """;
+            const string withActions = """
+                {"summary":"New summary","topics":[{"title":"Release plan","evidence":["L1"]}],"sections":{
+                    "todos":[{"text":"Send the release report","owner":"Alice","accepted":true,"evidence":["L1"]}]
+                },"terms":[]}
+                """;
+            reply = p => p.Contains("Ordered partial notes (JSON)") ? withoutActions : withActions;
+        }
+        else reply = p => p.Contains("Ordered partial notes (JSON)") ? "invalid" : Good;
         await engine.Update(session.Id, true);
         Assert.Equal(NotesEngine.State.Failed, engine.Status);
         Assert.Same(old, engine.Notes);
         Assert.Same(old, store.Get(session.Id)!.Notes);
-        Assert.Contains(prompts, p => p.Contains("Ordered partial notes (JSON)"));
+        var merges = prompts.Where(p => p.Contains("Ordered partial notes (JSON)")).ToArray();
+        Assert.Equal(3, merges.Length);
+        if (omitVerifiedItems) Assert.Contains("previous response omitted verified items", merges[1]);
+    }
+
+    [Fact]
+    public async Task EmptyConfiguredResultKeepsThePreviousDraft()
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var session = store.Begin();
+        session.Lines = [new() { Id = "a", Src = "Planning discussion" }];
+        var old = new MeetingNotes { Summary = "Original summary" };
+        session.Notes = old;
+        var template = new NoteTemplate { Configurable = true, Summary = false, Topics = false, Terms = false,
+            Sections = [new() { Key = "decisions", Title = "Decisions", Placement = NoteSectionPlacement.Meeting }] };
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        engine.Show(session.Id);
+        reply = _ => """{"title":"Empty draft","sections":{}}""";
+        await engine.Update(session.Id, final: true);
+        Assert.Single(prompts);
+        Assert.Same(old, engine.Notes);
+        Assert.Same(old, store.Get(session.Id)!.Notes);
     }
 
     [Fact]

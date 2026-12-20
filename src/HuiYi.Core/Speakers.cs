@@ -732,7 +732,8 @@ public static class SpeakerLabels
         }
         Items(c.Conclusions);
         Items(c.Todos);
-        if (c.Sections != null) foreach (var s in c.Sections) Items(s.Items);
+        foreach (var s in c.AllParts())
+            if (s.Items != c.Conclusions && s.Items != c.Todos) Items(s.Items);
         foreach (var term in c.Terms) term.Note = R(term.Note);
         return c;
     }
