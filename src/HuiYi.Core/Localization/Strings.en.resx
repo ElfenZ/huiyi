@@ -5333,6 +5333,8 @@ Tap a bubble to hear it again.</value>
   <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve"><value>The matching global entry is disabled. The project entry was kept.</value></data>
   <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve"><value>The matching global entry is limited to certain notes templates. The project entry was kept.</value></data>
   <data name="已保存到{0}" xml:space="preserve"><value>Saved to {0}</value></data>
+  <data name="写法已被其他全局词条使用。修改后再提升。" xml:space="preserve"><value>Another global entry uses this spelling. Change it before promoting.</value></data>
+  <data name="原词条或目标词条已变更，未移除原词条。请重新选择词条。" xml:space="preserve"><value>The source or destination entry changed. The source entry was not removed. Select the entry again.</value></data>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve"><value>Saved to the target glossary, but the source term could not be removed. Try again.</value></data>
   <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve"><value>A term with this spelling exists, or the entry has changed. Reselect it or change the spelling.</value></data>
   <data name="所属范围" xml:space="preserve"><value>Term scope</value></data>

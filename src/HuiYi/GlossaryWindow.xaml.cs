@@ -17,6 +17,7 @@ public partial class GlossaryWindow : Window
     private bool exists;
     private IReadOnlyList<GlossaryTerm> ScopeTerms => model.Glossary.TermsIn(project);
     private bool dirty;
+    private (Glossary.PendingMove Move, string? Destination, string? TargetId)? pendingMove;
 
     public GlossaryWindow(AppModel model, string? addText = null)
     {
@@ -68,6 +69,7 @@ public partial class GlossaryWindow : Window
 
     private void Show(GlossaryTerm t)
     {
+        pendingMove = null;
         current = t.Clone();
         editProject = project;
         RefreshScopes();
@@ -99,7 +101,10 @@ public partial class GlossaryWindow : Window
         CandidatesBtn.Visibility = project == null ? Visibility.Visible : Visibility.Collapsed;
         LegacyGroupPanel.Visibility = project == null && editProject == null ? Visibility.Visible : Visibility.Collapsed;
         ProjectHint.Visibility = project != null ? Visibility.Visible : Visibility.Collapsed;
-        SaveBtn.IsEnabled = TextBox.Text.Trim().Length > 0;
+        var awaitingRemoval = pendingMove != null;
+        EditorPanel.IsEnabled = DeleteBtn.IsEnabled = PromoteBtn.IsEnabled = !awaitingRemoval;
+        UiText.Set(SaveBtn, "Content", () => L.T(awaitingRemoval ? "重试" : "保存"));
+        SaveBtn.IsEnabled = awaitingRemoval || TextBox.Text.Trim().Length > 0;
     }
 
     private void RenderList()
@@ -201,8 +206,10 @@ public partial class GlossaryWindow : Window
     /// Unsaved edits: save them rather than lose them.
     private bool ConfirmLeave()
     {
-        if (!dirty || TextBox.Text.Trim().Length == 0) return true;
-        return Save() || Dialog.Confirm(this, L.T("放弃未保存的修改？"), SavedText.Text, L.T("放弃修改"));
+        // The draft is already in the destination. Leaving without retrying keeps both copies.
+        if (pendingMove != null || !dirty || TextBox.Text.Trim().Length == 0) return true;
+        if (Save()) return true;
+        return pendingMove == null && Dialog.Confirm(this, L.T("放弃未保存的修改？"), SavedText.Text, L.T("放弃修改"));
     }
 
     private GlossaryTerm FromFields() => new()
@@ -264,6 +271,19 @@ public partial class GlossaryWindow : Window
 
     private bool Save()
     {
+        if (pendingMove is { } pending)
+        {
+            var removal = model.Glossary.FinishMove(pending.Move);
+            if (removal != GlossaryWriteResult.Saved)
+            {
+                SavedText.Text = removal == GlossaryWriteResult.Conflict
+                    ? L.T("原词条或目标词条已变更，未移除原词条。请重新选择词条。")
+                    : GlossaryScopeUi.Error(removal);
+                return false;
+            }
+            CompleteMove(pending.Destination, pending.TargetId, FromFields());
+            return true;
+        }
         var term = FromFields();
         var sourceExists = project == null || model.Store.HasGroup(project);
         if (!IsNew && editProject != project && sourceExists) return Move(term, editProject);
@@ -320,17 +340,28 @@ public partial class GlossaryWindow : Window
         }
         else if (effect != null && !Dialog.Confirm(this, L.T("移到项目词库？"), effect, L.T("移动"))) return false;
 
-        var (result, targetId) = model.Glossary.MoveTerm(current.Id, project, destination, current, draft, existing);
+        var (result, targetId) = model.Glossary.MoveTerm(current.Id, project, destination, out var pending, current, draft, existing);
         if (result != GlossaryWriteResult.Saved)
         {
             SavedText.Text = GlossaryScopeUi.Error(result == GlossaryWriteResult.ConfirmationRequired ? GlossaryWriteResult.Conflict : result);
+            if (pending != null)
+            {
+                pendingMove = (pending, destination, targetId);
+                RenderTitle();
+                SaveBtn.Focus();
+            }
             return false;
         }
+        CompleteMove(destination, targetId, draft);
+        return true;
+    }
+
+    private void CompleteMove(string? destination, string? targetId, GlossaryTerm draft)
+    {
         project = destination;
         var moved = ScopeTerms.FirstOrDefault(term => term.Id == targetId) ?? draft;
         ShowInDestination(moved);
         SavedText.Text = L.F("已保存到{0}", GlossaryScopeUi.ScopeName(model.Store, project));
-        return true;
     }
 
     private void ShowInDestination(GlossaryTerm term)
