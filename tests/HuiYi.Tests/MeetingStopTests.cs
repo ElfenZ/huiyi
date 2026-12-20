@@ -18,7 +18,7 @@ public sealed class MeetingStopTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
+    public async Task DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
     {
         var root = Path.Combine(Path.GetTempPath(), "huiyi-stop-" + Guid.NewGuid());
         var previousLocal = Paths.Local;
@@ -37,6 +37,7 @@ public sealed class MeetingStopTests
             store.Mutate(firstId, s => s.Lines.Add(new TranscriptLine { Id = "synthetic", Src = "合成测试文本。" }));
             meeting.Stop();
             Assert.False(meeting.TryStop(firstRun));
+            await listen.StopCompletion.WaitAsync(TimeSpan.FromSeconds(5));
 
             meeting.Start(new SilentSource(), resumeSameMeeting ? firstId : null);
             try

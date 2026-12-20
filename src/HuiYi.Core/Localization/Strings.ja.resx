@@ -5487,4 +5487,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>整理稿の作成中にエラーが発生しました。再試行してください</value>
   </data>
+  <data name="录音保存失败" xml:space="preserve">
+    <value>録音を保存できませんでした</value>
+  </data>
+  <data name="录音归档失败，已保留 WAV 回放" xml:space="preserve">
+    <value>録音を圧縮保存できなかったため、WAV 形式で保存しました</value>
+  </data>
+  <data name="录音归档失败，未能保存回放" xml:space="preserve">
+    <value>再生用の録音を保存できませんでした</value>
+  </data>
+  <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
+    <value>前回の音声認識がまだ終了していません。少し待ってから再試行してください。</value>
+  </data>
 </root>

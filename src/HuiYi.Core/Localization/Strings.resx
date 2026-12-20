@@ -5487,4 +5487,16 @@
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>生成整理稿时发生异常，请重试</value>
   </data>
+  <data name="录音保存失败" xml:space="preserve">
+    <value>录音保存失败</value>
+  </data>
+  <data name="录音归档失败，已保留 WAV 回放" xml:space="preserve">
+    <value>录音归档失败，已保留 WAV 回放</value>
+  </data>
+  <data name="录音归档失败，未能保存回放" xml:space="preserve">
+    <value>录音归档失败，未能保存回放</value>
+  </data>
+  <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
+    <value>上一次识别还未结束，请稍后再试</value>
+  </data>
 </root>

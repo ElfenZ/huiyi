@@ -203,7 +203,9 @@ public sealed partial class SessionStore
 
     public Session Begin() => Begin(null);
 
-    public Session Begin(string? groupId)
+    public Session Begin(string? groupId) => Begin(groupId, null);
+
+    internal Session Begin(string? groupId, Action<Session>? onBound)
     {
         var now = DateTime.UtcNow;
         var s = new Session
@@ -228,6 +230,7 @@ public sealed partial class SessionStore
             LiveId = s.Id;
             liveGlossaryProject = groupId;
         }
+        onBound?.Invoke(s);
         Changed?.Invoke();
         return s;
     }
@@ -263,16 +266,49 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void Mutate(string id, Action<Session> change)
+    public void Mutate(string id, Action<Session> change) => MutateDeferred(id, change)?.Invoke();
+
+    // Commit a line with its run state, but notify subscribers outside the listener's lock.
+    internal Action? MutateDeferred(string id, Action<Session> change)
     {
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
+            if (s == null) return null;
             change(s);
             dirty.Add(id);
         }
         ScheduleSave();
+        return Changed;
+    }
+
+    internal void RollbackStart(string id, Session? before)
+    {
+        lock (gate)
+        {
+            if (LiveId != id) return;
+            LiveId = null;
+            liveGlossaryProject = null;
+            var at = sessions.FindIndex(s => s.Id == id);
+            if (at < 0) return;
+            if (before != null)
+            {
+                sessions[at] = before;
+                dirty.Add(id);
+            }
+            else
+            {
+                sessions.RemoveAt(at);
+                dirty.Remove(id);
+                try { Directory.Delete(Folder(id), recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                { Log.Debug($"store: failed start folder cleanup ({e.GetType().Name})"); }
+                try { RemoveOrganization(id); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+                { Log.Debug($"store: failed start organization cleanup ({e.GetType().Name})"); }
+            }
+        }
+        if (before != null) SaveNow(id);
         Changed?.Invoke();
     }
 

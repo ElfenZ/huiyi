@@ -273,13 +273,16 @@ public sealed partial class AppModel
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new WindowsSpeakPlatform());
         meeting.VocabularyContext = GlossaryFor;
         speak.GlossaryContextFor = () => GlossaryFor(meeting.SessionId);
-        meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+        meeting.SubtitleChanged += s => Ui(() =>
+        {
+            if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
+        });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
         meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, WindowsAudioArchive.CompressToLocalArchive);
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -316,7 +319,7 @@ public sealed partial class AppModel
     /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
     public async Task<bool> ApplyRemoteAsrSettings(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         if (apiKeyTouched)
         {
             if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
@@ -344,6 +347,7 @@ public sealed partial class AppModel
         {
             try { await loading; } catch { }
         }
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         UnloadEngines();
         StateChanged?.Invoke();
         if (ModelsReady)
@@ -358,7 +362,7 @@ public sealed partial class AppModel
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
@@ -367,6 +371,7 @@ public sealed partial class AppModel
         {
             try { await loading; } catch { }
         }
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         UnloadEngines();
         StateChanged?.Invoke();
         if (Models.IsReady(nextModel))
@@ -410,11 +415,20 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
+    private readonly object captureStartGate = new();
+
     public async Task<bool> StartListening(string? resumeSessionId = null, string? project = null)
     {
+        if (Volatile.Read(ref shutDown) != 0) return false;
         if (IsListening) return true;
         if (!await EnsureEngines()) return false;
+        if (Meeting?.IsStopping == true)
+        {
+            Say(L.T("上一次识别还未结束，请稍后再试"));
+            return false;
+        }
         IAudioSource source;
+        SwitchableSource? nextMic = null;
         if (FeedFile != null)
             source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
         else
@@ -426,8 +440,8 @@ public sealed partial class AppModel
             // line of their own, so the microphone is muted for them here.
             // The microphone can be closed and opened again from the panel or the subtitles mid-meeting;
             // while closed the device is let go and the channel hears silence, on the same clock.
-            micSwitch = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
-            var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
+            nextMic = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
+            var mic = nextMic != null ? new SteadySource(nextMic) : null;
             source = new BothEnds(
                 new SteadySource(new LoopbackSource()),
                 mic,
@@ -436,14 +450,21 @@ public sealed partial class AppModel
         }
         try
         {
-            Meeting!.Start(source, resumeSessionId, project);
+            lock (captureStartGate)
+            {
+                if (Volatile.Read(ref shutDown) != 0 || Meeting is not { } meeting)
+                {
+                    source.Dispose();
+                    return false;
+                }
+                if (!meeting.TryStart(source, resumeSessionId, project)) return IsListening;
+                micSwitch = nextMic;
+            }
         }
         catch (Exception e)
         {
-            source.Dispose();
-            micSwitch = null;
             Log.Debug($"listen: start failed ({e.GetType().Name})");
-            Toast?.Invoke(L.T("会议或分组已变更，请重新选择。"));
+            Say(e is IOException ? e.Message : L.T("会议或分组已变更，请重新选择。"));
             return false;
         }
         StateChanged?.Invoke();
@@ -839,13 +860,21 @@ public sealed partial class AppModel
         };
     }
 
+    private int shutDown;
+
     public void Shutdown()
     {
+        if (Interlocked.Exchange(ref shutDown, 1) != 0) return;
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
-        if (IsListening) Meeting!.Stop();
+        // A capture startup already in flight must hand off before we stop and seal the tracks.
+        MeetingController? meeting;
+        lock (captureStartGate) meeting = Meeting;
+        meeting?.Stop();
+        Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
+        Store.DiscardRedoTracks();
         Store.Flush();
     }
 }

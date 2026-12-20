@@ -297,7 +297,7 @@ public sealed class SessionMergeTests : IDisposable
         var samples = new float[8000];
         samples[0] = 0.2f;
         var onFinal = typeof(MeetingController).GetMethod("OnFinal", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        onFinal.Invoke(ctrl, [new HeardSegment("使用阿里运百练部属模型。", "zh-CN", 1.0, 2.5, false, samples)]);
+        onFinal.Invoke(ctrl, [new HeardSegment("使用阿里运百练部属模型。", "zh-CN", 1.0, 2.5, false, samples) { ListeningRun = ctrl.ListeningRun }]);
 
         var updatedLineId = await refinedDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var line = store.Snapshot(sid)!.Lines.Single(l => l.Id == updatedLineId);

@@ -84,6 +84,8 @@ public sealed class AndroidAppModel
     private bool isLoading;
     private int startingCount;
     private long stopEpoch;
+    private int shutDown;
+    private readonly object captureStartGate = new();
     private ListenEngine? listenEngine;
     private Voiceprints? voiceprints;
     private bool printsFailed;
@@ -335,6 +337,7 @@ public sealed class AndroidAppModel
             meeting.VocabularyContext = GlossaryFor;
             meeting.SubtitleChanged += s => Ui(() =>
             {
+                if (!ReferenceEquals(Meeting, meeting) || !meeting.AcceptsSubtitle(s)) return;
                 CurrentSubtitle = s.Live ? s : null;
                 Subtitle?.Invoke(s);
             });
@@ -358,11 +361,11 @@ public sealed class AndroidAppModel
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
-            meeting.ArchiveAudio = (id, paths) =>
+            meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, (folder, inputs) =>
             {
-                var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
-                return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
-            };
+                var outWav = Path.Combine(folder, "audio.wav");
+                return AudioArchive.MixWavsToMonoPcm16(inputs, outWav) ? outWav : null;
+            });
             meeting.CheckLine = CheckLine;
             meeting.RefineLine = RefineLineAsync;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -406,7 +409,7 @@ public sealed class AndroidAppModel
     /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
     public async Task<bool> ApplyRemoteAsrSettingsAsync(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         if (apiKeyTouched)
         {
             if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
@@ -436,7 +439,7 @@ public sealed class AndroidAppModel
         {
             try { await pending; } catch { }
         }
-        DisposeCachedEngines();
+        if (!DisposeCachedEngines()) return false;
         Ui(() => StateChanged?.Invoke());
         if (ModelsReady)
         {
@@ -450,7 +453,7 @@ public sealed class AndroidAppModel
     /// Switches the active ASR model (and/or Whisper language hint) when idle, unloading old engines.
     public async Task<bool> SwitchAsrModelAsync(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         Settings.UseRemoteAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
@@ -461,7 +464,7 @@ public sealed class AndroidAppModel
         {
             try { await pending; } catch { }
         }
-        DisposeCachedEngines();
+        if (!DisposeCachedEngines()) return false;
         Ui(() => StateChanged?.Invoke());
         if (Models.IsReady(nextModel))
         {
@@ -472,13 +475,14 @@ public sealed class AndroidAppModel
         return true;
     }
 
-    private void DisposeCachedEngines()
+    private bool DisposeCachedEngines()
     {
         ISpeechRecognizer? rec;
         Voiceprints? prints;
         ListenEngine? listen;
         lock (engineGate)
         {
+            if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true || startingCount > 0) return false;
             rec = Recognizer;
             prints = voiceprints;
             listen = listenEngine;
@@ -493,6 +497,7 @@ public sealed class AndroidAppModel
         try { listen?.Dispose(); } catch { }
         try { prints?.Dispose(); } catch { }
         try { rec?.Dispose(); } catch { }
+        return true;
     }
 
     /// Deletes a non-active ASR model's files to free device storage.
@@ -594,7 +599,7 @@ public sealed class AndroidAppModel
             var aborted = false;
             lock (engineGate)
             {
-                if (stopEpoch != myEpoch || IsListening) aborted = true;
+                if (Volatile.Read(ref shutDown) != 0 || stopEpoch != myEpoch || IsListening) aborted = true;
             }
             if (aborted)
             {
@@ -639,16 +644,27 @@ public sealed class AndroidAppModel
             var projectId = Interlocked.Exchange(ref pendingProjectId, null);
             try
             {
-                meeting.Start(source, resumeId, resumeId == null ? projectId : null);
+                lock (captureStartGate)
+                {
+                    if (Volatile.Read(ref shutDown) != 0)
+                    {
+                        source.Dispose();
+                        return false;
+                    }
+                    if (!meeting.TryStart(source, resumeId, resumeId == null ? projectId : null))
+                    {
+                        if (meeting.IsStopping) Say(L.T("上一次识别还未结束，请稍后再试"));
+                        return false;
+                    }
+                }
             }
             catch (Exception e)
             {
-                try { source.Dispose(); } catch { }
                 ReportMicSilenced(false);
                 Log.Debug($"listen: start failed ({e.GetType().Name})");
                 Ui(() =>
                 {
-                    Toast?.Invoke(L.T("会议或分组已变更，请重新选择。"));
+                    Toast?.Invoke(e is IOException ? e.Message : L.T("会议或分组已变更，请重新选择。"));
                     StateChanged?.Invoke();
                 });
                 return false;
@@ -1122,7 +1138,8 @@ public sealed class AndroidAppModel
         ListenEngine? listen;
         lock (engineGate)
         {
-            if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsRedoing == true || Notes.IsBusy || isLoading || startingCount > 0
+            if (IsListening || IsBackgroundServiceBusy() || Meeting?.IsStopping == true || Meeting?.IsRedoing == true
+                || Notes.IsBusy || isLoading || startingCount > 0
                 || Speak is { Status: not SpeakEngine.State.Idle })
                 return;
             if (Recognizer == null && voiceprints == null && listenEngine == null && Meeting == null && loading == null)
@@ -1149,8 +1166,11 @@ public sealed class AndroidAppModel
 
     public void Shutdown()
     {
+        if (Interlocked.Exchange(ref shutDown, 1) != 0) return;
         Sync.Dispose();
-        StopListeningInternal();
+        lock (captureStartGate) StopListeningInternal();
+        Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
+        Store.DiscardRedoTracks();
         Store.Flush();
         ReleaseIdleModels();
     }
