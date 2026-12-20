@@ -83,6 +83,24 @@ public sealed partial class Glossary
             .Select(t => t.Clone()).ToList();
     }
 
+    /// Review writes through the same observed-entry check as the editor. Validate the destination
+    /// and the effective views while the write lock is held, so a concurrent sync cannot claim an alias
+    /// between that check and the write.
+    internal GlossaryWriteResult SaveReview(string? project, GlossaryTerm draft, GlossaryTerm? observed,
+        IReadOnlyList<GlossaryContext> contexts)
+    {
+        var target = observed == null ? null : new CandidateTermLink(project, observed.Id);
+        var additions = draft.Misheard.Where(h => observed == null || !observed.Misheard.Contains(h, StringComparer.OrdinalIgnoreCase));
+        var spellings = observed == null ? additions.Prepend(draft.Text) : additions;
+        return SaveInCore(project, draft, observed, prepare: observed == null, validate: () =>
+            contexts.All(context =>
+            {
+                var view = ScopeView(context.Template, context.Project);
+                if (target != null && !view.Terms.Any(entry => entry.Project == target.Project && entry.Term.Id == target.TermId)) return false;
+                return GlossaryReview.Claims(this, view, project, spellings, target).Count == 0;
+            }));
+    }
+
     public static List<GlossaryTerm> MergeScopes(IEnumerable<GlossaryTerm> global, IEnumerable<GlossaryTerm> project) =>
         MergeEntries(global, project).Select(entry => entry.Term).ToList();
 
@@ -121,10 +139,13 @@ public sealed partial class Glossary
 
     /// A Windows editor writes an explicit scope. A new entry never replaces another by spelling.
     /// When editing, the observed entry guards against a concurrent save or sync.
-    public GlossaryWriteResult SaveIn(string? project, GlossaryTerm draft, GlossaryTerm? observed = null)
+    public GlossaryWriteResult SaveIn(string? project, GlossaryTerm draft, GlossaryTerm? observed = null) =>
+        SaveInCore(project, draft, observed, prepare: true);
+
+    private GlossaryWriteResult SaveInCore(string? project, GlossaryTerm draft, GlossaryTerm? observed, bool prepare, Func<bool>? validate = null)
     {
         if (project != null && ValidProject(project) == null) return GlossaryWriteResult.InvalidProject;
-        var term = PrepareTerm(draft, project);
+        var term = prepare ? PrepareTerm(draft, project) : draft.Clone();
         if (term.Text.Length == 0) return GlossaryWriteResult.Empty;
         lock (gate)
         {
@@ -134,6 +155,7 @@ public sealed partial class Glossary
             // Legacy global files may already contain case variants; editing the existing spelling is safe.
             if ((at < 0 || list[at].Text != term.Text) && list.Any(t => t.Id != term.Id && SameText(t.Text, term.Text)))
                 return GlossaryWriteResult.Conflict;
+            if (validate != null && !validate()) return GlossaryWriteResult.Conflict;
             if (at >= 0) list[at] = term; else list.Add(term);
             if (!PersistList(project, list)) return GlossaryWriteResult.Failed;
         }
