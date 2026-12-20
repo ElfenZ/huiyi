@@ -228,12 +228,14 @@ public static class Snapshot
     /// The meeting list with two meetings Ctrl-selected (the batch actions' highlight).
     private static void SaveMultiSelection(AppModel model, MainWindow main, string folder)
     {
-        var rows = main.SessionList.Items.OfType<SessionGroupNode>().SelectMany(g => g.Children)
-            .Where(r => r.Id != model.Store.LiveId).Take(2).ToList();
+        var groups = main.SessionList.Items.OfType<SessionGroupNode>().ToList();
+        var rows = groups.SelectMany(g => g.Children).Where(r => r.Id != model.Store.LiveId).Take(2).ToList();
         if (rows.Count == 2)
         {
             main.ApplyMeetingSelection(rows[0], System.Windows.Input.ModifierKeys.Control);
             main.ApplyMeetingSelection(rows[1], System.Windows.Input.ModifierKeys.Control);
+            foreach (var group in groups.Where(group => group.Children.Any(rows.Contains)))
+                group.IsExpanded = true;
         }
         Save(main, folder, "records-multiselect");
     }

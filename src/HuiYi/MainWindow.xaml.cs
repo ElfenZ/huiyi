@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly AppModel model;
     private readonly ObservableCollection<LineVM> lines = [];
     private string? selected;
+    private string? revealedLiveId;
     private bool refreshingList;
     private int searchRevision;
     /// A search hit: in the notes, a range of one of their text boxes; in the transcript (whose lines are
@@ -140,22 +141,30 @@ public partial class MainWindow : Window
         RefreshTodoBadge();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var liveId = model.Store.LiveId;
+        if (liveId == null) revealedLiveId = null;
         var rows = model.Store.All
             .Where(InLibraryScope)
             .Where(s => SessionSearch.Matches(s, q) || (q.Length > 0 && DisplayTitle(s).Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + DisplayTitle(s),
+            .OrderByDescending(s => s.StartedAt)
+            .Select(s => new SessionRow(s.Id, (s.Id == liveId ? "● " : "") + DisplayTitle(s),
                 L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
-                { Archived = model.Store.IsArchived(s.Id) })
+                { Archived = model.Store.IsArchived(s.Id), StartedAt = s.StartedAt })
             .ToList();
+        var groups = OrderMeetingGroups(rows);
         var keep = selected;
         refreshingList = true;
         // Only counts and titles changed (a meeting running): those rows change in place. A new tree
         // would build every row again and drop the scroll position.
-        if (!UpdateMeetingTree(rows, q)) BuildMeetingTree(rows, q);
+        if (!UpdateMeetingTree(groups, q)) BuildMeetingTree(groups, q);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderLibraryEmpty(q);
         var shown = treeGroups.SelectMany(g => g.Children).ToList();
-        var row = shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault(r => r.Id == rows.FirstOrDefault()?.Id);
+        var liveGroup = liveId != null && liveId != revealedLiveId
+            ? treeGroups.FirstOrDefault(group => group.Children.Any(r => r.Id == liveId)) : null;
+        var newLive = liveGroup?.Children.First(r => r.Id == liveId);
+        var newestId = rows.FirstOrDefault()?.Id;
+        var row = newLive ?? shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault(r => r.Id == newestId);
         if (row == null)
         {
             selected = null;
@@ -168,7 +177,18 @@ public partial class MainWindow : Window
             Detail.Visibility = Visibility.Collapsed;
             return;
         }
-        // A new list drops the selection; selecting the same meeting again keeps its tab.
+        // An ongoing meeting is revealed once; opening the newest saved record need not unfold it.
+        if (liveGroup != null)
+        {
+            revealedLiveId = liveId;
+            ClearMultiSelection();
+            liveGroup.IsExpanded = true;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            {
+                if (selected == row.Id && SessionList.ItemContainerGenerator.ContainerFromItem(liveGroup) is TreeViewItem groupItem)
+                    (groupItem.ItemContainerGenerator.ContainerFromItem(row) as TreeViewItem)?.BringIntoView();
+            });
+        }
         row.IsSelected = true;
         refreshingList = false;
         ShowDetail(row.Id, keepTab: true);
@@ -634,7 +654,7 @@ public partial class MainWindow : Window
         ListenProjectBox.Visibility = !model.IsListening && groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ListenBtn.Margin = new Thickness(0, ListenProjectBox.Visibility == Visibility.Visible ? 8 : 14, 0, 0);
         var selectedProject = ListenProjectBox.SelectedValue as string;
-        var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(groups).ToArray();
+        var options = SessionGroupOrder.ByName(groups).Prepend(new SessionGroup("", L.T("未分组"))).ToArray();
         if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
             old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
         ListenProjectBox.ItemsSource = options.Select(g => new ComboBoxItem { Tag = g.Id, Content = g.Name }).ToArray();

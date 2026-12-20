@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="HuiYi.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.3.2" />
     <!-- Keep in step with the vpk tool that packs releases (scripts/package.ps1). -->
     <PackageReference Include="Velopack" Version="1.2.161" />
