@@ -5526,4 +5526,67 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="Soniox 请求失败，已改用本地识别。" xml:space="preserve">
     <value>Soniox リクエストに失敗したため、端末上の認識に切り替えました。</value>
   </data>
+  <data name="Soniox 整份文件识别 · {0}" xml:space="preserve">
+    <value>Soniox ファイル全体を認識 · {0}</value>
+  </data>
+  <data name="整份音轨将上传到 Soniox（api.soniox.com），按音频时长计费。启用词库时也会发送相关术语。识别模型：{0}。" xml:space="preserve">
+    <value>音声トラック全体が Soniox（api.soniox.com）にアップロードされ、音声の長さに応じて課金されます。用語集が有効な場合は関連用語も送信されます。認識モデル：{0}。</value>
+  </data>
+  <data name="正在准备整份音轨…" xml:space="preserve">
+    <value>音声トラック全体を準備中…</value>
+  </data>
+  <data name="正在上传整份录音至 Soniox…" xml:space="preserve">
+    <value>録音全体を Soniox にアップロード中…</value>
+  </data>
+  <data name="Soniox 已收件，正在排队…" xml:space="preserve">
+    <value>Soniox が録音を受け取りました。処理待ちです…</value>
+  </data>
+  <data name="Soniox 正在识别整份录音…" xml:space="preserve">
+    <value>Soniox で録音全体を認識中…</value>
+  </data>
+  <data name="正在整理逐字稿…" xml:space="preserve">
+    <value>文字起こしを整形中…</value>
+  </data>
+  <data name="{0} · 已等待 {1}" xml:space="preserve">
+    <value>{0} · 経過 {1}</value>
+  </data>
+  <data name="Soniox 单份录音最长 300 分钟。此录音未上传。" xml:space="preserve">
+    <value>Soniox に送信できる録音は 1 件につき最長 300 分です。この録音はアップロードしていません。</value>
+  </data>
+  <data name="Soniox 已完成识别，但没有返回有效文字。" xml:space="preserve">
+    <value>Soniox の認識は完了しましたが、利用できるテキストがありません。</value>
+  </data>
+  <data name="未能确认 Soniox 是否创建转录任务。没有自动重提；如再次开始，可能重复计费。" xml:space="preserve">
+    <value>Soniox が文字起こしジョブを作成したか確認できませんでした。自動で再送していません。再開すると二重に課金される場合があります。</value>
+  </data>
+  <data name="Soniox 无法验证密钥，请检查识别服务设置。" xml:space="preserve">
+    <value>Soniox がキーを確認できませんでした。音声認識の設定を確認してください。</value>
+  </data>
+  <data name="Soniox 请求过多，请稍后重试。" xml:space="preserve">
+    <value>Soniox へのリクエストが多すぎます。しばらくしてからお試しください。</value>
+  </data>
+  <data name="无法连接 Soniox，请检查网络后重试。" xml:space="preserve">
+    <value>Soniox に接続できませんでした。ネットワークを確認して再試行してください。</value>
+  </data>
+  <data name="Soniox 拒绝了请求，请检查服务配置、账户余额或上传文件。" xml:space="preserve">
+    <value>Soniox がリクエストを拒否しました。サービス設定、アカウント残高、またはファイルを確認してください。</value>
+  </data>
+  <data name="Soniox 转录任务已被删除或不存在。" xml:space="preserve">
+    <value>Soniox の文字起こしジョブは削除されたか、存在しません。</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
+    <value>Soniox の文字起こし結果を 3 時間以内に取得できませんでした。クラウド上のジョブとファイルは削除しました。</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。已停止查询。" xml:space="preserve">
+    <value>Soniox の文字起こし結果が 3 時間以内に取得できなかったため、確認を停止しました。</value>
+  </data>
+  <data name="Soniox 未能完成识别，请稍后重试。" xml:space="preserve">
+    <value>Soniox の認識を完了できませんでした。しばらくしてからお試しください。</value>
+  </data>
+  <data name="上传音频到 Soniox？" xml:space="preserve">
+    <value>Soniox に音声をアップロードしますか？</value>
+  </data>
+  <data name="上传并转录" xml:space="preserve">
+    <value>アップロードして文字起こし</value>
+  </data>
 </root>

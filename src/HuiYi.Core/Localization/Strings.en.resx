@@ -5526,4 +5526,67 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="Soniox 请求失败，已改用本地识别。" xml:space="preserve">
     <value>The Soniox request failed. Switched to on-device recognition.</value>
   </data>
+  <data name="Soniox 整份文件识别 · {0}" xml:space="preserve">
+    <value>Soniox whole-file recognition · {0}</value>
+  </data>
+  <data name="整份音轨将上传到 Soniox（api.soniox.com），按音频时长计费。启用词库时也会发送相关术语。识别模型：{0}。" xml:space="preserve">
+    <value>The full audio track will go to Soniox (api.soniox.com), which bills by audio duration. If the glossary is enabled, relevant terms are sent too. Model: {0}.</value>
+  </data>
+  <data name="正在准备整份音轨…" xml:space="preserve">
+    <value>Preparing the full audio track…</value>
+  </data>
+  <data name="正在上传整份录音至 Soniox…" xml:space="preserve">
+    <value>Uploading the full recording to Soniox…</value>
+  </data>
+  <data name="Soniox 已收件，正在排队…" xml:space="preserve">
+    <value>Soniox received the recording. Waiting in queue…</value>
+  </data>
+  <data name="Soniox 正在识别整份录音…" xml:space="preserve">
+    <value>Soniox is recognizing the full recording…</value>
+  </data>
+  <data name="正在整理逐字稿…" xml:space="preserve">
+    <value>Preparing the transcript…</value>
+  </data>
+  <data name="{0} · 已等待 {1}" xml:space="preserve">
+    <value>{0} · Elapsed {1}</value>
+  </data>
+  <data name="Soniox 单份录音最长 300 分钟。此录音未上传。" xml:space="preserve">
+    <value>Soniox accepts recordings up to 300 minutes. This recording was not uploaded.</value>
+  </data>
+  <data name="Soniox 已完成识别，但没有返回有效文字。" xml:space="preserve">
+    <value>Soniox completed recognition but returned no usable text.</value>
+  </data>
+  <data name="未能确认 Soniox 是否创建转录任务。没有自动重提；如再次开始，可能重复计费。" xml:space="preserve">
+    <value>Could not confirm whether Soniox created the job. It was not resubmitted. Starting again may incur a second charge.</value>
+  </data>
+  <data name="Soniox 无法验证密钥，请检查识别服务设置。" xml:space="preserve">
+    <value>Soniox could not verify the key. Check the speech recognition settings.</value>
+  </data>
+  <data name="Soniox 请求过多，请稍后重试。" xml:space="preserve">
+    <value>Soniox is receiving too many requests. Try again later.</value>
+  </data>
+  <data name="无法连接 Soniox，请检查网络后重试。" xml:space="preserve">
+    <value>Could not connect to Soniox. Check your network and try again.</value>
+  </data>
+  <data name="Soniox 拒绝了请求，请检查服务配置、账户余额或上传文件。" xml:space="preserve">
+    <value>Soniox rejected the request. Check the service settings, account balance, or uploaded file.</value>
+  </data>
+  <data name="Soniox 转录任务已被删除或不存在。" xml:space="preserve">
+    <value>The Soniox job was deleted or does not exist.</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
+    <value>No Soniox transcript was available after 3 hours. The remote job and file were deleted.</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。已停止查询。" xml:space="preserve">
+    <value>No Soniox transcript was available after 3 hours. HuiYi stopped checking.</value>
+  </data>
+  <data name="Soniox 未能完成识别，请稍后重试。" xml:space="preserve">
+    <value>Soniox could not complete recognition. Try again later.</value>
+  </data>
+  <data name="上传音频到 Soniox？" xml:space="preserve">
+    <value>Upload audio to Soniox?</value>
+  </data>
+  <data name="上传并转录" xml:space="preserve">
+    <value>Upload and transcribe</value>
+  </data>
 </root>

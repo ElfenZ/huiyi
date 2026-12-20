@@ -5526,4 +5526,67 @@
   <data name="Soniox 请求失败，已改用本地识别。" xml:space="preserve">
     <value>Soniox 請求失敗，已改用本機辨識。</value>
   </data>
+  <data name="Soniox 整份文件识别 · {0}" xml:space="preserve">
+    <value>Soniox 整份檔案辨識 · {0}</value>
+  </data>
+  <data name="整份音轨将上传到 Soniox（api.soniox.com），按音频时长计费。启用词库时也会发送相关术语。识别模型：{0}。" xml:space="preserve">
+    <value>整份音軌將上傳到 Soniox（api.soniox.com），按音訊時長計費。啟用詞庫時也會傳送相關術語。辨識模型：{0}。</value>
+  </data>
+  <data name="正在准备整份音轨…" xml:space="preserve">
+    <value>正在準備整份音軌…</value>
+  </data>
+  <data name="正在上传整份录音至 Soniox…" xml:space="preserve">
+    <value>正在上傳整份錄音至 Soniox…</value>
+  </data>
+  <data name="Soniox 已收件，正在排队…" xml:space="preserve">
+    <value>Soniox 已收到錄音，正在排隊…</value>
+  </data>
+  <data name="Soniox 正在识别整份录音…" xml:space="preserve">
+    <value>Soniox 正在辨識整份錄音…</value>
+  </data>
+  <data name="正在整理逐字稿…" xml:space="preserve">
+    <value>正在整理逐字稿…</value>
+  </data>
+  <data name="{0} · 已等待 {1}" xml:space="preserve">
+    <value>{0} · 已等候 {1}</value>
+  </data>
+  <data name="Soniox 单份录音最长 300 分钟。此录音未上传。" xml:space="preserve">
+    <value>Soniox 單份錄音最長 300 分鐘。此錄音未上傳。</value>
+  </data>
+  <data name="Soniox 已完成识别，但没有返回有效文字。" xml:space="preserve">
+    <value>Soniox 已完成辨識，但未傳回有效文字。</value>
+  </data>
+  <data name="未能确认 Soniox 是否创建转录任务。没有自动重提；如再次开始，可能重复计费。" xml:space="preserve">
+    <value>無法確認 Soniox 是否已建立轉錄工作。未自動重新送出；再次開始可能重複計費。</value>
+  </data>
+  <data name="Soniox 无法验证密钥，请检查识别服务设置。" xml:space="preserve">
+    <value>Soniox 無法驗證金鑰，請檢查辨識服務設定。</value>
+  </data>
+  <data name="Soniox 请求过多，请稍后重试。" xml:space="preserve">
+    <value>Soniox 請求過多，請稍後再試。</value>
+  </data>
+  <data name="无法连接 Soniox，请检查网络后重试。" xml:space="preserve">
+    <value>無法連線至 Soniox，請檢查網路後重試。</value>
+  </data>
+  <data name="Soniox 拒绝了请求，请检查服务配置、账户余额或上传文件。" xml:space="preserve">
+    <value>Soniox 拒絕了請求，請檢查服務設定、帳戶餘額或上傳檔案。</value>
+  </data>
+  <data name="Soniox 转录任务已被删除或不存在。" xml:space="preserve">
+    <value>Soniox 轉錄工作已刪除或不存在。</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。远端任务和文件已被删除。" xml:space="preserve">
+    <value>已等候 Soniox 轉錄 3 小時，仍未取得結果。遠端工作和檔案已刪除。</value>
+  </data>
+  <data name="已等待 Soniox 转录 3 小时，仍未取得结果。已停止查询。" xml:space="preserve">
+    <value>已等候 Soniox 轉錄 3 小時，仍未取得結果。已停止查詢。</value>
+  </data>
+  <data name="Soniox 未能完成识别，请稍后重试。" xml:space="preserve">
+    <value>Soniox 未能完成辨識，請稍後重試。</value>
+  </data>
+  <data name="上传音频到 Soniox？" xml:space="preserve">
+    <value>將音訊上傳到 Soniox？</value>
+  </data>
+  <data name="上传并转录" xml:space="preserve">
+    <value>上傳並轉錄</value>
+  </data>
 </root>
