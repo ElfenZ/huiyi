@@ -358,11 +358,11 @@ public sealed class AndroidAppModel
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
-            meeting.ArchiveAudio = (id, paths) =>
+            meeting.ArchiveAudio = (id, paths) => Store.ArchiveRecording(id, paths, (folder, tracks) =>
             {
-                var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
-                return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
-            };
+                var outWav = Path.Combine(folder, "audio.wav");
+                return AudioArchive.MixWavsToMonoPcm16(tracks, outWav) ? outWav : null;
+            });
             meeting.CheckLine = CheckLine;
             meeting.RefineLine = RefineLineAsync;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(

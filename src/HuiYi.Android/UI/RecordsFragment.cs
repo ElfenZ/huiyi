@@ -912,13 +912,7 @@ public sealed class RecordsFragment : Fragment
             var groupId = Model.Store.GroupOf(session.Id);
             if (!MatchesGroup(groupId)) continue;
 
-            var localizedTitle = LocalizedDisplayTitle(session);
-            if (query.Length > 0
-                && !SessionSearch.Matches(session, query)
-                && !localizedTitle.Contains(query, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+            if (!SessionSearch.Matches(session, query)) continue;
 
             var isLive = session.Id == liveId;
             var groupName = groupId != null && groupNames.TryGetValue(groupId, out var name) ? name : null;
@@ -936,7 +930,7 @@ public sealed class RecordsFragment : Fragment
             var isChecked = showCheck && mergeCheckedIds.Contains(session.Id);
             filtered.Add(new SessionCardItem(
                 session.Id,
-                localizedTitle,
+                session.DisplayTitle,
                 meta,
                 preview,
                 groupName,
@@ -1413,7 +1407,7 @@ public sealed class RecordsFragment : Fragment
             return;
         }
 
-        var title = L.F("删除「{0}」？", LocalizedDisplayTitle(session));
+        var title = L.F("删除「{0}」？", session.DisplayTitle);
         var recordings = AudioArchive.FindAudioFiles(Model.Store.SessionFolder(session.Id)).ToArray();
         activeDialog?.Dismiss();
         if (recordings.Length == 0)
@@ -1430,7 +1424,7 @@ public sealed class RecordsFragment : Fragment
         }
 
         var startedAt = session.StartedAt;
-        var meetingTitle = LocalizedDisplayTitle(session);
+        var meetingTitle = session.DisplayTitle;
         var dialog = new MaterialAlertDialogBuilder(RequireContext())
             .SetTitle(title)!
             .SetMessage(L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", recordings.Length))!
@@ -2030,31 +2024,25 @@ public sealed class RecordsFragment : Fragment
                     var importedId = model.Store.Import(recognized);
                     if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 44)
                     {
-                        var dst = Path.Combine(model.Store.SessionFolder(importedId), "audio.wav");
                         try
                         {
-                            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                            try
+                            var archived = model.Store.ArchiveRecording(importedId, [tempWav], (folder, _) =>
                             {
-                                File.Move(tempWav, dst, overwrite: true);
-                            }
-                            catch (IOException)
-                            {
-                                // Fallback across filesystems when atomic rename is unsupported.
-                                File.Copy(tempWav, dst, overwrite: true);
-                                try { File.Delete(tempWav); } catch { }
-                            }
-                            model.Store.SetHasAudio(importedId, true);
+                                var wave = Path.Combine(folder, "audio.wav");
+                                try { File.Move(tempWav, wave); }
+                                catch (IOException) { File.Copy(tempWav, wave); } // Across filesystems.
+                                return wave;
+                            });
+                            if (archived != null) model.Store.SetHasAudio(importedId, true);
                         }
                         catch (Exception ex)
                         {
-                            // Archiving failure never blocks an already-imported meeting; remove any partial file and keep paths out of logs.
-                            try { if (File.Exists(dst)) File.Delete(dst); } catch { }
+                            // Archiving failure never blocks an already-imported meeting.
                             Log.Debug($"import: audio archive skipped ({ex.GetType().Name})");
                         }
                     }
                     Log.Debug($"import: media completed ({duration:F1}s, {recognized.Lines.Count} lines)");
-                    CompleteMediaImportSuccess(model, state, importedId, LocalizedDisplayTitle(recognized));
+                    CompleteMediaImportSuccess(model, state, importedId, recognized.DisplayTitle);
                 }
                 catch (System.OperationCanceledException)
                 {
@@ -2486,7 +2474,7 @@ public sealed class RecordsFragment : Fragment
             var imported = Model.Store.Snapshot(importedId);
             RevealImportedSession(importedId);
 
-            ShowToast(L.F("已导入「{0}」", imported != null ? LocalizedDisplayTitle(imported) : fileName));
+            ShowToast(L.F("已导入「{0}」", imported != null ? imported.DisplayTitle : fileName));
         }
         catch (InvalidDataException)
         {
@@ -2637,17 +2625,6 @@ public sealed class RecordsFragment : Fragment
             return localStart.ToString(pattern, culture);
         }
         return localStart.ToString("g", culture);
-    }
-
-    private static string LocalizedDisplayTitle(Session session)
-    {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN")
-            return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
     }
 
     // MARK: Inner Types

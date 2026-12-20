@@ -279,7 +279,7 @@ public sealed partial class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
+        meeting.ArchiveAudio = (id, paths) => Store.ArchiveRecording(id, paths, WindowsAudioArchive.CompressToLocalArchive);
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(

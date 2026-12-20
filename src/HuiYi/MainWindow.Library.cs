@@ -272,8 +272,7 @@ public partial class MainWindow
         if (selected == null) return;
         var session = model.Store.Get(selected);
         var query = SearchBox.Text.Trim();
-        if (session != null && InLibraryScope(session) && (SessionSearch.Matches(session, query)
-            || DisplayTitle(session).Contains(query, StringComparison.OrdinalIgnoreCase)))
+        if (session != null && InLibraryScope(session) && SessionSearch.Matches(session, query))
             ShowDetail(session.Id, keepTab: true);
         else RefreshList();
     }

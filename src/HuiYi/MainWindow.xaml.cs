@@ -142,8 +142,8 @@ public partial class MainWindow : Window
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var rows = model.Store.All
             .Where(InLibraryScope)
-            .Where(s => SessionSearch.Matches(s, q) || (q.Length > 0 && DisplayTitle(s).Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + DisplayTitle(s),
+            .Where(s => SessionSearch.Matches(s, q))
+            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + s.DisplayTitle,
                 L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
                 { Archived = model.Store.IsArchived(s.Id) })
             .ToList();
@@ -194,7 +194,7 @@ public partial class MainWindow : Window
         selected = id;
         Detail.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
-        if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
+        if (!TitleBox.IsKeyboardFocused) TitleBox.Text = s.DisplayTitle;
         if (!UserNotesBox.IsKeyboardFocused) UserNotesBox.Text = s.UserNotes ?? "";
         UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         var starredCount = s.Lines.Count(l => l.Starred == true);
@@ -962,8 +962,6 @@ public partial class MainWindow : Window
     private void ExportTo(string format)
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
-        var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars()));
-        if (format.StartsWith("cleaned-", StringComparison.Ordinal)) name += " " + L.T("整理稿");
         var (extension, filter) = format switch
         {
             "docx" => (".docx", L.T("Word 文档 (.docx)")),
@@ -973,9 +971,13 @@ public partial class MainWindow : Window
             "vtt-bilingual" => (".vtt", L.T("双语字幕 (.vtt)")),
             _ => (".txt", L.T("文本 (.txt)")),
         };
-        var dlg = new SaveFileDialog { FileName = name + extension, Filter = filter + "|*" + extension, DefaultExt = extension, AddExtension = true };
+        var dlg = new SaveFileDialog
+        {
+            FileName = s.SuggestedFileName(extension), Filter = filter + "|*" + extension,
+            DefaultExt = extension, AddExtension = true,
+        };
         if (dlg.ShowDialog(this) != true) return;
-        var temporary = dlg.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = Path.Combine(Path.GetDirectoryName(dlg.FileName)!, $".huiyi-{Guid.NewGuid():N}.tmp");
         try
         {
             var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -1417,16 +1419,6 @@ public partial class MainWindow : Window
     {
         if (selected == null || model.Store.Get(selected) is not { } s) return;
         var t = TitleBox.Text.Trim();
-        if (t.Length > 0 && t != DisplayTitle(s)) model.Store.Rename(selected, t);
-    }
-
-    private static string DisplayTitle(Session session)
-    {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN") return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
+        if (t.Length > 0 && t != s.DisplayTitle) model.Store.Rename(selected, t);
     }
 }

@@ -65,8 +65,7 @@ public sealed partial class MacAppModel
     {
         try
         {
-            var folder = Store.SessionFolder(id);
-            var archived = await Task.Run(() => MacAudioArchive.CompressToLocalArchive(folder, [wav]));
+            var archived = await Task.Run(() => Store.ArchiveRecording(id, [wav], MacAudioArchive.CompressToLocalArchive));
             if (!string.IsNullOrEmpty(archived)) Store.SetHasAudio(id, true);
         }
         catch (Exception e)
