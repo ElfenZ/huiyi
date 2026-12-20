@@ -89,6 +89,7 @@ public sealed partial class AppModel
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
     private ListenEngine? listenEngine;
+    private SonioxRecognizer? sonioxRecognizer;
     private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
@@ -97,9 +98,11 @@ public sealed partial class AppModel
     public string? LiveSessionId => Meeting?.SessionId;
     internal object? ListeningRun => Meeting?.ListeningRun;
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Settings.UseRemoteAsr
-        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
-        : Models.IsReady(ActiveAsrModel);
+    public bool ModelsReady => Settings.UseSonioxAsr
+        ? (Models.IsReady(ActiveAsrModel) && AIKey.Read(SonioxRecognizer.KeyId) != null)
+        : Settings.UseRemoteAsr
+            ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
+            : Models.IsReady(ActiveAsrModel);
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -209,10 +212,21 @@ public sealed partial class AppModel
         var asrLang = Settings.AsrLanguage;
         var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
         var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
+        SonioxRecognizer? soniox = null;
         ISpeechRecognizer rec;
         TimeSpan? partialEvery;
         float maxSpeech;
-        if (useRemote)
+        if (Settings.UseSonioxAsr)
+        {
+            // Non-meeting features and echo checks stay on-device even while Soniox is selected.
+            var key = AIKey.Read(SonioxRecognizer.KeyId) ?? throw new InvalidOperationException(L.T("请先填写 Soniox 的 API Key"));
+            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang) { Fix = FixLiveText };
+            soniox = new SonioxRecognizer(key, Settings.SonioxAsrModel, Settings.SonioxAsrLanguage,
+                fallback: rec, failed: _ => Say(L.T("Soniox 请求失败，已改用本地识别。"))) { Fix = FixLiveText };
+            partialEvery = TimeSpan.Zero;
+            maxSpeech = 12f;
+        }
+        else if (useRemote)
         {
             rec = new RemoteAsrRecognizer(
                 Settings.RemoteAsr,
@@ -245,7 +259,8 @@ public sealed partial class AppModel
             };
             maxSpeech = 12f;
         }
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: maxSpeech);
+        var listen = new ListenEngine(soniox ?? rec, Models, partialEvery: partialEvery, maxSpeech: maxSpeech,
+            echoRecognizer: soniox == null ? null : rec);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -281,7 +296,7 @@ public sealed partial class AppModel
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
         meeting.CheckLine = CheckLine;
-        meeting.RefineLine = RefineLineAsync;
+        if (soniox == null) meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
@@ -289,20 +304,22 @@ public sealed partial class AppModel
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
         listenEngine = listen;
+        sonioxRecognizer = soniox;
         Recognizer = rec;
         Meeting = meeting;
         Speak = speak;
-        Log.Debug(useRemote
+        Log.Debug(soniox != null ? $"app: soniox recognizer ready in {watch.ElapsedMilliseconds} ms" : useRemote
             ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
             : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
     }
 
     private void UnloadEngines()
     {
-        var oldRec = Recognizer;
+        var oldRec = sonioxRecognizer ?? Recognizer;
         var oldListen = listenEngine;
         var oldPrints = voiceprints;
         Recognizer = null;
+        sonioxRecognizer = null;
         listenEngine = null;
         voiceprints = null;
         Meeting = null;
@@ -323,6 +340,7 @@ public sealed partial class AppModel
             else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
         }
         Settings.UseRemoteAsr = useRemote;
+        Settings.UseSonioxAsr = false;
         Settings.RemoteAsr = config.Clone();
         Settings.Save();
 
@@ -355,11 +373,49 @@ public sealed partial class AppModel
         return true;
     }
 
+    public async Task<bool> ApplySonioxAsrSettings(bool useSoniox, string model, string language,
+        bool continuousStream, string? apiKey = null)
+    {
+        if (IsListening) return false;
+        if (useSoniox)
+        {
+            if (!Models.IsReady(ActiveAsrModel))
+            {
+                Say(L.T("启用 Soniox 前，请先下载本地识别模型。"));
+                return false;
+            }
+            if (!string.IsNullOrWhiteSpace(apiKey) && !AIKey.Save(SonioxRecognizer.KeyId, apiKey.Trim()))
+            {
+                Say(L.T("保存 API Key 失败，请重试"));
+                return false;
+            }
+            if (AIKey.Read(SonioxRecognizer.KeyId) == null) return false;
+        }
+
+        if (loading is { } currentLoad)
+        {
+            try { await currentLoad; } catch { }
+        }
+        if (IsListening) return false;
+        Settings.UseSonioxAsr = useSoniox;
+        if (useSoniox) Settings.UseRemoteAsr = false;
+        Settings.SonioxAsrModel = string.IsNullOrWhiteSpace(model) ? SonioxRecognizer.DefaultModel : model.Trim();
+        Settings.SonioxAsrLanguage = string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim();
+        Settings.SonioxContinuousStream = continuousStream;
+        Settings.Save();
+
+        UnloadEngines();
+        var ok = !ModelsReady || await EnsureEngines();
+        StateChanged?.Invoke();
+        return ok;
+    }
+
     /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
         if (IsListening) return false;
         Settings.UseRemoteAsr = false;
+        Settings.UseSonioxAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();

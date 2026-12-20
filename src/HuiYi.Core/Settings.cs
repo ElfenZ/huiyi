@@ -138,6 +138,12 @@ public sealed class AppSettings
     public string AsrLanguage { get; set; } = "auto";
     /// When true, replaces on-device ASR inference with a configured remote ASR HTTP API (local Silero VAD still segments speech).
     public bool UseRemoteAsr { get; set; }
+    /// Use Soniox for live speech recognition on Windows. The API key lives only in AIKey.
+    public bool UseSonioxAsr { get; set; }
+    public string SonioxAsrModel { get; set; } = Speech.SonioxRecognizer.DefaultModel;
+    public string SonioxAsrLanguage { get; set; } = "auto";
+    /// Experimental: keep a Soniox connection open while listening instead of sending individual segments.
+    public bool SonioxContinuousStream { get; set; }
     /// When using local ASR, optionally send each finished utterance to the configured remote ASR in the background to refine accuracy.
     public bool RefineWithRemoteAsr { get; set; }
     private Speech.RemoteAsrSettings remoteAsr = new();
