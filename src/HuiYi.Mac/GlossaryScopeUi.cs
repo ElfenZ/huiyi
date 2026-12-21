@@ -13,10 +13,10 @@ internal static class GlossaryScopeUi
     internal static string? Project(ComboBox box) =>
         box.SelectedItem is ScopeChoice { Id.Length: > 0 } choice ? choice.Id : null;
 
-    internal static void Fill(ComboBox box, SessionStore store, string? project)
+    internal static void Fill(ComboBox box, SessionStore store, string? project, bool allProjects = true)
     {
         var items = new[] { new ScopeChoice("", L.T("全局词库")) }
-            .Concat(store.Groups.Select(g => new ScopeChoice(g.Id, L.F("项目：{0}", g.Name))))
+            .Concat(store.Groups.Where(g => allProjects || g.Id == project).Select(g => new ScopeChoice(g.Id, L.F("项目：{0}", g.Name))))
             .ToList();
         box.ItemsSource = items;
         box.SelectedItem = items.FirstOrDefault(c => c.Id == (project ?? "")) ?? (project == null ? items[0] : null);
