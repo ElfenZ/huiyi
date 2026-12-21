@@ -9,6 +9,8 @@ internal static class TestInit
     [ModuleInitializer]
     internal static void Init()
     {
+        // Test traffic must not write to the running app's debug log.
+        Log.Disabled = true;
 #if WINDOWS
         WindowsPlatform.EnsureRegistered();
 #else

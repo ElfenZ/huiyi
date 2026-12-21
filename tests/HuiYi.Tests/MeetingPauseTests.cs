@@ -60,13 +60,13 @@ public sealed class MeetingPauseTests
                 var onFinal = typeof(MeetingController).GetMethod("OnFinal", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 var before = listen.InputEpoch;
                 controller.SetPaused(true);
-                onPartial.Invoke(controller, ["late draft", "en", before]);
+                onPartial.Invoke(controller, ["late draft", "en", before, null, null]);
                 Assert.Empty(shown!.Partial);
 
                 controller.SetPaused(false);
                 var after = listen.InputEpoch;
-                onPartial.Invoke(controller, ["resumed draft", "en", after]);
-                onPartial.Invoke(controller, ["late draft", "en", before]);
+                onPartial.Invoke(controller, ["resumed draft", "en", after, null, null]);
+                onPartial.Invoke(controller, ["late draft", "en", before, null, null]);
                 Assert.Equal("resumed draft", shown!.Partial);
 
                 onFinal.Invoke(controller, [new HeardSegment("before pause", "en", 0, 1, false) { InputEpoch = before, ListeningRun = controller.ListeningRun }]);

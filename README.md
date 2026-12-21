@@ -45,14 +45,14 @@
 
 Most AI meeting assistants join your calls as an awkward bot, lock basic features behind $20/mo subscriptions, or upload raw meeting audio to third-party servers. On macOS, listening to system audio also typically requires configuring virtual audio drivers first.
 
-**HuiYi** runs speech recognition and speaker separation locally on your device, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.
+**HuiYi** runs speech recognition and speaker separation locally by default, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.
 
 You can pause during a meeting. Speech already captured is kept in the transcript, and speech after resuming starts a new segment.
 
 | Capability | What HuiYi Does |
 | --- | --- |
 | 🎧 **Driver-Free Capture** | Captures Zoom, Microsoft Teams, Google Meet, Feishu, DingTalk, browsers, and videos alongside your microphone with echo cancellation — via **Core Audio Process Tap** on macOS 14.2+ and **WASAPI loopback** on Windows. Zero virtual drivers needed to listen. |
-| 🌍 **Local Offline or Remote ASR** | Runs **sherpa-onnx** locally: **SenseVoice** (ultra-fast ZH/EN/JA/KO/YUE) or hot-swappable **Whisper Base / Small** (~99 languages) with tunable CPU threads (1–8). Prefer not to download a 240 MB+ model? Switch to lightweight **Remote ASR** (Groq, OpenAI, SiliconFlow, etc. — only ~1.8 MB Silero VAD needed) or run local live transcription with cloud post-refinement. |
+| 🌍 **Local Offline or Remote ASR** | Runs **sherpa-onnx** locally: **SenseVoice** (ultra-fast ZH/EN/JA/KO/YUE) or hot-swappable **Whisper Base / Small** (~99 languages) with tunable CPU threads (1–8). Prefer not to download a 240 MB+ model? Switch to lightweight **Remote ASR** (Groq, OpenAI, SiliconFlow, etc. — only ~1.8 MB Silero VAD needed) or run local live transcription with cloud post-refinement. Windows also supports Soniox for live transcription. |
 | 👥 **Local Speaker Diarization & Voiceprints** | Local **3D-Speaker CAM++** separates speakers live and refines post-meeting. Enroll recurring speakers in a **cross-meeting voiceprint library** (stores embedding vectors only, never raw audio) synced encrypted across devices, with one-click anonymous export mode. |
 | 🗣️ **Push-to-Talk Simultaneous Interpretation** | Hold **Right Option** on macOS (routes through free open-source **BlackHole 2ch** with automatic mic switching) or **Right Ctrl** on Windows (**VB-CABLE**) to speak in your native language and broadcast translated speech back into the call. On macOS, you can also type in the live panel to speak translated TTS, and optionally enable cross-lingual voice cloning. |
 | 💬 **AI Meeting Notes, Q&amp;A &amp; Global Todos** | 15+ customizable note templates (add your own sections and place each under every topic or at the end of the meeting notes), single-session &amp; cross-meeting folder **AI Q&amp;A** with timestamp citations, **Global Todo Center** with `.ics` calendar export, starred transcript lines, personal scratchpad, and mid-meeting screenshot/photo multimodal OCR. |
@@ -130,6 +130,10 @@ If the transcript shows one person as multiple speakers, click their name and ch
 2. Download the on-device model (or choose Remote ASR) in the setup wizard.
 3. Click the system tray icon and press **Start Meeting** for live bilingual captions &amp; AI notes.
 
+To use Soniox on Windows, download a local speech recognition model first. HuiYi uses it for echo checks, fallback if Soniox fails, file imports, post-meeting speaker review, and push-to-talk interpretation. In **Settings › Subtitles › Speech recognition model**, choose **Soniox Live**, enter your Soniox API key, and click **Save &amp; apply**. The defaults are model `stt-rt-v6`, language `auto`, and **Continuous connection (experimental)** off. Change these settings between meetings.
+
+HuiYi sends meeting audio and glossary hints to Soniox for live transcription. Soniox may charge for usage; continuous mode is billed for the full connection, including silence. In continuous mode, HuiYi sends up to the five most recent transcribed sentences as context when it connects or reconnects. Audio segments already uploaded are not sent to Soniox for transcription again.
+
 ### Android (8.0+)
 
 1. Install [**HuiYi-Android-arm64.apk**](https://github.com/LingyiChen-AI/huiyi/releases/latest/download/HuiYi-Android-arm64.apk) (or `HuiYi-Android-x64.apk` for x86_64 tablets/emulators).
@@ -153,8 +157,9 @@ If the transcript shows one person as multiple speakers, click their name and ch
 
 | Data | Where It Goes |
 | --- | --- |
-| Meeting audio &amp; recordings | **Stays strictly on your device** in offline mode. Optional local replay audio is never synced to the cloud. |
-| Transcript text | Sent only to the translation engine / LLM provider you configure (or stays 100% local with Ollama). |
+| Meeting audio &amp; recordings | Stays on your device in offline mode. Remote ASR and cloud refinement send audio to the configured provider; Soniox Live sends meeting audio to Soniox. Optional local replay recordings are never synced to the cloud. |
+| Transcript text | Sent to the translation engine or LLM provider you configure. With Soniox's experimental continuous connection enabled, up to five recent transcribed sentences also go to Soniox as context on connection or reconnection. |
+| Glossary hints | Sent to Soniox when you use Soniox Live. |
 | API keys &amp; sync credentials | Encrypted locally via **macOS Keychain**, **Windows DPAPI**, or **AndroidKeyStore (AES-GCM)**. Never written to plain configs, exports, or logs. |
 | Cloud sync (opt-in) | Syncs directly to your own WebDAV or S3-compatible bucket with optional **AES-256-GCM** client-side encryption. Zero official servers. |
 

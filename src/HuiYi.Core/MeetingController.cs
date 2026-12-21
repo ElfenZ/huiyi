@@ -160,6 +160,8 @@ public sealed class MeetingController
     /// swapped in, the sentence just read turned into other words saying the same thing.
     private readonly HashSet<string> settled = [];
     private int partialEpoch;
+    private int? streamDraftChannel;
+    private string streamDraftSource = "";
     private bool draftInFlight;
     private string lastDraftSent = "";
     private DateTime lastDraftAt = DateTime.MinValue;
@@ -259,6 +261,8 @@ public sealed class MeetingController
                     draftInFlight = false;
                     lastDraftSent = "";
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+                    streamDraftChannel = null;
+                    streamDraftSource = "";
                 }
                 if (resuming) speakers?.Seed(s);
                 else speakers?.Reset();
@@ -266,7 +270,10 @@ public sealed class MeetingController
                 notes.Language = NotesLanguage;
                 notes.Begin(s.Id);
                 handedToListen = true;
-                listen.Start(source, recording?.Queue, run);
+                if (listen.UsesSoniox)
+                    listen.Start(source, recording?.Queue, run, () => SonioxVocabulary(s.Id), settings.SonioxContinuousStream,
+                        () => store.LinesOf(s.Id).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray());
+                else listen.Start(source, recording?.Queue, run);
                 var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
                 endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
                 Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
@@ -701,23 +708,52 @@ public sealed class MeetingController
 
     // MARK: Listening
 
-    private void OnPartial(string text, string lang, int inputEpoch)
+    private SpeechVocabulary SonioxVocabulary(string id)
+    {
+        if (!settings.GlossaryOn || notes.Terms is not { } glossary) return new([], text => (text, []));
+        var context = VocabularyContext?.Invoke(id);
+        return new(glossary.ActiveTerms(context?.Template, context?.Project),
+            text => glossary.FixWithDetails(text, context?.Template, context?.Project));
+    }
+
+    private void OnPartial(string text, string lang, int inputEpoch, int? channel, string? translationSource)
     {
         int epoch;
-        string shown;
+        string source;
         object run;
         lock (gate)
         {
             if (ListeningRun is not { } active || IsPaused || inputEpoch != listen.InputEpoch) return;
-            partial = shown = HeardText.Stitch(partial, text);
+            if (streamDraftChannel != channel)
+            {
+                streamDraftChannel = channel;
+                partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = lastDraftSent = "";
+                partialEpoch++;
+            }
+            if (channel != null)
+            {
+                // A revised Soniox draft replaces the snapshot, including text already translated.
+                streamDraftSource = translationSource ?? text;
+                if (lang != partialLang || !streamDraftSource.StartsWith(frozenSrc, StringComparison.Ordinal))
+                    frozenSrc = frozenDst = "";
+                if (lang != partialLang || !streamDraftSource.StartsWith(partialTranslatedFrom, StringComparison.Ordinal))
+                {
+                    partialTranslation = frozenDst;
+                    partialTranslatedFrom = frozenSrc;
+                    lastDraftSent = "";
+                }
+            }
+            else streamDraftSource = "";
+            partial = channel == null ? HeardText.Stitch(partial, text) : text;
+            source = channel == null ? partial : streamDraftSource;
             partialLang = lang;
-            if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
+            if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = lastDraftSent = "";
             epoch = partialEpoch;
             run = active;
             if (text.Length > 0) endWatch?.Heard(DateTime.Now);
         }
         Render(run);
-        TranslateDraft(shown, lang, epoch, run);
+        TranslateDraft(source, lang, epoch, run);
     }
 
     private void TranslateDraft(string text, string lang, int epoch, object run)
@@ -759,12 +795,14 @@ public sealed class MeetingController
             string? endedOut = ended.Any(char.IsLetterOrDigit) ? await translator.Translate(ended, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
             string? goingOut = endedOut != null && going.Any(char.IsLetterOrDigit)
                 ? await translator.Translate(going, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
-            bool again;
+            string next;
+            string nextLang;
             lock (gate)
             {
                 if (!ReferenceEquals(ListeningRun, run)) return;
                 draftInFlight = false;
-                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc)
+                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc
+                    && (streamDraftChannel == null || (partialLang == lang && streamDraftSource.StartsWith(text, StringComparison.Ordinal))))
                 {
                     frozenSrc = nextSrc;
                     frozenDst = StableDraft.Join(keptDst, endedOut, target);
@@ -772,10 +810,12 @@ public sealed class MeetingController
                     partialTranslatedFrom = goingOut != null ? text : frozenSrc;
                 }
                 // The line grew while this one was out: translate what is there now.
-                again = partial.Length > 0 && partial != lastDraftSent && epoch == partialEpoch;
+                var newest = streamDraftChannel == null ? partial : streamDraftSource;
+                next = newest != lastDraftSent && epoch == partialEpoch ? newest : "";
+                nextLang = partialLang;
             }
             Render(run);
-            if (again) TranslateDraft(partial, partialLang, epoch, run);
+            if (next.Length > 0) TranslateDraft(next, nextLang, epoch, run);
         });
     }
 
@@ -812,6 +852,7 @@ public sealed class MeetingController
         bool joined;
         string draft, draftFrom, endedSrc, endedDst;
         Action? notifyStore;
+        bool fromSnapshot = false;
         lock (gate)
         {
             if (!ReferenceEquals(ListeningRun, run)) return;
@@ -822,13 +863,15 @@ public sealed class MeetingController
             draft = draftFrom = endedSrc = endedDst = "";
             // A delayed final is still valid for the transcript, but cannot consume the live draft
             // from a newer interval (the other audio channel may already have resumed).
-            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
+            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch)
+                && (streamDraftChannel == null || streamDraftChannel == seg.Channel))
             {
+                fromSnapshot = streamDraftChannel != null;
                 draft = partialTranslation;
                 draftFrom = partialTranslatedFrom;
                 endedSrc = frozenSrc;
                 endedDst = frozenDst;
-                partial = "";
+                partial = streamDraftSource = "";
                 partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                 lastDraftSent = "";
                 partialEpoch++;
@@ -892,10 +935,12 @@ public sealed class MeetingController
             {
                 // What the draft lacks of the line, null when the recognizer heard it again differently.
                 bool Within(string from) => from.Length > 0 && StableDraft.Letters(from) <= StableDraft.Letters(seg.Text) + StableDraft.MaxDrift;
-                var rest = draft.Length > 0 && Within(draftFrom) ? StableDraft.Rest(draftFrom, seg.Text) ?? StableDraft.RestLoosely(draftFrom, seg.Text) : null;
+                string? Rest(string from) => fromSnapshot ? StableDraft.RestFromPrefix(from, seg.Text)
+                    : Within(from) ? StableDraft.Rest(from, seg.Text) ?? StableDraft.RestLoosely(from, seg.Text) : null;
+                var rest = draft.Length > 0 ? Rest(draftFrom) : null;
                 // The sentence being said came out differently once finished: keep the sentences that had
                 // ended, and translate the rest of the line after them.
-                if (rest == null && endedDst.Length > 0 && Within(endedSrc) && (StableDraft.Rest(endedSrc, seg.Text) ?? StableDraft.RestLoosely(endedSrc, seg.Text)) is { } afterEnded)
+                if (rest == null && endedDst.Length > 0 && Rest(endedSrc) is { } afterEnded)
                 {
                     draft = endedDst;
                     rest = afterEnded;
@@ -917,7 +962,7 @@ public sealed class MeetingController
                 else
                 {
                     // No draft to keep: the line's own translation shows when it comes.
-                    if (draft.Length > 0 && Within(draftFrom))
+                    if (!fromSnapshot && draft.Length > 0 && Within(draftFrom))
                     {
                         var before = joined ? standIns.GetValueOrDefault(lineId) ?? store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lineId)?.Dst : null;
                         standIns[lineId] = StableDraft.Join(before ?? "", draft, target);
