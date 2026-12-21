@@ -5705,4 +5705,20 @@
   <data name="点击修改、重命名或合并发言人" xml:space="preserve">
     <value>点击修改、重命名或合并发言人</value>
   </data>
+  <data name="纪要结构" xml:space="preserve"><value>纪要结构</value></data>
+  <data name="概括整场会议" xml:space="preserve"><value>概括整场会议</value></data>
+  <data name="每个议题下" xml:space="preserve"><value>每个议题下</value></data>
+  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>时间线开启后，讨论原因的议题会列出问题和原因。</value></data>
+  <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。</value></data>
+  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>未添加议题栏目时，每个议题仍会显示概要和要点。</value></data>
+  <data name="整场会议末尾" xml:space="preserve"><value>整场会议末尾</value></data>
+  <data name="未添加整场栏目。" xml:space="preserve"><value>未添加整场栏目。</value></data>
+  <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ 添加议题栏目</value></data>
+  <data name="＋ 添加整场栏目" xml:space="preserve"><value>＋ 添加整场栏目</value></data>
+  <data name="栏目名称" xml:space="preserve"><value>栏目名称</value></data>
+  <data name="生成要求" xml:space="preserve"><value>生成要求</value></data>
+  <data name="移到每个议题下" xml:space="preserve"><value>移到每个议题下</value></data>
+  <data name="移到整场会议末尾" xml:space="preserve"><value>移到整场会议末尾</value></data>
+  <data name="请填写栏目名称。" xml:space="preserve"><value>请填写栏目名称。</value></data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve"><value>请至少开启一项或添加一个栏目。</value></data>
 </root>

@@ -164,7 +164,7 @@ public sealed class TemplateWindow : Window
     private void Pick(NoteTemplate t)
     {
         current = t;
-        draft = t.BuiltIn ? null : Clone(t);
+        draft = t.BuiltIn ? null : t.Clone();
         var mine = draft != null;
         nameText.Text = t.BuiltIn ? L.T(t.Name) : t.Name;
         nameText.IsVisible = !mine;
@@ -184,12 +184,6 @@ public sealed class TemplateWindow : Window
         RenderDetail();
     }
 
-    private static NoteTemplate Clone(NoteTemplate t) => new()
-    {
-        Id = t.Id, Name = t.Name, Category = t.Category, Description = t.Description, Focus = t.Focus,
-        Topics = t.Topics, Fishbone = t.Fishbone, Terms = t.Terms, Sections = t.Sections.Select(s => s.Clone()).ToList(),
-    };
-
     private void RenderDetail()
     {
         detailHost.Children.Clear();
@@ -197,7 +191,7 @@ public sealed class TemplateWindow : Window
         var mine = draft != null;
         if (t.BuiltIn)
         {
-            var display = Clone(t);
+            var display = t.Clone();
             display.Name = L.T(t.Name);
             display.Description = L.T(t.Description);
             display.Focus = L.T(t.Focus);
@@ -219,8 +213,8 @@ public sealed class TemplateWindow : Window
 
         // Options
         var opts = Card(L.T("固定部分"));
-        opts.Children.Add(Body(L.T("概要总是会写；以下部分可以选。"), Palette.Grey2, 12));
-        opts.Children.Add(Toggle(L.T("议题时间线"), L.T("按时间列出议题和要点，每条标出在会上的真实时间"), t.Topics, v => t.Topics = v, mine));
+        if (!t.Configurable) opts.Children.Add(Body(L.T("概要总是会写；以下部分可以选。"), Palette.Grey2, 12));
+        opts.Children.Add(Toggle(L.T("议题时间线"), L.T("按时间列出议题和要点，每条标出在会上的真实时间"), t.Topics, t.SetTimeline, mine));
         opts.Children.Add(Toggle(L.T("原因分析"), L.T("讨论原因时整理成问题和几条原因"), t.Fishbone, v => t.Fishbone = v, mine));
         opts.Children.Add(Toggle(L.T("人名与术语"), L.T("纠正识别错的人名，解释陌生术语"), t.Terms, v => t.Terms = v, mine));
 
@@ -234,7 +228,7 @@ public sealed class TemplateWindow : Window
             {
                 var n = 1;
                 while (t.Sections.Any(s => s.Key == $"part{n}")) n++;
-                t.Sections.Add(new TemplateSection { Key = $"part{n}", Title = L.T("新的部分"), Instruction = L.T("要写什么，一句话说清") });
+                t.Sections.Add(new TemplateSection { Key = $"part{n}", Placement = t.Configurable ? NoteSectionPlacement.Meeting : null, Title = L.T("新的部分"), Instruction = L.T("要写什么，一句话说清") });
                 RenderDetail();
             };
             parts.Children.Add(add);

@@ -5705,4 +5705,20 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="点击修改、重命名或合并发言人" xml:space="preserve">
     <value>クリックして発言者を変更・改名・統合</value>
   </data>
+  <data name="纪要结构" xml:space="preserve"><value>議事録の構成</value></data>
+  <data name="概括整场会议" xml:space="preserve"><value>会議全体を要約</value></data>
+  <data name="每个议题下" xml:space="preserve"><value>各議題の下</value></data>
+  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>タイムラインがオンの場合、原因を話し合った議題に問題と原因を記載します。</value></data>
+  <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>タイムラインがオフの間は、以下の順番で議事録の末尾にまとめ、会議全体の項目より前に表示します。オンに戻すと、各議題の下に表示します。</value></data>
+  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>項目を追加しなくても、各議題の概要と要点を表示します。</value></data>
+  <data name="整场会议末尾" xml:space="preserve"><value>議事録の末尾</value></data>
+  <data name="未添加整场栏目。" xml:space="preserve"><value>会議全体の項目はまだありません。</value></data>
+  <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ 議題の項目を追加</value></data>
+  <data name="＋ 添加整场栏目" xml:space="preserve"><value>＋ 会議全体の項目を追加</value></data>
+  <data name="栏目名称" xml:space="preserve"><value>項目名</value></data>
+  <data name="生成要求" xml:space="preserve"><value>記載する内容</value></data>
+  <data name="移到每个议题下" xml:space="preserve"><value>各議題の下に移動</value></data>
+  <data name="移到整场会议末尾" xml:space="preserve"><value>議事録の末尾に移動</value></data>
+  <data name="请填写栏目名称。" xml:space="preserve"><value>項目名を入力してください。</value></data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve"><value>いずれかの設定をオンにするか、項目を追加してください。</value></data>
 </root>

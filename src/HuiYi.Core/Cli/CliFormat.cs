@@ -91,9 +91,17 @@ public static class CliFormat
             foreach (var t in n.Topics)
             {
                 var head = $"{At(t.Start)} {t.Title}";
-                sb.Append("- ").Append(markdown ? $"**{head}**" : head).Append('\n');
+                var sections = t.Sections ?? [];
+                if (markdown && sections.Count > 0) sb.Append("\n### ").Append(head).Append('\n');
+                else sb.Append("- ").Append(markdown ? $"**{head}**" : head).Append('\n');
                 if (!string.IsNullOrEmpty(t.Summary)) sb.Append("  ").Append(t.Summary).Append('\n');
                 foreach (var p in t.Points) sb.Append("  - ").Append(p).Append('\n');
+                foreach (var part in sections.Where(p => p.Items.Count > 0))
+                {
+                    sb.Append(markdown ? $"\n#### {part.Title}" : $"  【{part.Title}】").Append('\n');
+                    foreach (var i in part.Items)
+                        sb.Append(markdown ? "" : "  ").Append(ItemLine(i, part.Style == "todo", markdown)).Append('\n');
+                }
             }
             sb.Append('\n');
         }

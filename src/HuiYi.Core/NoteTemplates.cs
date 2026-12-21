@@ -2,6 +2,8 @@ using System.Text.Json;
 
 namespace HuiYi;
 
+public enum NoteSectionPlacement { Topic, Meeting }
+
 /// One part of the notes a template asks for: a heading, what the AI should put there, and whether
 /// each item carries an owner and a due date (to-dos) . `Key` is the JSON key the AI fills in;
 /// "conclusions" and "todos" map onto the notes' own decision and to-do lists.
@@ -14,6 +16,8 @@ public sealed class TemplateSection
     public bool Due { get; set; }
     /// How the items look: "check" (settled), "todo" (to do), "dot" (plain), "warn" (risks, open questions).
     public string Style { get; set; } = "dot";
+    /// Omitted by older clients. The owning template resolves their original layout.
+    public NoteSectionPlacement? Placement { get; set; }
 
     public TemplateSection Clone() => (TemplateSection)MemberwiseClone();
 }
@@ -29,17 +33,58 @@ public sealed class NoteTemplate
     /// What to pay most attention to, said to the AI before the rules.
     public string Focus { get; set; } = "";
     public bool Topics { get; set; } = true;
+    // Older templates keep their independent timeline and meeting-wide columns.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Configurable { get; set; }
+    public bool Summary { get; set; } = true;
     public bool Fishbone { get; set; }
     public bool Terms { get; set; } = true;
     public List<TemplateSection> Sections { get; set; } = [];
     public bool BuiltIn { get; set; }
 
-    public NoteTemplate CopyAsMine(string name) => new()
+    public NoteSectionPlacement PlacementOf(TemplateSection section) => section.Placement
+        ?? (Configurable && Topics ? NoteSectionPlacement.Topic : NoteSectionPlacement.Meeting);
+
+    public void SetTimeline(bool enabled)
     {
-        Id = "my-" + Guid.NewGuid().ToString("N")[..8],
-        Name = name, Category = "我的模板", Description = Description, Focus = Focus,
-        Topics = Topics, Fishbone = Fishbone, Terms = Terms, Sections = Sections.Select(s => s.Clone()).ToList(),
-    };
+        // Resolve implicit legacy locations while the original timeline setting is still in effect.
+        foreach (var section in Sections) section.Placement ??= PlacementOf(section);
+        Topics = enabled;
+    }
+
+    internal List<TemplateSection> TopicSections() => Topics
+        ? Sections.Where(s => PlacementOf(s) == NoteSectionPlacement.Topic).ToList() : [];
+
+    internal List<TemplateSection> MeetingSections() =>
+        [.. Sections.Where(s => !Topics && PlacementOf(s) == NoteSectionPlacement.Topic),
+         .. Sections.Where(s => PlacementOf(s) == NoteSectionPlacement.Meeting)];
+
+    public NoteTemplate CopyAsMine(string name)
+    {
+        var copy = EditableCopy();
+        copy.Id = "my-" + Guid.NewGuid().ToString("N")[..8];
+        copy.Name = name;
+        copy.Category = "我的模板";
+        copy.BuiltIn = false;
+        return copy;
+    }
+
+    /// Fix the original locations before editing the timeline or converting an upstream template.
+    public NoteTemplate EditableCopy()
+    {
+        var copy = Clone();
+        copy.SetTimeline(Topics);
+        if (!copy.Configurable) copy.Summary = true;
+        copy.Configurable = true;
+        return copy;
+    }
+
+    public NoteTemplate Clone()
+    {
+        var copy = (NoteTemplate)MemberwiseClone();
+        copy.Sections = Sections.Select(s => s.Clone()).ToList();
+        return copy;
+    }
 }
 
 public static class NoteTemplates
@@ -203,16 +248,27 @@ public static class NoteTemplates
         return [];
     }
 
-    public static void SaveMine(List<NoteTemplate> mine)
+    public static void SaveMine(List<NoteTemplate> mine) => TrySaveMine(mine);
+
+    public static bool TrySaveMine(IEnumerable<NoteTemplate> mine)
     {
+        var file = File;
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            Directory.CreateDirectory(Paths.Roaming);
-            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(mine.Where(t => !t.BuiltIn).ToList(), Json.Options));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(mine.Where(t => !t.BuiltIn).ToList(), Json.Options));
+            System.IO.File.Move(temp, file, overwrite: true);
+            return true;
         }
-        catch
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Log.Debug("templates: save failed");
+            Log.Debug($"templates: save failed ({e.GetType().Name})");
+            return false;
+        }
+        finally
+        {
+            try { System.IO.File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 

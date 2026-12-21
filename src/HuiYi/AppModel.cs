@@ -49,9 +49,12 @@ public sealed partial class AppModel
     /// The template a meeting's notes follow: its own pick, else the default.
     public NoteTemplate TemplateFor(Session? s) => NoteTemplates.Find(s?.TemplateId ?? Settings.DefaultTemplateId, MyTemplates);
 
-    public void SaveTemplates()
+    public bool TrySaveTemplates(IEnumerable<NoteTemplate> next)
     {
-        NoteTemplates.SaveMine(MyTemplates);
+        var templates = next.ToList();
+        if (!NoteTemplates.TrySaveMine(templates)) return false;
+        MyTemplates.Clear();
+        MyTemplates.AddRange(templates);
         // A deleted default falls back to the general template.
         if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
         {
@@ -60,6 +63,7 @@ public sealed partial class AppModel
         }
         StateChanged?.Invoke();
         Sync.RequestAutoSync(5000);
+        return true;
     }
 
     private void ApplySyncedTemplates(List<NoteTemplate> synced)

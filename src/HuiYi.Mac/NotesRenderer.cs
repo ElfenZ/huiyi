@@ -46,25 +46,12 @@ public static class NotesRenderer
         var root = new StackPanel();
         if (n.IsEmpty) return root;
 
-        Overview(root, n, k);
+        if (n.TemplateLayout == null || n.Summary.Length > 0) Overview(root, n, k);
         if (n.Topics.Count > 0) Timeline(root, n, k);
         // The template's parts in its order; each style has its own mark.
         foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
-            Section(root, k, localizeHeadings ? L.T(part.Title) : part.Title, part.Items.Count, panel =>
-            {
-                for (var i = 0; i < part.Items.Count; i++)
-                {
-                    var it = part.Items[i];
-                    var mark = part.Style switch
-                    {
-                        "check" => Check(k),
-                        "todo" => Box(k),
-                        "warn" => Warn(k),
-                        _ => Dot(k),
-                    };
-                    panel.Children.Add(Item(k, mark, it.Text, it.Owner, it.T, top: i == 0 ? 0 : 7, due: it.Due));
-                }
-            });
+            Section(root, k, localizeHeadings && part.Owner == null ? L.T(part.Title) : part.Title, part.Items.Count,
+                panel => AddItems(panel, k, part));
         if (n.Terms.Count > 0)
             Section(root, k, L.T("人名与术语"), n.Terms.Count, panel =>
             {
@@ -148,11 +135,35 @@ public static class NotesRenderer
             for (var p = 0; p < t.Points.Count; p++)
                 body.Children.Add(Item(k, Dot(k), t.Points[p], null, t.PointTime(p), top: p == 0 ? 8 : 4));
             if (t.Fishbone is { } f) body.Children.Add(Causes(k, f));
+            foreach (var part in (t.Sections ?? []).Where(s => s.Items.Count > 0))
+            {
+                var heading = Label(k, part.Title);
+                heading.TextWrapping = TextWrapping.Wrap;
+                heading.Margin = new Thickness(0, 10, 0, 4);
+                body.Children.Add(heading);
+                AddItems(body, k, part);
+            }
             Grid.SetColumn(body, 1);
             row.Children.Add(body);
             list.Children.Add(row);
         }
         Section(root, k, L.T("议题"), n.Topics.Count, panel => panel.Children.Add(list));
+    }
+
+    private static void AddItems(StackPanel panel, Look k, NoteSection part)
+    {
+        for (var i = 0; i < part.Items.Count; i++)
+        {
+            var it = part.Items[i];
+            var mark = part.Style switch
+            {
+                "check" => Check(k),
+                "todo" => Box(k),
+                "warn" => Warn(k),
+                _ => Dot(k),
+            };
+            panel.Children.Add(Item(k, mark, it.Text, it.Owner, it.T, top: i == 0 ? 0 : 7, due: it.Due));
+        }
     }
 
     /// "Why": the question, then each cause; weakly supported ones fade.
