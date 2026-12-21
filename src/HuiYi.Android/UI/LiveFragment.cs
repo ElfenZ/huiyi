@@ -883,10 +883,14 @@ public sealed class LiveFragment : Fragment
             readyModelStatus.Text = ready ? L.T("已就绪") : L.T("尚未下载");
             readyModelStatus.SetTextColor(new Color(ready ? ColorOnAir : ColorWarn));
         }
+        var useRemoteAsr = Model.Settings.UseRemoteAsr;
+        var useSonioxAsr = Model.Settings.UseSonioxAsr;
         if (readyModelDetail != null)
         {
             readyModelDetail.Text = ready
-                ? L.T("本机离线转写 · 实时双语字幕与纪要")
+                ? (useSonioxAsr
+                    ? L.F("当前模型：Soniox · {0}", Model.Settings.SonioxAsrModel)
+                    : L.T("本机离线转写 · 实时双语字幕与纪要"))
                 : L.F("约 {0:0} MB · 可随时在设置中切换或增删模型", Model.Models.TotalBytesFor(active) / 1_000_000.0);
         }
         if (readyModelActionBtn != null)
@@ -897,18 +901,21 @@ public sealed class LiveFragment : Fragment
 
         // Tile 1: Speech Model
         if (readyTileModelLabel != null) readyTileModelLabel.Text = L.T("语音模型");
-        var useRemoteAsr = Model.Settings.UseRemoteAsr;
         if (readyTileModelValue != null)
-            readyTileModelValue.Text = useRemoteAsr
-                ? L.T(RemoteAsrPresets.Find(Model.Settings.RemoteAsr.Provider).NameKey)
-                : ready ? ShortAsrName(active) : L.T("未下载");
+            readyTileModelValue.Text = useSonioxAsr
+                ? "Soniox"
+                : useRemoteAsr
+                    ? L.T(RemoteAsrPresets.Find(Model.Settings.RemoteAsr.Provider).NameKey)
+                    : ready ? ShortAsrName(active) : L.T("未下载");
         if (readyTileModelDot != null)
             readyTileModelDot.Background = MakeCircle(ready ? ColorOnAir : ColorWarn);
         if (readyTileModelState != null)
         {
-            readyTileModelState.Text = useRemoteAsr
-                ? (ready ? L.T("远程 ASR") : L.T("待配置"))
-                : (ready ? L.T("已就绪") : L.T("去下载"));
+            readyTileModelState.Text = useSonioxAsr
+                ? (ready ? L.T("Soniox 实时") : L.T("待配置"))
+                : useRemoteAsr
+                    ? (ready ? L.T("远程 ASR") : L.T("待配置"))
+                    : (ready ? L.T("已就绪") : L.T("去下载"));
             readyTileModelState.SetTextColor(new Color(ready ? ColorOnAir : ColorWarn));
         }
 
@@ -996,7 +1003,7 @@ public sealed class LiveFragment : Fragment
     private void RefreshReadyProjectPicker()
     {
         if (readyProjectRow == null || readyProjectSpinner == null || Context == null) return;
-        var groups = Model.Store.Groups;
+        var groups = SessionGroupOrder.ByName(Model.Store.Groups);
         var visible = !Model.IsListening && groups.Count > 0;
         readyProjectRow.Visibility = visible ? ViewStates.Visible : ViewStates.Gone;
         if (readyProjectLabel != null) readyProjectLabel.Text = L.T("本次会议分组");
@@ -1901,12 +1908,33 @@ public sealed class LiveFragment : Fragment
 
     private void OnSpeakerClicked(LiveLineItem item)
     {
-        if (!IsAdded || !item.Renamable || item.Voice is not int voice || item.SpeakerNumber is not int number)
+        if (!IsAdded || item.IsMe || item.Voice is not int voice)
             return;
         if (Model.LiveSessionId is not { } sessionId)
             return;
 
         var ctx = RequireContext();
+        var snap = Model.Store.Snapshot(sessionId);
+        var choices = snap != null ? SessionStore.SpeakerMergeChoices(snap, Model.SpeakerDisplayFor(snap)) : [];
+        var mergeFrom = choices.Length > 1 ? choices.FirstOrDefault(c => c.Voice == voice) : null;
+
+        if (!item.Renamable || item.SpeakerNumber is not int number)
+        {
+            if (mergeFrom != null)
+            {
+                activeDialog?.Dismiss();
+                activeDialog = SpeakerMergeDialog.Show(
+                    ctx,
+                    Model,
+                    sessionId,
+                    mergeFrom,
+                    choices.Where(c => c.Voice != mergeFrom.Voice).ToList(),
+                    live: true,
+                    () => SyncLines(scrollIfNearBottom: false));
+            }
+            return;
+        }
+
         var dp = Resources.DisplayMetrics!.Density;
 
         var body = new LinearLayout(ctx) { Orientation = global::Android.Widget.Orientation.Vertical };
@@ -1919,7 +1947,7 @@ public sealed class LiveFragment : Fragment
         };
         inputLayout.SetBoxCornerRadii(10 * dp, 10 * dp, 10 * dp, 10 * dp);
 
-        var currentName = Model.Store.Snapshot(sessionId) is { } snap ? SpeakerLabels.NameOf(snap, voice) ?? "" : "";
+        var currentName = snap != null ? SpeakerLabels.NameOf(snap, voice) ?? "" : "";
         var input = new TextInputEditText(inputLayout.Context!)
         {
             Text = currentName,
@@ -1974,6 +2002,39 @@ public sealed class LiveFragment : Fragment
                 TopMargin = (int)(2 * dp),
             };
             body.AddView(enrollHint);
+        }
+
+        if (mergeFrom != null)
+        {
+            var mergeBtn = new MaterialButton(ctx)
+            {
+                Text = L.T("并入其他发言人…"),
+                TextSize = 12.5f,
+                InsetTop = 0,
+                InsetBottom = 0,
+                Elevation = 0f,
+                StateListAnimator = null,
+            };
+            mergeBtn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.PrimarySoft(ctx)));
+            mergeBtn.SetTextColor(new Color(AppColors.Primary(ctx)));
+            mergeBtn.CornerRadius = (int)(8 * dp);
+            mergeBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(12 * dp),
+            };
+            mergeBtn.Click += (_, _) =>
+            {
+                activeDialog?.Dismiss();
+                activeDialog = SpeakerMergeDialog.Show(
+                    ctx,
+                    Model,
+                    sessionId,
+                    mergeFrom,
+                    choices.Where(c => c.Voice != mergeFrom.Voice).ToList(),
+                    live: true,
+                    () => SyncLines(scrollIfNearBottom: false));
+            };
+            body.AddView(mergeBtn);
         }
 
         activeDialog?.Dismiss();
@@ -2192,8 +2253,9 @@ public sealed class LiveFragment : Fragment
 
                 var pillWash = Color.Argb(0x28, speakerColor.R, speakerColor.G, speakerColor.B);
                 speakerPill.Background = MakeRounded(pillWash, 9 * dp);
-                speakerPill.Clickable = item.Renamable;
-                speakerPill.Focusable = item.Renamable;
+                var canAct = item.Renamable || (!item.IsMe && item.Voice != null);
+                speakerPill.Clickable = canAct;
+                speakerPill.Focusable = canAct;
 
                 speakerText.Text = item.Who;
                 speakerText.SetTextColor(speakerColor);

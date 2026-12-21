@@ -385,6 +385,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             Model.CleanupChanged += OnCleanupChanged;
             Model.StateChanged += OnModelStateChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
+            Model.GlossaryReview.Changed += OnGlossaryChanged;
             Model.LineChanged += OnLineChanged;
         }
         else
@@ -395,6 +396,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             Model.CleanupChanged -= OnCleanupChanged;
             Model.StateChanged -= OnModelStateChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
+            Model.GlossaryReview.Changed -= OnGlossaryChanged;
             Model.LineChanged -= OnLineChanged;
         }
     }
@@ -687,6 +689,9 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         if (ordered.Count == 0) return;
 
         var names = SpeakerLabels.Names(session);
+        var mode = Model.SpeakerDisplayFor(session);
+        var mergeChoices = SessionStore.SpeakerMergeChoices(session, mode);
+        var isLiveSession = Model.Store.LiveId == sessionId;
         var dp = Resources!.DisplayMetrics!.Density;
         var lineCounts = session.Lines
             .Where(l => l.Voice != null && l.Speaker != "me")
@@ -785,6 +790,47 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             textCol.AddView(metaRow);
             row.AddView(textCol);
 
+            var mergeFrom = mergeChoices.Length > 1
+                ? mergeChoices.FirstOrDefault(c => c.Voice == capturedVoice)
+                : null;
+            if (mergeFrom != null)
+            {
+                var capturedMergeFrom = mergeFrom;
+                var mergeBtn = new TextView(this)
+                {
+                    Text = L.T("合并"),
+                    TextSize = 12f,
+                    Gravity = GravityFlags.Center,
+                    Clickable = true,
+                    Focusable = true,
+                    Background = LiveNotesViewBuilder.MakeRounded(AppColors.PrimarySoft(this), 8 * dp),
+                    LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                    {
+                        RightMargin = (int)(4 * dp),
+                    },
+                };
+                mergeBtn.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+                mergeBtn.SetTextColor(new Color(ColorPrimary));
+                mergeBtn.SetPadding((int)(8 * dp), (int)(4 * dp), (int)(8 * dp), (int)(4 * dp));
+                mergeBtn.Click += (_, _) =>
+                {
+                    activeDialog?.Dismiss();
+                    activeDialog = SpeakerMergeDialog.Show(
+                        this,
+                        Model,
+                        sessionId,
+                        capturedMergeFrom,
+                        mergeChoices.Where(c => c.Voice != capturedMergeFrom.Voice).ToList(),
+                        isLiveSession,
+                        () =>
+                        {
+                            RefreshAll(allowSearchJump: false);
+                            ShowSpeakersManagerDialog();
+                        });
+                };
+                row.AddView(mergeBtn);
+            }
+
             var editBtn = new TextView(this)
             {
                 Text = "✎",
@@ -800,11 +846,15 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         }
 
         activeDialog?.Dismiss();
-        activeDialog = new MaterialAlertDialogBuilder(this)
+        var dlgBuilder = new MaterialAlertDialogBuilder(this)
             .SetTitle(L.F("发言人 · {0} 人", ordered.Count))!
             .SetView(scroll)!
-            .SetNegativeButton(L.T("关闭"), (_, _) => { })!
-            .Show();
+            .SetNegativeButton(L.T("关闭"), (_, _) => { })!;
+        if (Model.Store.CanUndoVoiceMerge(sessionId))
+        {
+            dlgBuilder.SetNeutralButton(L.T("撤销合并发言人"), (_, _) => UndoVoiceMergeAndToast());
+        }
+        activeDialog = dlgBuilder.Show();
     }
 
     private static string SpeakerDisplayShortLabel(SpeakerDisplayMode mode) => mode switch
@@ -922,7 +972,8 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         var names = SpeakerLabels.Names(session);
         var displayMode = Model.SpeakerDisplayFor(session);
-        var builtIn = Model.TemplateFor(session).BuiltIn;
+        var tpl = Model.TemplateFor(session);
+        var builtIn = tpl.BuiltIn;
         var isBusy = IsNotesBusyForSession();
         var serializedNotes = session.Notes is { IsEmpty: false } ? JsonSerializer.Serialize(session.Notes, Json.Options) : "";
         var snapshotsKey = session.Snapshots is { Count: > 0 }
@@ -931,6 +982,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var key = string.Join("|",
             session.Id,
             Model.Store.GroupOf(session.Id) ?? "",
+            tpl.Id,
             L.Language,
             Model.Ai.HasKey,
             Model.Ai.Usable,
@@ -953,6 +1005,19 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 ? L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。")
                 : L.T("这场会议还没有纪要，点击「生成纪要」即可生成。");
 
+        Dictionary<string, TermReviewItem?>? review = null;
+        if (session.Notes is { IsEmpty: false } writtenNotes)
+        {
+            var context = Model.GlossaryFor(session.Id);
+            var view = Model.Glossary.ScopeView(context.Template, context.Project);
+            review = new Dictionary<string, TermReviewItem?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var noteTerm in GlossaryReview.ReviewTerms(writtenNotes))
+            {
+                review.TryAdd(noteTerm.Name, Model.GlossaryReview.Resolve(session.Id, noteTerm, context, Model.Glossary, view));
+            }
+        }
+        TermReviewItem? ResolveTerm(NoteTerm t) => review != null && review.TryGetValue(t.Name, out var found) ? found : null;
+
         notesSearch = LiveNotesViewBuilder.PopulateCards(
             this,
             notesContainer,
@@ -961,9 +1026,11 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             names,
             builtIn,
             emptyMsg,
-            CreateTermLearnButton,
+            term => CreateTermReviewButton(session.Id, term, ResolveTerm(term)),
             searchQuery,
-            displayMode);
+            displayMode,
+            termAction: () => CreateReviewTermsButton(session.Id),
+            foldTerm: term => ResolveTerm(term)?.Status == TermReviewStatus.Known);
 
         // Prepend personal scratchpad and meeting snapshots cards at the top of Notes pane.
         notesContainer.AddView(CreateUserNotesCard(session.UserNotes), 0);
@@ -1618,18 +1685,72 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             .Show();
     }
 
-    private View? CreateTermLearnButton(NoteTerm term)
+    private View CreateReviewTermsButton(string id)
     {
-        if (string.IsNullOrWhiteSpace(term.Name)) return null;
-        if (!Model.Store.TryGroupOf(sessionId, out var project)) return null;
+        var label = L.T("整理术语…");
+        if (Model.Store.Get(id) is { } session)
+        {
+            var pending = Model.GlossaryReview.Collect(
+                [session],
+                s => Model.GlossaryFor(s.Id),
+                Model.Glossary,
+                new HashSet<string>()).Count;
+            if (pending > 0) label = L.F("整理术语（{0}）…", pending);
+        }
 
+        return BuildTermActionButton(label, highlight: true, () =>
+        {
+            if (Model.Store.Get(id) is not { } current) return;
+            var items = Model.GlossaryReview.Collect(
+                [current],
+                s => Model.GlossaryFor(s.Id),
+                Model.Glossary,
+                new HashSet<string>(),
+                includeKnown: true);
+            OpenTermReview(id, items);
+        });
+    }
+
+    private View? CreateTermReviewButton(string id, NoteTerm term, TermReviewItem? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(term.Name)) return null;
+        var label = item.Status switch
+        {
+            TermReviewStatus.Known => L.F("{0} · 编辑词条…", GlossaryScopeUi.ScopeName(Model.Store, item.Project)),
+            TermReviewStatus.NewMisheard => L.F("{0} · 补充误听…", GlossaryScopeUi.ScopeName(Model.Store, item.Project)),
+            TermReviewStatus.Similar or TermReviewStatus.Conflict => L.T("查看词库对照…"),
+            _ => L.T("编辑后加入…"),
+        };
+
+        return BuildTermActionButton(label, highlight: item.Status != TermReviewStatus.Known, () =>
+        {
+            var context = Model.GlossaryFor(id);
+            var current = GlossaryReview.ReviewTerms(Model.Store.Get(id)?.Notes)
+                .FirstOrDefault(t => Glossary.SameText(t.Name, term.Name.Trim()));
+            if (current == null)
+            {
+                RefreshAll(allowSearchJump: false);
+                return;
+            }
+            if (Model.GlossaryReview.Resolve(id, current, context, Model.Glossary) is not { } fresh) return;
+            if (fresh is { Status: TermReviewStatus.Known, Target: { } known })
+            {
+                StartActivity(GlossaryActivity.CreateIntent(this, known.Project, known.TermId));
+            }
+            else
+            {
+                OpenTermReview(id, [fresh]);
+            }
+        });
+    }
+
+    private MaterialButton BuildTermActionButton(string label, bool highlight, Action onClick)
+    {
         var dp = Resources!.DisplayMetrics!.Density;
-        var knows = Model.Glossary.KnowsIn(project, term.Name, term.Heard);
         var btn = new MaterialButton(this)
         {
-            Text = knows ? L.T("✓ 已在词库") : L.T("＋ 加入词库"),
+            Text = label,
             TextSize = 12f,
-            Enabled = !knows,
             InsetTop = 0,
             InsetBottom = 0,
             StrokeWidth = (int)Math.Max(1, dp),
@@ -1643,38 +1764,31 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         btn.SetPadding((int)(12 * dp), (int)(4 * dp), (int)(12 * dp), (int)(4 * dp));
         btn.CornerRadius = (int)(8 * dp);
 
-        if (knows)
+        if (highlight)
+        {
+            btn.SetTextColor(new Color(ColorPrimary));
+            btn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.PrimaryBorder(this)));
+            btn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.Surface(this)));
+        }
+        else
         {
             btn.SetTextColor(new Color(ColorOnAir));
             btn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.IsNight(this) ? Color.Rgb(0x25, 0x66, 0x51) : Color.Rgb(0xC6, 0xEB, 0xDC)));
             btn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.OnAirSoft(this)));
         }
-        else
-        {
-            btn.SetTextColor(new Color(ColorPrimary));
-            btn.StrokeColor = ColorStateList.ValueOf(new Color(AppColors.PrimaryBorder(this)));
-            btn.BackgroundTintList = ColorStateList.ValueOf(new Color(AppColors.Surface(this)));
-            btn.Click += (_, _) =>
-            {
-                if (LearnForMeeting(term.Name, term.Heard, term.Note))
-                    ShowToast(L.F("「{0}」已加入词库", term.Name));
-            };
-        }
-
+        btn.Click += (_, _) => onClick();
         return btn;
     }
 
-    private bool LearnForMeeting(string text, IEnumerable<string> misheard, string note = "")
+    private void OpenTermReview(string id, IReadOnlyList<TermReviewItem> terms, Action<int, string?>? onDone = null)
     {
-        if (!Model.Store.TryGroupOf(sessionId, out var project))
+        activeDialog?.Dismiss();
+        activeDialog = GlossaryCandidatesDialog.Show(this, Model, terms, id, (saved, lastText) =>
         {
-            ShowToast(L.T("会议已不存在。"));
-            return false;
-        }
-        var result = Model.Glossary.LearnIn(project, text, misheard, note);
-        if (result == GlossaryWriteResult.Saved) return true;
-        ShowToast(GlossaryScopeUi.Error(result));
-        return false;
+            glossaryRevision++;
+            onDone?.Invoke(saved, lastText);
+            RefreshAll(allowSearchJump: false);
+        });
     }
 
     private void RenderLines(Session session)
@@ -1972,19 +2086,33 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var voices = SpeakerLabels.VoiceNumbers(session);
         var names = SpeakerLabels.Names(session);
         var mode = Model.SpeakerDisplayFor(session);
+        var mergeChoices = SessionStore.SpeakerMergeChoices(session, mode);
+        var mergeFrom = !item.IsMe && mergeChoices.Length > 1
+            ? mergeChoices.FirstOrDefault(c => c.Voice == item.Voice)
+            : null;
+        var canUndoMerge = Model.Store.CanUndoVoiceMerge(sessionId);
 
-        var options = new List<(string Label, string Speaker, int? Voice, bool IsNew)>();
+        var options = new List<(string Label, string Speaker, int? Voice, int Action)>();
+        const int ActAssign = 0;
+        const int ActNew = 1;
+        const int ActMerge = 2;
+        const int ActUndoMerge = 3;
+
         var checkedIdx = -1;
         foreach (var (voiceId, number) in voices.OrderBy(kv => kv.Value))
         {
             var label = SpeakerLabels.Format(number, names.GetValueOrDefault(number), mode, num => L.F("发言人 {0}", num));
             if (!item.IsMe && item.Voice == voiceId) checkedIdx = options.Count;
-            options.Add((label, "them", voiceId, false));
+            options.Add((label, "them", voiceId, ActAssign));
         }
 
         if (item.IsMe) checkedIdx = options.Count;
-        options.Add((L.T("我"), "me", null, false));
-        options.Add((L.T("＋ 设为新发言人…"), "them", null, true));
+        options.Add((L.T("我"), "me", null, ActAssign));
+        options.Add((L.T("＋ 设为新发言人…"), "them", null, ActNew));
+        if (mergeFrom != null)
+            options.Add((L.T("并入其他发言人…"), "them", null, ActMerge));
+        if (canUndoMerge)
+            options.Add((L.T("撤销合并发言人"), "them", null, ActUndoMerge));
 
         var labels = options.Select(o => o.Label).ToArray();
         activeDialog?.Dismiss();
@@ -1995,9 +2123,26 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 (s as AndroidX.AppCompat.App.AlertDialog)?.Dismiss();
                 if (e.Which < 0 || e.Which >= options.Count) return;
                 var picked = options[e.Which];
-                if (picked.IsNew)
+                if (picked.Action == ActNew)
                 {
                     ShowNewSpeakerForLineDialog(item.Id);
+                    return;
+                }
+                if (picked.Action == ActMerge && mergeFrom != null)
+                {
+                    activeDialog = SpeakerMergeDialog.Show(
+                        this,
+                        Model,
+                        sessionId,
+                        mergeFrom,
+                        mergeChoices.Where(c => c.Voice != mergeFrom.Voice).ToList(),
+                        Model.Store.LiveId == sessionId,
+                        () => RefreshAll(allowSearchJump: false));
+                    return;
+                }
+                if (picked.Action == ActUndoMerge)
+                {
+                    UndoVoiceMergeAndToast();
                     return;
                 }
                 if (Model.ReassignLineSpeaker(sessionId, item.Id, picked.Speaker, picked.Voice))
@@ -2014,6 +2159,19 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         }
 
         activeDialog = builder.Show();
+    }
+
+    private void UndoVoiceMergeAndToast()
+    {
+        if (Model.UndoVoiceMerge(sessionId))
+        {
+            ShowToast(L.T("已撤销合并发言人"));
+            RefreshAll(allowSearchJump: false);
+        }
+        else
+        {
+            ShowToast(L.T("合并之后有其他改动，无法撤销。"));
+        }
     }
 
     private void ShowNewSpeakerForLineDialog(string lineId)
@@ -2801,18 +2959,40 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 var right = rightInput.Text?.Trim() ?? "";
                 if (right.Length == 0) return;
 
-                if (heard.Length == 0 || heard == right)
+                if (!Model.Store.TryGroupOf(sessionId, out var project) || Model.Store.Get(sessionId) is not { } current)
                 {
-                    if (LearnForMeeting(right, []))
-                        ShowToast(L.F("「{0}」已加入词库", right));
+                    ShowToast(L.T("会议已不存在。"));
                     return;
                 }
-
-                if (!LearnForMeeting(right, [heard])) return;
-                var changed = replaceCheck.Checked ? Model.CorrectMeeting(sessionId, heard, right) : 0;
-                ShowToast(changed > 0
-                    ? L.F("已加入词库，这场会议改正了 {0} 处", changed)
-                    : L.F("「{0}」已加入词库", right));
+                var replaceEverywhere = replaceCheck.Checked && heard.Length > 0 && heard != right;
+                var context = new GlossaryContext(Model.TemplateFor(current).Id, project);
+                var noteTerm = new NoteTerm { Name = right, Heard = heard.Length == 0 || right == heard ? [] : [heard] };
+                var resolved = Model.GlossaryReview.Resolve(
+                    sessionId,
+                    noteTerm,
+                    context,
+                    Model.Glossary,
+                    respectIgnored: false,
+                    useAssociation: false);
+                if (resolved == null) return;
+                if (resolved is { Status: TermReviewStatus.Known, TargetTerm: { } known })
+                {
+                    if (replaceEverywhere)
+                    {
+                        var changed = Model.CorrectMeeting(sessionId, heard, known.Text);
+                        if (changed > 0) ShowToast(L.F("已加入词库，这场会议改正了 {0} 处", changed));
+                        RefreshAll(allowSearchJump: false);
+                    }
+                    return;
+                }
+                OpenTermReview(sessionId, [resolved with { Manual = true }], (saved, lastText) =>
+                {
+                    if (saved > 0 && replaceEverywhere && !string.IsNullOrEmpty(lastText))
+                    {
+                        var changed = Model.CorrectMeeting(sessionId, heard, lastText);
+                        if (changed > 0) ShowToast(L.F("已加入词库，这场会议改正了 {0} 处", changed));
+                    }
+                });
             })!
             .SetNegativeButton(L.T("取消"), (_, _) => { })!
             .Show()!;

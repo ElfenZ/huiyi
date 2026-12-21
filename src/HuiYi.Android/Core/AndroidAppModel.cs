@@ -29,6 +29,7 @@ public sealed class AndroidAppModel
     /// 整理稿 (issue #61): the transcript cleaned up by the AI, one meeting at a time.
     public CleanupEngine Cleanup { get; }
     public Glossary Glossary { get; }
+    public GlossaryReview GlossaryReview { get; } = new();
     public VoiceLibrary Voices { get; }
     public List<NoteTemplate> MyTemplates { get; }
     public SyncEngine Sync { get; }
@@ -87,6 +88,7 @@ public sealed class AndroidAppModel
     private int shutDown;
     private readonly object captureStartGate = new();
     private ListenEngine? listenEngine;
+    private SonioxRecognizer? sonioxRecognizer;
     private Voiceprints? voiceprints;
     private bool printsFailed;
 
@@ -222,9 +224,11 @@ public sealed class AndroidAppModel
     }
 
     public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Settings.UseRemoteAsr
-        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
-        : Models.IsReady(ActiveAsrModel);
+    public bool ModelsReady => Settings.UseSonioxAsr
+        ? (Models.IsReady(ActiveAsrModel) && AIKey.Read(SonioxRecognizer.KeyId) != null)
+        : Settings.UseRemoteAsr
+            ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
+            : Models.IsReady(ActiveAsrModel);
 
     /// Ensures the speech recognizer and meeting controller are loaded; returns false when models are missing or fail to load.
     public async Task<bool> EnsureEnginesAsync()
@@ -268,6 +272,7 @@ public sealed class AndroidAppModel
     private bool LoadCore()
     {
         ISpeechRecognizer? rec = null;
+        SonioxRecognizer? soniox = null;
         ListenEngine? listen = null;
         try
         {
@@ -278,7 +283,23 @@ public sealed class AndroidAppModel
             var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
             TimeSpan partialInterval;
             float maxSpeech;
-            if (useRemote)
+            if (Settings.UseSonioxAsr)
+            {
+                var key = AIKey.Read(SonioxRecognizer.KeyId)
+                    ?? throw new InvalidOperationException(L.T("请先填写 Soniox 的 API Key"));
+                rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
+                {
+                    Fix = FixLiveText
+                };
+                soniox = new SonioxRecognizer(key, Settings.SonioxAsrModel, Settings.SonioxAsrLanguage,
+                    fallback: rec, failed: _ => Say(L.T("Soniox 请求失败，已改用本地识别。")))
+                {
+                    Fix = FixLiveText
+                };
+                partialInterval = TimeSpan.Zero;
+                maxSpeech = 12f;
+            }
+            else if (useRemote)
             {
                 rec = new RemoteAsrRecognizer(
                     Settings.RemoteAsr,
@@ -309,7 +330,8 @@ public sealed class AndroidAppModel
                 };
                 maxSpeech = AsrModels.IsWhisper(asrModel) ? 10f : 12f;
             }
-            listen = new ListenEngine(rec, Models, partialInterval, maxSpeech: maxSpeech);
+            listen = new ListenEngine(soniox ?? rec, Models, partialInterval, maxSpeech: maxSpeech,
+                echoRecognizer: soniox == null ? null : rec);
             // Voiceprints load lazily on first use; without the model, lines stay unlabelled.
             Voiceprints? Prints()
             {
@@ -367,7 +389,7 @@ public sealed class AndroidAppModel
                 return AudioArchive.MixWavsToMonoPcm16(inputs, outWav) ? outWav : null;
             });
             meeting.CheckLine = CheckLine;
-            meeting.RefineLine = RefineLineAsync;
+            if (soniox == null) meeting.RefineLine = RefineLineAsync;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
                 L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",
                     relabelled + split,
@@ -385,19 +407,22 @@ public sealed class AndroidAppModel
             lock (engineGate)
             {
                 Recognizer = rec;
+                sonioxRecognizer = soniox;
                 listenEngine = listen;
                 Meeting = meeting;
                 Speak = speak;
             }
-            Log.Debug(useRemote
-                ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
-                : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
+            Log.Debug(soniox != null
+                ? $"app: soniox recognizer ready in {watch.ElapsedMilliseconds} ms"
+                : useRemote
+                    ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
+                    : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms (threads={threads})");
             return true;
         }
         catch
         {
             try { listen?.Dispose(); } catch { }
-            try { rec?.Dispose(); } catch { }
+            try { (soniox ?? rec)?.Dispose(); } catch { }
             throw;
         }
         finally
@@ -416,6 +441,7 @@ public sealed class AndroidAppModel
             else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
         }
         Settings.UseRemoteAsr = useRemote;
+        Settings.UseSonioxAsr = false;
         Settings.RemoteAsr = config.Clone();
         Settings.Save();
 
@@ -450,11 +476,58 @@ public sealed class AndroidAppModel
         return true;
     }
 
+    /// Configures Soniox realtime ASR (requiring an installed local fallback model and encrypted key).
+    public async Task<bool> ApplySonioxAsrSettingsAsync(bool useSoniox, string model, string language,
+        bool continuousStream, string? apiKey = null)
+    {
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
+        if (useSoniox)
+        {
+            if (!Models.IsReady(ActiveAsrModel))
+            {
+                Say(L.T("启用 Soniox 前，请先下载本地识别模型。"));
+                return false;
+            }
+            if (!string.IsNullOrWhiteSpace(apiKey) && !AIKey.Save(SonioxRecognizer.KeyId, apiKey.Trim()))
+            {
+                Say(L.T("保存 API Key 失败，请重试"));
+                return false;
+            }
+            if (AIKey.Read(SonioxRecognizer.KeyId) == null) return false;
+        }
+
+        Task<bool>? pending;
+        lock (engineGate) pending = loading;
+        if (pending != null)
+        {
+            try { await pending; } catch { }
+        }
+        if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
+
+        Settings.UseSonioxAsr = useSoniox;
+        if (useSoniox) Settings.UseRemoteAsr = false;
+        Settings.SonioxAsrModel = string.IsNullOrWhiteSpace(model) ? SonioxRecognizer.DefaultModel : model.Trim();
+        Settings.SonioxAsrLanguage = string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim();
+        Settings.SonioxContinuousStream = continuousStream;
+        Settings.Save();
+
+        if (!DisposeCachedEngines()) return false;
+        Ui(() => StateChanged?.Invoke());
+        if (ModelsReady)
+        {
+            var ok = await EnsureEnginesAsync();
+            Ui(() => StateChanged?.Invoke());
+            return ok;
+        }
+        return true;
+    }
+
     /// Switches the active ASR model (and/or Whisper language hint) when idle, unloading old engines.
     public async Task<bool> SwitchAsrModelAsync(AsrModel nextModel, string? language = null)
     {
         if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true) return false;
         Settings.UseRemoteAsr = false;
+        Settings.UseSonioxAsr = false;
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
@@ -483,10 +556,11 @@ public sealed class AndroidAppModel
         lock (engineGate)
         {
             if (IsListening || Meeting?.IsStopping == true || Meeting?.IsRedoing == true || startingCount > 0) return false;
-            rec = Recognizer;
+            rec = sonioxRecognizer ?? Recognizer;
             prints = voiceprints;
             listen = listenEngine;
             Recognizer = null;
+            sonioxRecognizer = null;
             voiceprints = null;
             printsFailed = false;
             listenEngine = null;
@@ -1006,6 +1080,36 @@ public sealed class AndroidAppModel
         });
     }
 
+    /// Merges one speaker's transcript lines into another speaker (live or archived).
+    public bool MergeVoice(string sessionId, int from, int into, bool live)
+    {
+        MeetingController? meeting;
+        lock (engineGate) meeting = Meeting;
+        var merged = live ? meeting?.MergeLiveVoices(sessionId, from, into) == true
+            : Store.MergeArchivedVoices(sessionId, from, into);
+        if (merged)
+        {
+            Ui(() =>
+            {
+                LineChanged?.Invoke("");
+                NotesChanged?.Invoke();
+            });
+        }
+        return merged;
+    }
+
+    /// Undoes the most recent archived speaker merge in this session when still eligible.
+    public bool UndoVoiceMerge(string sessionId)
+    {
+        if (!Store.UndoVoiceMerge(sessionId)) return false;
+        Ui(() =>
+        {
+            LineChanged?.Invoke("");
+            NotesChanged?.Invoke();
+        });
+        return true;
+    }
+
     /// Reassigns a single transcript line to another speaker ("me", an existing voice, or a new named speaker).
     public bool ReassignLineSpeaker(string sessionId, string lineId, string speaker, int? voice, string? newSpeakerName = null)
     {
@@ -1045,9 +1149,12 @@ public sealed class AndroidAppModel
         return removed;
     }
 
-    public void SaveTemplates()
+    public bool TrySaveTemplates(IEnumerable<NoteTemplate> next)
     {
-        NoteTemplates.SaveMine(MyTemplates);
+        var templates = next.ToList();
+        if (!NoteTemplates.TrySaveMine(templates)) return false;
+        MyTemplates.Clear();
+        MyTemplates.AddRange(templates);
         if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
         {
             Settings.DefaultTemplateId = NoteTemplates.DefaultId;
@@ -1055,7 +1162,10 @@ public sealed class AndroidAppModel
         }
         Ui(() => StateChanged?.Invoke());
         Sync.RequestAutoSync(5000);
+        return true;
     }
+
+    public void SaveTemplates() => TrySaveTemplates(MyTemplates);
 
     private void ApplySyncedTemplates(List<NoteTemplate> synced)
     {
@@ -1142,14 +1252,15 @@ public sealed class AndroidAppModel
                 || Notes.IsBusy || isLoading || startingCount > 0
                 || Speak is { Status: not SpeakEngine.State.Idle })
                 return;
-            if (Recognizer == null && voiceprints == null && listenEngine == null && Meeting == null && loading == null)
+            if (Recognizer == null && sonioxRecognizer == null && voiceprints == null && listenEngine == null && Meeting == null && loading == null)
                 return;
 
-            rec = Recognizer;
+            rec = sonioxRecognizer ?? Recognizer;
             prints = voiceprints;
             listen = listenEngine;
 
             Recognizer = null;
+            sonioxRecognizer = null;
             voiceprints = null;
             printsFailed = false;
             listenEngine = null;

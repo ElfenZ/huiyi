@@ -191,7 +191,9 @@ internal static class LiveNotesViewBuilder
         string emptyMessage,
         Func<NoteTerm, View?>? termExtra = null,
         string? highlightQuery = null,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name,
+        Func<View>? termAction = null,
+        Func<NoteTerm, bool>? foldTerm = null)
     {
         return PopulateCore(
             ctx,
@@ -204,7 +206,9 @@ internal static class LiveNotesViewBuilder
             cards: true,
             emptyMessage,
             termExtra,
-            highlightQuery);
+            highlightQuery,
+            termAction,
+            foldTerm);
     }
 
     private static NotesSearchSession PopulateCore(
@@ -218,7 +222,9 @@ internal static class LiveNotesViewBuilder
         bool cards,
         string emptyMessage,
         Func<NoteTerm, View?>? termExtra,
-        string? highlightQuery)
+        string? highlightQuery,
+        Func<View>? termAction = null,
+        Func<NoteTerm, bool>? foldTerm = null)
     {
         container.RemoveAllViews();
         var search = new NotesSearchSession();
@@ -282,9 +288,74 @@ internal static class LiveNotesViewBuilder
         {
             AddSection(ctx, container, L.T("人名与术语"), notes.Terms.Count, p, dp, search, highlightQuery, body =>
             {
+                if (termAction != null)
+                {
+                    var actionView = termAction();
+                    if (actionView.LayoutParameters is ViewGroup.MarginLayoutParams lp) lp.BottomMargin = (int)(8 * dp);
+                    else actionView.LayoutParameters = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                    {
+                        BottomMargin = (int)(8 * dp),
+                    };
+                    body.AddView(actionView);
+                }
+
+                var activeTerms = new List<NoteTerm>();
+                var knownTerms = new List<NoteTerm>();
                 foreach (var term in NoteTerm.Ordered(notes.Terms))
                 {
+                    if (foldTerm?.Invoke(term) == true) knownTerms.Add(term);
+                    else activeTerms.Add(term);
+                }
+
+                foreach (var term in activeTerms)
+                {
                     body.AddView(CreateTermCard(ctx, term, p, dp, termExtra?.Invoke(term), search, highlightQuery));
+                }
+
+                if (knownTerms.Count > 0)
+                {
+                    var knownBox = new LinearLayout(ctx)
+                    {
+                        Orientation = Orientation.Vertical,
+                        Visibility = ViewStates.Gone,
+                        LayoutParameters = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                        {
+                            TopMargin = (int)(6 * dp),
+                        },
+                    };
+                    foreach (var term in knownTerms)
+                    {
+                        knownBox.AddView(CreateTermCard(ctx, term, p, dp, termExtra?.Invoke(term), search, highlightQuery));
+                    }
+
+                    var expanded = !string.IsNullOrEmpty(highlightQuery);
+                    if (expanded) knownBox.Visibility = ViewStates.Visible;
+                    var headerText = new TextView(ctx)
+                    {
+                        Text = (expanded ? "▾ " : "▸ ") + L.F("已收录（{0}）", knownTerms.Count),
+                        TextSize = 12.5f,
+                        Clickable = true,
+                        Focusable = true,
+                        LayoutParameters = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                        {
+                            TopMargin = (int)(4 * dp),
+                        },
+                    };
+                    headerText.SetTextColor(new Color(p.Muted));
+                    headerText.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+                    headerText.SetPadding((int)(4 * dp), (int)(6 * dp), (int)(4 * dp), (int)(6 * dp));
+                    headerText.Click += (_, _) =>
+                    {
+                        expanded = !expanded;
+                        knownBox.Visibility = expanded ? ViewStates.Visible : ViewStates.Gone;
+                        headerText.Text = (expanded ? "▾ " : "▸ ") + L.F("已收录（{0}）", knownTerms.Count);
+                    };
+
+                    body.AddView(headerText);
+                    body.AddView(knownBox);
                 }
             });
         }
