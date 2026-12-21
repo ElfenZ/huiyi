@@ -95,7 +95,12 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Refresh();
+    private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.BeginInvoke(() => { if (!Dispatcher.HasShutdownStarted) Refresh(); });
+    }
 
     public void Refresh()
     {
