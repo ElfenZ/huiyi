@@ -96,7 +96,18 @@ public static class CliFormat
                 if (markdown && sections.Count > 0) sb.Append("\n### ").Append(head).Append('\n');
                 else sb.Append("- ").Append(markdown ? $"**{head}**" : head).Append('\n');
                 if (!string.IsNullOrEmpty(t.Summary)) sb.Append("  ").Append(t.Summary).Append('\n');
-                foreach (var p in t.Points) sb.Append("  - ").Append(p).Append('\n');
+                for (var i = 0; i < t.Points.Count; i++)
+                {
+                    sb.Append("  - ").Append(t.Points[i]);
+                    if (t.PointTime(i) is { } time) sb.Append('（').Append(At(time)).Append('）');
+                    sb.Append('\n');
+                }
+                if (t.Fishbone is { } fishbone)
+                {
+                    sb.Append("  - 原因分析：").Append(fishbone.Question).Append('\n');
+                    foreach (var branch in fishbone.Branches)
+                        sb.Append("    - ").Append(branch.Label).Append('：').Append(branch.Detail).Append('\n');
+                }
                 foreach (var part in sections.Where(p => p.Items.Count > 0))
                 {
                     sb.Append(markdown ? $"\n#### {part.Title}" : $"  【{part.Title}】").Append('\n');

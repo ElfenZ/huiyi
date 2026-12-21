@@ -887,8 +887,8 @@
   <data name="按工作线对照计划看进度；尽早暴露风险和阻塞；每条待办都要有负责人和截止日期。" xml:space="preserve">
     <value>按工作线对照计划看进度；尽早暴露风险和阻塞；每条待办都要有负责人和截止日期。</value>
   </data>
-  <data name="按时间列出议题和要点，每条标出在会上的真实时间" xml:space="preserve">
-    <value>按时间列出议题和要点，每条标出在会上的真实时间</value>
+  <data name="每个议题有一句概述和最多 4 条带时间的要点" xml:space="preserve">
+    <value>每个议题有一句概述和最多 4 条带时间的要点</value>
   </data>
   <data name="按键说话" xml:space="preserve">
     <value>按键说话</value>
@@ -5708,9 +5708,7 @@
   <data name="纪要结构" xml:space="preserve"><value>纪要结构</value></data>
   <data name="概括整场会议" xml:space="preserve"><value>概括整场会议</value></data>
   <data name="每个议题下" xml:space="preserve"><value>每个议题下</value></data>
-  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>时间线开启后，讨论原因的议题会列出问题和原因。</value></data>
   <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。</value></data>
-  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>未添加议题栏目时，每个议题仍会显示概要和要点。</value></data>
   <data name="整场会议末尾" xml:space="preserve"><value>整场会议末尾</value></data>
   <data name="未添加整场栏目。" xml:space="preserve"><value>未添加整场栏目。</value></data>
   <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ 添加议题栏目</value></data>

@@ -109,10 +109,6 @@ public sealed class TemplatesActivity : AppCompatActivity
     private TextView? topicsTitle;
     private TextView? topicsSub;
     private MaterialSwitch? topicsSwitch;
-    private View? fishboneRow;
-    private TextView? fishboneTitle;
-    private TextView? fishboneSub;
-    private MaterialSwitch? fishboneSwitch;
     private TextView? termsTitle;
     private TextView? termsSub;
     private MaterialSwitch? termsSwitch;
@@ -231,10 +227,6 @@ public sealed class TemplatesActivity : AppCompatActivity
         topicsTitle = FindViewById<TextView>(Resource.Id.templatesTopicsTitle);
         topicsSub = FindViewById<TextView>(Resource.Id.templatesTopicsSub);
         topicsSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesTopicsSwitch);
-        fishboneRow = FindViewById<View>(Resource.Id.templatesFishboneRow);
-        fishboneTitle = FindViewById<TextView>(Resource.Id.templatesFishboneTitle);
-        fishboneSub = FindViewById<TextView>(Resource.Id.templatesFishboneSub);
-        fishboneSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesFishboneSwitch);
         termsTitle = FindViewById<TextView>(Resource.Id.templatesTermsTitle);
         termsSub = FindViewById<TextView>(Resource.Id.templatesTermsSub);
         termsSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesTermsSwitch);
@@ -348,16 +340,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             {
                 if (suppressEditorEvents || editingTemplate == null) return;
                 editingTemplate.SetTimeline(args.IsChecked);
-                SyncFishboneAvailability();
                 RenderEditorSections();
-            };
-        }
-        if (fishboneSwitch != null)
-        {
-            fishboneSwitch.CheckedChange += (_, args) =>
-            {
-                if (suppressEditorEvents || editingTemplate == null) return;
-                editingTemplate.Fishbone = args.IsChecked;
             };
         }
         if (termsSwitch != null)
@@ -448,9 +431,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         if (summaryTitle != null) summaryTitle.Text = L.T("概要");
         if (summarySub != null) summarySub.Text = L.T("概括整场会议");
         if (topicsTitle != null) topicsTitle.Text = L.T("议题时间线");
-        if (topicsSub != null) topicsSub.Text = L.T("按时间列出议题和要点，每条标出在会上的真实时间");
-        if (fishboneTitle != null) fishboneTitle.Text = L.T("原因分析");
-        if (fishboneSub != null) fishboneSub.Text = L.T("时间线开启后，讨论原因的议题会列出问题和原因。");
+        if (topicsSub != null) topicsSub.Text = L.T("每个议题有一句概述和最多 4 条带时间的要点");
         if (termsTitle != null) termsTitle.Text = L.T("人名与术语");
         if (termsSub != null) termsSub.Text = L.T("纠正识别错的人名，解释陌生术语");
 
@@ -692,7 +673,6 @@ public sealed class TemplatesActivity : AppCompatActivity
             MakeBadge(L.F("{0} 个部分", template.Sections.Count), ColorMuted, ColorGround, dp),
         };
         if (template.Topics) chips.Add(MakeBadge(L.T("议题时间线"), ColorPrimary, ColorPrimarySoft, dp));
-        if (template.Fishbone) chips.Add(MakeBadge(L.T("原因分析"), ColorPrimary, ColorPrimarySoft, dp));
         if (template.Terms) chips.Add(MakeBadge(L.T("人名与术语"), ColorPrimary, ColorPrimarySoft, dp));
 
         var flow = LiveNotesViewBuilder.CreateFlowRows(this, chips, availWidthPx, (int)(6 * dp), (int)(6 * dp));
@@ -807,7 +787,6 @@ public sealed class TemplatesActivity : AppCompatActivity
         root.AddView(MakeDialogSectionLabel(L.T("纪要结构"), dp, topDp: 14));
         root.AddView(MakeTogglePreviewRow(L.T("概要"), template.Summary, dp));
         root.AddView(MakeTogglePreviewRow(L.T("议题时间线"), template.Topics, dp));
-        root.AddView(MakeTogglePreviewRow(L.T("原因分析"), template.Fishbone, dp));
         root.AddView(MakeTogglePreviewRow(L.T("人名与术语"), template.Terms, dp));
 
         root.AddView(MakeDialogSectionLabel(L.F("纪要包含 · {0} 个部分", template.Sections.Count), dp, topDp: 16));
@@ -932,7 +911,6 @@ public sealed class TemplatesActivity : AppCompatActivity
             Configurable = true,
             Summary = true,
             Topics = true,
-            Fishbone = false,
             Terms = true,
             BuiltIn = false,
             Sections =
@@ -988,9 +966,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             if (focusInput != null) focusInput.Text = editingTemplate.Focus;
             if (summarySwitch != null) summarySwitch.Checked = editingTemplate.Summary;
             if (topicsSwitch != null) topicsSwitch.Checked = editingTemplate.Topics;
-            if (fishboneSwitch != null) fishboneSwitch.Checked = editingTemplate.Fishbone;
             if (termsSwitch != null) termsSwitch.Checked = editingTemplate.Terms;
-            SyncFishboneAvailability();
         }
         finally
         {
@@ -1027,20 +1003,11 @@ public sealed class TemplatesActivity : AppCompatActivity
         }
     }
 
-    private void SyncFishboneAvailability()
-    {
-        if (editingTemplate == null) return;
-        var enabled = editingTemplate.Topics;
-        if (fishboneSwitch != null) fishboneSwitch.Enabled = enabled;
-        if (fishboneRow != null) fishboneRow.Alpha = enabled ? 1f : 0.55f;
-    }
-
     private void RenderEditorSections()
     {
         if (sectionsContainer == null || topicSectionsContainer == null || editingTemplate == null) return;
         topicSectionsContainer.RemoveAllViews();
         sectionsContainer.RemoveAllViews();
-        SyncFishboneAvailability();
 
         var dp = Resources!.DisplayMetrics!.Density;
         var availWidthPx = Math.Max((int)(200 * dp), Resources.DisplayMetrics.WidthPixels - (int)(88 * dp));
@@ -1056,9 +1023,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         {
             var helpKey = !editingTemplate.Topics
                 ? "时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。"
-                : topicGroup.Count == 0
-                    ? "未添加议题栏目时，每个议题仍会显示概要和要点。"
-                    : null;
+                : null;
             topicSectionsHelp.Visibility = helpKey != null ? ViewStates.Visible : ViewStates.Gone;
             if (helpKey != null) topicSectionsHelp.Text = L.T(helpKey);
         }

@@ -845,8 +845,8 @@ Recognized as </value>
   <data name="按工作线对照计划看进度；尽早暴露风险和阻塞；每条待办都要有负责人和截止日期。" xml:space="preserve">
     <value>Compare progress against plans by workstream. Flag risks and blockers early. Include an owner and due date for each action item.</value>
   </data>
-  <data name="按时间列出议题和要点，每条标出在会上的真实时间" xml:space="preserve">
-    <value>List topics and key points chronologically, with the actual time each occurred in the meeting</value>
+  <data name="每个议题有一句概述和最多 4 条带时间的要点" xml:space="preserve">
+    <value>A one-sentence overview and up to 4 timestamped points per topic</value>
   </data>
   <data name="按键说话" xml:space="preserve">
     <value>Push to talk</value>
@@ -5708,9 +5708,7 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="纪要结构" xml:space="preserve"><value>Notes structure</value></data>
   <data name="概括整场会议" xml:space="preserve"><value>Summarize the entire meeting</value></data>
   <data name="每个议题下" xml:space="preserve"><value>Under each topic</value></data>
-  <data name="时间线开启后，讨论原因的议题会列出问题和原因。" xml:space="preserve"><value>When the timeline is on, topics that discuss causes list the problem and its causes.</value></data>
   <data name="时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。" xml:space="preserve"><value>With the timeline off, these sections appear in this order at the end of the notes, before the meeting-wide sections. Turn it back on to put them under each topic again.</value></data>
-  <data name="未添加议题栏目时，每个议题仍会显示概要和要点。" xml:space="preserve"><value>Each topic still has a summary and key points without custom sections.</value></data>
   <data name="整场会议末尾" xml:space="preserve"><value>End of the meeting notes</value></data>
   <data name="未添加整场栏目。" xml:space="preserve"><value>No meeting-wide sections yet.</value></data>
   <data name="＋ 添加议题栏目" xml:space="preserve"><value>＋ Add topic section</value></data>

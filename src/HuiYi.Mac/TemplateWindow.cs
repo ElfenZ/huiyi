@@ -237,10 +237,10 @@ public sealed class TemplateWindow : Window
 
     private void AddTimeline(StackPanel structure, NoteTemplate t, bool mine)
     {
-        var timeline = Toggle("议题时间线", "按时间列出议题和要点，每条标出在会上的真实时间", t.Topics, mine);
+        var timeline = Toggle("议题时间线", "每个议题有一句概述和最多 4 条带时间的要点", t.Topics, mine);
         structure.Children.Add(timeline);
         var hasTopicSections = t.Sections.Any(s => t.PlacementOf(s) == NoteSectionPlacement.Topic);
-        if (!mine && !t.Topics && !t.Fishbone && !hasTopicSections) return;
+        if (!mine && !hasTopicSections) return;
 
         var group = new StackPanel();
         structure.Children.Add(new Border
@@ -248,26 +248,17 @@ public sealed class TemplateWindow : Window
             BorderBrush = Palette.LineStrong, BorderThickness = new Thickness(2, 0, 0, 0),
             Padding = new Thickness(12, 0, 0, 0), Margin = new Thickness(4, 12, 0, 0), Child = group,
         });
-        var fishbone = Toggle("原因分析", "时间线开启后，讨论原因的议题会列出问题和原因。", t.Fishbone, mine);
-        fishbone.IsCheckedChanged += (_, _) => t.Fishbone = fishbone.IsChecked == true;
-        group.Children.Add(fishbone);
-
-        var heading = Body(() => L.T("每个议题下"), size: 13, top: 8);
+        var heading = Body(() => L.T("每个议题下"), size: 13);
         heading.FontWeight = FontWeight.SemiBold;
         group.Children.Add(heading);
-        var help = Body(brush: Palette.Grey2, size: 12, top: 2);
+        var help = Body(() => L.T("时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。"),
+            Palette.Grey2, size: 12, top: 2);
         group.Children.Add(help);
         AddSections(group, t, NoteSectionPlacement.Topic, mine);
 
         void UpdateTimeline()
         {
-            fishbone.IsVisible = t.Fishbone || (mine && t.Topics);
-            fishbone.IsEnabled = mine && t.Topics;
-            heading.IsVisible = mine || t.Topics || hasTopicSections;
-            var helpKey = !t.Topics ? "时间线关闭时，议题栏目按下列顺序汇总在会议末尾，排在整场栏目之前。重新开启后恢复到每个议题下。"
-                : !hasTopicSections ? "未添加议题栏目时，每个议题仍会显示概要和要点。" : null;
-            help.IsVisible = helpKey != null && heading.IsVisible;
-            if (helpKey != null) UiText.Set(help, TextBlock.TextProperty, () => L.T(helpKey));
+            help.IsVisible = !t.Topics;
         }
         timeline.IsCheckedChanged += (_, _) =>
         {

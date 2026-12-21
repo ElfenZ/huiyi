@@ -18,11 +18,7 @@ public static partial class NotesPrompt
         if (template.Summary) shape.Add("\"summary\": \"at most 3 short sentences for the whole meeting\"");
         if (template.Topics)
         {
-            var timeline = topic.Count == 0
-                ? ", \"summary\": \"one sentence\", \"points\": [{\"text\": \"key point\", \"evidence\": [\"L4\"]}]" : "";
-            var fishbone = template.Fishbone
-                ? ", \"fishbone\": null or {\"question\": \"the problem or question\", \"branches\": [{\"label\": \"2-6 words\", \"detail\": \"one short line\", \"evidence\": [\"L5\"]}]}" : "";
-            shape.Add("\"topics\": [{\"title\": \"short topic title\", \"id\": \"L3\", \"evidence\": [\"L3\"]" + timeline + fishbone +
+            shape.Add("\"topics\": [{\"title\": \"short topic title\", \"id\": \"L3\", \"evidence\": [\"L3\"], " + DiscussionShape +
                 (topic.Count == 0 ? "" : $", \"sections\": {{{Columns(topic)}}}") + "}]");
         }
         if (meeting.Count > 0) shape.Add($"\"sections\": {{{Columns(meeting)}}}");
@@ -31,9 +27,8 @@ public static partial class NotesPrompt
         if (!string.IsNullOrWhiteSpace(template.Focus)) p.Append($"- Focus: {template.Focus}\n");
         if (template.Topics)
         {
-            p.Append("- Order topics by their first substantive discussion. Merge later returns to the same issue into its original topic. Use the first substantive L line as its id and keep that id on a return; same titles alone do not imply the same issue.\n");
-            if (topic.Count == 0) p.Append("- Give each topic a one-sentence summary and at most 4 short, distinct key points.\n");
-            if (template.Fishbone) p.Append("- Add a fishbone only to topics that discuss causes or factors (3-5 branches); otherwise null.\n");
+            p.Append("- Order topics by their first substantive discussion. Merge later returns to the same issue into its original topic; same titles alone do not imply the same issue.\n");
+            AppendDiscussionRules(p);
         }
         else p.Append("- Do not output topics.\n");
         if (topic.Count > 0) p.Append("- Fill these columns only in topics[].sections, once per relevant topic:\n");
@@ -55,12 +50,29 @@ public static partial class NotesPrompt
         p.Append($"- Write in {language}; keep term names in the transcript's spelling. Use [] for an empty topic or term list, and {{}} for an empty sections object. No markdown or text outside the JSON.");
     }
 
-    internal static string ConfigurableContext(MeetingNotes notes, NoteTemplate template, IReadOnlyList<TranscriptLine> lines)
+    private static string[] CitationIds(List<int>? ids) => ids?.Select(id => $"L{id}").ToArray() ?? [];
+
+    private static JsonObject TopicContext(NoteTopic topic) => new()
+    {
+        ["title"] = topic.Title,
+        ["id"] = topic.FirstLine is { } id ? $"L{id}" : null,
+        ["evidence"] = JsonSerializer.SerializeToNode(CitationIds(topic.EvidenceLines), Json.Options),
+        ["summary"] = topic.Summary,
+        ["points"] = JsonSerializer.SerializeToNode(topic.Points.Select((text, i) =>
+            new { text, evidence = CitationIds(topic.PointEvidenceLines?.ElementAtOrDefault(i)) }), Json.Options),
+    };
+
+    internal static string DiscussionContext(IEnumerable<NoteTopic> topics) => new JsonObject
+    {
+        ["topics"] = new JsonArray(topics.Select(TopicContext).ToArray()),
+    }.ToJsonString(Json.Options);
+
+    internal static string Context(MeetingNotes notes, NoteTemplate template, IReadOnlyList<TranscriptLine> lines)
     {
         Dictionary<double, int>? byTime = null;
         string[] Evidence(List<int>? ids, double? time)
         {
-            if (ids != null) return ids.Select(id => $"L{id}").ToArray();
+            if (ids != null) return CitationIds(ids);
             if (time is not { } t) return [];
             if (byTime == null)
             {
@@ -86,41 +98,30 @@ public static partial class NotesPrompt
             return selected;
         }
         var current = new JsonObject { ["title"] = notes.Title };
-        if (template.Summary) current["summary"] = notes.Summary;
+        if (!template.Configurable || template.Summary) current["summary"] = notes.Summary;
         if (template.Topics)
             current["topics"] = new JsonArray(notes.Topics.Select(t =>
             {
-                var evidence = Evidence(t.EvidenceLines, t.Start);
-                var node = new JsonObject
-                {
-                    ["title"] = t.Title,
-                    ["id"] = t.FirstLine is { } id ? $"L{id}" : evidence.FirstOrDefault(),
-                    ["evidence"] = JsonSerializer.SerializeToNode(evidence, Json.Options),
-                };
-                if (topic.Count > 0) node["sections"] = Sections(t.Sections ?? [], topic);
-                else
-                {
-                    node["summary"] = t.Summary;
-                    node["points"] = JsonSerializer.SerializeToNode(t.Points.Select((text, i) =>
-                        new { text, evidence = Evidence(t.PointEvidenceLines?.ElementAtOrDefault(i), t.PointTime(i)) }), Json.Options);
-                }
-                if (template.Fishbone && t.Fishbone is { } f)
-                    node["fishbone"] = JsonSerializer.SerializeToNode(new
-                    {
-                        question = f.Question,
-                        branches = f.Branches.Select(b => new { label = b.Label, detail = b.Detail, evidence = Evidence(b.EvidenceLines, b.T) }),
-                    }, Json.Options);
+                var node = TopicContext(t);
+                if (!template.Configurable) node["start"] = t.Start;
+                else if (topic.Count > 0) node["sections"] = Sections(t.Sections ?? [], topic);
                 return node;
             }).ToArray());
-        if (meeting.Count > 0) current["sections"] = Sections(notes.Parts(), meeting);
+        if (template.Configurable && meeting.Count > 0) current["sections"] = Sections(notes.Parts(), meeting);
+        else if (!template.Configurable)
+            foreach (var part in notes.Parts())
+                current[part.Key] = JsonSerializer.SerializeToNode(part.Items.Select(i => new
+                {
+                    text = i.Text, owner = i.Owner, due = i.Due, evidence = CitationIds(i.EvidenceLines),
+                }), Json.Options);
         if (template.Terms) current["terms"] = JsonSerializer.SerializeToNode(notes.Terms, Json.Options);
         return current.ToJsonString(Json.Options);
     }
 
-    private static string Layout(NoteTemplate template, List<TemplateSection> topic, List<TemplateSection> meeting) =>
+    private static string Layout(NoteTemplate template, List<TemplateSection> topic, List<TemplateSection> meeting, bool? oldFishbone = null) =>
         JsonSerializer.Serialize(new
         {
-            template.Summary, template.Topics, Fishbone = template.Topics && template.Fishbone, template.Terms,
+            template.Summary, template.Topics, Fishbone = oldFishbone, template.Terms,
             topic = topic.Select(s => s.Key), meeting = meeting.Select(s => s.Key),
         }, Json.Options);
 
@@ -130,7 +131,10 @@ public static partial class NotesPrompt
         var meeting = template.MeetingSections();
         static bool Fits(IEnumerable<NoteSection> parts, IEnumerable<TemplateSection> expected) => parts.All(p =>
             expected.Any(s => s.Key == p.Key && s.Title == p.Title && s.Style == p.Style && s.Owner == p.Owner && s.Due == p.Due));
-        return notes.TemplateLayout == Layout(template, topic, meeting)
+        // An old layout can differ only in its retired option. Keep its verified discussion and columns.
+        return (notes.TemplateLayout == Layout(template, topic, meeting)
+            || notes.TemplateLayout == Layout(template, topic, meeting, false)
+            || template.Topics && notes.TemplateLayout == Layout(template, topic, meeting, true))
             && Fits(notes.Parts(), meeting) && notes.Topics.All(t => Fits(t.Sections ?? [], topic));
     }
 
@@ -140,58 +144,80 @@ public static partial class NotesPrompt
     internal static (string Text, string Owner, string Due) ItemIdentity(NoteItem item) =>
         (FactText(item.Text), FactText(item.Owner), FactText(item.Due));
 
-    private static bool NormalizeTopics(MeetingNotes notes, IReadOnlyList<TemplateSection> topicSections)
+    // A later fragment may have started the same issue before it knew the earlier topic id.
+    internal static bool SameTopic(NoteTopic source, NoteTopic result) => source.FirstLine == result.FirstLine
+        || result.FirstLine < source.FirstLine && source.EvidenceLines!.All(result.EvidenceLines!.Contains);
+
+    internal static IEnumerable<NoteTopic> VerifiedDiscussion(MeetingNotes? notes) =>
+        (notes?.Topics ?? []).Where(t => t.FirstLine != null && t.EvidenceLines is { Count: > 0 });
+
+    internal static bool KeepsDiscussion(IEnumerable<NoteTopic> previous, MeetingNotes result, int? previouslyCovered = null)
+    {
+        var sourcesByTopic = new Dictionary<NoteTopic, List<NoteTopic>>();
+        foreach (var source in previous)
+        {
+            var candidates = result.Topics.Where(t => SameTopic(source, t)
+                && source.EvidenceLines!.All(t.EvidenceLines!.Contains)).ToList();
+            var candidate = candidates.FirstOrDefault(t => t.FirstLine == source.FirstLine) ?? candidates.FirstOrDefault();
+            if (candidate == null) return false;
+            if (!sourcesByTopic.TryGetValue(candidate, out var sources)) sourcesByTopic[candidate] = sources = [];
+            sources.Add(source);
+        }
+        return sourcesByTopic.All(group => KeepsPoints(group.Value, group.Key, previouslyCovered));
+    }
+
+    private static IEnumerable<(string Text, List<int> Evidence)> DistinctPoints(IEnumerable<NoteTopic> topics) =>
+        topics.SelectMany(t => t.Points.Select((text, i) => (Text: text, Evidence: t.PointEvidenceLines?.ElementAtOrDefault(i))))
+            .Where(p => p.Evidence is { Count: > 0 })
+            .GroupBy(p => FactText(p.Text))
+            .Select(same => (same.First().Text, same.SelectMany(p => p.Evidence!).Distinct().Order().ToList()));
+
+    private static bool KeepsPoints(IEnumerable<NoteTopic> sources, NoteTopic result, int? previouslyCovered)
+    {
+        var known = DistinctPoints(sources).ToDictionary(p => FactText(p.Text), p => p.Evidence);
+        var returned = DistinctPoints([result]).ToDictionary(p => FactText(p.Text), p => p.Evidence);
+        var changed = returned.Where(p => !known.ContainsKey(p.Key)).ToList();
+        // Only a distinct point with evidence from new transcript lines can displace an old point in a live update.
+        var additions = previouslyCovered is { } covered ? changed.Count(p => p.Value.Exists(id => id > covered)) : 0;
+        var needed = Math.Min(known.Count, MaxTopicPoints - additions);
+        // A rewritten point can combine facts backed by the same line. An unchanged point preserves only itself.
+        var combinedEvidence = changed.SelectMany(p => p.Value).ToHashSet();
+        return known.Count(p => returned.TryGetValue(p.Key, out var ids) && p.Value.Any(ids.Contains)
+            || p.Value.Any(combinedEvidence.Contains)) >= needed;
+    }
+
+    private static void NormalizeTopics(MeetingNotes notes, IReadOnlyList<TemplateSection> topicSections,
+        IReadOnlyList<double> times, bool configurable)
     {
         // The first evidence line is the topic identity. Identical titles can describe separate issues.
-        var ordered = notes.Topics.OrderBy(t => t.Start).GroupBy(t => t.FirstLine);
+        var ordered = notes.Topics.OrderBy(t => t.FirstLine).GroupBy(t => t.FirstLine);
         var topics = new List<NoteTopic>();
         foreach (var group in ordered)
         {
-            var first = group.First();
+            var first = group.OrderBy(t => t.EvidenceLines![0]).First();
             first.EvidenceLines = group.SelectMany(t => t.EvidenceLines!).Distinct().Order().ToList();
-            if (topicSections.Count == 0)
+            // If the model returns too many points, keep its priorities, then display them in time order.
+            var points = DistinctPoints(group).Take(MaxTopicPoints)
+                .Select(p => (p.Text, p.Evidence, Time: (double?)times[p.Evidence[0] - 1]))
+                .OrderBy(p => p.Time).ThenBy(p => p.Evidence[0]).ToList();
+            first.Points = points.Select(p => p.Text).ToList();
+            first.PointTimes = points.Count == 0 ? null : points.Select(p => p.Time).ToList();
+            first.PointEvidenceLines = points.Count == 0 ? null : points.Select(p => p.Evidence).ToList();
+            if (configurable)
             {
-                var points = group.SelectMany(t => t.Points.Select((text, i) => (text, time: t.PointTime(i), ids: t.PointEvidenceLines![i])))
-                    .OrderBy(p => p.time)
-                    .GroupBy(p => p.text)
-                    .Select(same => (
-                        text: same.Key,
-                        time: same.Min(p => p.time),
-                        ids: same.SelectMany(p => p.ids).Distinct().Order().ToList()))
-                    .ToList();
-                first.Points = points.Select(p => p.text).ToList();
-                first.PointTimes = points.Count > 0 ? points.Select(p => p.time).ToList() : null;
-                first.PointEvidenceLines = points.Count > 0 ? points.Select(p => p.ids).ToList() : null;
-                first.Summary = group.Select(t => t.Summary).FirstOrDefault(s => s.Length > 0) ?? "";
+                var byKey = group.SelectMany(t => t.Sections ?? []).ToLookup(s => s.Key);
+                first.Sections = topicSections.Where(s => byKey.Contains(s.Key)).Select(s =>
+                {
+                    var columns = byKey[s.Key].ToList();
+                    var column = columns[0];
+                    column.Items = columns.SelectMany(c => c.Items).ToList();
+                    return column;
+                }).ToList();
             }
-            var fishbones = group.Select(t => t.Fishbone).OfType<Fishbone>().ToList();
-            if (fishbones.Count > 0)
-            {
-                var question = fishbones[0].Question;
-                // One topic has room for one question. Combining branches of different questions would change their meaning.
-                if (fishbones.Any(f => FactText(f.Question) != FactText(question))) return false;
-                var branches = fishbones.SelectMany(f => f.Branches).OrderBy(b => b.T)
-                    .GroupBy(b => (FactText(b.Label), FactText(b.Detail))).Select(same =>
-                    {
-                        var branch = same.First();
-                        branch.EvidenceLines = same.SelectMany(b => b.EvidenceLines!).Distinct().Order().ToList();
-                        branch.Support = branch.EvidenceLines.Count;
-                        return branch;
-                    }).ToList();
-                if (branches.Count < 2) return false;
-                first.Fishbone = new Fishbone { Question = question, Branches = branches };
-            }
-            var byKey = group.SelectMany(t => t.Sections ?? []).ToLookup(s => s.Key);
-            first.Sections = topicSections.Where(s => byKey.Contains(s.Key)).Select(s =>
-            {
-                var columns = byKey[s.Key].ToList();
-                var column = columns[0];
-                column.Items = columns.SelectMany(c => c.Items).ToList();
-                return column;
-            }).ToList();
             topics.Add(first);
         }
         notes.Topics = topics;
+        if (!configurable) return;
         var todos = new Dictionary<(string Text, string Owner, string Due), NoteItem>();
         foreach (var part in notes.AllParts())
         {
@@ -213,6 +239,5 @@ public static partial class NotesPrompt
         }
         notes.Sections!.RemoveAll(s => s.Items.Count == 0);
         foreach (var topic in notes.Topics) topic.Sections!.RemoveAll(s => s.Items.Count == 0);
-        return true;
     }
 }
