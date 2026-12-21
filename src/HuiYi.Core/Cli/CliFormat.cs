@@ -62,13 +62,14 @@ public static class CliFormat
         return sb.ToString();
     }
 
-    /// A meeting's notes as `txt`, `md` or `json`. A meeting without notes yields an empty string (an empty notes object for json).
+    /// A meeting's notes as `txt`, `md` or `json`. No body yields empty text; JSON keeps the proofreading terms.
     public static string Notes(Session s, string format)
     {
-        var notes = s.Notes is { IsEmpty: false } n
+        var normalizedFormat = format.ToLowerInvariant();
+        var notes = s.Notes is { IsEmpty: false } n && (normalizedFormat == "json" || TranscriptExport.HasNotesBody(n))
             ? SpeakerLabels.FormatNotes(n, SpeakerLabels.Names(s), SpeakerLabels.DisplayModeOf(s, SpeakerDisplayMode.Name))
             : null;
-        switch (format.ToLowerInvariant())
+        switch (normalizedFormat)
         {
             case "json": return Json(notes ?? new MeetingNotes());
             case "md": return notes == null ? "" : NotesText(s, notes, markdown: true);
@@ -109,12 +110,6 @@ public static class CliFormat
         {
             sb.Append(H(part.Title)).Append('\n');
             foreach (var i in part.Items) sb.Append(ItemLine(i, part.Style == "todo", markdown)).Append('\n');
-            sb.Append('\n');
-        }
-        if (n.Terms.Count > 0)
-        {
-            sb.Append(H("人名与术语")).Append('\n');
-            foreach (var t in NoteTerm.Ordered(n.Terms)) sb.Append("- ").Append(t.Name).Append(' ').Append(t.Note).Append('\n');
             sb.Append('\n');
         }
         return sb.ToString().TrimEnd('\n') + "\n";

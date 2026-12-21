@@ -49,6 +49,39 @@ public sealed class SessionGroupExportTests : IDisposable
     }
 
     [Fact]
+    public void TermsOnlyNotesDoNotCreateOrReplaceAnAutomaticExport()
+    {
+        var session = Meeting("a", "Plan");
+        var meeting = Directory.CreateDirectory(Path.Combine(root, session.Id)).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+        var index = Path.Combine(meeting, "group-export-paths.json");
+        var notes = session.Notes!;
+        notes.Summary = "";
+        notes.Terms.Add(new() { Name = "HuiYi", Note = "会议助手", Heard = ["会意"] });
+        session.Lines.Add(new() { Src = "逐字稿正文" });
+
+        Assert.True(SessionGroupExport.TryWrite(session, meeting, folder, SpeakerDisplayMode.Name));
+        Assert.Empty(Directory.GetFiles(folder));
+        Assert.False(File.Exists(index));
+
+        notes.Summary = "Approved notes";
+        Assert.True(SessionGroupExport.TryWrite(session, meeting, folder, SpeakerDisplayMode.Name));
+        var path = Assert.Single(Directory.GetFiles(folder));
+        var markdown = File.ReadAllText(path);
+        var ownership = File.ReadAllText(index);
+        Assert.Contains("Approved notes", markdown);
+        Assert.DoesNotContain("人名与术语", markdown);
+        Assert.DoesNotContain("会意", markdown);
+
+        session.Title = "New name";
+        notes.Summary = "";
+        Assert.True(SessionGroupExport.TryWrite(session, meeting, folder, SpeakerDisplayMode.Name));
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(folder)));
+        Assert.Equal(markdown, File.ReadAllText(path));
+        Assert.Equal(ownership, File.ReadAllText(index));
+    }
+
+    [Fact]
     public void ReexportPreservesTheIndexedLegacyFileAndWritesTheNewName()
     {
         var meeting = Directory.CreateDirectory(Path.Combine(root, "a")).FullName;

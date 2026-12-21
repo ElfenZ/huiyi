@@ -2508,6 +2508,12 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         }
 
         snapshot.Cleaned ??= CleanedOf(sessionId);
+        if ((format == ExportFormat.Docx && !WordExport.CanExport(snapshot)) ||
+            (format is ExportFormat.Markdown or ExportFormat.Text && !TranscriptExport.CanExportMarkdown(snapshot)))
+        {
+            ShowToast(L.T("这场会议还没有对话内容"));
+            return;
+        }
         isExporting = true;
         if (exportBtn != null) exportBtn.Enabled = false;
 

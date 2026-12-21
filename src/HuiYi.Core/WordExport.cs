@@ -7,6 +7,10 @@ namespace HuiYi;
 
 public static class WordExport
 {
+    /// Skip saving a title-only document when the proofreading terms were its only content.
+    public static bool CanExport(Session session) => session.Notes is not { Terms.Count: > 0 } ||
+        session.Lines.Count > 0 || TranscriptExport.HasNotesBody(session.Notes);
+
     public static byte[] Create(Session session, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
     {
         var mode = SpeakerLabels.DisplayModeOf(session, defaultDisplay);
@@ -32,7 +36,7 @@ public static class WordExport
             var start = session.StartedAt.ToLocalTime();
             string At(double seconds) => NotesPrompt.ClockAt(start, seconds);
             body.Append(Paragraph($"{start:yyyy-MM-dd HH:mm} · {L.T("时长")} {TranscriptExport.Clock(session.Duration.TotalSeconds)}"));
-            if (session.Notes is { IsEmpty: false } written)
+            if (session.Notes is { } written && TranscriptExport.HasNotesBody(written))
             {
                 var notes = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(session), mode, n => L.F("发言人 {0}", n));
                 body.Append(Paragraph(L.T("纪要"), "Heading1"));
@@ -65,12 +69,6 @@ public static class WordExport
                     }
                 }
                 WriteSections(notes.Parts(), "Heading2");
-                if (notes.Terms.Count > 0)
-                {
-                    body.Append(Paragraph(L.T("人名与术语"), "Heading2"));
-                    foreach (var term in NoteTerm.Ordered(notes.Terms))
-                        body.Append(Bullet(term.Name + " · " + term.Note + (term.Heard.Count > 0 ? $"（{L.T("识别成")} {string.Join("、", term.Heard)}）" : "")));
-                }
             }
             body.Append(Paragraph(L.T("逐字稿"), "Heading1"));
             var numbers = SpeakerLabels.Numbers(session);

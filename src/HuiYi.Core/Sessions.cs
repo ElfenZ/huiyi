@@ -835,6 +835,15 @@ public sealed partial class SessionStore
 /// Plain text and Markdown exports of a meeting.
 public static class TranscriptExport
 {
+    /// The built-in proofreading terms do not count as notes body in an export.
+    public static bool HasNotesBody(MeetingNotes? notes) => notes != null &&
+        (!string.IsNullOrWhiteSpace(notes.Summary) || notes.Topics.Count > 0 || notes.Parts().Any(part => part.Items.Count > 0));
+
+    /// Preserve existing exports, but skip a file whose only content would have been the proofreading terms.
+    public static bool CanExportMarkdown(Session s) =>
+        s.Notes is not { Terms.Count: > 0 } || s.Lines.Count > 0 || s.Cleaned is { Paragraphs.Count: > 0 } ||
+        !string.IsNullOrWhiteSpace(s.UserNotes) || s.Snapshots is { Count: > 0 } || HasNotesBody(s.Notes);
+
     public static string Clock(double t)
     {
         var s = Math.Max(0, (int)t);
@@ -843,6 +852,8 @@ public static class TranscriptExport
 
     public static string Markdown(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
     {
+        if (!CanExportMarkdown(s)) return "";
+
         var sb = new System.Text.StringBuilder();
         var start = s.StartedAt.ToLocalTime();
         var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
@@ -853,7 +864,7 @@ public static class TranscriptExport
         var end = s.EndedAt?.ToLocalTime();
         sb.AppendLine($"{NotesPrompt.When(start)}{(end != null ? $" – {end:HH:mm}" : "")} · 时长 {Clock(s.Duration.TotalSeconds)}");
         sb.AppendLine();
-        if (s.Notes is { IsEmpty: false } written)
+        if (s.Notes is { } written && HasNotesBody(written))
         {
             var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(s), mode);
             sb.AppendLine("## 纪要");
@@ -883,14 +894,6 @@ public static class TranscriptExport
                 }
             }
             WriteSections(n.Parts(), "###");
-            if (n.Terms.Count > 0)
-            {
-                sb.AppendLine("### 人名与术语");
-                sb.AppendLine();
-                foreach (var t in NoteTerm.Ordered(n.Terms))
-                    sb.AppendLine($"- **{t.Name}** {t.Note}{(t.Heard.Count > 0 ? $"（识别成 {string.Join("、", t.Heard)}）" : "")}");
-                sb.AppendLine();
-            }
 
             void WriteSections(IEnumerable<NoteSection> sections, string heading)
             {
