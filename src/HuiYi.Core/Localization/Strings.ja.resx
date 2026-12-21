@@ -3772,6 +3772,9 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="录音自动清理" xml:space="preserve">
     <value>録音の自動削除</value>
   </data>
+  <data name="降低外放回声" xml:space="preserve">
+    <value>スピーカーのエコーを抑える</value>
+  </data>
   <data name="会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）" xml:space="preserve">
     <value>会議後に圧縮音声をローカル保存し、発言タップで再生可能にする（初期値オフ）</value>
   </data>

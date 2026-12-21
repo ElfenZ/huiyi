@@ -115,10 +115,11 @@ public sealed partial class AppModel
         ReadingScale.Instance.LivePanelFactor = Settings.EffectiveLivePanelReadingScale();
         ReadingScale.Instance.UiFactor = Settings.UiScale;
         Routing = new MicRouting(Settings);
-        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
+        // Keep the raw tracks if a previous echo reduction was interrupted, and persist the disabled switch.
         if (!preview)
         {
-            try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
+            ArchiveEchoCancellation.PrepareRecordingsOnStartup(Paths.Recordings, Settings, out var echoSettingChanged);
+            if (echoSettingChanged) Settings.Save();
         }
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
@@ -283,7 +284,8 @@ public sealed partial class AppModel
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, WindowsAudioArchive.CompressToLocalArchive);
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, (dir, inputs) =>
+            WindowsAudioArchive.CompressMeetingArchive(dir, inputs, Settings, archiveEchoShutdown.Token));
         meeting.CheckLine = CheckLine;
         meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
@@ -877,6 +879,7 @@ public sealed partial class AppModel
     }
 
     private int shutDown;
+    private readonly CancellationTokenSource archiveEchoShutdown = new();
 
     public void Shutdown()
     {
@@ -885,12 +888,14 @@ public sealed partial class AppModel
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
-        // A capture startup already in flight must hand off before we stop and seal the tracks.
+        // Skip optional echo processing on exit, and let any in-flight startup seal its tracks before waiting.
+        archiveEchoShutdown.Cancel();
         MeetingController? meeting;
         lock (captureStartGate) meeting = Meeting;
         meeting?.Stop();
         Store.WaitRecordingSavesAsync().GetAwaiter().GetResult();
         Store.DiscardRedoTracks();
+        archiveEchoShutdown.Dispose();
         Store.Flush();
     }
 }
