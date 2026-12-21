@@ -146,6 +146,10 @@ With **Soniox Live** selected, **Import media** also uses Soniox for files you p
 
 ---
 
+**Meeting notes templates.** With the topic timeline on, each topic starts with a one-sentence overview and up to four discussion points timestamped from the transcript, followed by any custom sections for that topic. Turning off the whole-meeting summary leaves the topic overviews in place. Turning off the timeline moves the topic sections to the end of the notes, before the whole-meeting sections.
+
+Templates no longer generate the built-in fishbone cause analysis. You can still view and export fishbone analyses in saved notes and use custom sections for cause analysis.
+
 **Review glossary terms (Windows, macOS, and Android).** Open **Review terms** in a meeting's notes, or **Find terms in meetings** in the glossary. You can edit new terms, add missing mishearings, or compare similar entries before saving to the project or global glossary. If the notes or glossary changed after you opened the review, HuiYi shows the updated candidates before you save. The original notes stay unchanged.
 
 ## Bring Your Own AI (or Use 100% Free / Local Ollama)

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using HuiYi;
 
 namespace HuiYi.Tests;
@@ -19,7 +22,7 @@ public class NotesBatchTests
                 lock (prompts) { peak = Math.Max(peak, count); prompts.Add(p); }
                 await Task.Delay(10);
                 Interlocked.Decrement(ref active);
-                return "{\"summary\":\"Meeting summary\"}";
+                return "{\"summary\":\"Meeting summary\",\"topics\":[]}";
             });
         Assert.NotNull(result);
         Assert.Equal(2, peak);
@@ -64,10 +67,11 @@ public class NotesBatchTests
                     ids = System.Text.RegularExpressions.Regex.Matches(prompt, "marker(\\d+)")
                         .Select(m => int.Parse(m.Groups[1].Value)).ToList();
                     // Finish earlier chunks later to exercise result ordering independently of completion order.
-                    await Task.Delay(ids[0] % 2 == 0 ? 20 : 1);
+                    // A continuation-only chunk can have no marker of its own.
+                    await Task.Delay(ids.FirstOrDefault() % 2 == 0 ? 20 : 1);
                 }
                 return "{\"summary\":\"Meeting order-" + string.Join(",", ids) +
-                    "\",\"todos\":[{\"text\":\"Deliver report\",\"owner\":\"Alice\",\"due\":\"11月6日\",\"evidence\":[\"L18\"]}]}";
+                    "\",\"topics\":[],\"todos\":[{\"text\":\"Deliver report\",\"owner\":\"Alice\",\"due\":\"11月6日\",\"evidence\":[\"L18\"]}]}";
             });
         Assert.True(merges >= 3);
         Assert.Equal("Meeting order-" + string.Join(",", Enumerable.Range(0, 18)), result.Summary);
@@ -79,24 +83,26 @@ public class NotesBatchTests
     [Theory]
     [InlineData("invalid")]
     [InlineData("language")]
+    [InlineData("discussion")]
     [InlineData("timeout")]
     public async Task RetriesUnusableResultsAndTransientFailures(string failure)
     {
         var calls = 0;
         var result = await NotesBatch.Generate([new() { Src = "A decision" }], "English", null,
-            NoteTemplates.BuiltIn[0], DateTime.UtcNow, _ =>
+            NoteTemplates.BuiltIn[0], DateTime.UtcNow, prompt =>
             {
                 if (++calls == 1)
                 {
                     if (failure == "timeout") throw new AiException(AiFailure.Timeout);
                     return Task.FromResult(failure switch
                     {
-                        "language" => "{\"summary\":\"这是完全中文的会议纪要内容\"}",
-                        "oversized" => "{\"summary\":\"" + new string('x', 7000) + "\"}",
+                        "language" => "{\"summary\":\"这是完全中文的会议纪要内容\",\"topics\":[]}",
+                        "discussion" => "{\"summary\":\"Meeting summary\"}",
                         _ => "invalid"
                     });
                 }
-                return Task.FromResult("{\"summary\":\"Valid meeting summary\"}");
+                if (failure == "discussion") Assert.Contains(NotesPrompt.DiscussionRetry.Trim(), prompt);
+                return Task.FromResult("{\"summary\":\"Valid meeting summary\",\"topics\":[]}");
             });
         Assert.Equal(2, calls);
         Assert.Equal("Valid meeting summary", result.Summary);
@@ -138,7 +144,7 @@ public class NotesBatchTests
             {
                 Assert.True(prompt.Length <= NotesBatch.MaxPromptChars);
                 if (prompt.Contains("Ordered partial notes (JSON)")) Interlocked.Increment(ref merges);
-                return Task.FromResult("{\"summary\":\"" + new string('x', 5900) + "\"}");
+                return Task.FromResult("{\"summary\":\"" + new string('x', 5900) + "\",\"topics\":[]}");
             });
         Assert.True(merges >= 10);
     }
@@ -153,10 +159,181 @@ public class NotesBatchTests
                 {
                     Assert.True(prompt.Length <= NotesBatch.MaxPromptChars);
                     foreach (var section in template.Sections) Assert.Contains($"\"{section.Key}\": [", prompt);
-                    return Task.FromResult("{\"summary\":\"Meeting summary\"}");
+                    return Task.FromResult("{\"summary\":\"Meeting summary\",\"topics\":[]}");
                 });
             Assert.Equal(template.Sections.Select(s => s.Key), result.Sections!.Select(s => s.Key));
         }
+    }
+
+    [Fact]
+    public async Task LegacyMergeGetsOnlyValidatedDiscussionAndNotAnUnrequestedFishbone()
+    {
+        var lines = new TranscriptLine[]
+        {
+            new() { Id = "one", T = 30, Src = new string('x', 42000) },
+            new() { Id = "two", T = 170, Src = new string('y', 42000) },
+        };
+        var merges = 0;
+        var result = await NotesBatch.Generate(lines, "English", null, NoteTemplates.BuiltIn[0], DateTime.UtcNow, prompt =>
+        {
+            Assert.DoesNotContain("fishbone", prompt);
+            Assert.DoesNotContain("Outside fragment", prompt);
+            var topics = new JsonArray();
+            if (prompt.Contains("Ordered partial notes (JSON)"))
+            {
+                Interlocked.Increment(ref merges);
+                foreach (var child in prompt.Split('\n').Where(s => s.StartsWith("{\"title\":") && s.EndsWith('}')))
+                    foreach (var topic in JsonNode.Parse(child)!["topics"]!.AsArray()) topics.Add(topic!.DeepClone());
+            }
+            else
+            {
+                var ids = Regex.Matches(prompt, @"\[L([12]) ").Select(m => m.Groups[1].Value).Distinct().ToList();
+                foreach (var id in ids)
+                {
+                    var points = new JsonArray(new JsonObject { ["text"] = $"Discuss option {id}", ["evidence"] = new JsonArray($"L{id}") });
+                    if (ids.Count == 1) points.Add(new JsonObject
+                    {
+                        ["text"] = "Outside fragment", ["evidence"] = new JsonArray(id == "1" ? "L2" : "L1"),
+                    });
+                    topics.Add(new JsonObject
+                    {
+                        ["title"] = "Review", ["id"] = $"L{id}", ["summary"] = $"They reviewed option {id}.",
+                        ["evidence"] = new JsonArray($"L{id}"), ["points"] = points,
+                        ["fishbone"] = new JsonObject { ["question"] = "Do not echo me" },
+                    });
+                }
+            }
+            return Task.FromResult(new JsonObject { ["summary"] = "Meeting summary", ["topics"] = topics }.ToJsonString());
+        });
+        Assert.True(merges >= 2);
+        Assert.Equal([30d, 170d], result.Topics.Select(topic => topic.Start));
+        for (var i = 0; i < result.Topics.Count; i++)
+        {
+            var topic = result.Topics[i];
+            Assert.Equal($"Discuss option {i + 1}", Assert.Single(topic.Points));
+            Assert.Equal([i + 1], Assert.Single(topic.PointEvidenceLines!));
+            Assert.Equal(lines[i].T, topic.PointTime(0));
+            Assert.Null(topic.Fishbone);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MergePreservesTheAvailablePointsUpToTheLimit(bool overCapacity)
+    {
+        var lines = Enumerable.Range(1, 7).Select(i => new TranscriptLine
+        {
+            Id = $"line{i}", T = i * 60, Src = i == 4 ? new string('x', 30000) : $"Discussion line {i}",
+        }).ToList();
+        static Task<string> Reply(string id, string[] evidence, params (string Text, string[] Evidence)[] points) =>
+            Task.FromResult(JsonSerializer.Serialize(new
+            {
+                summary = "Meeting summary",
+                topics = new[] { new
+                {
+                    title = "Rollout plan", id, evidence, summary = "They weighed rollout options.",
+                    points = points.Select(p => new { text = p.Text, evidence = p.Evidence }),
+                } },
+            }));
+        var approval = ("Confirm approval", new[] { "L1" });
+        var repeat = ("confirm   approval", new[] { "L5" });
+        var capacity = ("Reserve additional capacity", new[] { "L2" });
+        var test = ("Test the rollback script", new[] { "L3" });
+        var monitor = ("Set up alerting", new[] { "L6" });
+        var handover = ("Agree who will own the handover", new[] { "L7" });
+        var rounds = new List<string>();
+        var result = await NotesBatch.Generate(lines, "English", null, NoteTemplates.BuiltIn[0], DateTime.UtcNow, prompt =>
+        {
+            if (prompt.Contains("[L1 ")) return Reply("L1", ["L1"], approval, capacity, test);
+            Assert.Contains("[L5 ", prompt);
+            return overCapacity ? Reply("L5", ["L5"], repeat, monitor, handover) : Reply("L5", ["L5"], repeat);
+        }, finalChat: prompt =>
+        {
+            rounds.Add(prompt);
+            if (rounds.Count == 1)
+            {
+                var approvalTogether = ("Confirm approval", new[] { "L1", "L5" });
+                return overCapacity ? Reply("L1", ["L1", "L5"], approvalTogether, capacity, test)
+                    : Reply("L1", ["L1", "L5"], approvalTogether);
+            }
+            return overCapacity ? Reply("L1", ["L1", "L5"], capacity, test, monitor, handover)
+                : Reply("L1", ["L1", "L5"], ("Confirm approval and capacity, then test rollback", ["L1", "L2", "L3", "L5"]));
+        });
+        Assert.Collection(rounds,
+            prompt => Assert.DoesNotContain("previous response omitted topic discussion", prompt),
+            prompt => Assert.Contains("previous response omitted topic discussion", prompt));
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal([1, 5], topic.EvidenceLines);
+        if (overCapacity)
+        {
+            Assert.Equal([capacity.Item1, test.Item1, monitor.Item1, handover.Item1], topic.Points);
+            Assert.Equal([120d, 180d, 360d, 420d], topic.PointTimes);
+        }
+        else
+        {
+            Assert.Equal("Confirm approval and capacity, then test rollback", Assert.Single(topic.Points));
+            Assert.Equal([1, 2, 3, 5], Assert.Single(topic.PointEvidenceLines!));
+        }
+    }
+
+    [Fact]
+    public async Task FinalMergeUsesPreviouslyVerifiedDiscussionEvenWhenAMapPartMissesIt()
+    {
+        var transcript = new[] { "Rollout plan", "Start with one region.", "Test rollback by Friday.", "Staffing update.", new string('x', 30000) };
+        var lines = transcript.Select((text, i) => new TranscriptLine { Id = $"line{i + 1}", T = i * 60, Src = text }).ToList();
+        var template = NoteTemplates.BuiltIn[0];
+        const string earlier = """
+            {"summary":"Earlier overview","topics":[{"id":"L1","title":"Rollout","summary":"Reviewed the pilot.","evidence":["L1"],
+            "points":[{"text":"Start in one region","evidence":["L2"]}]}],"todos":[{"text":"Previous staffing action","evidence":["L4"]}]}
+            """;
+        const string part = """
+            {"summary":"Rollout meeting","topics":[{"id":"L1","title":"Rollout","summary":"Reviewed how to roll out.","evidence":["L1"],
+            "points":[{"text":"Test rollback by Friday","evidence":["L3"]}]}]}
+            """;
+        var previous = NotesPrompt.Parse(earlier, lines.Select(line => line.T).ToList(), 0, template)!;
+        previous.Covered = 4;
+        var finalPrompts = new List<string>();
+        var result = await NotesBatch.Generate(lines, "English", null, template, DateTime.UtcNow, prompt =>
+        {
+            Assert.DoesNotContain("Earlier verified discussion", prompt);
+            return Task.FromResult(prompt.Contains("[L1 ") ? part : "{\"topics\":[]}");
+        }, finalChat: prompt =>
+        {
+            finalPrompts.Add(prompt);
+            Assert.Contains("Earlier verified discussion (JSON)", prompt);
+            Assert.Contains("\"text\":\"Start in one region\",\"evidence\":[\"L2\"]", prompt);
+            Assert.DoesNotContain("Previous staffing action", prompt);
+            if (finalPrompts.Count == 1) return Task.FromResult(part);
+            var merged = JsonNode.Parse(part)!;
+            var points = merged["topics"]![0]!["points"]!.AsArray();
+            points.Add(JsonNode.Parse("""{"text":"Start in one region","evidence":["L2"]}"""));
+            if (finalPrompts.Count == 2) points.Add(JsonNode.Parse("""{"text":"Staffing update","evidence":["L4"]}"""));
+            return Task.FromResult(merged.ToJsonString());
+        }, previous: previous);
+        Assert.Collection(finalPrompts,
+            prompt => Assert.DoesNotContain("previous response omitted topic discussion", prompt),
+            prompt => Assert.Contains("previous response omitted topic discussion", prompt),
+            prompt => Assert.Contains("previous response omitted topic discussion", prompt));
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal(["Start in one region", "Test rollback by Friday"], topic.Points);
+        Assert.Equal([60d, 120d], topic.PointTimes);
+        Assert.Empty(result.Todos);
+    }
+
+    [Fact]
+    public void AnUnchangedPointCanOnlyPreserveItsOwnFactEvenWithSharedEvidence()
+    {
+        const string reply = """
+            {"topics":[{"id":"L1","title":"Rollout","summary":"Reviewed the rollout.","evidence":["L1"],"points":POINTS}]}
+            """;
+        const string pilot = """{"text":"Start with a small pilot","evidence":["L1"]}""";
+        const string rollback = """{"text":"Verify rollback by Friday","evidence":["L1"]}""";
+        const string combined = """{"text":"Pilot in one region, and test rollback before the weekend","evidence":["L1"]}""";
+        static MeetingNotes Parse(string points) => NotesPrompt.Parse(reply.Replace("POINTS", $"[{points}]"), [60], 0)!;
+        var previous = Parse(pilot + "," + rollback);
+        Assert.False(NotesPrompt.KeepsDiscussion(previous.Topics, Parse(pilot)));
+        Assert.True(NotesPrompt.KeepsDiscussion(previous.Topics, Parse(combined)));
     }
 
     [Fact]
@@ -185,13 +362,13 @@ public class NotesBatchTests
             {
                 if (!prompt.Contains("Ordered partial notes (JSON)")) Assert.True(prompt.Length <= NotesBatch.MaxPromptChars);
                 attempts.AddOrUpdate(prompt, 1, (_, count) => count + 1);
-                return Task.FromResult("{\"summary\":\"" + new string('x', 12500) + prompt.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"}");
+                return Task.FromResult("{\"summary\":\"" + new string('x', 12500) + prompt.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture) + "\",\"topics\":[]}");
             }, finalChat: prompt =>
             {
                 rootCalls++;
                 Assert.True(prompt.Length > NotesBatch.MaxPromptChars);
                 Assert.Equal(2, prompt.Split(new string('x', 12500)).Length - 1);
-                return Task.FromResult("{\"summary\":\"" + new string('x', 16000) + "\"}");
+                return Task.FromResult("{\"summary\":\"" + new string('x', 16000) + "\",\"topics\":[]}");
             });
         Assert.Equal(16000, result.Summary.Length);
         Assert.Equal(1, rootCalls);
@@ -231,13 +408,13 @@ public sealed class NotesBatchIntegrationTests : IDisposable
     private readonly System.Net.HttpListener listener;
     private readonly AiClient client;
     private readonly List<string> prompts = [];
-    private Func<string, string> reply = _ => "{\"summary\":\"Meeting summary\"}";
+    private Func<string, string> reply = _ => "{\"summary\":\"Meeting summary\",\"topics\":[]}";
     private readonly List<DateTime> starts = [];
     private readonly List<int?> tokenLimits = [];
     private int active;
     private int peak;
     private int responseDelay;
-    private const string Good = "{\"summary\":\"Meeting summary\",\"todos\":[{\"text\":\"Deliver report\",\"evidence\":[\"L2\"]}]}";
+    private const string Good = "{\"summary\":\"Meeting summary\",\"topics\":[],\"todos\":[{\"text\":\"Deliver report\",\"evidence\":[\"L2\"]}]}";
 
     public NotesBatchIntegrationTests()
     {
@@ -399,10 +576,10 @@ public sealed class NotesBatchIntegrationTests : IDisposable
             var template = NoteTemplates.BuiltIn[0].CopyAsMine("Meeting actions");
             engine.Template = _ => template;
             const string withoutActions = """
-                {"summary":"New summary","topics":[{"title":"Release plan","evidence":["L1"]}],"sections":{},"terms":[]}
+                {"summary":"New summary","topics":[{"title":"Release plan","summary":"A pilot is planned.","points":[],"evidence":["L1"]}],"sections":{},"terms":[]}
                 """;
             const string withActions = """
-                {"summary":"New summary","topics":[{"title":"Release plan","evidence":["L1"]}],"sections":{
+                {"summary":"New summary","topics":[{"title":"Release plan","summary":"A pilot is planned.","points":[],"evidence":["L1"]}],"sections":{
                     "todos":[{"text":"Send the release report","owner":"Alice","accepted":true,"evidence":["L1"]}]
                 },"terms":[]}
                 """;
@@ -416,6 +593,100 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         var merges = prompts.Where(p => p.Contains("Ordered partial notes (JSON)")).ToArray();
         Assert.Equal(3, merges.Length);
         if (omitVerifiedItems) Assert.Contains("previous response omitted verified items", merges[1]);
+    }
+
+    [Theory]
+    [InlineData("topics", false)]
+    [InlineData("summary", false)]
+    [InlineData("points", true)]
+    public async Task ShortFinalRetriesMissingDiscussionAndKeepsNotesIfRepairFails(string missing, bool exhaust)
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var session = store.Begin();
+        session.Lines = [new() { Id = "one", T = 30, Src = "The pilot group requested a smaller rollout." }];
+        var template = new NoteTemplate { Configurable = true, Summary = false, Terms = false,
+            Sections = [new() { Key = "conclusions", Title = "Decisions", Style = "check" }] };
+        var old = exhaust ? new MeetingNotes { Summary = "Original notes", Covered = 1 } : null;
+        session.Notes = old;
+        const string valid = """
+            {"topics":[{"title":"Pilot","evidence":["L1"],"summary":"They reviewed the rollout size.",
+              "points":[{"text":"A smaller rollout was requested","evidence":["L1"]}],
+              "sections":{"conclusions":[{"text":"Pilot only","evidence":["L1"]}]}}]}
+            """;
+        var incomplete = JsonNode.Parse(valid)!.AsObject();
+        if (missing == "topics") incomplete.Remove(missing);
+        else incomplete["topics"]![0]!.AsObject().Remove(missing);
+        reply = p => !exhaust && p.Contains("previous response omitted topic discussion") ? valid : incomplete.ToJsonString();
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        engine.Show(session.Id);
+        await engine.Update(session.Id, final: true);
+        Assert.Collection(prompts,
+            p => Assert.DoesNotContain("previous response omitted topic discussion", p),
+            p => Assert.Contains("previous response omitted topic discussion", p));
+        if (exhaust)
+        {
+            Assert.Equal(NotesEngine.State.Failed, engine.Status);
+            Assert.Same(old, store.Get(session.Id)!.Notes);
+            Assert.Same(old, engine.Notes);
+        }
+        else
+        {
+            Assert.Equal(NotesEngine.State.Idle, engine.Status);
+            var topic = Assert.Single(engine.Notes.Topics);
+            Assert.Equal("They reviewed the rollout size.", topic.Summary);
+            Assert.Equal(30, topic.PointTime(0));
+            Assert.Single(topic.Sections!);
+            Assert.Empty(engine.Notes.Summary);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LiveUpdateReplacesAnOldPointOnlyForDistinctNewEvidence(bool newEvidence)
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var session = store.Begin();
+        session.Lines = Enumerable.Range(1, 5).Select(i => new TranscriptLine
+        {
+            Id = $"line{i}", T = i * 60, Src = $"Rollout fact {i}.",
+        }).ToList();
+        var template = new NoteTemplate { Configurable = true, Summary = false, Terms = false,
+            Sections = [new() { Key = "risks", Title = "Risks" }] };
+        static string Reply(IEnumerable<int> ids) => JsonSerializer.Serialize(new
+        {
+            topics = new[] { new
+            {
+                title = "Pilot", id = "L1", evidence = new[] { "L1" }, summary = "They reviewed the rollout.",
+                points = ids.Select(i => new { text = $"Rollout fact {i}", evidence = new[] { $"L{i}" } }),
+                sections = new { risks = new[] { new { text = "Limited capacity", evidence = new[] { "L1" } } } },
+            } },
+        });
+        var old = NotesPrompt.Parse(Reply([1, 2, 3, 4]), session.Lines.Select(line => line.T).ToList(), 0, template)!;
+        old.Covered = 4;
+        session.Notes = old;
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        engine.Show(session.Id);
+        // A point with the same old text is not a new fact even when it cites a new line.
+        reply = _ => newEvidence ? Reply([2, 3, 4, 5]) : Reply([2, 3, 4]).Replace("[\"L4\"]", "[\"L4\",\"L5\"]");
+        await engine.Update(session.Id, final: false);
+        var prompt = Assert.Single(prompts);
+        Assert.Contains("\"summary\":\"They reviewed the rollout.\"", prompt);
+        Assert.Contains("\"text\":\"Rollout fact 1\",\"evidence\":[\"L1\"]", prompt);
+        Assert.Contains("\"sections\":{\"risks\":[", prompt);
+        if (newEvidence)
+        {
+            Assert.Equal(NotesEngine.State.Idle, engine.Status);
+            var topic = Assert.Single(engine.Notes.Topics);
+            Assert.Equal([120d, 180d, 240d, 300d], topic.PointTimes);
+            Assert.Equal(5, engine.Notes.Covered);
+        }
+        else
+        {
+            Assert.Equal(NotesEngine.State.Failed, engine.Status);
+            Assert.Same(old, store.Get(session.Id)!.Notes);
+            Assert.Same(old, engine.Notes);
+        }
     }
 
     [Fact]
