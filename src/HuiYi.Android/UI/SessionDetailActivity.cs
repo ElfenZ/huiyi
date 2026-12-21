@@ -482,7 +482,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
     private void RenderHeader(Session session)
     {
         if (titleText != null)
-            titleText.Text = LocalizedDisplayTitle(session);
+            titleText.Text = session.DisplayTitle;
 
         if (metaText != null)
         {
@@ -1944,7 +1944,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         var input = new TextInputEditText(inputLayout.Context!)
         {
-            Text = LocalizedDisplayTitle(session),
+            Text = session.DisplayTitle,
             InputType = InputTypes.ClassText,
         };
         input.SetSingleLine(true);
@@ -2336,7 +2336,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             ShowToast(L.T("本地录音已不存在。"));
             return;
         }
-        recordingSave.Save([source], session.StartedAt, LocalizedDisplayTitle(session), beforeDelete: false, _ => { });
+        recordingSave.Save([source], session.StartedAt, session.DisplayTitle, beforeDelete: false, _ => { });
     }
 
     private async Task ExportAndShareAsync(ExportFormat format)
@@ -2355,7 +2355,6 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         try
         {
-            var title = LocalizedDisplayTitle(snapshot);
             var defaultDisplay = Model.Settings.SpeakerDisplay;
             var (ext, mimeType, bytes) = await Task.Run(() => format switch
             {
@@ -2373,10 +2372,9 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
             if (IsDestroyed || IsFinishing) return;
 
-            var safeName = AndroidExportHelper.SanitizeFileName(title, ext);
             try
             {
-                AndroidExportHelper.ShareBytes(this, safeName, bytes, mimeType);
+                AndroidExportHelper.ShareMeeting(this, snapshot, "." + ext, bytes, mimeType);
             }
             catch (ActivityNotFoundException)
             {
@@ -2846,17 +2844,6 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         heardInput.TextChanged += (_, _) => UpdateDialogState();
         rightInput.TextChanged += (_, _) => UpdateDialogState();
-    }
-
-    private static string LocalizedDisplayTitle(Session session)
-    {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN")
-            return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
     }
 
     private void ShowToast(string message)

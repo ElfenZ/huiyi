@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using HuiYi.Localization;
 
 namespace HuiYi;
 
@@ -98,19 +100,22 @@ public sealed class Session
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
 
-    /// The user's own title, else the date and the name the notes gave the meeting, else "会议 11月1日 14:30".
-    [JsonIgnore]
-    public string DisplayTitle
+    // Older records did not always save Renamed. Only the full default-title pattern is generated.
+    private static readonly Regex LegacyDefaultTitle = new(@"\A会议 (?:[0-9]{4}年)?[0-9]{1,2}月[0-9]{1,2}日 [0-9]{1,2}:[0-9]{2}\z");
+    private bool HasStoredTitle => !string.IsNullOrWhiteSpace(Title) && !LegacyDefaultTitle.IsMatch(Title);
+    [JsonIgnore] internal bool UsesNotesTitle => !(Renamed ?? HasStoredTitle);
+
+    /// The title shown alongside the meeting's separately displayed date.
+    [JsonIgnore] public string DisplayTitle => DisplayTitleFor(L.Language);
+
+    public string DisplayTitleFor(string language)
     {
-        get
-        {
-            if (Renamed ?? !Title.StartsWith("会议 ")) return Title;
-            var name = Notes?.Title;
-            if (string.IsNullOrEmpty(name)) return Title;
-            var local = StartedAt.ToLocalTime();
-            return (local.Year == DateTime.Now.Year ? local.ToString("M月d日") : local.ToString("yyyy年M月d日")) + " " + name;
-        }
+        if (!UsesNotesTitle && !string.IsNullOrWhiteSpace(Title)) return Title;
+        if (UsesNotesTitle && !string.IsNullOrWhiteSpace(Notes?.Title)) return Notes.Title;
+        return HasStoredTitle ? Title : L.For(language, "未命名会议");
     }
+
+    public string SuggestedFileName(string extension) => MeetingFileName.Create(StartedAt, DisplayTitle, extension);
 
     public static string DefaultTitle(DateTime date) => "会议 " + date.ToLocalTime().ToString("M月d日 HH:mm", CultureInfo.InvariantCulture);
 }
@@ -333,7 +338,13 @@ public sealed partial class SessionStore
     public void SetNotes(string id, MeetingNotes notes)
     {
         EnsureTodoIds(notes);
-        Mutate(id, s => s.Notes = notes);
+        Mutate(id, s =>
+        {
+            var previousTitle = s.DisplayTitle;
+            s.Notes = notes;
+            if (notes.Final && s.UsesNotesTitle && s.EndedAt != null)
+                RenameRecording(s, previousTitle);
+        });
     }
 
     public void SetCleaned(string id, CleanTranscript? cleaned) => Mutate(id, s => s.Cleaned = cleaned);
@@ -548,9 +559,11 @@ public sealed partial class SessionStore
 
     public void Rename(string id, string title) => Mutate(id, s =>
     {
+        var previousTitle = s.DisplayTitle;
         s.Title = title.Trim();
         s.Renamed = true;
         s.TitleUpdatedAt = MonotonicUtcSecond(s.TitleUpdatedAt);
+        RenameRecording(s, previousTitle);
     });
 
     /// The user named a voice ("" = plain 发言人 N, turning down the AI's guess).

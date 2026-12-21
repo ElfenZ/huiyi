@@ -168,8 +168,8 @@ public partial class RecordsWindow : Window
         var q = (SearchBox.Text ?? "").Trim();
         var rows = model.Store.All
             .Where(InLibraryScope)
-            .Where(s => SessionSearch.Matches(s, q) || (q.Length > 0 && DisplayTitle(s).Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + DisplayTitle(s),
+            .Where(s => SessionSearch.Matches(s, q))
+            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + s.DisplayTitle,
                 L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
                 { Archived = model.Store.IsArchived(s.Id) })
             .ToList();
@@ -264,7 +264,7 @@ public partial class RecordsWindow : Window
         selected = id;
         Detail.IsVisible = true;
         EmptyText.IsVisible = false;
-        if (!TitleBox.IsFocused) TitleBox.Text = DisplayTitle(s);
+        if (!TitleBox.IsFocused) TitleBox.Text = s.DisplayTitle;
         if (!UserNotesBox.IsFocused) UserNotesBox.Text = s.UserNotes ?? "";
         var starred = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.IsVisible = starred > 0;
@@ -882,7 +882,6 @@ public partial class RecordsWindow : Window
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
         // The store's Snapshot doesn't copy the 整理稿; the exports that carry it need it.
         s.Cleaned ??= model.Store.Get(selected)?.Cleaned;
-        var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars().Append(':').ToArray()));
         var (extension, label) = format switch
         {
             "docx" => ("docx", L.T("Word 文档 (.docx)")),
@@ -894,15 +893,13 @@ public partial class RecordsWindow : Window
             "cleaned-txt" => ("txt", L.T("整理稿（纯文本）")),
             _ => ("txt", L.T("文本 (.txt)")),
         };
-        // Beside the full export in the same folder, the 整理稿 mustn't take its file name.
-        if (format.StartsWith("cleaned-", StringComparison.Ordinal)) name += " · " + L.T("整理稿");
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            SuggestedFileName = name + "." + extension, DefaultExtension = extension,
+            SuggestedFileName = s.SuggestedFileName("." + extension), DefaultExtension = extension, ShowOverwritePrompt = true,
             FileTypeChoices = [new FilePickerFileType(label) { Patterns = ["*." + extension] }],
         });
         if (file?.TryGetLocalPath() is not { } path) return;
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".huiyi-{Guid.NewGuid():N}.tmp");
         try
         {
             var utf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -1235,16 +1232,6 @@ public partial class RecordsWindow : Window
     {
         if (selected == null || model.Store.Get(selected) is not { } s) return;
         var t = (TitleBox.Text ?? "").Trim();
-        if (t.Length > 0 && t != DisplayTitle(s)) model.Store.Rename(selected, t);
-    }
-
-    private static string DisplayTitle(Session session)
-    {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN") return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
+        if (t.Length > 0 && t != s.DisplayTitle) model.Store.Rename(selected, t);
     }
 }

@@ -65,8 +65,7 @@ public sealed partial class AppModel
     {
         try
         {
-            var folder = Store.SessionFolder(id);
-            var archived = await Task.Run(() => WindowsAudioArchive.CompressToLocalArchive(folder, [wav]));
+            var archived = await Task.Run(() => Store.ArchiveRecording(id, [wav], WindowsAudioArchive.CompressToLocalArchive));
             if (!string.IsNullOrEmpty(archived))
                 Store.SetHasAudio(id, true);
             else

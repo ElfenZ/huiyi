@@ -506,7 +506,7 @@ public sealed partial class SessionStore
             var duration = (merged.EndedAt!.Value - merged.StartedAt).TotalSeconds;
             var staged = audioMerger.Merge(parts, duration, Path.Combine(mergedFolder, "audio.merge-tmp"));
             File.SetLastWriteTimeUtc(staged, sourceTimestamp);
-            File.Move(staged, Path.Combine(mergedFolder, "audio" + Path.GetExtension(staged)));
+            File.Move(staged, AudioArchive.AvailableTitledFile(mergedFolder, merged.SuggestedFileName(Path.GetExtension(staged))));
             return MergeAudioStatus.Included;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
