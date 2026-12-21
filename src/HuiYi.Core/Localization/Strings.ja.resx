@@ -5333,6 +5333,8 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="同名全局词条已停用，项目词条已保留。" xml:space="preserve"><value>同じ表記の共通用語が無効のため、プロジェクトの用語を残しました。</value></data>
   <data name="同名全局词条限定了纪要模板，项目词条已保留。" xml:space="preserve"><value>同じ表記の共通用語は特定の議事録テンプレート専用のため、プロジェクトの用語を残しました。</value></data>
   <data name="已保存到{0}" xml:space="preserve"><value>保存先：{0}</value></data>
+  <data name="写法已被其他全局词条使用。修改后再提升。" xml:space="preserve"><value>この表記は別の共通用語で使われています。修正してから共通用語集へ移動してください。</value></data>
+  <data name="原词条或目标词条已变更，未移除原词条。请重新选择词条。" xml:space="preserve"><value>元の用語か移動先の用語が変更されたため、元の用語は削除していません。用語を選び直してください。</value></data>
   <data name="已写入目标词库，原词条未能移除。请重试。" xml:space="preserve"><value>移動先に保存しましたが、元の用語を削除できませんでした。再試行してください。</value></data>
   <data name="已有同名词条，或词条已变更。请重新选择或改名。" xml:space="preserve"><value>同じ表記の用語があるか、用語が変更されました。選び直すか、表記を変えてください。</value></data>
   <data name="所属范围" xml:space="preserve"><value>用語の範囲</value></data>

@@ -59,7 +59,7 @@
             </DockPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,0">
-                    <Border Style="{StaticResource Panel}">
+                    <Border x:Name="EditorPanel" Style="{StaticResource Panel}">
                         <StackPanel>
                             <Label x:Name="TermScopeLabel" Content="{local:Loc Key='所属范围'}" Target="{Binding ElementName=TermScopeBox}"
                                    Padding="0" FontWeight="SemiBold"/>
