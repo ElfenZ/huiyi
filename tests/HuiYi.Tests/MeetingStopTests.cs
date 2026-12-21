@@ -18,6 +18,68 @@ public sealed class MeetingStopTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task AutomaticSpeakerReviewDoesNotOverwriteAnExplicitMerge(bool mergeLive)
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var root = Directory.CreateTempSubdirectory("huiyi-merge-review-").FullName;
+        var previousLocal = Paths.Local;
+        Paths.Local = root;
+        try
+        {
+            var store = new SessionStore(Path.Combine(root, "sessions"));
+            var ai = new AiClient();
+            using var listen = new ListenEngine(null!, new ModelStore(Path.Combine(root, "models")));
+            var meeting = new MeetingController(new AppSettings(), store, new TranslationService(ai),
+                new NotesEngine(ai, store), listen, () => ["zh-CN"]);
+            meeting.Redo = (_, _, _) =>
+            {
+                started.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(15))) return null;
+                return new(new() { ["0"] = [new(0, 1, "测试逐字稿。", "zh-CN", 20)] }, 1, 0);
+            };
+            meeting.Start(new SilentSource());
+            var id = meeting.SessionId!;
+            try
+            {
+                store.Mutate(id, s => s.Lines = Enumerable.Range(0, 4).Select(i => new TranscriptLine
+                {
+                    Id = i.ToString(), Src = "测试逐字稿。", Voice = i == 0 ? 20 : 10,
+                }).ToList());
+                meeting.Record(0, new float[Recognizer.SampleRate]);
+                if (mergeLive)
+                {
+                    Assert.True(meeting.MergeLiveVoices(id, 20, 10));
+                    Assert.False(store.CanUndoVoiceMerge(id));
+                }
+                meeting.Stop();
+                if (!mergeLive)
+                {
+                    Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+                    Assert.True(store.MergeArchivedVoices(id, 20, 10));
+                }
+            }
+            finally
+            {
+                release.Set();
+                meeting.Stop();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await meeting.WaitPostProcessAsync(timeout.Token);
+            }
+            Assert.Equal(!mergeLive, started.IsSet);
+            Assert.Equal(!mergeLive, store.CanUndoVoiceMerge(id));
+            Assert.All(store.Snapshot(id)!.Lines, line => Assert.Equal(10, line.Voice));
+        }
+        finally
+        {
+            Paths.Local = previousLocal;
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task DelayedConfirmationOnlyStopsItsOwnListeningRun(bool resumeSameMeeting)
     {
         var root = Path.Combine(Path.GetTempPath(), "huiyi-stop-" + Guid.NewGuid());

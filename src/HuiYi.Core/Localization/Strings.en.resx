@@ -5641,4 +5641,40 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
     <value>The previous recognition session is still finishing. Try again shortly.</value>
   </data>
+  <data name="并入其他发言人…" xml:space="preserve">
+    <value>Merge into another speaker…</value>
+  </data>
+  <data name="并入其他发言人" xml:space="preserve">
+    <value>Merge into another speaker</value>
+  </data>
+  <data name="将「{0}」并入" xml:space="preserve">
+    <value>Merge {0} into</value>
+  </data>
+  <data name="{0} 行 · {1}" xml:space="preserve">
+    <value>Lines: {0} · {1}</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。会议中做的合并无法撤销。" xml:space="preserve">
+    <value>All lines from this speaker will move. Merges made during a meeting can’t be undone.</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。" xml:space="preserve">
+    <value>All lines from this speaker will move. Undo once in the speaker menu. Later changes may prevent undo.</value>
+  </data>
+  <data name="会议或发言人已变化，请重新选择。" xml:space="preserve">
+    <value>The meeting or speakers changed. Please choose again.</value>
+  </data>
+  <data name="已合并发言人" xml:space="preserve">
+    <value>Speakers merged</value>
+  </data>
+  <data name="撤销合并发言人" xml:space="preserve">
+    <value>Undo speaker merge</value>
+  </data>
+  <data name="合并之后有其他改动，无法撤销。" xml:space="preserve">
+    <value>This merge can’t be undone because other changes were made after it.</value>
+  </data>
+  <data name="已撤销合并发言人" xml:space="preserve">
+    <value>Speaker merge undone</value>
+  </data>
+  <data name="点击修改、重命名或合并发言人" xml:space="preserve">
+    <value>Click to change, rename, or merge speakers</value>
+  </data>
 </root>

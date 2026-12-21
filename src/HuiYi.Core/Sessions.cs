@@ -92,6 +92,9 @@ public sealed class Session
     /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
     public List<MeetingSnapshot>? Snapshots { get; set; }
 
+    // A manual merge takes precedence over automatic speaker review queued in this process.
+    internal bool HasExplicitVoiceMerge { get; set; }
+
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
 
@@ -269,14 +272,28 @@ public sealed partial class SessionStore
     public void Mutate(string id, Action<Session> change) => MutateDeferred(id, change)?.Invoke();
 
     // Commit a line with its run state, but notify subscribers outside the listener's lock.
-    internal Action? MutateDeferred(string id, Action<Session> change)
+    internal Action? MutateDeferred(string id, Action<Session> change) =>
+        MutateIfChangedDeferred(id, s => { change(s); return true; }, out _);
+
+    internal bool MutateIfChanged(string id, Func<Session, bool> change)
+    {
+        var notify = MutateIfChangedDeferred(id, change, out var changed);
+        if (changed) notify?.Invoke();
+        return changed;
+    }
+
+    internal Action? MutateIfChangedDeferred(string id, Func<Session, bool> change, out bool changed)
     {
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return null;
-            change(s);
+            if (s == null || !change(s))
+            {
+                changed = false;
+                return null;
+            }
             dirty.Add(id);
+            changed = true;
         }
         ScheduleSave();
         return Changed;
@@ -310,6 +327,7 @@ public sealed partial class SessionStore
         }
         if (before != null) SaveNow(id);
         Changed?.Invoke();
+        return true;
     }
 
     public void SetNotes(string id, MeetingNotes notes)

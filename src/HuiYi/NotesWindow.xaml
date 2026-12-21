@@ -155,9 +155,8 @@
                                         <Rectangle Fill="{Binding WhoBrush}" RadiusX="1.5" RadiusY="1.5"/>
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                             <StackPanel Orientation="Horizontal">
-                                                <!-- Click the speaker to reassign this line or rename them for the whole meeting. -->
                                                 <Border x:Name="whoChip" CornerRadius="4" Padding="4,0,4,1" Margin="-4,0,0,0" Background="Transparent"
-                                                        Cursor="Hand" ToolTip="{local:Loc Key='点击修正这句的发言人或改名'}" MouseLeftButtonUp="Who_Click">
+                                                        Cursor="Hand" ToolTip="{local:Loc Key='点击修改、重命名或合并发言人'}" MouseLeftButtonUp="Who_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding Who}" Foreground="{Binding WhoBrush}" FontSize="11" FontWeight="SemiBold"/>
                                                         <TextBlock x:Name="pen" Text="✎" Foreground="{Binding WhoBrush}" FontSize="10" Margin="4,0,0,0" Opacity="0"/>

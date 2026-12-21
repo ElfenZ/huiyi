@@ -533,6 +533,7 @@ public sealed class MeetingController
     {
         try
         {
+            if (store.Get(id)?.HasExplicitVoiceMerge == true) return;
             var snap = store.Snapshot(id);
             var lines = snap?.Lines.Where(l => ofChannel(l.Id)).ToList();
             if (lines == null || Redo == null || lines.Count(l => l.Speaker == "them") < 4) return;
@@ -560,8 +561,10 @@ public sealed class MeetingController
                       $", {plan?.Relabelled ?? 0} relabelled, {plan?.Split ?? 0} split");
             if (plan == null || plan.Lines.Count == 0) return;
             var added = new List<string>();
-            store.Mutate(id, s =>
+            var applied = store.MutateIfChanged(id, s =>
             {
+                // A manual merge may have been made while the whole-recording check was running.
+                if (s.HasExplicitVoiceMerge) return false;
                 var rebuilt = new List<TranscriptLine>();
                 foreach (var l in s.Lines)
                 {
@@ -593,7 +596,9 @@ public sealed class MeetingController
                     }
                 }
                 s.Lines = rebuilt;
+                return true;
             });
+            if (!applied) return;
             if (settings.TranslationOn) foreach (var lineId in added) TranslateLine(id, lineId);
             namer?.Guess(id, force: true);
             notes.Generate(id);
@@ -1180,6 +1185,21 @@ public sealed class MeetingController
         store.Mutate(id, s => SpeakerLabels.MergeVoice(s, from, into));
         Log.Debug($"speakers: voice {from} merged into {into} (same name)");
         LineChanged?.Invoke("");
+    }
+
+    /// Explicitly merges two voices in the current transcript without creating an undo entry.
+    public bool MergeLiveVoices(string id, int from, int into)
+    {
+        lock (lifecycleGate)
+        lock (finalGate)
+        {
+            // Finish any line being assigned before merging its voice in both the transcript and clusterer.
+            if (SessionId != id || !store.MergeLiveVoices(id, from, into)) return false;
+            speakers?.Merge(from, into);
+        }
+        Log.Debug($"speakers: voice {from} merged into {into} in transcript");
+        LineChanged?.Invoke("");
+        return true;
     }
 
     /// Something I said into the room (speak-back), recorded as "me".

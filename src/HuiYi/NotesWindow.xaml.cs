@@ -348,7 +348,7 @@ public partial class NotesWindow : Window
         Tick();
     }
 
-    /// A click on a speaker's name: reassign this line's speaker or rename them for the whole meeting.
+    /// A click on a speaker's name opens the same transcript actions as in meeting records.
     private void Who_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: LineVM vm } chip || sessionId is not { } id) return;

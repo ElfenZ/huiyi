@@ -5641,4 +5641,40 @@
   <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
     <value>上一次识别还未结束，请稍后再试</value>
   </data>
+  <data name="并入其他发言人…" xml:space="preserve">
+    <value>并入其他发言人…</value>
+  </data>
+  <data name="并入其他发言人" xml:space="preserve">
+    <value>并入其他发言人</value>
+  </data>
+  <data name="将「{0}」并入" xml:space="preserve">
+    <value>将「{0}」并入</value>
+  </data>
+  <data name="{0} 行 · {1}" xml:space="preserve">
+    <value>{0} 行 · {1}</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。会议中做的合并无法撤销。" xml:space="preserve">
+    <value>将移动该发言人的全部逐字稿。会议中做的合并无法撤销。</value>
+  </data>
+  <data name="将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。" xml:space="preserve">
+    <value>将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。</value>
+  </data>
+  <data name="会议或发言人已变化，请重新选择。" xml:space="preserve">
+    <value>会议或发言人已变化，请重新选择。</value>
+  </data>
+  <data name="已合并发言人" xml:space="preserve">
+    <value>已合并发言人</value>
+  </data>
+  <data name="撤销合并发言人" xml:space="preserve">
+    <value>撤销合并发言人</value>
+  </data>
+  <data name="合并之后有其他改动，无法撤销。" xml:space="preserve">
+    <value>合并之后有其他改动，无法撤销。</value>
+  </data>
+  <data name="已撤销合并发言人" xml:space="preserve">
+    <value>已撤销合并发言人</value>
+  </data>
+  <data name="点击修改、重命名或合并发言人" xml:space="preserve">
+    <value>点击修改、重命名或合并发言人</value>
+  </data>
 </root>

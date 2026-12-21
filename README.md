@@ -86,6 +86,8 @@ In a narrow meeting records window, the title, action buttons, date and duration
 
 The meeting list opens with its groups collapsed and Ungrouped pinned at the top. Other groups are ordered by their newest meeting in the current view. Search expands matching groups; clearing it restores the previous folds. The move-to-group menus and the group picker next to **Start listening** list Ungrouped first, then group names in one alphabetical order, using pinyin for Chinese and ignoring case for Latin letters.
 
+If the transcript shows one person as multiple speakers, click their name and choose **Merge into another speaker…**. Compare the line counts and speaking times before confirming. For a finished meeting, the same menu can undo the latest merge until a later speaker or notes edit makes it unavailable. Merges made during a live meeting cannot be undone.
+
 <p align="center">
   <img src="docs/images/panel-lines.png" width="380" alt="Windows dark live panel bilingual transcript">
   &nbsp;&nbsp;
