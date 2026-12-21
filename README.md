@@ -62,6 +62,8 @@ You can pause during a meeting. Speech already captured is kept in the transcrip
 | ☁️ **Free Tri-Platform E2EE Sync (BYOS)** | Zero official servers and zero fees. Sync completed meetings, folders, todo checkmarks, glossaries, templates, and voiceprint vectors across **macOS, Windows, and Android** via your own WebDAV (Nextcloud, NAS, Nutstore) or S3-compatible bucket (Cloudflare R2 10 GB free, MinIO, AWS S3, Aliyun OSS, Tencent COS) with optional **AES-256-GCM** end-to-end encryption and 6-digit PIN QR pairing to Android. |
 | 🌐 **5-Language UI** | Built-in **English**, **Simplified Chinese**, **Traditional Chinese**, **Japanese**, and **Korean** UI (follows system language by default; switchable in `Settings › General`). |
 
+On Windows, merging meetings also joins their local recordings on the original timeline. If any meeting lacks a local recording or the gaps add up to more than two hours, the merged record has no audio. Select **Keep original meetings and recordings** to keep the source records as well.
+
 ---
 
 ## Screenshots

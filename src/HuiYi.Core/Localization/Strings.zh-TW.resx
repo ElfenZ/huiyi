@@ -4610,6 +4610,30 @@
   <data name="去配置远程 ASR" xml:space="preserve">
     <value>去設定遠端 ASR</value>
   </data>
+  <data name="合并后保留原会议和录音" xml:space="preserve">
+    <value>合併後保留原會議和錄音</value>
+  </data>
+  <data name="会议之间的空档累计超过 2 小时，新记录不含录音。" xml:space="preserve">
+    <value>會議之間的空檔累計超過 2 小時，新紀錄不含錄音。</value>
+  </data>
+  <data name="有会议缺少本地录音，新记录不含录音。" xml:space="preserve">
+    <value>有會議缺少本機錄音，新紀錄不含錄音。</value>
+  </data>
+  <data name="将按真实时间拼接本地录音。拼接失败则取消合并，保留原会议和录音。" xml:space="preserve">
+    <value>將依實際時間串接本機錄音。若串接失敗，將取消合併並保留原會議和錄音。</value>
+  </data>
+  <data name="合并成功后，原会议和录音仍保留。" xml:space="preserve">
+    <value>合併成功後，原會議和錄音仍會保留。</value>
+  </data>
+  <data name="合并成功后将删除原会议和录音，无法撤销。" xml:space="preserve">
+    <value>合併成功後會刪除原會議和錄音，且無法復原。</value>
+  </data>
+  <data name="新记录不包含原纪要，可以重新生成。" xml:space="preserve">
+    <value>新紀錄不含原會議紀要，可重新產生。</value>
+  </data>
+  <data name="会议已合并，但新记录没有录音。" xml:space="preserve">
+    <value>會議已合併，但新紀錄沒有錄音。</value>
+  </data>
   <data name="确认合并" xml:space="preserve">
     <value>確認合併</value>
   </data>

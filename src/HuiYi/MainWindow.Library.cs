@@ -148,35 +148,63 @@ public partial class MainWindow
 
     private void MergeSelected_Click(object sender, RoutedEventArgs e) => ExecuteMergeChecked();
 
-    private void ExecuteMergeChecked()
+    private bool mergingMeetings;
+
+    private async void ExecuteMergeChecked()
     {
+        if (mergingMeetings) return;
         var ids = mergeCheckedIds.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
         if (ids.Count < 2) return;
+        mergingMeetings = true;
+        string? releasedAudioId = null;
         try
         {
+            // A just-ended meeting may still have its archive open for writing.
+            IsEnabled = false;
+            if (model.Meeting is { } meeting) await meeting.WaitPostProcessAsync();
             var preview = model.Store.ComputeMergePreview(ids);
+            IsEnabled = true;
             var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
             if (choice == null) return;
-            var merged = model.Store.MergeSessions(ids, choice.Title);
+
+            IsEnabled = false;
+            if (!choice.KeepSources && selected is { } id && ids.Contains(id))
+            {
+                ApplyAudioPath(null);
+                releasedAudioId = id;
+            }
+            var merger = new WindowsAudioArchive.MeetingMerger();
+            var (merged, audio) = await Task.Run(() => model.Store.MergeSessions(ids, choice.Title, merger, choice.KeepSources));
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
-            if (choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0)
+            var generateNotes = choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0;
+            if (generateNotes)
             {
                 StartGenerateNotes(merged.Id);
-                model.Say(L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count));
             }
             else
             {
                 ShowDetail(merged.Id, keepTab: false);
                 TabNotes.IsChecked = true;
-                model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
             }
+            model.Say(audio is MergeAudioStatus.Missing or MergeAudioStatus.GapLimitExceeded
+                ? L.T("会议已合并，但新记录没有录音。")
+                : generateNotes
+                    ? L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count)
+                    : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
+            if (releasedAudioId == selected && releasedAudioId != null && model.Store.Get(releasedAudioId) is { } source)
+                RenderAudioSection(source);
             UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));
             LibraryError.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            IsEnabled = true;
+            mergingMeetings = false;
         }
     }
 
