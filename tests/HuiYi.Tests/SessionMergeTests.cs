@@ -1,3 +1,6 @@
+#if WINDOWS
+using NAudio.Wave;
+#endif
 using HuiYi.Audio;
 using HuiYi.Speech;
 
@@ -38,6 +41,169 @@ public sealed class SessionMergeTests : IDisposable
         });
         store.End(endedAt);
         return store.Snapshot(s.Id)!;
+    }
+
+#if WINDOWS
+    [Fact]
+    public void WindowsMergeKeepsRealTimeForAudioTranscriptAndSnapshots()
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var ids = new List<string>();
+        var timestamp = start.AddDays(-5);
+        foreach (var (wall, tone) in new[] { (0, 220), (3, 440), (900, 660) })
+        {
+            var source = CreateEndedSession(store, start.AddSeconds(wall), start.AddSeconds(wall + 1), $"Part {wall}",
+                [new TranscriptLine { Id = $"line-{wall}", T = 0.25, End = 0.75, Src = $"Part {wall}" }]);
+            ids.Add(source.Id);
+            var path = Path.Combine(store.SessionFolder(source.Id), "audio.wav");
+            using (var writer = new Pcm16WavWriter(path))
+                writer.Write(Enumerable.Range(0, 16_000)
+                    .Select(i => 0.35f * MathF.Sin(2 * MathF.PI * tone * i / 16_000)).ToArray());
+            // The last recording in meeting order is intentionally not the newest file.
+            File.SetLastWriteTimeUtc(path, wall == 900 ? timestamp : timestamp.AddDays(1));
+            store.AddSnapshot(source.Id, 0.5, [0x89, 0x50], ".png", "Marker");
+        }
+        Assert.All(store.ComputeMergePreview(ids).Sources, source => Assert.True(source.HasLocalAudio));
+        var (merged, status) = store.MergeSessions(ids.AsEnumerable().Reverse().ToArray(), null,
+            new WindowsAudioArchive.MeetingMerger());
+        Assert.Equal(MergeAudioStatus.Included, status);
+        Assert.True(merged.HasAudio);
+        Assert.Equal(new[] { 0.25, 3.25, 900.25 }, merged.Lines.Select(line => line.T));
+        Assert.Equal(new[] { 0.5, 3.5, 900.5 }, merged.Snapshots!.Select(snapshot => snapshot.T));
+        Assert.Equal(start.AddSeconds(901), merged.EndedAt);
+        Assert.All(ids, id =>
+        {
+            Assert.Null(store.Get(id));
+            Assert.False(Directory.Exists(store.SessionFolder(id)));
+        });
+        var archived = AudioArchive.FindAudioFile(store.SessionFolder(merged.Id));
+        Assert.NotNull(archived);
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(archived));
+        using var playback = new AudioFileReader(archived);
+        Assert.InRange(playback.TotalTime.TotalSeconds, 900.88, 901.12);
+        float[] ReadAt(double seconds)
+        {
+            playback.CurrentTime = TimeSpan.FromSeconds(seconds);
+            var samples = new float[playback.WaveFormat.SampleRate / 4];
+            Assert.Equal(samples.Length, playback.Read(samples, 0, samples.Length));
+            return samples;
+        }
+        foreach (var silence in new[] { 2.0, 899.0 }) Assert.InRange(ReadAt(silence).Max(Math.Abs), 0, 0.015f);
+        foreach (var (line, tone) in merged.Lines.Zip(new[] { 220, 440, 660 }))
+        {
+            var samples = ReadAt(line.T);
+            Assert.True(samples.Max(Math.Abs) > 0.1f);
+            var crossings = samples.Zip(samples.Skip(1)).Count(pair => pair.First <= 0 && pair.Second > 0);
+            Assert.InRange(crossings * 4, tone - 12, tone + 12);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WindowsMergeHandlesMissingAndCorruptRecordingsDifferently(bool corrupt)
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var first = CreateEndedSession(store, start, start.AddSeconds(1), "One", [new() { T = 0.2, Src = "One" }]);
+        var later = start.AddMinutes(20);
+        var second = CreateEndedSession(store, later, later.AddSeconds(1), "Two", [new() { T = 0.2, Src = "Two" }]);
+        var good = Path.Combine(store.SessionFolder(first.Id), "audio.wav");
+        using (var writer = new Pcm16WavWriter(good)) writer.Write(new float[16_000]);
+        var bad = Path.Combine(store.SessionFolder(second.Id), "audio.wav");
+        if (corrupt) File.WriteAllBytes(bad, new byte[128]);
+        var ids = new[] { first.Id, second.Id };
+        var merger = new WindowsAudioArchive.MeetingMerger();
+        Assert.Equal(new[] { true, corrupt }, store.ComputeMergePreview(ids).Sources.Select(source => source.HasLocalAudio));
+        if (corrupt)
+        {
+            var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+                .ToDictionary(path => path, File.ReadAllBytes);
+            var folders = Directory.GetDirectories(dir).Order().ToArray();
+            Assert.Throws<IOException>(() => store.MergeSessions(ids, null, merger));
+            Assert.All(ids, id => Assert.NotNull(store.Get(id)));
+            Assert.Equal(folders, Directory.GetDirectories(dir).Order());
+            foreach (var (path, bytes) in files) Assert.Equal(bytes, File.ReadAllBytes(path));
+            return;
+        }
+        var (merged, status) = store.MergeSessions(ids, null, merger);
+        Assert.Equal(MergeAudioStatus.Missing, status);
+        Assert.False(merged.HasAudio);
+        Assert.Equal(1200.2, merged.Lines[1].T);
+        Assert.Empty(Directory.GetFiles(store.SessionFolder(merged.Id), "audio*"));
+        Assert.All(ids, id => Assert.False(Directory.Exists(store.SessionFolder(id))));
+    }
+
+    [Fact]
+    public void WindowsMergeKeepsPcmWithoutResamplingWhenAacIsUnavailable()
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var ids = Enumerable.Range(0, 2).Select(i =>
+        {
+            var source = CreateEndedSession(store, start.AddSeconds(i), start.AddSeconds(i + 2),
+                $"Part {i}", [new() { T = 0.2, Src = $"Part {i}" }]);
+            using var pcm = new Pcm16WavWriter(Path.Combine(store.SessionFolder(source.Id), "audio.wav"));
+            pcm.Write(Enumerable.Repeat(0.25f, 32_000).ToArray());
+            return source.Id;
+        }).ToArray();
+        var resampleCalls = 0;
+        var merger = new WindowsAudioArchive.MeetingMerger((_, partialM4a) =>
+        {
+            File.WriteAllBytes(partialM4a, new byte[128]);
+            throw new PlatformNotSupportedException("AAC encoder unavailable");
+        }, (_, _) =>
+        {
+            resampleCalls++;
+            throw new InvalidOperationException("Unexpected resampling");
+        });
+        var (merged, status) = store.MergeSessions(ids, null, merger);
+        Assert.Equal(0, resampleCalls);
+        Assert.Equal(MergeAudioStatus.Included, status);
+        var wav = Path.Combine(store.SessionFolder(merged.Id), "audio.wav");
+        Assert.Equal(new[] { wav }, Directory.GetFiles(store.SessionFolder(merged.Id), "audio*"));
+        using var playback = new WaveFileReader(wav);
+        Assert.Equal(new WaveFormat(16_000, 16, 1), playback.WaveFormat);
+        Assert.Equal(TimeSpan.FromSeconds(3), playback.TotalTime);
+        var samples = playback.ToSampleProvider();
+        var sample = new float[1];
+        playback.CurrentTime = TimeSpan.FromSeconds(1.5);
+        Assert.Equal(1, samples.Read(sample, 0, 1));
+        Assert.Equal(0.5f, sample[0], precision: 3);
+    }
+
+#endif
+
+    [Fact]
+    public void MergeOmitsAudioWhenInterMeetingGapsTotalMoreThanTwoHours()
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var ids = new[] { 0, 70, 140 }.Select(minutes =>
+        {
+            var at = start.AddMinutes(minutes);
+            var session = CreateEndedSession(store, at, at.AddSeconds(1), $"Part {minutes}",
+                [new() { T = 0.25, Src = $"Part {minutes}" }]);
+            using var pcm = new Pcm16WavWriter(Path.Combine(store.SessionFolder(session.Id), "audio.wav"));
+            pcm.Write(new float[16_000]);
+            return session.Id;
+        }).ToArray();
+        var preview = store.ComputeMergePreview(ids);
+        Assert.All(preview.Sources, source => Assert.True(source.HasLocalAudio));
+        Assert.True(preview.AudioGapLimitExceeded);
+        var (merged, audio) = store.MergeSessions(ids, null, new UnexpectedAudioMerger());
+        Assert.Equal(MergeAudioStatus.GapLimitExceeded, audio);
+        Assert.False(merged.HasAudio);
+        Assert.Null(AudioArchive.FindAudioFile(store.SessionFolder(merged.Id)));
+        Assert.Equal(8400.25, merged.Lines[^1].T);
+        Assert.Equal(start.AddMinutes(140).AddSeconds(1), merged.EndedAt);
+    }
+
+    private sealed class UnexpectedAudioMerger : IMeetingAudioMerger
+    {
+        public string Merge(IReadOnlyList<MeetingAudioPart> parts, double durationSeconds, string stagedBasePath) =>
+            throw new InvalidOperationException("A text-only merge must not stitch audio");
     }
 
     [Fact]
@@ -229,6 +395,7 @@ public sealed class SessionMergeTests : IDisposable
     {
         public AsrModel Model => AsrModel.SenseVoice;
         public bool IsRemote => false;
+        public SpeechCapabilities Capabilities => SpeechCapabilities.None;
         public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
         public Recognized Recognize(float[] samples) => new("stub", "zh-CN");
         public void Dispose() { }
@@ -304,6 +471,85 @@ public sealed class SessionMergeTests : IDisposable
         Assert.Equal("使用阿里云百炼部署模型。", line.Src);
 
         ctrl.Stop();
+    }
+
+#if WINDOWS
+    [Fact]
+    public void WindowsMergeKeepingSourcesLeavesRecordingsAndStillFailsSoftly()
+    {
+        var store = new SessionStore(dir);
+        var start = new DateTime(2026, 12, 8, 2, 0, 0, DateTimeKind.Utc);
+        var ids = new List<string>();
+        foreach (var wall in new[] { 0, 30 })
+        {
+            var source = CreateEndedSession(store, start.AddSeconds(wall), start.AddSeconds(wall + 1), $"Part {wall}",
+                [new TranscriptLine { Id = $"keep-{wall}", T = 0.25, Src = $"Part {wall}" }]);
+            ids.Add(source.Id);
+            using var writer = new Pcm16WavWriter(Path.Combine(store.SessionFolder(source.Id), "audio.wav"));
+            writer.Write(new float[16_000]);
+        }
+        var kept = store.MergeSessionsKeepingSources(ids, "Kept", new WindowsAudioArchive.MeetingMerger());
+        Assert.Equal(MergeAudioStatus.Included, kept.Audio);
+        Assert.All(ids, id => Assert.True(File.Exists(Path.Combine(store.SessionFolder(id), "audio.wav"))));
+        Assert.NotNull(AudioArchive.FindAudioFile(store.SessionFolder(kept.Session.Id)));
+
+        File.WriteAllBytes(Path.Combine(store.SessionFolder(ids[1]), "audio.wav"), new byte[128]);
+        var failed = store.MergeSessionsKeepingSources(ids, "Bad", new WindowsAudioArchive.MeetingMerger());
+        Assert.Equal(MergeAudioStatus.Failed, failed.Audio);
+        Assert.All(ids, id => Assert.NotNull(store.Get(id)));
+        Assert.Throws<IOException>(() => store.MergeSessions(ids, "Aborted", new WindowsAudioArchive.MeetingMerger()));
+        Assert.All(ids, id => Assert.NotNull(store.Get(id)));
+    }
+#endif
+
+    [Fact]
+    public async Task Refinement_IsQueuedOnlyForTheAuthorizedCapture_AndRetainsItsDispatcher()
+    {
+        var store = new SessionStore(dir);
+        var settings = new AppSettings { RefineWithRemoteAsr = true, SpeakerVoices = false, RedoSpeakers = false,
+            KeepAudio = false, LiveNotes = false, TranslationOn = false };
+        var ai = new AiClient { Settings = () => settings };
+        var listen = new ListenEngine(new StubRecognizer(), new ModelStore(dir));
+        var controller = new MeetingController(settings, store, new TranslationService(ai), new NotesEngine(ai, store), listen, () => ["zh-CN"]);
+        var onFinal = typeof(MeetingController).GetMethod("OnFinal", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var pending = typeof(MeetingController).GetField("refinePending", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        void Hear(int n) => onFinal.Invoke(controller, [new HeardSegment($"测试第 {n} 段。", "zh-CN", n * 5, n * 5 + 1, false, new float[8000])]);
+
+        controller.Start(new DummyAudioSource());
+        Hear(1);
+        Assert.Equal(0, pending.GetValue(controller));
+        controller.Stop();
+
+        var twoRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allDispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        controller.Start(new DummyAudioSource(), refinement: async (_, _) =>
+        {
+            var call = Interlocked.Increment(ref calls);
+            if (call == 2) twoRunning.SetResult();
+            if (call == 3) allDispatched.SetResult();
+            await release.Task;
+            return null;
+        });
+        try
+        {
+            Hear(2);
+            Hear(3);
+            await twoRunning.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Hear(4);
+            Assert.Equal(3, pending.GetValue(controller));
+            settings.RefineWithRemoteAsr = false;
+            settings.AsrTranscribeChoice = AppSettings.LocalAsrChoice(AsrModel.SenseVoice);
+            release.SetResult();
+            await allDispatched.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(3, calls);
+        }
+        finally
+        {
+            release.TrySetResult();
+            controller.Stop();
+        }
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler

@@ -1,10 +1,10 @@
 using HuiYi.Localization;
+using HuiYi.Speech;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Microsoft.Win32;
 
 namespace HuiYi.App;
 
@@ -15,6 +15,10 @@ public partial class MainWindow : Window
     private readonly AppModel model;
     private readonly ObservableCollection<LineVM> lines = [];
     private string? selected;
+    private string? revealedLiveId;
+    private string? titleBoxSessionId;
+    private string renderedTitle = "";
+    private string? userNotesSessionId;
     private bool refreshingList;
     private int searchRevision;
     /// A search hit: in the notes, a range of one of their text boxes; in the transcript (whose lines are
@@ -49,13 +53,53 @@ public partial class MainWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        QuickRecordsScale.Use(ReadingScale.Records, model.SetReadingScale);
+        ListenModelHost.Child = ListenModelPicker;
+        ListenModelHintHost.Child = listenModelHint;
+        listenPicker = new RealtimeStartPicker(model, ListenProjectBox, ListenModelPicker, listenModelHint,
+            (DataTemplate)FindResource("ListenProjectText"));
+        model.RealtimeSelectionChanged += RefreshListeningProject;
+        Closed += (_, _) => model.RealtimeSelectionChanged -= RefreshListeningProject;
+        DesktopTheme.Attach(this);
+        DesktopTheme.Attach(ExportBtn.ContextMenu);
+        SourceInitialized += (_, _) => Native.SetDarkTitleBar(this, DesktopTheme.IsDark);
+        void ThemeChanged() => Dispatcher.BeginInvoke(() => { notesKey = null; Refresh(); });
+        DesktopTheme.Changed += ThemeChanged;
+        Closed += (_, _) => DesktopTheme.Changed -= ThemeChanged;
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
         audioTimer.Tick += (_, _) => RefreshAudioBar();
         audioPlayer.StateChanged += () => Dispatcher.BeginInvoke(RefreshAudioBar);
-        Action onThemeChanged = () => Dispatcher.BeginInvoke(() => { notesKey = null; Refresh(); });
-        Theme.Changed += onThemeChanged;
-        Closed += (_, _) => { Theme.Changed -= onThemeChanged; searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose(); };
+        bool detailClosed = false;
+        void WithRecordingReleased(string id, Action move)
+        {
+            void RenameRecording()
+            {
+                if (detailClosed || selected != id) { move(); return; }
+                var position = audioPlayer.PositionSeconds;
+                var playing = audioPlayer.IsPlaying;
+                audioTimer.Stop();
+                audioPlayer.Unload();
+                try { move(); }
+                finally
+                {
+                    ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
+                    audioPlayer.Seek(position);
+                    if (playing) audioPlayer.Play();
+                    RefreshAudioBar();
+                }
+            }
+            if (Dispatcher.CheckAccess()) RenameRecording();
+            else Dispatcher.BeginInvoke((Action)RenameRecording);
+        }
+        model.Store.WithRecordingReleased = WithRecordingReleased;
+        Closed += (_, _) =>
+        {
+            detailClosed = true;
+            if (model.Store.WithRecordingReleased == WithRecordingReleased) model.Store.WithRecordingReleased = null;
+            searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose();
+            if (selected is { } id) model.Store.RetryRecordingTitle(id);
+        };
         StateChanged += (_, _) => { if (WindowState != WindowState.Minimized && listPending) RefreshList(); };
         UiText.Set(this, "Title", () => L.F("{0} · 会议记录", L.T("会译")));
         Icon = Icons.Mark(64, false);
@@ -65,10 +109,12 @@ public partial class MainWindow : Window
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width * 0.92);
         Height = Math.Min(Height, area.Height * 0.92);
+        ReadingScale.ApplyTo(this, ZoomViewport, ZoomContent, minWidth: 764, minHeight: 480);
+        InitializeSidebar();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
         model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
-        model.StateChanged += () => Dispatcher.BeginInvoke(RefreshSelectedDetails);
+        model.StateChanged += () => Dispatcher.BeginInvoke(() => { RefreshListeningProject(); RefreshSelectedDetails(); });
         model.NotesChanged += OnNotesChanged;
         model.CleanupChanged += OnCleanupChanged;
         Closed += (_, _) => model.CleanupChanged -= OnCleanupChanged;
@@ -76,14 +122,17 @@ public partial class MainWindow : Window
         void BeforeDelete(IReadOnlyList<string> ids) { if (selected != null && ids.Contains(selected)) ApplyAudioPath(null); }
         void AfterDelete()
         {
-            if (selected != null && model.Store.Get(selected) == null) selected = null;
+            if (selected != null && model.Store.Get(selected) == null) LeaveRecordingDetail();
             RefreshList();
         }
         model.MeetingsDeleting += BeforeDelete;
         model.MeetingsDeleted += AfterDelete;
         Closed += (_, _) => { model.MeetingsDeleting -= BeforeDelete; model.MeetingsDeleted -= AfterDelete; };
         // 加入词库 buttons in the notes show what the glossary knows.
-        model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
+        void RefreshGlossaryReview() => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
+        model.Glossary.Changed += RefreshGlossaryReview;
+        model.GlossaryReview.Changed += RefreshGlossaryReview;
+        Closed += (_, _) => { model.Glossary.Changed -= RefreshGlossaryReview; model.GlossaryReview.Changed -= RefreshGlossaryReview; };
         Refresh();
     }
 
@@ -92,9 +141,10 @@ public partial class MainWindow : Window
     public void Refresh()
     {
         AppName.Text = Brand.Name;
-        UiText.Set(ListenBtn, "Content", () => model.IsListening ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
-        ListenBtn.Style = (Style)FindResource(model.IsListening ? "OnAirBtn" : "PrimaryBtn");
-        LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
+        var run = ListenBtn.ListeningRun = model.ListeningRun;
+        UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
+        ListenBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
+        RefreshListeningProject();
         TranslateOn.IsChecked = model.Settings.TranslationOn;
         RefreshThemeToggle();
         RequestList();
@@ -115,7 +165,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Live_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowLive();
+    private void Live_Click(object sender, RoutedEventArgs e)
+    {
+        if (model.IsListening) ((App)Application.Current).OpenLivePanel();
+    }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenSettings();
 
@@ -132,33 +185,66 @@ public partial class MainWindow : Window
 
     private void RefreshList()
     {
+        // Timing per step, logged when the whole refresh is slow enough to be felt.
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        var step = System.Diagnostics.Stopwatch.StartNew();
+        long todoMs = 0, rowsMs = 0, treeMs = 0;
+        void Report(string tail)
+        {
+            if (total.ElapsedMilliseconds >= 50)
+                Log.Debug($"ui: list refresh {total.ElapsedMilliseconds} ms (todo {todoMs}, rows {rowsMs}, tree {treeMs}, {tail})");
+        }
+        RefreshListeningProject();
         listTimer.Stop();
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
         RefreshListeningProject();
         RefreshTodoBadge();
+        todoMs = step.ElapsedMilliseconds; step.Restart();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var rows = model.Store.All
-            .Where(InLibraryScope)
-            .Where(s => SessionSearch.Matches(s, q) || (q.Length > 0 && DisplayTitle(s).Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Select(s => new SessionRow(s.Id, (s.Id == model.LiveSessionId ? "● " : "") + DisplayTitle(s),
-                L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count))
-                { Archived = model.Store.IsArchived(s.Id) })
-            .ToList();
+        var library = model.Store.CaptureLibrary(includeSearchText: q.Length > 0);
+        var liveId = library.LiveId;
+        if (liveId == null) revealedLiveId = null;
+        // Filtered once: OrderGroups and the fallback below both need it, and full-text matching is
+        // not free on a library searched with notes and transcripts.
+        var visible = library.Meetings.Where(m => MatchesLibrary(m, q, liveId)).ToArray();
+        var groups = library.OrderGroups(visible, includeArchivedGroups: archiveScope != 0).Select(group => (
+            Group: group.Group ?? new SessionGroup("", L.T("未分组")),
+            Rows: (IReadOnlyList<SessionRow>)group.Meetings.Select(meeting =>
+            {
+                var s = meeting.Session;
+                return new SessionRow(s.Id, (s.Id == liveId ? "● " : "") + DisplayTitle(s),
+                    L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), meeting.LineCount))
+                    { Archived = IsArchivedInList(meeting, liveId) };
+            }).ToArray(),
+            ExportFolder: library.ExportFolders.GetValueOrDefault(group.Group?.Id ?? ""))).ToArray();
+        var rowCount = groups.Sum(group => group.Rows.Count);
+        rowsMs = step.ElapsedMilliseconds; step.Restart();
         var keep = selected;
         refreshingList = true;
         // Only counts and titles changed (a meeting running): those rows change in place. A new tree
         // would build every row again and drop the scroll position.
-        if (!UpdateMeetingTree(rows, q)) BuildMeetingTree(rows, q);
-        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var rebuilt = !UpdateMeetingTree(groups, q);
+        if (rebuilt) BuildMeetingTree(groups, q);
+        treeMs = step.ElapsedMilliseconds; step.Restart();
+        EmptyText.Visibility = rowCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderLibraryEmpty(q);
         var shown = treeGroups.SelectMany(g => g.Children).ToList();
-        var row = shown.FirstOrDefault(r => r.Id == keep) ?? shown.FirstOrDefault(r => r.Id == rows.FirstOrDefault()?.Id);
+        var newLive = liveId != null && liveId != revealedLiveId ? shown.FirstOrDefault(r => r.Id == liveId) : null;
+        var row = newLive ?? shown.FirstOrDefault(r => r.Id == keep);
         if (row == null)
         {
-            selected = null;
+            // Groups start folded and 未分组 comes first, so the first row on show is not the newest
+            // meeting any more. With nothing else to open, open the newest one (in the details,
+            // without opening its group). The newest is found once here, not per row.
+            var newestId = visible.MaxBy(m => m.Session.StartedAt)?.Session.Id;
+            row = shown.FirstOrDefault(r => r.Id == newestId) ?? shown.FirstOrDefault();
+        }
+        if (row == null)
+        {
+            LeaveRecordingDetail();
             lines.Clear();
             refreshingList = false;
             searchRevision++;
@@ -166,13 +252,25 @@ public partial class MainWindow : Window
             searchMatches.Clear();
             SearchNavigation.Visibility = Visibility.Collapsed;
             Detail.Visibility = Visibility.Collapsed;
+            Report($"{rowCount} rows, rebuilt={rebuilt}, no detail");
             return;
         }
         // A new list drops the selection; selecting the same meeting again keeps its tab.
+        if (newLive != null)
+        {
+            revealedLiveId = liveId;
+            ClearMultiSelection();
+            RevealMeetingRow(newLive.Id);
+        }
         row.IsSelected = true;
         refreshingList = false;
         ShowDetail(row.Id, keepTab: true);
+        Report($"{rowCount} rows, rebuilt={rebuilt}, detail {step.ElapsedMilliseconds}");
     }
+
+    // Resuming opens the meeting for the live run without changing its saved archive state.
+    private static bool IsArchivedInList(SessionStore.LibraryMeeting meeting, string? liveId) =>
+        meeting.Archived && meeting.Session.Id != liveId;
 
     private static string Minutes(Session s)
     {
@@ -190,56 +288,112 @@ public partial class MainWindow : Window
         var s = model.Store.Get(id);
         if (s == null) { Detail.Visibility = Visibility.Collapsed; return; }
         var switched = selected != id;
-        if (switched) LibraryError.Visibility = Visibility.Collapsed;
+        if (switched)
+        {
+            LeaveRecordingDetail();
+            LibraryError.Visibility = Visibility.Collapsed;
+        }
         selected = id;
+        RefreshTranscriptActions(s);
         Detail.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
-        if (!TitleBox.IsKeyboardFocused) TitleBox.Text = DisplayTitle(s);
-        if (!UserNotesBox.IsKeyboardFocused) UserNotesBox.Text = s.UserNotes ?? "";
-        UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        if (!TitleBox.IsKeyboardFocused) RenderTitle(s);
+        // A live meeting can take over the details while the previous notes still have focus.
+        if (userNotesSessionId != id) SaveUserNotes();
+        if (userNotesSessionId != id || !UserNotesBox.IsKeyboardFocused)
+        {
+            userNotesSessionId = id;
+            UserNotesBox.Text = s.UserNotes ?? "";
+        }
         var starredCount = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.Visibility = starredCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (starredCount > 0) UiText.Set(UserNotesStarText, "Text", () => L.F("★ {0} 句已标星", starredCount));
-        UserNotesSavedHint.Foreground = Theme.Grey2;
+        UserNotesSavedHint.Foreground = DesktopTheme.Brush("Muted");
         UiText.Set(UserNotesSavedHint, "Text", () => L.T("AI 整理纪要时会优先纳入"));
-        UiText.Set(MetaText, "Text", () => L.F("{0:yyyy年M月d日 HH:mm} · 时长 {1} · {2} 句{3}", s.StartedAt.ToLocalTime(), Minutes(s), s.Lines.Count, (s.Id == model.LiveSessionId ? " · 正在记录" : "")) + LibraryMeta(s.Id));
+        var live = s.Id == model.LiveSessionId;
+        UiText.Set(MeetingDate, "Text", () => L.F("{0:yyyy年M月d日 HH:mm}", s.StartedAt.ToLocalTime()));
+        UiText.Set(MeetingMetrics, "Text", () => L.F("时长 {0} · {1} 句{2}",
+            Minutes(s), s.Lines.Count, live ? L.T(" · 正在记录") : ""));
+        RenderMeetingOrganization(s.Id);
+        MeetingTodos.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        SetMeetingTodosChecked(s.IncludeInTodoCenter == true);
         if (switched) lines.Clear();
         var displayMode = model.SpeakerDisplayFor(s);
+        var lap = System.Diagnostics.Stopwatch.StartNew();
+        long headMs = lap.ElapsedMilliseconds, audioMs = 0, linesMs = 0, speakersMs = 0, snapsMs = 0;
+        lap.Restart();
         if (model.Store.Snapshot(id) is { } snap)
         {
+            audioMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderAudioSection(snap);
+            audioMs += lap.ElapsedMilliseconds; lap.Restart();
             LineVM.Sync(lines, snap, displayMode: displayMode, canReplay: currentAudioPath != null);
+            linesMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderSpeakers(snap);
+            speakersMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderSnapshots(snap);
             RenderCleaned(snap);
+            snapsMs = lap.ElapsedMilliseconds; lap.Restart();
         }
         RenderSpeakerDisplayBox(s);
         RenderTemplateBox(s);
+        var boxesMs = lap.ElapsedMilliseconds; lap.Restart();
         var generating = model.Notes.GeneratingId == id;
         var notesErr = !generating && model.Notes.LastFailedId == id ? model.Notes.LastError : null;
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
         ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
+        var groupArchived = model.Store.IsMeetingGroupArchived(id);
+        ResumeBtn.IsEnabled = !groupArchived;
+        UiText.Set(ResumeBtn, "ToolTip", () => L.T(groupArchived ? AppModel.RestoreMeetingGroupFirst : "继续此会议"));
         InsertLinesBtn.IsEnabled = s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
-        var names = SpeakerLabels.Names(s);
+        var names = SpeakerLabels.NamesForNotes(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
-        var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, Theme.IsDark, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
+        var key = string.Join("|", s.Id, L.Language, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode, model.GlossaryFor(id),
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
-        if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
+        if (key == notesKey && NotesHost.Content != null)
+        {
+            var keyMs = lap.ElapsedMilliseconds; lap.Restart();
+            FinishDetail(s, keepTab, switched);
+            ReportDetail(keyMs);
+            return;
+        }
         notesKey = key;
+        var keyBuiltMs = lap.ElapsedMilliseconds; lap.Restart();
         NotesHost.Content = BuildNotesContent(s, generating, notesErr, names, builtIn, displayMode);
+        var notesMs = lap.ElapsedMilliseconds; lap.Restart();
         FinishDetail(s, keepTab, switched);
+        ReportDetail(keyBuiltMs, notesMs);
+
+        // Where a slow detail went, logged when the whole step is slow enough to be felt.
+        void ReportDetail(long keyMs, long notes = 0)
+        {
+            var finish = lap.ElapsedMilliseconds;
+            var all = audioMs + linesMs + speakersMs + snapsMs + boxesMs + keyMs + notes + finish;
+            if (all >= 50)
+                Log.Debug($"ui: detail {all} ms (audio {audioMs}, lines {linesMs}, speakers {speakersMs}, snapshots {snapsMs}, boxes {boxesMs}, key {keyMs}, notes {notes}, finish {finish}; {s.Lines.Count} lines)");
+        }
     }
 
     private UIElement BuildNotesContent(Session s, bool generating, string? notesErr,
-        Dictionary<int, string> names, bool builtIn, SpeakerDisplayMode displayMode)
+        IReadOnlyDictionary<int, string> names, bool builtIn, SpeakerDisplayMode displayMode)
     {
         if (s.Notes is { IsEmpty: false } n)
         {
-            var rendered = NotesRenderer.Build(n, s.StartedAt, 14, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode);
+            var context = model.GlossaryFor(s.Id);
+            var view = model.Glossary.ScopeView(context.Template, context.Project);
+            var review = new Dictionary<NoteTerm, TermReviewItem?>();
+            TermReviewItem? Resolve(NoteTerm term)
+            {
+                if (!review.TryGetValue(term, out var item))
+                    review[term] = item = model.GlossaryReview.Resolve(s.Id, term, context, model.Glossary, view);
+                return item;
+            }
+            var rendered = NotesRenderer.Build(n, s.StartedAt, DesktopType.Body, cards: true, names: names, localizeHeadings: builtIn,
+                termExtra: term => TermReviewButton(s.Id, term, Resolve(term)), displayMode: displayMode,
+                termAction: () => ReviewButton(s.Id), foldTerm: term => Resolve(term)?.Status == TermReviewStatus.Known);
             if (!generating && string.IsNullOrEmpty(notesErr)) return rendered;
 
             var wrap = new StackPanel();
@@ -254,22 +408,22 @@ public partial class MainWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = L.T("AI 正在通读整场会议，整理完整纪要…"),
-                FontSize = 13.5,
+                FontSize = DesktopType.Label,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Primary,
+                Foreground = DesktopTheme.Brush("Primary"),
             });
             stack.Children.Add(new ProgressBar
             {
                 IsIndeterminate = true,
                 Height = 4,
                 Margin = new Thickness(0, 10, 0, 8),
-                Foreground = Theme.Primary,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEC, 0xEE, 0xFC)),
+                Foreground = DesktopTheme.Brush("Primary"),
+                Background = DesktopTheme.Brush("PrimarySoft"),
                 BorderThickness = new Thickness(0),
             });
             stack.Children.Add(new TextBlock
             {
-                Style = (Style)FindResource("Helper"),
+                Style = (Style)FindResource("DesktopHelper"),
                 Margin = new Thickness(0),
                 Text = L.T("较长的会议可能需要 10 ~ 40 秒，完成后会自动显示在这里。"),
             });
@@ -284,7 +438,7 @@ public partial class MainWindow : Window
         var emptyStack = new StackPanel();
         emptyStack.Children.Add(UiText.Bind(new TextBlock
         {
-            Style = (Style)FindResource("Helper"), FontSize = 13, Margin = new Thickness(0),
+            Style = (Style)FindResource("DesktopHelper"), FontSize = DesktopType.Label, Margin = new Thickness(0),
             Text = model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
                                    : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
         }, ("Text", () => model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
@@ -313,23 +467,23 @@ public partial class MainWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = L.T("AI 正在重新整理整场会议纪要…"),
-                FontSize = 13,
+                FontSize = DesktopType.Label,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Primary,
+                Foreground = DesktopTheme.Brush("Primary"),
             });
             stack.Children.Add(new ProgressBar
             {
                 IsIndeterminate = true,
                 Height = 4,
                 Margin = new Thickness(0, 8, 0, 0),
-                Foreground = Theme.Primary,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEC, 0xEE, 0xFC)),
+                Foreground = DesktopTheme.Brush("Primary"),
+                Background = DesktopTheme.Brush("PrimarySoft"),
                 BorderThickness = new Thickness(0),
             });
             return new Border
             {
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF3, 0xF5, 0xFF)),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0xDA, 0xFA)),
+                Background = DesktopTheme.Brush("PrimarySoft"),
+                BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14, 10, 14, 10),
@@ -341,15 +495,15 @@ public partial class MainWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = L.T("纪要生成未完成"),
-            FontSize = 13,
+            FontSize = DesktopType.Label,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB5, 0x47, 0x08)),
+            Foreground = DesktopTheme.Brush("PaperWarning"),
         });
         stack.Children.Add(new TextBlock
         {
             Text = notesErr ?? L.T("纪要这次没刷新"),
-            FontSize = 12.5,
-            Foreground = Theme.Ink,
+            FontSize = DesktopType.Detail,
+            Foreground = DesktopTheme.Brush("Ink"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 10),
         });
@@ -377,8 +531,8 @@ public partial class MainWindow : Window
         stack.Children.Add(actions);
         return new Border
         {
-            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xF5, 0xF0)),
-            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xC6, 0xB3)),
+            Background = DesktopTheme.Brush("WarningBack"),
+            BorderBrush = DesktopTheme.Brush("WarningLine"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 10, 14, 10),
@@ -408,6 +562,24 @@ public partial class MainWindow : Window
         QueueSearch();
     }
 
+    private bool settingMeetingTodos;
+
+    private void SetMeetingTodosChecked(bool value)
+    {
+        settingMeetingTodos = true;
+        try { MeetingTodos.IsChecked = value; }
+        finally { settingMeetingTodos = false; }
+    }
+
+    private void MeetingTodos_Changed(object sender, RoutedEventArgs e)
+    {
+        // UI Automation toggles IsChecked without raising Click. Ignore only the state we render ourselves.
+        if (settingMeetingTodos || selected is not { } id || id == model.LiveSessionId) return;
+        if (model.Store.TrySetTodoCenterInclusion(id, MeetingTodos.IsChecked == true)) return;
+        SetMeetingTodosChecked(model.Store.Get(id)?.IncludeInTodoCenter == true);
+        Dialog.Confirm(this, L.T("未保存待办更改"), L.T("请检查会议文件是否可写，然后重试。"), L.T("确定"));
+    }
+
     private SpeakersWindow? speakersWindow;
     private AskMeetingWindow? askWindow;
     private TodoCenterWindow? todoWindow;
@@ -428,13 +600,6 @@ public partial class MainWindow : Window
         todoWindow.Show();
     }
 
-    private void RefreshTodoBadge()
-    {
-        var pending = TodoCenter.Collect(model.Store).Count(t => !t.Done);
-        TodoBadge.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (pending > 0) TodoBadgeText.Text = pending > 99 ? "99+" : pending.ToString();
-    }
-
     private void AskMeeting_Click(object sender, RoutedEventArgs e)
     {
         if (selected == null) return;
@@ -450,14 +615,9 @@ public partial class MainWindow : Window
 
     private void RenderSpeakers(Session session)
     {
-        var voices = SpeakerLabels.VoiceNumbers(session);
-        SpeakersPanel.Visibility = voices.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", voices.Count));
-        var names = SpeakerLabels.Names(session);
-        var mode = model.SpeakerDisplayFor(session);
-        UiText.Set(SpeakersPreview, "Text", () => string.Join(" · ", voices.OrderBy(v => v.Value).Take(3)
-            .Select(v => SpeakerLabels.Format(v.Value, names.GetValueOrDefault(v.Value), mode, num => L.F("发言人 {0}", num))))
-            + (voices.Count > 3 ? $"  +{voices.Count - 3}" : ""));
+        var count = SpeakerLabels.VoiceNumbers(session).Count;
+        SpeakersButton.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UiText.Set(SpeakersCount, "Text", () => L.F("发言人 · {0} 人", count));
     }
 
     private void Speakers_Click(object sender, RoutedEventArgs e)
@@ -486,8 +646,7 @@ public partial class MainWindow : Window
         var cleaned = TabCleaned.IsChecked == true;
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
         CleanedPane.Visibility = cleaned ? Visibility.Visible : Visibility.Collapsed;
-        LinesScroll.Visibility = !notes && !cleaned ? Visibility.Visible : Visibility.Collapsed;
-        // One player for both: its bar goes with the tab that can play from a time (整理稿 or 逐字稿).
+        LinesScroll.Visibility = notes || cleaned ? Visibility.Collapsed : Visibility.Visible;
         if (cleaned && AudioReplayBar.Parent == LinesDock)
         {
             LinesDock.Children.Remove(AudioReplayBar);
@@ -497,6 +656,39 @@ public partial class MainWindow : Window
         {
             CleanedAudioSlot.Child = null;
             LinesDock.Children.Insert(1, AudioReplayBar);
+        }
+        if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
+    }
+
+    // Let open dropdowns and other focused controls handle Escape before dismissing search.
+    private void Records_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (!SearchBar.IsKeyboardFocusWithin && !SearchToggle.IsKeyboardFocused)
+            MeetingSelection_PreviewKeyDown(sender, e);
+        if (e.Handled || e.Key != Key.Escape || SearchToggle.IsChecked != true) return;
+        SearchToggle.IsChecked = false;
+        e.Handled = true;
+    }
+
+    private void Find_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (SearchToggle.IsChecked == true) SearchBox.Focus();
+        else SearchToggle.IsChecked = true;
+        e.Handled = true;
+    }
+
+    private void SearchToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SearchToggle.IsChecked == true)
+        {
+            SearchBar.Visibility = Visibility.Visible;
+            SearchBox.Focus();
+        }
+        else
+        {
+            SearchBox.Clear();
+            SearchBar.Visibility = Visibility.Collapsed;
+            SearchToggle.Focus();
         }
     }
 
@@ -628,32 +820,32 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    internal AsrChoicePicker ListenModelPicker { get; } = new();
+    private readonly RealtimeStartPicker listenPicker;
+    private bool? previousTodoPreference;
+    private readonly TextBlock listenModelHint = new()
+    {
+        FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 0),
+    };
+
     private void RefreshListeningProject()
     {
-        var groups = model.Store.Groups;
-        ListenProjectBox.Visibility = !model.IsListening && groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ListenBtn.Margin = new Thickness(0, ListenProjectBox.Visibility == Visibility.Visible ? 8 : 14, 0, 0);
-        var selectedProject = ListenProjectBox.SelectedValue as string;
-        var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(groups).ToArray();
-        if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
-            old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
-        ListenProjectBox.ItemsSource = options.Select(g => new ComboBoxItem { Tag = g.Id, Content = g.Name }).ToArray();
-        ListenProjectBox.SelectedValue = options.Any(g => g.Id == selectedProject) ? selectedProject : "";
+        var listening = model.IsListening;
+        LiveBtn.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
+        ListenOptions.Visibility = listening ? Visibility.Collapsed : Visibility.Visible;
+        ListenBtn.IsEnabled = listening || !model.IsStartingMeeting;
+        ListenTodos.IsEnabled = !model.IsStartingMeeting;
+        var todoPreference = model.Settings.IncludeNewMeetingsInTodoCenter;
+        if (previousTodoPreference != todoPreference || listening)
+            ListenTodos.IsChecked = previousTodoPreference = todoPreference;
+        if (!listening) listenPicker.Refresh();
     }
 
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (model.ListeningRun is { } run)
-        {
-            app.RequestEndMeeting(run, sender as FrameworkElement);
-        }
-        else
-        {
-            await app.StartListening(GlossaryScopeUi.Project(ListenProjectBox));
-            if (model.IsListening) ListenProjectBox.SelectedValue = "";
-        }
-        Refresh();
+        if (ListenBtn.ListeningRun is { } run) app.RequestEndMeeting(run, ListenBtn);
+        else await app.StartSelectedMeeting(ListenTodos.IsChecked == true);
     }
 
     private async void ResumeMeeting_Click(object sender, RoutedEventArgs e)
@@ -665,7 +857,13 @@ public partial class MainWindow : Window
     private async Task ResumeSessionAsync(string sessionId)
     {
         if (model.IsListening) return;
+        if (model.Store.IsMeetingGroupArchived(sessionId))
+        {
+            model.Say(L.T(AppModel.RestoreMeetingGroupFirst));
+            return;
+        }
         await ((App)Application.Current).ResumeMeeting(sessionId);
+        if (archiveScope == 2 && model.LiveSessionId == sessionId) ActiveScope.IsChecked = true;
         Refresh();
     }
 
@@ -708,9 +906,10 @@ public partial class MainWindow : Window
             (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
             (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）")),
         };
+        var labelTemplate = (DataTemplate)FindResource("DesktopPhraseComboText");
         foreach (var (tag, text) in options)
         {
-            var item = new ComboBoxItem { Content = text, Tag = tag };
+            var item = new ComboBoxItem { Content = text, ContentTemplate = labelTemplate, Tag = tag };
             SpeakerDisplayBox.Items.Add(item);
             if (tag == current) SpeakerDisplayBox.SelectedItem = item;
         }
@@ -735,11 +934,13 @@ public partial class MainWindow : Window
         fillingTemplates = true;
         TemplateBox.Items.Clear();
         var chosen = model.TemplateFor(s).Id;
+        var labelTemplate = (DataTemplate)FindResource("RecordTemplateText");
         foreach (var t in model.Templates)
         {
             var item = UiText.Bind(new ComboBoxItem
             {
-                Content = t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name, Tag = t.Id, ToolTip = t.BuiltIn ? L.T(t.Description) : t.Description,
+                Content = t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name,
+                ContentTemplate = labelTemplate, Tag = t.Id, ToolTip = t.BuiltIn ? L.T(t.Description) : t.Description,
             }, ("Content", () => t.Id == model.Settings.DefaultTemplateId ? L.F("{0}（默认）", t.BuiltIn ? L.T(t.Name) : t.Name) : t.BuiltIn ? L.T(t.Name) : t.Name));
             TemplateBox.Items.Add(item);
             if (t.Id == chosen) TemplateBox.SelectedItem = item;
@@ -773,25 +974,60 @@ public partial class MainWindow : Window
 
     private void StickyNotes_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenStickyNotes();
 
-    /// Under a name or term the AI found misheard: add it to the glossary, or say it is there.
-    private UIElement? LearnButton(string meetingId, NoteTerm t)
+    /// 整理术语…, with how many differences still wait, so the card says what is left without opening it.
+    private UIElement ReviewButton(string id) => TermAction(ReviewLabel(id), () =>
     {
-        if (t.Heard.Count == 0 || t.Name.Trim().Length == 0) return null;
-        if (!model.Store.TryGroupOf(meetingId, out var project)) return null;
-        if (model.Glossary.KnowsIn(project, t.Name, t.Heard))
-            return new TextBlock { Text = L.T("✓ 已在词库"), FontSize = 11, Foreground = Theme.OnAir, Margin = new Thickness(0, 4, 0, 0) };
-        var b = new Button
+        if (model.Store.Get(id) is not { } session) return;
+        ReviewTerms(id, model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary,
+            new HashSet<string>(), includeKnown: true));
+    });
+
+    private string ReviewLabel(string id)
+    {
+        if (model.Store.Get(id) is not { } session) return L.T("整理术语…");
+        var pending = model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>()).Count;
+        return pending > 0 ? L.F("整理术语（{0}）…", pending) : L.T("整理术语…");
+    }
+
+    internal UIElement? LearnButton(string id, NoteTerm term) =>
+        TermReviewButton(id, term, model.GlossaryReview.Resolve(id, term, model.GlossaryFor(id), model.Glossary));
+
+    private Button? TermReviewButton(string id, NoteTerm term, TermReviewItem? item)
+    {
+        if (item == null) return null;
+        string Label(TermReviewItem row) => row.Status switch
         {
-            Content = L.T("＋ 加入词库"), Style = (Style)FindResource("GhostBtn"), FontSize = 11, Padding = new Thickness(0, 2, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-2, 2, 0, 0),
-            ToolTip = L.F("以后识别成「{0}」时自动改成「{1}」", string.Join("、", t.Heard), t.Name),
+            TermReviewStatus.Known => L.F("{0} · 编辑词条…", GlossaryScopeUi.ScopeName(model.Store, row.Project)),
+            TermReviewStatus.NewMisheard => L.F("{0} · 补充误听…", GlossaryScopeUi.ScopeName(model.Store, row.Project)),
+            TermReviewStatus.Similar or TermReviewStatus.Conflict => L.T("查看词库对照…"),
+            _ => L.T("编辑后加入…"),
         };
-        b.Click += (_, _) =>
+        return TermAction(Label(item), () =>
         {
-            if (LearnForMeeting(meetingId, t.Name, t.Heard, t.Note))
-                model.Say(L.F("「{0}」已加入词库", t.Name));
-        };
+            var context = model.GlossaryFor(id);
+            var current = GlossaryReview.ReviewTerms(model.Store.Get(id)?.Notes).FirstOrDefault(t => Glossary.SameText(t.Name, term.Name.Trim()));
+            if (current == null) { RefreshSelectedDetails(); return; }
+            if (model.GlossaryReview.Resolve(id, current, context, model.Glossary) is not { } fresh) return;
+            if (fresh is { Status: TermReviewStatus.Known, Target: { } known })
+                new GlossaryWindow(model, initialProject: known.Project, termId: known.TermId, reviewItem: fresh) { Owner = this }.ShowDialog();
+            else ReviewTerms(id, [fresh]);
+        });
+    }
+
+    private Button TermAction(string label, Action action)
+    {
+        var b = new Button { Content = label, Style = (Style)FindResource("GhostBtn"), FontSize = DesktopType.Label,
+            Padding = new Thickness(4, 3, 4, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        b.Click += (_, _) => action();
         return b;
+    }
+
+    private void ReviewTerms(string id, IReadOnlyList<TermReviewItem> terms)
+    {
+        var window = new GlossaryCandidatesWindow(model, terms, meetingId: id) { Owner = this };
+        window.ShowDialog();
+        glossaryRevision++;
+        if (selected == id) RefreshSelectedDetails();
     }
 
     /// Right-click on a transcript line: copy, correct the selected word into the glossary, or edit/delete the line.
@@ -800,6 +1036,7 @@ public partial class MainWindow : Window
         if (sender is not SelectableText box) return;
         var picked = box.Selection.Text.Trim();
         var menu = new ContextMenu();
+        DesktopTheme.Attach(menu);
         menu.Items.Add(new MenuItem { Header = L.T("复制"), Command = ApplicationCommands.Copy, CommandTarget = box });
         var meetingId = selected;
         var usable = meetingId != null && picked.Length is > 0 and <= 30 && !picked.Contains('\n');
@@ -819,7 +1056,7 @@ public partial class MainWindow : Window
             var del = new MenuItem
             {
                 Header = L.T("删除此句"),
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0x48, 0x4D)),
+                Foreground = DesktopTheme.Brush("DangerText"),
             };
             del.Click += (_, _) => DeleteLineConfirm(vm);
             menu.Items.Add(del);
@@ -868,15 +1105,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FixWord(string id, string heard)
+    internal void FixWord(string id, string heard)
     {
         if (model.Store.Get(id) is not { } s) return;
         var count = s.Lines.Sum(l => Glossary.CountOf(l.Src, heard));
         if (TermFixWindow.Ask(this, heard, count) is not { } answer) return;
-        var unchanged = answer.Text == heard;
-        if (!LearnForMeeting(id, answer.Text, unchanged ? [] : [heard])) return;
-        var changed = !unchanged && answer.Everywhere ? model.CorrectMeeting(id, heard, answer.Text) : 0;
-        model.Say(changed > 0 ? L.F("已加入词库，这场会议改正了 {0} 处", changed) : L.F("「{0}」已加入词库", answer.Text));
+        var context = model.GlossaryFor(id);
+        // The correction the user typed is a new spelling for the transcript: resolve it as a candidate so
+        // a word the glossary already has offers to append rather than make a second entry.
+        var term = new NoteTerm { Name = answer.Text, Heard = answer.Text == heard ? [] : [heard] };
+        var item = model.GlossaryReview.Resolve(id, term, context, model.Glossary, respectIgnored: false, useAssociation: false);
+        if (item == null) return;
+        if (item is { Status: TermReviewStatus.Known, TargetTerm: { } known })
+        {
+            // The first dialog already asked whether to correct this meeting. There is nothing left to
+            // write to the glossary, but the user can still apply that correction to the old transcript.
+            if (answer.Everywhere) ApplyMeetingCorrection(id, heard, known.Text);
+            return;
+        }
+        var review = new GlossaryCandidatesWindow(model, [item with { Manual = true }], meetingId: id) { Owner = this };
+        review.ShowDialog();
+        if (review.SavedCount > 0 && answer.Everywhere) ApplyMeetingCorrection(id, heard, review.LastSavedText!);
+    }
+
+
+    internal void ApplyMeetingCorrection(string id, string heard, string text)
+    {
+        var changed = model.CorrectMeeting(id, heard, text);
+        if (changed > 0) model.Say(L.F("已加入词库，这场会议改正了 {0} 处", changed));
     }
 
     private bool LearnForMeeting(string id, string text, IEnumerable<string> misheard, string note = "")
@@ -925,84 +1181,142 @@ public partial class MainWindow : Window
 
     private void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (selected == null || sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        var items = new (string Label, string Format)[]
+        var menu = ExportBtn.ContextMenu;
+        if (!PrepareExportMenu(menu)) return;
+        menu.IsOpen = true;
+    }
+
+    private void Export_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // WPF opens the existing menu after this event. Replacing or opening it here can re-enter Opening.
+        e.Handled = !PrepareExportMenu(ExportBtn.ContextMenu);
+    }
+
+    internal ContextMenu BuildExportMenu()
+    {
+        var menu = new ContextMenu { Placement = ExportBtn.ContextMenu.Placement };
+        DesktopTheme.Attach(menu);
+        PrepareExportMenu(menu);
+        return menu;
+    }
+
+    private bool PrepareExportMenu(ContextMenu menu)
+    {
+        if (menu.IsOpen) return true;
+        menu.Items.Clear();
+        if (selected is not { } id) return false;
+
+        menu.PlacementTarget = ExportBtn;
+        menu.LayoutTransform = ZoomContent.LayoutTransform;
+        menu.Resources[typeof(MenuItem)] = FindResource("DesktopRecordMenuItem");
+        var draftFormats = new (string Label, ManualDraftExport.Format Format)[]
         {
-            ("Word 文档 (.docx)", "docx"),
-            ("Markdown (.md)", "md"),
-            ("文本 (.txt)", "txt"),
+            ("Word 文档 (.docx)", ManualDraftExport.Format.Word),
+            ("导出 Markdown…", ManualDraftExport.Format.Markdown),
+            ("文本 (.txt)", ManualDraftExport.Format.Text),
+        };
+        foreach (var (label, format) in draftFormats)
+        {
+            var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
+            item.Click += (_, _) => ChooseManualDrafts(id, format);
+            menu.Items.Add(item);
+        }
+        if (model.Store.Get(id)?.Cleaned is { Paragraphs.Count: > 0 })
+        {
+            menu.Items.Add(new Separator());
+            var cleanedItem = UiText.Bind(new MenuItem(), ("Header", () => L.T("整理稿（纯文本）")));
+            cleanedItem.Click += (_, _) => ExportTo(id, "cleaned-txt");
+            menu.Items.Add(cleanedItem);
+        }
+        menu.Items.Add(new Separator());
+        var subtitles = new (string Label, string Format)[]
+        {
             ("双语字幕 (.srt)", "srt-bilingual"),
             ("原文字幕 (.srt)", "srt-source"),
             ("双语字幕 (.vtt)", "vtt-bilingual"),
         };
-        var hasCleaned = model.Store.Get(selected)?.Cleaned is { Paragraphs.Count: > 0 };
-        foreach (var (label, fmt) in items)
+        foreach (var (label, format) in subtitles)
         {
-            if (fmt == "srt-bilingual" && hasCleaned)
-            {
-                menu.Items.Add(new Separator());
-                foreach (var (cleanedLabel, cleanedFmt) in new[] { ("整理稿（Markdown）", "cleaned-md"), ("整理稿（纯文本）", "cleaned-txt") })
-                {
-                    var cleanedItem = UiText.Bind(new MenuItem(), ("Header", () => L.T(cleanedLabel)));
-                    cleanedItem.Click += (_, _) => ExportTo(cleanedFmt);
-                    menu.Items.Add(cleanedItem);
-                }
-            }
-            if (fmt == "srt-bilingual") menu.Items.Add(new Separator());
             var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
-            item.Click += (_, _) => ExportTo(fmt);
+            item.Click += (_, _) => ExportTo(id, format);
             menu.Items.Add(item);
         }
-        AddRecordingExport(menu, selected);
-        button.ContextMenu = menu;
-        menu.IsOpen = true;
+        var failedDrafts = model.Store.FailedGroupExports(id);
+        if (failedDrafts.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var draft in failedDrafts)
+            {
+                var retry = UiText.Bind(new MenuItem(), ("Header", () => L.F("重试自动导出：{0}", AppModel.DraftLabel(draft))));
+                retry.Click += (_, _) => model.Store.RetryGroupExport(id, draft);
+                menu.Items.Add(retry);
+            }
+        }
+        menu.Items.Add(new Separator());
+        if (AudioArchive.Identify(model.Store.SessionFolder(id)) is { } recording)
+        {
+            AddRecordingAction("打开录音文件", (_, _) => LaunchRecording(id, reveal: false));
+            AddRecordingAction("在文件夹中显示", (_, _) => LaunchRecording(id, reveal: true));
+            AddRecordingAction(SaveRecordingLabel, async (_, _) => await SaveRecording(id, recording));
+        }
+        else
+        {
+            var hintKey = id == model.Store.LiveId
+                ? "暂无本地录音" : "本场会议未保留本地录音，可在「设置 › 会议」开启录音回听";
+            var hint = UiText.Bind(new TextBlock
+            {
+                Foreground = DesktopTheme.Brush("Muted"),
+                FontSize = DesktopType.Detail,
+                MaxWidth = 260,
+                TextWrapping = TextWrapping.Wrap,
+            }, ("Text", () => L.T(hintKey)));
+            menu.Items.Add(new MenuItem { Header = hint, IsEnabled = false, Focusable = false });
+        }
+        return true;
+
+        void AddRecordingAction(string label, RoutedEventHandler handler)
+        {
+            var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
+            item.Click += handler;
+            menu.Items.Add(item);
+        }
     }
 
-    private void ExportTo(string format)
+    private void ExportTo(string id, string format)
     {
-        if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
-        var name = string.Concat(s.DisplayTitle.Split(Path.GetInvalidFileNameChars()));
-        if (format.StartsWith("cleaned-", StringComparison.Ordinal)) name += " " + L.T("整理稿");
+        if (model.Store.Snapshot(id) is not { } s) return;
         var (extension, filter) = format switch
         {
-            "docx" => (".docx", L.T("Word 文档 (.docx)")),
-            "md" or "cleaned-md" => (".md", "Markdown (.md)"),
             "srt-bilingual" => (".srt", L.T("双语字幕 (.srt)")),
             "srt-source" => (".srt", L.T("原文字幕 (.srt)")),
             "vtt-bilingual" => (".vtt", L.T("双语字幕 (.vtt)")),
             _ => (".txt", L.T("文本 (.txt)")),
         };
-        var dlg = new SaveFileDialog { FileName = name + extension, Filter = filter + "|*" + extension, DefaultExt = extension, AddExtension = true };
-        if (dlg.ShowDialog(this) != true) return;
-        var temporary = dlg.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var protectExisting = format == "cleaned-txt";
+        var target = PickExportFile(s.SuggestedFileName(extension), extension, filter, protectExisting);
+        if (target == null) return;
+        var folder = Path.GetDirectoryName(target)!;
+        var temporary = Path.Combine(folder, $".huiyi-{Guid.NewGuid():N}.tmp");
         try
         {
             var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             switch (format)
             {
-                case "docx":
-                    File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
-                    break;
                 case "srt-bilingual":
                     File.WriteAllText(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
                     break;
                 case "srt-source":
                     File.WriteAllText(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.SourceOnly, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
                     break;
-                case "cleaned-md":
                 case "cleaned-txt":
-                    File.WriteAllText(temporary, TranscriptExport.Cleaned(s, model.Settings.SpeakerDisplay, markdown: format == "cleaned-md"), utf8NoBom);
+                    File.WriteAllText(temporary, TranscriptExport.Cleaned(s, model.Settings.SpeakerDisplay, markdown: false), utf8NoBom);
                     break;
                 case "vtt-bilingual":
                     File.WriteAllText(temporary, TranscriptExport.Vtt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, model.Settings.SpeakerDisplay), utf8NoBom);
                     break;
-                default:
-                    File.WriteAllText(temporary, TranscriptExport.Markdown(s, model.Settings.SpeakerDisplay));
-                    break;
             }
-            File.Move(temporary, dlg.FileName, overwrite: true);
-            Native.Open(Path.GetDirectoryName(dlg.FileName)!);
+            File.Move(temporary, target, overwrite: !protectExisting);
+            Native.Open(folder);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -1012,54 +1326,54 @@ public partial class MainWindow : Window
         finally { if (File.Exists(temporary)) { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } } }
     }
 
-    private void Detail_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void MeetingTitle_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 580;
+        Grid.SetColumnSpan(TitleBox, compact ? 2 : 1);
+        Grid.SetRow(MeetingTitleActions, compact ? 1 : 0);
+        Grid.SetColumn(MeetingTitleActions, compact ? 0 : 1);
+        Grid.SetColumnSpan(MeetingTitleActions, compact ? 2 : 1);
+        MeetingTitleActions.Margin = compact ? new Thickness(0, 5, 0, 2) : default;
+    }
+
+    private void MeetingFacts_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
-        // Reserve a readable title and metadata line when the translated controls need most of the width.
-        var compact = e.NewSize.Width < 640;
-        Grid.SetColumnSpan(TitleBox, compact ? 2 : 1);
-        TitleBox.Margin = compact ? new Thickness(-7, 0, 0, 0) : new Thickness(-7, 0, 16, 0);
-        if (compact)
-        {
-            TitleBox.TextWrapping = TextWrapping.Wrap;
-            TitleBox.MaxLines = 2;
-        }
-        else if (TitleBox.ReadLocalValue(TextBox.MaxLinesProperty) != DependencyProperty.UnsetValue)
-        {
-            TitleBox.ClearValue(TextBox.TextWrappingProperty);
-            TitleBox.ClearValue(TextBox.MaxLinesProperty);
-            // WPF leaves the template scroll viewer capped when MaxLines returns to its default.
-            if (TitleBox.Template.FindName("PART_ContentHost", TitleBox) is ScrollViewer host)
-                host.ClearValue(MaxHeightProperty);
-        }
-        Grid.SetRow(MeetingActions, compact ? 1 : 0);
-        Grid.SetColumn(MeetingActions, compact ? 0 : 1);
-        Grid.SetColumnSpan(MeetingActions, compact ? 2 : 1);
-        MeetingActions.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(0);
-
-        Grid.SetColumnSpan(MetaText, compact ? 2 : 1);
-        MetaText.TextWrapping = compact ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        MetaText.TextTrimming = compact ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-        Grid.SetRow(SpeakersPanel, compact ? 1 : 0);
-        Grid.SetColumn(SpeakersPanel, compact ? 0 : 1);
-        SpeakersPanel.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        SpeakersPanel.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(16, 0, 0, 0);
+        // Give the date and participation control the full row at the minimum detail width.
+        var compact = e.NewSize.Width < 420;
+        Grid.SetColumnSpan(MeetingSummary, compact ? 2 : 1);
+        Grid.SetRow(SpeakersButton, compact ? 1 : 0);
+        SpeakersButton.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(8, 0, 0, 0);
     }
 
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (NotesTools == null) return;
-        var compact = e.NewSize.Width < 780;
-        Grid.SetRow(NotesTools, compact ? 1 : 0);
-        Grid.SetColumn(NotesTools, compact ? 0 : 1);
-        Grid.SetColumnSpan(NotesTools, compact ? 2 : 1);
-        NotesTools.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        var width = e.NewSize.Width;
+        var separateTools = width < 700;
+        var separateAction = width < 550;
+        Grid.SetRow(NotesTools, separateTools ? 1 : 0);
+        Grid.SetColumn(NotesTools, separateTools ? 0 : 1);
+        Grid.SetColumnSpan(NotesTools, separateTools ? 2 : 1);
+        NotesTools.Margin = separateTools ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+
+        Grid.SetRow(NotesBtn, separateAction ? 1 : 0);
+        Grid.SetColumn(NotesBtn, separateAction ? 0 : 2);
+        Grid.SetColumnSpan(NotesBtn, separateAction ? 3 : 1);
+        NotesBtn.Margin = separateAction ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+        // On the minimum-width detail pane the capped selectors still have to fit side by side.
+        var pickerSpace = Math.Max(0, width - TemplateBox.Margin.Left);
+        SpeakerDisplayBox.MaxWidth = Math.Min(184, pickerSpace / 2);
+        TemplateBox.MaxWidth = Math.Min(210, pickerSpace - SpeakerDisplayBox.MaxWidth);
     }
 
-    private void Title_ToolTipOpening(object sender, ToolTipEventArgs e)
+    private void AudioReplayBar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var isClipped = TitleBox.ExtentWidth > TitleBox.ViewportWidth || TitleBox.ExtentHeight > TitleBox.ViewportHeight;
-        TitleTipText.Visibility = isClipped ? Visibility.Visible : Visibility.Collapsed;
+        var compact = e.NewSize.Width < 460;
+        Grid.SetRow(AudioSlider, compact ? 1 : 0);
+        Grid.SetColumn(AudioSlider, compact ? 0 : 2);
+        Grid.SetColumnSpan(AudioSlider, compact ? 5 : 1);
+        AudioSlider.Margin = compact ? new Thickness(0, 8, 0, 0) : default;
     }
 
     private void Title_LostFocus(object sender, RoutedEventArgs e) => SaveTitle();
@@ -1071,18 +1385,24 @@ public partial class MainWindow : Window
 
     private void UserNotes_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        UserNotesCard.BorderBrush = Theme.Primary;
+        UserNotesCard.BorderBrush = DesktopTheme.Brush("Primary");
     }
 
     private void UserNotes_LostFocus(object sender, RoutedEventArgs e)
     {
-        UserNotesCard.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2));
-        if (selected is not { } id || model.Store.Get(id) is not { } s) return;
-        var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
-        if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return;
-        model.Store.SetUserNotes(id, next);
-        UserNotesSavedHint.Foreground = Theme.OnAir;
+        UserNotesCard.BorderBrush = DesktopTheme.Brush("Line");
+        if (!SaveUserNotes()) return;
+        UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
         UserNotesSavedHint.Text = L.T("✓ 已保存");
+    }
+
+    private bool SaveUserNotes()
+    {
+        if (userNotesSessionId is not { } id || model.Store.Get(id) is not { } s) return false;
+        var next = string.IsNullOrWhiteSpace(UserNotesBox.Text) ? null : UserNotesBox.Text.Trim();
+        if (string.Equals(s.UserNotes, next, StringComparison.Ordinal)) return false;
+        model.Store.SetUserNotes(id, next);
+        return true;
     }
 
     private async void CaptureSnapshot_Click(object sender, RoutedEventArgs e)
@@ -1124,8 +1444,8 @@ public partial class MainWindow : Window
             var tile = new Border
             {
                 Width = 204,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0xF9, 0xFC)),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xE9, 0xF2)),
+                Background = DesktopTheme.Brush("InputBack"),
+                BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(8),
@@ -1169,30 +1489,47 @@ public partial class MainWindow : Window
             var sid = session.Id;
             delBtn.Click += (_, _) =>
             {
+                if (!Dialog.Confirm(this, L.T("删除截图"), L.T("截图删除后无法恢复。"), L.T("删除"), danger: true)) return;
                 model.Store.RemoveSnapshot(sid, snapId);
                 ShowDetail(sid, keepTab: true);
             };
             DockPanel.SetDock(delBtn, Dock.Right);
             meta.Children.Add(delBtn);
 
+            TextBlock? visionError = null;
             if (string.IsNullOrWhiteSpace(snap.Caption) && model.Ai.HasKey)
             {
                 var visionBtn = new Button
                 {
                     Content = L.T("AI 识图"),
                     Style = (Style)FindResource("GhostBtn"),
-                    FontSize = 11,
-                    Foreground = Theme.Primary,
+                    FontSize = DesktopType.Label,
+                    Foreground = DesktopTheme.Brush("Primary"),
                     Padding = new Thickness(6, 0, 6, 0),
                     Margin = new Thickness(0, 0, 2, 0),
                 };
+                visionError = new TextBlock
+                {
+                    Text = L.T("当前模型暂不支持识图，请换用支持视觉的模型"),
+                    FontSize = DesktopType.Detail,
+                    Foreground = DesktopTheme.Brush("PaperWarning"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0),
+                    Visibility = Visibility.Collapsed,
+                };
+                var errorText = visionError;
                 visionBtn.Click += async (_, _) =>
                 {
                     visionBtn.IsEnabled = false;
+                    errorText.Visibility = Visibility.Collapsed;
                     visionBtn.Content = L.T("识图中…");
                     var ok = await model.DescribeSnapshotAsync(sid, snapId);
-                    if (!ok) model.Say(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
-                    ShowDetail(sid, keepTab: true);
+                    if (ok) { ShowDetail(sid, keepTab: true); return; }
+                    // Stay on the card: say what happened where the button was, and let the user try again.
+                    model.Say(L.T("当前模型暂不支持识图，请换用支持视觉的模型"));
+                    errorText.Visibility = Visibility.Visible;
+                    visionBtn.Content = L.T("AI 识图");
+                    visionBtn.IsEnabled = true;
                 };
                 DockPanel.SetDock(visionBtn, Dock.Right);
                 meta.Children.Add(visionBtn);
@@ -1201,22 +1538,23 @@ public partial class MainWindow : Window
             meta.Children.Add(new TextBlock
             {
                 Text = capturedTime,
-                FontSize = 11.5,
+                FontSize = DesktopType.Detail,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.Primary,
+                Foreground = DesktopTheme.Brush("Primary"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             stack.Children.Add(meta);
+            if (visionError != null) stack.Children.Add(visionError);
 
             if (!string.IsNullOrWhiteSpace(snap.Caption))
             {
                 stack.Children.Add(new TextBlock
                 {
                     Text = snap.Caption,
-                    FontSize = 11.5,
-                    Foreground = Theme.Grey,
+                    FontSize = DesktopType.Detail,
+                    Foreground = DesktopTheme.Brush("Muted"),
                     TextWrapping = TextWrapping.Wrap,
-                    MaxHeight = 46,
+                    MaxHeight = 52,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 4, 0, 0),
                     ToolTip = snap.Caption,
@@ -1258,7 +1596,7 @@ public partial class MainWindow : Window
                 {
                     Text = caption,
                     Foreground = System.Windows.Media.Brushes.White,
-                    FontSize = 13,
+                    FontSize = DesktopType.Caption,
                     TextWrapping = TextWrapping.Wrap,
                 },
             };
@@ -1277,11 +1615,21 @@ public partial class MainWindow : Window
         new ScratchpadWindow(s, text =>
         {
             model.Store.SetUserNotes(id, text);
+            if (userNotesSessionId != id) return;
             UserNotesBox.Text = text ?? "";
             UserNotesPlaceholder.Visibility = string.IsNullOrEmpty(UserNotesBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-            UserNotesSavedHint.Foreground = Theme.OnAir;
+            UserNotesSavedHint.Foreground = DesktopTheme.Brush("PaperSuccess");
             UserNotesSavedHint.Text = L.T("✓ 已保存");
         }) { Owner = this }.ShowDialog();
+    }
+
+    private void LeaveRecordingDetail()
+    {
+        if (selected is not { } previous) return;
+        // Clear selection so the rename coordinator does not reopen the old recording.
+        selected = null;
+        ApplyAudioPath(null);
+        model.Store.RetryRecordingTitle(previous);
     }
 
     private void RenderAudioSection(Session session)
@@ -1298,9 +1646,8 @@ public partial class MainWindow : Window
             audioPlayer.Unload();
         }
         currentAudioPath = path;
-        AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
-        AudioFileActions.Visibility = AudioReplayBar.Visibility;
         foreach (var line in lines) line.CanReplay = path != null;
+        AudioReplayBar.Visibility = path != null ? Visibility.Visible : Visibility.Collapsed;
         AudioFileMissing.Visibility = path == null && selected != model.Store.LiveId ? Visibility.Visible : Visibility.Collapsed;
         if (path != null)
         {
@@ -1347,6 +1694,17 @@ public partial class MainWindow : Window
             model.Say(L.T("本场会议未保留本地录音，可在「设置 › 会议」开启录音回听"));
             return;
         }
+        if (!audioPlayer.IsLoaded)
+        {
+            model.Say(L.T("无法播放本机录音。"));
+            return;
+        }
+        // Check the line itself, not the seek position after its 300 ms lead-in.
+        if (t >= audioPlayer.DurationSeconds)
+        {
+            model.Say(L.T("这句话超出本地录音范围，无法回听。"));
+            return;
+        }
         audioPlayer.PlayFrom(path, Math.Max(0, t - 0.3));
         RefreshAudioBar();
     }
@@ -1380,16 +1738,16 @@ public partial class MainWindow : Window
     private void AudioDelete_Click(object sender, RoutedEventArgs e)
     {
         if (selected is not { } id) return;
+        var reviewed = model.Store.ReviewRecordingDeletion(id);
+        if (reviewed.Length == 0) return;
         if (!Dialog.Confirm(this, L.T("删除本场本地录音？"), L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"), L.T("删除"), danger: true))
             return;
         audioTimer.Stop();
         audioPlayer.Unload();
         currentAudioPath = null;
-        var folder = model.Store.SessionFolder(id);
-        AudioArchive.DeleteAudioFiles(folder);
-        var path = AudioArchive.FindAudioFile(folder);
-        model.Store.SetHasAudio(id, path != null);
-        ApplyAudioPath(path);
+        if (!model.Store.DeleteReviewedRecording(id, reviewed))
+            model.Say(L.T("录音已变化，请重新确认删除。"));
+        if (selected == id) ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
     }
 
     private void StarLine_Click(object sender, MouseButtonEventArgs e)
@@ -1413,20 +1771,21 @@ public partial class MainWindow : Window
         Keyboard.ClearFocus();
     }
 
-    private void SaveTitle()
+    private void RenderTitle(Session session)
     {
-        if (selected == null || model.Store.Get(selected) is not { } s) return;
-        var t = TitleBox.Text.Trim();
-        if (t.Length > 0 && t != DisplayTitle(s)) model.Store.Rename(selected, t);
+        titleBoxSessionId = session.Id;
+        TitleBox.Text = renderedTitle = DisplayTitle(session);
     }
 
-    private static string DisplayTitle(Session session)
+    private void SaveTitle()
     {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN") return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
+        var title = TitleBox.Text.Trim();
+        // The notes can finish while the field still shows the old title. Only save an actual edit.
+        if (titleBoxSessionId is { } id && model.Store.Get(id) is { } edited &&
+            title.Length > 0 && title != renderedTitle.Trim() && title != DisplayTitle(edited))
+            model.Store.Rename(id, title);
+        if (selected is { } currentId && model.Store.Get(currentId) is { } current) RenderTitle(current);
     }
+
+    private static string DisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 }

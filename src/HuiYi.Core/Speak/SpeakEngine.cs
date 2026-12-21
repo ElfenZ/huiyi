@@ -103,6 +103,10 @@ public sealed class SpeakEngine
         return mine.StartsWith("zh") ? "en" : "zh-CN";
     }
 
+    public Func<GlossaryContext>? GlossaryContextFor { get; set; }
+    public Func<GlossaryContext, SpeechVocabulary>? SpeechVocabularyFor { get; set; }
+    private GlossaryContext? pressedContext;
+
     private bool ReadyToSpeak()
     {
         if (platform is { VirtualMicInstalled: true }) return true;
@@ -117,6 +121,7 @@ public sealed class SpeakEngine
         if (Status != State.Idle || !ReadyToSpeak()) return;
         pendingTarget = target;
         lock (gate) recorded.Clear();
+        pressedContext = GlossaryContextFor?.Invoke();
         pressedAt = DateTime.Now;
         mic = platform!.OpenMic(MyMic());
         mic.Samples += s => { lock (gate) recorded.AddRange(s); };
@@ -124,6 +129,16 @@ public sealed class SpeakEngine
         mic.Start();
         Log.Debug("speak: press");
         Set(State.Recording);
+    }
+
+    public void CancelRecording()
+    {
+        if (Status != State.Recording) return;
+        mic?.Dispose();
+        mic = null;
+        lock (gate) recorded.Clear();
+        pressedContext = null;
+        Set(State.Idle);
     }
 
     public void Release()
@@ -142,6 +157,7 @@ public sealed class SpeakEngine
             return;
         }
         Set(State.Working);
+        var context = pressedContext;
         _ = Task.Run(async () =>
         {
             // Dispose the microphone off the UI thread so stopping AudioRecord/WASAPI never stutters the button release.
@@ -152,7 +168,7 @@ public sealed class SpeakEngine
             // Grab any tail samples pushed right as the capture loop unwound.
             float[] fullAudio;
             lock (gate) fullAudio = recorded.Count > audio.Length ? recorded.ToArray() : audio;
-            await Process(fullAudio);
+            await Process(fullAudio, context);
         });
     }
 
@@ -171,7 +187,8 @@ public sealed class SpeakEngine
         if (!ReadyToSpeak()) return false;
         var srcLang = Languages.FromRecognizer(null, text);
         Set(State.Working);
-        _ = Task.Run(() => TranslateAndSpeak(text, srcLang));
+        var context = GlossaryContextFor?.Invoke();
+        _ = Task.Run(() => TranslateAndSpeak(text, srcLang, context));
         return true;
     }
 
@@ -209,13 +226,15 @@ public sealed class SpeakEngine
         return audio[from..to];
     }
 
-    private async Task Process(float[] audio)
+    private async Task Process(float[] audio, GlossaryContext? context)
     {
         try
         {
             var trimmed = TrimSilence(audio);
             var asrSw = System.Diagnostics.Stopwatch.StartNew();
-            var r = recognizer.Recognize(trimmed);
+            var vocabulary = context is { } c ? SpeechVocabularyFor?.Invoke(c) : null;
+            var r = SpeechGlossary.CorrectWholeText(
+                recognizer.Recognize(trimmed, CancellationToken.None, vocabulary), vocabulary, recognizer);
             asrSw.Stop();
             Log.Debug($"speak: asr {asrSw.ElapsedMilliseconds} ms ({audio.Length}->{trimmed.Length} samples, lang={r.Lang})");
             var text = HeardText.Clean(r.Text);
@@ -225,7 +244,7 @@ public sealed class SpeakEngine
                 Set(State.Idle);
                 return;
             }
-            await TranslateAndSpeak(text, r.Lang);
+            await TranslateAndSpeak(text, r.Lang, context);
         }
         catch (Exception e)
         {
@@ -235,9 +254,7 @@ public sealed class SpeakEngine
         }
     }
 
-    public Func<GlossaryContext>? GlossaryContextFor { get; set; }
-
-    private async Task TranslateAndSpeak(string text, string srcLang)
+    private async Task TranslateAndSpeak(string text, string srcLang, GlossaryContext? context)
     {
         try
         {
@@ -250,7 +267,7 @@ public sealed class SpeakEngine
             }
             else
             {
-                var t = await translator.Translate(text, srcLang, target, TranslationService.Kind.Speak, context: GlossaryContextFor?.Invoke());
+                var t = await translator.Translate(text, srcLang, target, TranslationService.Kind.Speak, context: context, names: context != null ? [] : null);
                 if (t == null || !TranslationService.LooksTranslated(text, t, target))
                 {
                     Problem?.Invoke(L.T("翻译没成功，这句没有说出去"));

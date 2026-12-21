@@ -6,8 +6,6 @@ namespace HuiYi.App;
 /// What the `huiyi` command-line tool can ask of the running app: the model offers ICliApp and hosts the channel.
 public sealed partial class AppModel : ICliApp
 {
-    Task<bool> ICliApp.StartListening(string? resumeSessionId) => StartListening(resumeSessionId);
-
     private CliServer? cliServer;
 
     /// Raised on the UI thread just before meetings are deleted, so windows can let go of their audio players.
@@ -15,6 +13,9 @@ public sealed partial class AppModel : ICliApp
 
     /// Raised on the UI thread after a delete, so windows can refresh their lists.
     public event Action? MeetingsDeleted;
+
+    /// The tool starts or resumes a meeting. No refinement confirmation is offered, so a cloud refinement is never started from the command line.
+    Task<bool> ICliApp.StartListening(string? resumeId) => StartListening(resumeSessionId: resumeId);
 
     /// Starts accepting the tool's connections (the channel is named after the data folder). Calling it again does nothing.
     public void StartCli()
@@ -53,7 +54,11 @@ public sealed partial class AppModel : ICliApp
 
     Task ICliApp.StopListening()
     {
-        StopListening();
+        lock (transcribeGate)
+        {
+            if (ListeningRun is { } run) StopListening(run);
+            else cancelMeetingStart?.Cancel();
+        }
         return Task.CompletedTask;
     }
 

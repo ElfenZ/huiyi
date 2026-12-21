@@ -332,7 +332,7 @@
           </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card 2: Fixed Options (Topics, Fishbone, Terms) -->
+        <!-- Card 2: Notes structure (Topics, Summary, Terms) -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -396,7 +396,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:lineSpacingMultiplier="1.25"
-                    android:text="按时间列出议题和要点，每条标出在会上的真实时间"
+                    android:text="每个议题先写一句概述，再列带时间的讨论要点"
                     android:textColor="@color/huiyi_muted"
                     android:textSize="12.5sp" />
               </LinearLayout>
@@ -408,16 +408,20 @@
             </LinearLayout>
 
             <View
+                android:id="@+id/templatesSummaryDivider"
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginVertical="12dp"
-                android:background="@color/huiyi_line" />
+                android:background="@color/huiyi_line"
+                android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/templatesSummaryRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
               <LinearLayout
                   android:layout_width="0dp"
@@ -427,27 +431,27 @@
                   android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/templatesFishboneTitle"
+                    android:id="@+id/templatesSummaryTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="原因分析"
+                    android:text="概要"
                     android:textColor="@color/huiyi_ink"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/templatesFishboneSub"
+                    android:id="@+id/templatesSummarySub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:lineSpacingMultiplier="1.25"
-                    android:text="讨论原因时整理成问题和几条原因"
+                    android:text="整场会议只写一次"
                     android:textColor="@color/huiyi_muted"
                     android:textSize="12.5sp" />
               </LinearLayout>
 
               <com.google.android.material.materialswitch.MaterialSwitch
-                  android:id="@+id/templatesFishboneSwitch"
+                  android:id="@+id/templatesSummarySwitch"
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content" />
             </LinearLayout>

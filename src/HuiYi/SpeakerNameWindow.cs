@@ -47,8 +47,8 @@ public sealed class SpeakerNameWindow : Window
 
         box = UiText.Bind(new TextBox
         {
-            Style = (Style)Application.Current.FindResource(dark ? "NightField" : "Field"), Tag = L.T("例如：张三、Daniel"),
-            Text = current, FontSize = 14, Margin = new Thickness(0, 10, 0, 0),
+            Style = (Style)Application.Current.FindResource("NightField"), Tag = L.T("例如：张三、Daniel"),
+            Text = current, FontSize = DesktopType.Label, Margin = new Thickness(0, 10, 0, 0),
         }, ("Tag", () => L.T("例如：张三、Daniel")));
         box.KeyDown += (_, e) =>
         {
@@ -80,13 +80,13 @@ public sealed class SpeakerNameWindow : Window
         var body = new StackPanel { Width = 280 };
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number), FontSize = 13, FontWeight = FontWeights.SemiBold,
-            Foreground = titleInk,
+            Text = isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number), FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF8)),
         }, ("Text", () => isNew ? L.T("新建发言人") : L.F("给「发言人 {0}」起个名字", number))));
         body.Children.Add(box);
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            Text = isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = 11, Foreground = muted,
+            Text = isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"), FontSize = DesktopType.Detail, Foreground = muted,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         }, ("Text", () => isNew ? L.T("输入新发言人的名字，这句会归到 TA 名下。") : L.T("这场会议里这个人说的话都会显示这个名字，纪要里也会用它。"))));
         body.Children.Add(buttons);
@@ -223,6 +223,45 @@ public static class LineSpeakerMenu
                 }, dark: darkSurface);
             };
             menu.Items.Add(renameItem);
+        }
+
+        var choices = SpeakerMergeWindow.Choices(session, mode);
+        if (!vm.IsMe && choices.Length > 1 && choices.FirstOrDefault(c => c.Voice == vm.Voice) is { } from)
+        {
+            var mergeItem = UiText.Bind(new MenuItem { FontSize = DesktopType.Label },
+                (nameof(HeaderedItemsControl.Header), () => L.T("并入其他发言人…")));
+            mergeItem.Click += (_, _) =>
+            {
+                var dialog = new SpeakerMergeWindow(from, choices.Where(c => c.Voice != from.Voice), model.Store.LiveId == sessionId)
+                {
+                    Owner = owner,
+                };
+                if (dialog.ShowDialog() != true || dialog.SelectedVoice is not { } into) return;
+                if (!model.MergeVoice(sessionId, from.Voice, into))
+                {
+                    model.Say(L.T("发言人已变化，请重新选择。"));
+                    return;
+                }
+                onChanged();
+                model.Say(L.T("已合并发言人"));
+            };
+            menu.Items.Add(mergeItem);
+        }
+        if (model.Store.CanUndoVoiceMerge(sessionId))
+        {
+            var undoItem = UiText.Bind(new MenuItem { FontSize = DesktopType.Label },
+                (nameof(HeaderedItemsControl.Header), () => L.T("撤销合并发言人")));
+            undoItem.Click += (_, _) =>
+            {
+                if (!model.UndoVoiceMerge(sessionId))
+                {
+                    model.Say(L.T("合并之后有其他改动，无法撤销。"));
+                    return;
+                }
+                onChanged();
+                model.Say(L.T("已撤销合并发言人"));
+            };
+            menu.Items.Add(undoItem);
         }
 
         menu.IsOpen = true;

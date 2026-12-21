@@ -18,7 +18,10 @@ public sealed class InsertLinesWindow : Window
     private readonly double fallbackSeconds;
     private List<TranscriptInsertEntry>? parsedResult;
 
-    private sealed record SpeakerChoice(string Speaker, int? Voice, string Label);
+    private sealed record SpeakerChoice(string Speaker, int? Voice, string Label)
+    {
+        public override string ToString() => Label;
+    }
 
     public static List<TranscriptInsertEntry>? Ask(Window owner, Session session, SpeakerDisplayMode defaultDisplay)
     {
@@ -28,7 +31,7 @@ public sealed class InsertLinesWindow : Window
         return w.parsedResult;
     }
 
-    private InsertLinesWindow(Session session, SpeakerDisplayMode defaultDisplay)
+    internal InsertLinesWindow(Session session, SpeakerDisplayMode defaultDisplay)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -44,21 +47,21 @@ public sealed class InsertLinesWindow : Window
             ? Math.Round((session.Lines[^1].End ?? session.Lines[^1].T) + 1.0, 0)
             : 0;
 
-        var ink = Theme.Ink;
-        var muted = Theme.Grey;
+        var ink = DesktopTheme.Brush("Ink");
+        var muted = DesktopTheme.Brush("Muted");
 
         var body = new StackPanel { Width = 504 };
         body.Children.Add(new TextBlock
         {
             Text = L.T("补录逐字稿内容"),
-            FontSize = 16,
+            FontSize = DesktopType.Heading,
             FontWeight = FontWeights.SemiBold,
             Foreground = ink,
         });
         body.Children.Add(new TextBlock
         {
             Text = L.T("可手工补录中断期间遗漏的发言，支持按「发言人: 内容」每行一句批量插入，随后可重新生成 AI 纪要。"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 14),
@@ -71,7 +74,7 @@ public sealed class InsertLinesWindow : Window
         metaGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var timePanel = new StackPanel();
-        timePanel.Children.Add(new TextBlock { Text = L.T("插入时间点"), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = muted, Margin = new Thickness(0, 0, 0, 5) });
+        timePanel.Children.Add(new TextBlock { Text = L.T("插入时间点"), FontSize = DesktopType.Detail, FontWeight = FontWeights.SemiBold, Foreground = muted, Margin = new Thickness(0, 0, 0, 5) });
         timeBox = new TextBox
         {
             Text = TranscriptExport.Clock(fallbackSeconds),
@@ -84,9 +87,9 @@ public sealed class InsertLinesWindow : Window
         metaGrid.Children.Add(timePanel);
 
         var spPanel = new StackPanel();
-        spPanel.Children.Add(new TextBlock { Text = L.T("默认发言人"), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = muted, Margin = new Thickness(0, 0, 0, 5) });
+        spPanel.Children.Add(new TextBlock { Text = L.T("默认发言人"), FontSize = DesktopType.Detail, FontWeight = FontWeights.SemiBold, Foreground = muted, Margin = new Thickness(0, 0, 0, 5) });
         var choices = BuildSpeakerChoices(session, defaultDisplay);
-        speakerBox = new ComboBox { DisplayMemberPath = "Label", ItemsSource = choices, SelectedIndex = 0 };
+        speakerBox = new ComboBox { ItemsSource = choices, SelectedIndex = 0 };
         spPanel.Children.Add(speakerBox);
         Grid.SetColumn(spPanel, 2);
         metaGrid.Children.Add(spPanel);
@@ -94,9 +97,9 @@ public sealed class InsertLinesWindow : Window
 
         templateCheck = new CheckBox
         {
-            Content = L.T("自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）"),
+            Content = new TextBlock { Text = L.T("自动识别每行「发言人: 内容」及行首时间（如 [05:20] 张三: ...）"), TextWrapping = TextWrapping.Wrap },
             IsChecked = true,
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             Foreground = ink,
             Margin = new Thickness(0, 0, 0, 10),
         };
@@ -105,7 +108,7 @@ public sealed class InsertLinesWindow : Window
         body.Children.Add(new TextBlock
         {
             Text = L.T("补录文本"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             FontWeight = FontWeights.SemiBold,
             Foreground = muted,
             Margin = new Thickness(0, 0, 0, 5),
@@ -150,8 +153,8 @@ public sealed class InsertLinesWindow : Window
 
         var card = new Border
         {
-            Background = Theme.Surface,
-            BorderBrush = Theme.Line,
+            Background = DesktopTheme.Brush("Surface"),
+            BorderBrush = DesktopTheme.Brush("Line"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(22, 20, 22, 18),
@@ -160,7 +163,10 @@ public sealed class InsertLinesWindow : Window
             Child = body,
         };
         card.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        Content = card;
+        var workArea = SystemParameters.WorkArea;
+        var scale = Math.Min(ReadingScale.Interface.Factor, (workArea.Width - 24) / (body.Width + 78));
+        card.LayoutTransform = new ScaleTransform(scale, scale);
+        Content = new ScrollViewer { Content = card, MaxHeight = workArea.Height - 32, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         PreviewKeyDown += (_, e) =>
         {

@@ -7,12 +7,13 @@ public sealed class AudioArchiveTests
 {
     [Theory]
     [InlineData("  项目<周>:会/\\|?*\". ..\t  ", ".m4a", "项目周会")]
-    [InlineData("\u0001\t . . ", ".wav", "audio")]
+    [InlineData("\u0001\t . . ", ".wav", "未命名会议")]
     [InlineData("CON", ".opus", "CON")]
+    [InlineData("AUX.report", ".wav", "_AUX.report")]
     public void RecordingNameUsesLocalStartAndKeepsArchiveExtension(string title, string extension, string clean)
     {
         var local = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local);
-        Assert.Equal($"2026-01-02_03-04_{clean}{extension}",
+        Assert.Equal($"{clean}_2026-01-02{extension}",
             RecordingBackup.SuggestedFileName(local.ToUniversalTime(), title, "audio" + extension));
     }
 
@@ -21,7 +22,7 @@ public sealed class AudioArchiveTests
     {
         var local = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local);
         var title = new string('会', 99);
-        Assert.Equal($"2026-01-02_03-04_{title}.wav", RecordingBackup.SuggestedFileName(local, title + "🎙️会议", "audio.wav"));
+        Assert.Equal($"{title}_2026-01-02.wav", RecordingBackup.SuggestedFileName(local, title + "🎙️会议", "audio.wav"));
     }
 
     [Theory]
@@ -98,8 +99,9 @@ public sealed class AudioArchiveTests
     [Fact]
     public void RecordingNameDropsWindowsInvalidCharactersOnEveryPlatform()
     {
-        var name = RecordingBackup.SuggestedFileName(DateTime.Now, "a<b>c:d\"e/f\\g|h?i*j\u001fk", "audio.m4a");
-        Assert.EndsWith("_abcdefghijk.m4a", name);
+        var local = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local);
+        var name = RecordingBackup.SuggestedFileName(local, "a<b>c:d\"e/f\\g|h?i*j\u001fk", "audio.m4a");
+        Assert.Equal("abcdefghijk_2026-01-02.m4a", name);
     }
 
 #if !WINDOWS
@@ -139,7 +141,7 @@ public sealed class AudioArchiveTests
             var m4a = Path.Combine(dir, "audio.m4a");
             var wav = Path.Combine(dir, "audio.wav");
             File.WriteAllBytes(m4a, new byte[44]);
-            Assert.Null(AudioArchive.FindAudioFile(dir));
+            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
 
             using (var writer = new Pcm16WavWriter(wav, 16000)) writer.Write(new float[128]);
             Assert.Equal(wav, AudioArchive.FindAudioFile(dir));
@@ -148,9 +150,36 @@ public sealed class AudioArchiveTests
             Assert.Equal(m4a, AudioArchive.FindAudioFile(dir));
             File.Delete(m4a);
             File.Delete(wav);
-            Assert.Null(AudioArchive.FindAudioFile(dir));
+            Assert.Equal(Path.Combine(dir, "unrelated.wav"), AudioArchive.FindAudioFile(dir));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void UniqueNamedArchiveIgnoresTemporaryAndSourceAudioAndCanBeReopenedAndDeleted()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            foreach (var ignored in new[] { "audio.tmp.wav", "audio.tmp", "audio.delive-tmp.m4a", "source-audio-1.wav", "transcript-backup.opus" })
+                File.WriteAllBytes(Path.Combine(dir.FullName, ignored), new byte[200]);
+            var file = Path.Combine(dir.FullName, "2026-12-07 项目周会.wav");
+            using (var writer = new Pcm16WavWriter(file)) writer.Write(new float[16000]);
+            Assert.Equal(file, AudioArchive.FindAudioFile(dir.FullName));
+            var identity = Assert.IsType<AudioArchive.Identity>(AudioArchive.Identify(dir.FullName));
+            using (var clip = AudioArchive.OpenMatching(dir.FullName, identity)) Assert.NotNull(clip);
+#if WINDOWS
+            using (var playback = new NAudio.Wave.AudioFileReader(identity.Path)) Assert.Equal(1, playback.TotalTime.TotalSeconds);
+#endif
+            var other = Path.Combine(dir.FullName, "competing.wav");
+            File.Copy(file, other);
+            Assert.Null(AudioArchive.FindAudioFile(dir.FullName));
+            File.Delete(other);
+            Assert.True(AudioArchive.DeleteAudioFiles(dir.FullName));
+            Assert.Null(AudioArchive.Identify(dir.FullName));
+            Assert.Equal(5, dir.GetFiles().Length);
+        }
+        finally { dir.Delete(recursive: true); }
     }
 
     [Fact]
@@ -177,7 +206,7 @@ public sealed class AudioArchiveTests
             store.Mutate(s.Id, x => x.Lines.Add(new TranscriptLine { Id = "l1", T = 1, Speaker = "them", Src = "测试回听" }));
             store.End();
 
-            var sessionAudio = Path.Combine(store.SessionFolder(s.Id), "audio.wav");
+            var sessionAudio = Path.Combine(store.SessionFolder(s.Id), "2026-12-07 会议.wav");
             File.Copy(mixed, sessionAudio, overwrite: true);
             store.SetHasAudio(s.Id, true);
             Assert.Equal(sessionAudio, AudioArchive.FindAudioFile(store.SessionFolder(s.Id)));

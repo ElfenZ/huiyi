@@ -1,8 +1,6 @@
-using System.Windows.Controls;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
 using HuiYi.Localization;
 using Microsoft.Win32;
 
@@ -10,16 +8,6 @@ namespace HuiYi.App;
 
 public partial class MainWindow
 {
-    private void OpenRecording_Click(object sender, RoutedEventArgs e)
-    {
-        if (selected is { } id) LaunchRecording(id, reveal: false);
-    }
-
-    private void RevealRecording_Click(object sender, RoutedEventArgs e)
-    {
-        if (selected is { } id) LaunchRecording(id, reveal: true);
-    }
-
     private const string SaveRecordingLabel = "另存录音…";
     private const string MissingRecordingMessage = "本地录音已不存在。";
 
@@ -39,6 +27,11 @@ public partial class MainWindow
             var start = reveal
                 ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{path}\"")
                 : new ProcessStartInfo(path) { UseShellExecute = true };
+            if (!reveal && audioPlayer.IsPlaying)
+            {
+                audioPlayer.Pause();
+                RefreshAudioBar();
+            }
             using var process = Process.Start(start);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -50,19 +43,11 @@ public partial class MainWindow
         }
     }
 
-    internal void AddRecordingExport(ContextMenu menu, string id)
-    {
-        if (id == model.Store.LiveId || AudioArchive.FindAudioFile(model.Store.SessionFolder(id)) is not { } source) return;
-        menu.Items.Add(new Separator());
-        var save = UiText.Bind(new MenuItem(), ("Header", () => L.T(SaveRecordingLabel)));
-        save.Click += async (_, _) => await SaveRecording(id, source);
-        menu.Items.Add(save);
-    }
-
-    private async Task SaveRecording(string id, string source)
+    internal async Task SaveRecording(string id, AudioArchive.Identity recording, Func<SaveFileDialog, bool?>? chooseDestination = null)
     {
         var folder = model.Store.SessionFolder(id);
-        bool SourceIsAvailable() => AudioArchive.FindAudioFiles(folder).Contains(source, StringComparer.OrdinalIgnoreCase);
+        var source = recording.Path;
+        bool SourceIsAvailable() => AudioArchive.Matches(recording, AudioArchive.Identify(folder));
         if (model.Store.Get(id) is not { } session || !SourceIsAvailable())
         {
             model.Say(L.T(MissingRecordingMessage));
@@ -74,13 +59,8 @@ public partial class MainWindow
             var extension = Path.GetExtension(source);
             var name = RecordingBackup.SuggestedFileName(session.StartedAt, session.DisplayTitle, source);
             var picker = RecordingSaveDialog(source, name, L.T(SaveRecordingLabel));
-            while (picker.ShowDialog(this) == true)
+            while ((chooseDestination == null ? picker.ShowDialog(this) : chooseDestination(picker)) == true)
             {
-                if (!SourceIsAvailable())
-                {
-                    model.Say(L.T(MissingRecordingMessage));
-                    return;
-                }
                 var destination = picker.FileName;
                 if (!string.Equals(Path.GetExtension(destination), extension, StringComparison.OrdinalIgnoreCase))
                 {
@@ -92,7 +72,15 @@ public partial class MainWindow
                     Dialog.Confirm(this, L.T("无法另存录音"), L.T("请选择会议目录之外的保存位置。"), L.T("确定"));
                     continue;
                 }
-                await CopyRecordings(folder, [(source, destination)]);
+                using var input = AudioArchive.OpenMatching(folder, recording);
+                if (input == null)
+                {
+                    model.Say(L.T(MissingRecordingMessage));
+                    return;
+                }
+                IsEnabled = false;
+                try { await Task.Run(() => RecordingBackup.SaveOpenCopy(folder, input, destination)); }
+                finally { IsEnabled = true; }
                 // As the other exports do: show where the copy went.
                 Native.Open(Path.GetDirectoryName(destination)!);
                 return;

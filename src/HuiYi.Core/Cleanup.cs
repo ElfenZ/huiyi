@@ -285,9 +285,8 @@ public sealed class CleanupEngine
         var started = DateTime.Now;
         try
         {
-            var session = store.Get(id);
-            var lines = store.LinesOf(id);
-            if (session == null || lines.Count == 0)
+            var session = store.Snapshot(id);
+            if (session == null || session.Lines.Count == 0)
             {
                 Fail(id, HuiYi.Localization.L.T("这场会议还没有对话内容"));
                 return;
@@ -297,6 +296,7 @@ public sealed class CleanupEngine
                 Fail(id, HuiYi.Localization.L.T("在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。"));
                 return;
             }
+            var lines = session.Lines;
             var groups = CleanupPrompt.Paragraphs(lines);
             var chunks = CleanupPrompt.Chunks(groups);
             Status = State.Working;
@@ -334,7 +334,11 @@ public sealed class CleanupEngine
                 Covered = lines.Count,
                 UpdatedAt = DateTime.UtcNow,
             };
-            store.SetCleaned(id, clean);
+            if (!store.TrySetGeneratedCleanup(session, clean))
+            {
+                Fail(id, HuiYi.Localization.L.T("逐字稿有更新，可重新生成整理稿"));
+                return;
+            }
             Status = State.Idle;
             Log.Debug($"cleanup: {lines.Count} lines → {clean.Paragraphs.Count} paragraphs ({clean.Paragraphs.Count(p => p.Kept == true)} kept as said) in {(int)(DateTime.Now - started).TotalSeconds} s");
         }

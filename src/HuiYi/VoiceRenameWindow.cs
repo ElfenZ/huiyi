@@ -25,17 +25,18 @@ internal sealed class VoiceRenameWindow : Window
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.Transparent;
-        Foreground = Theme.Ink;
+        Foreground = DesktopTheme.Brush("Ink");
         FontFamily = owner.FontFamily;
+        DesktopTheme.Attach(this);
         UiText.Set(this, nameof(Title), () => L.T("声纹改名"));
 
         var body = new StackPanel { Margin = new Thickness(24, 22, 24, 22) };
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12),
         }, ("Text", () => L.T("声纹改名"))));
-        var label = UiText.Bind(new TextBlock { FontSize = 12, Margin = new Thickness(0, 0, 0, 6) },
+        var label = UiText.Bind(new TextBlock { FontSize = DesktopType.Label, Margin = new Thickness(0, 0, 0, 6) },
             ("Text", () => L.T("名称")));
         body.Children.Add(label);
         var name = new TextBox { Style = (Style)FindResource("Field"), Text = profile.Name };
@@ -43,7 +44,7 @@ internal sealed class VoiceRenameWindow : Window
         body.Children.Add(name);
         var error = new TextBlock
         {
-            Foreground = new SolidColorBrush(Color.FromRgb(0xD5, 0x48, 0x4D)), FontSize = 13, TextWrapping = TextWrapping.Wrap,
+            Foreground = DesktopTheme.Brush("DangerText"), FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0),
         };
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
@@ -51,7 +52,7 @@ internal sealed class VoiceRenameWindow : Window
         name.TextChanged += (_, _) => error.Visibility = Visibility.Collapsed;
         body.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 13, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap,
+            FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("Muted"), TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
         }, ("Text", () => L.T("新会议识别此声纹时使用新名称，历史会议不变。"))));
 
@@ -96,13 +97,15 @@ internal sealed class VoiceRenameWindow : Window
             Children = { cancel, save },
         });
 
+        var scale = Math.Min(ReadingScale.Interface.Factor, owner.ActualWidth / 384);
         Content = new Border
         {
             Child = new Border
             {
-                Width = 360, Background = Theme.Surface, BorderBrush = Theme.Line,
+                Width = 360, Background = DesktopTheme.Brush("Surface"), BorderBrush = DesktopTheme.Brush("Line"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Margin = new Thickness(12), Child = body,
                 Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 3, Opacity = .16 },
+                LayoutTransform = new ScaleTransform(scale, scale),
             },
         };
         Loaded += (_, _) => { name.Focus(); name.SelectAll(); };

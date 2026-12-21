@@ -75,7 +75,7 @@ public sealed class ScreenSnipWindow : Window
         {
             Text = L.T("拖动框选 PPT 或画面区域 · Enter 截取全屏 · Esc 取消"),
             Foreground = Brushes.White,
-            FontSize = 12.5,
+            FontSize = DesktopType.Detail,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 12, 0),
         });
@@ -84,7 +84,7 @@ public sealed class ScreenSnipWindow : Window
             Content = L.T("截取全屏"),
             Style = (Style)Application.Current.FindResource("PrimaryBtn"),
             Padding = new Thickness(10, 4, 10, 4),
-            FontSize = 12,
+            FontSize = DesktopType.Label,
             Cursor = Cursors.Hand,
         };
         fullBtn.Click += (_, _) => CaptureAndClose(new Int32Rect(0, 0, fullCapture.PixelWidth, fullCapture.PixelHeight));

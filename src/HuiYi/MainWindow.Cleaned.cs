@@ -30,7 +30,7 @@ public partial class MainWindow
         var mode = model.SpeakerDisplayFor(s);
         var names = SpeakerLabels.Names(s);
         var key = string.Join("|", s.Id, L.Language, Theme.IsDark, model.Ai.HasKey, working, queued, engine.Done, engine.Total, error ?? "",
-            canReplay, mode, s.Id == model.LiveSessionId, s.Cleaned is { } behind && behind.Covered < s.Lines.Count,
+            canReplay, mode, s.Id == model.LiveSessionId, TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned),
             // The 原文 boxes show the lines as they stand now: an edited line builds it again (not while live, where lines keep coming).
             s.Id == model.LiveSessionId ? 0 : s.Lines.Aggregate(17, (h, l) => HashCode.Combine(h, l.Id, l.Src)),
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
@@ -78,7 +78,7 @@ public partial class MainWindow
             root.Children.Add(new TextBlock
             {
                 Text = working ? L.F("正在整理…（{0}/{1}）", model.Cleanup.Done, model.Cleanup.Total) : L.T("排队中…"),
-                FontSize = 12.5,
+                FontSize = DesktopType.Detail,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Theme.Primary,
                 Margin = new Thickness(0, 0, 0, 6),
@@ -97,7 +97,7 @@ public partial class MainWindow
             root.Children.Add(new TextBlock
             {
                 Text = error,
-                FontSize = 12.5,
+                FontSize = DesktopType.Detail,
                 Foreground = Theme.Danger,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 12),
@@ -109,11 +109,11 @@ public partial class MainWindow
             return root;
         }
 
-        if (cleaned.Covered < s.Lines.Count)
+        if (!TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned))
             root.Children.Add(new TextBlock
             {
                 Text = L.T("逐字稿有更新，可重新生成整理稿"),
-                FontSize = 12,
+                FontSize = DesktopType.Detail,
                 Foreground = Theme.Warn,
                 Margin = new Thickness(0, 0, 0, 10),
             });
@@ -135,7 +135,7 @@ public partial class MainWindow
         stack.Children.Add(new TextBlock
         {
             Style = (Style)FindResource("Helper"),
-            FontSize = 13,
+            FontSize = DesktopType.Detail,
             Margin = new Thickness(0),
             Text = model.Ai.HasKey ? L.T("整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。")
                                    : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。"),
@@ -171,10 +171,10 @@ public partial class MainWindow
             : numbers.TryGetValue(first.Id, out var n) ? Theme.Speaker(n) : Theme.Grey2;
         header.Children.Add(new TextBlock
         {
-            Text = who, Foreground = whoBrush, FontSize = 12, FontWeight = FontWeights.SemiBold,
+            Text = who, Foreground = whoBrush, FontSize = DesktopType.Detail, FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        header.Children.Add(new TextBlock { Text = " · ", Foreground = Theme.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = " · ", Foreground = Theme.Faint, FontSize = DesktopType.Detail, VerticalAlignment = VerticalAlignment.Center });
         header.Children.Add(CleanedTime(NotesPrompt.ClockAt(start, p.T), p.T, canReplay));
         if (p.Kept == true)
             header.Children.Add(new Border
@@ -186,12 +186,12 @@ public partial class MainWindow
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = L.T("AI 未能在不改动事实的前提下整理这一段，保留原话"),
-                Child = new TextBlock { Text = L.T("保留原话"), FontSize = 11, Foreground = Theme.Faint },
+                Child = new TextBlock { Text = L.T("保留原话"), FontSize = DesktopType.Caption, Foreground = Theme.Faint },
             });
         var originalLink = new TextBlock
         {
             Text = L.T("原文"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             Foreground = Theme.Faint,
             Cursor = Cursors.Hand,
             Margin = new Thickness(10, 0, 0, 0),
@@ -202,7 +202,7 @@ public partial class MainWindow
         header.Children.Add(originalLink);
         block.Children.Add(header);
 
-        block.Children.Add(new SelectableText { Text = p.Text, FontSize = 14 });
+        block.Children.Add(new SelectableText { Text = p.Text, FontSize = DesktopType.Label });
 
         // The original lines, made on first opening: most paragraphs are never opened.
         var original = new Border
@@ -226,7 +226,7 @@ public partial class MainWindow
                     rows.Children.Add(new SelectableText
                     {
                         Text = $"{NotesPrompt.ClockAt(start, l.T)}  {l.Src}",
-                        FontSize = 12.5,
+                        FontSize = DesktopType.Detail,
                         Foreground = Theme.Muted,
                         Margin = new Thickness(0, 1, 0, 1),
                     });
@@ -254,7 +254,7 @@ public partial class MainWindow
                     Margin = new Thickness(0, 0, 6, 4),
                     Cursor = Cursors.Hand,
                     ToolTip = string.IsNullOrWhiteSpace(f.Note) ? null : f.Note,
-                    Child = new TextBlock { Text = L.F("待确认：{0}", f.Text), FontSize = 11.5, Foreground = Theme.Warn },
+                    Child = new TextBlock { Text = L.F("待确认：{0}", f.Text), FontSize = DesktopType.Caption, Foreground = Theme.Warn },
                 };
                 chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; Toggle(); };
                 chips.Children.Add(chip);
@@ -271,9 +271,9 @@ public partial class MainWindow
     private FrameworkElement CleanedTime(string clock, double t, bool canReplay)
     {
         if (!canReplay)
-            return new TextBlock { Text = clock, FontSize = 11.5, Foreground = Theme.Faint, VerticalAlignment = VerticalAlignment.Center };
-        var glyph = new TextBlock { Text = "▶", FontSize = 9, Foreground = Theme.Primary, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
-        var time = new TextBlock { Text = clock, FontSize = 11.5, Foreground = Theme.Faint, VerticalAlignment = VerticalAlignment.Center };
+            return new TextBlock { Text = clock, FontSize = DesktopType.Caption, Foreground = Theme.Faint, VerticalAlignment = VerticalAlignment.Center };
+        var glyph = new TextBlock { Text = "▶", FontSize = DesktopType.Caption, Foreground = Theme.Primary, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        var time = new TextBlock { Text = clock, FontSize = DesktopType.Caption, Foreground = Theme.Faint, VerticalAlignment = VerticalAlignment.Center };
         var chip = new Border
         {
             Background = Brushes.Transparent,

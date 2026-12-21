@@ -106,9 +106,11 @@ public sealed class TemplatesActivity : AppCompatActivity
     private TextView? topicsTitle;
     private TextView? topicsSub;
     private MaterialSwitch? topicsSwitch;
-    private TextView? fishboneTitle;
-    private TextView? fishboneSub;
-    private MaterialSwitch? fishboneSwitch;
+    private View? summaryDivider;
+    private View? summaryRow;
+    private TextView? summaryTitle;
+    private TextView? summarySub;
+    private MaterialSwitch? summarySwitch;
     private TextView? termsTitle;
     private TextView? termsSub;
     private MaterialSwitch? termsSwitch;
@@ -220,9 +222,11 @@ public sealed class TemplatesActivity : AppCompatActivity
         topicsTitle = FindViewById<TextView>(Resource.Id.templatesTopicsTitle);
         topicsSub = FindViewById<TextView>(Resource.Id.templatesTopicsSub);
         topicsSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesTopicsSwitch);
-        fishboneTitle = FindViewById<TextView>(Resource.Id.templatesFishboneTitle);
-        fishboneSub = FindViewById<TextView>(Resource.Id.templatesFishboneSub);
-        fishboneSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesFishboneSwitch);
+        summaryDivider = FindViewById<View>(Resource.Id.templatesSummaryDivider);
+        summaryRow = FindViewById<View>(Resource.Id.templatesSummaryRow);
+        summaryTitle = FindViewById<TextView>(Resource.Id.templatesSummaryTitle);
+        summarySub = FindViewById<TextView>(Resource.Id.templatesSummarySub);
+        summarySwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesSummarySwitch);
         termsTitle = FindViewById<TextView>(Resource.Id.templatesTermsTitle);
         termsSub = FindViewById<TextView>(Resource.Id.templatesTermsSub);
         termsSwitch = FindViewById<MaterialSwitch>(Resource.Id.templatesTermsSwitch);
@@ -320,15 +324,15 @@ public sealed class TemplatesActivity : AppCompatActivity
             topicsSwitch.CheckedChange += (_, args) =>
             {
                 if (suppressEditorEvents || editingTemplate == null) return;
-                editingTemplate.Topics = args.IsChecked;
+                editingTemplate.SetTimeline(args.IsChecked);
             };
         }
-        if (fishboneSwitch != null)
+        if (summarySwitch != null)
         {
-            fishboneSwitch.CheckedChange += (_, args) =>
+            summarySwitch.CheckedChange += (_, args) =>
             {
-                if (suppressEditorEvents || editingTemplate == null) return;
-                editingTemplate.Fishbone = args.IsChecked;
+                if (suppressEditorEvents || editingTemplate is not { Configurable: true }) return;
+                editingTemplate.Summary = args.IsChecked;
             };
         }
         if (termsSwitch != null)
@@ -411,18 +415,29 @@ public sealed class TemplatesActivity : AppCompatActivity
             focusLayout.HelperText = L.T("告诉 AI 这类会议最该抓住什么");
         }
 
-        if (fixedHeader != null) fixedHeader.Text = L.T("固定部分");
-        if (fixedDesc != null) fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        var configurable = editingTemplate?.Configurable == true;
+        if (fixedHeader != null) fixedHeader.Text = L.T(configurable ? "纪要结构" : "固定部分");
+        if (fixedDesc != null)
+        {
+            fixedDesc.Visibility = configurable ? ViewStates.Gone : ViewStates.Visible;
+            fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        }
         if (topicsTitle != null) topicsTitle.Text = L.T("议题时间线");
-        if (topicsSub != null) topicsSub.Text = L.T("按时间列出议题和要点，每条标出在会上的真实时间");
-        if (fishboneTitle != null) fishboneTitle.Text = L.T("原因分析");
-        if (fishboneSub != null) fishboneSub.Text = L.T("讨论原因时整理成问题和几条原因");
+        if (topicsSub != null) topicsSub.Text = L.T("每个议题先写一句概述，再列带时间的讨论要点");
+        if (summaryDivider != null) summaryDivider.Visibility = configurable ? ViewStates.Visible : ViewStates.Gone;
+        if (summaryRow != null) summaryRow.Visibility = configurable ? ViewStates.Visible : ViewStates.Gone;
+        if (summaryTitle != null) summaryTitle.Text = L.T("概要");
+        if (summarySub != null) summarySub.Text = L.T("整场会议只写一次");
+        if (summarySwitch != null) summarySwitch.ContentDescription = L.T("概要");
         if (termsTitle != null) termsTitle.Text = L.T("人名与术语");
         if (termsSub != null) termsSub.Text = L.T("纠正识别错的人名，解释陌生术语");
 
         if (addSectionBtn != null) addSectionBtn.Text = L.T("＋ 添加一个部分");
         if (timeRuleText != null)
+        {
+            timeRuleText.Visibility = configurable ? ViewStates.Gone : ViewStates.Visible;
             timeRuleText.Text = L.T("纪要里所有时间都写真实时间：议题和要点标会上的钟点（如 14:05），截止日期、里程碑、下次会议换算成具体日期（如 11月6日（周三））。");
+        }
     }
 
     // MARK: List Mode
@@ -655,7 +670,6 @@ public sealed class TemplatesActivity : AppCompatActivity
             MakeBadge(L.F("{0} 个部分", template.Sections.Count), ColorMuted, ColorGround, dp),
         };
         if (template.Topics) chips.Add(MakeBadge(L.T("议题时间线"), ColorPrimary, ColorPrimarySoft, dp));
-        if (template.Fishbone) chips.Add(MakeBadge(L.T("原因分析"), ColorPrimary, ColorPrimarySoft, dp));
         if (template.Terms) chips.Add(MakeBadge(L.T("人名与术语"), ColorPrimary, ColorPrimarySoft, dp));
 
         var flow = LiveNotesViewBuilder.CreateFlowRows(this, chips, availWidthPx, (int)(6 * dp), (int)(6 * dp));
@@ -767,9 +781,9 @@ public sealed class TemplatesActivity : AppCompatActivity
         };
         root.AddView(focusText);
 
-        root.AddView(MakeDialogSectionLabel(L.T("固定部分"), dp, topDp: 14));
+        root.AddView(MakeDialogSectionLabel(L.T(template.Configurable ? "纪要结构" : "固定部分"), dp, topDp: 14));
         root.AddView(MakeTogglePreviewRow(L.T("议题时间线"), template.Topics, dp));
-        root.AddView(MakeTogglePreviewRow(L.T("原因分析"), template.Fishbone, dp));
+        if (template.Configurable) root.AddView(MakeTogglePreviewRow(L.T("概要"), template.Summary, dp));
         root.AddView(MakeTogglePreviewRow(L.T("人名与术语"), template.Terms, dp));
 
         root.AddView(MakeDialogSectionLabel(L.F("纪要包含 · {0} 个部分", template.Sections.Count), dp, topDp: 16));
@@ -892,7 +906,6 @@ public sealed class TemplatesActivity : AppCompatActivity
             Description = "",
             Focus = "",
             Topics = true,
-            Fishbone = false,
             Terms = true,
             BuiltIn = false,
             Sections =
@@ -945,7 +958,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             if (descInput != null) descInput.Text = editingTemplate.Description;
             if (focusInput != null) focusInput.Text = editingTemplate.Focus;
             if (topicsSwitch != null) topicsSwitch.Checked = editingTemplate.Topics;
-            if (fishboneSwitch != null) fishboneSwitch.Checked = editingTemplate.Fishbone;
+            if (summarySwitch != null) summarySwitch.Checked = editingTemplate.Summary;
             if (termsSwitch != null) termsSwitch.Checked = editingTemplate.Terms;
         }
         finally
@@ -1324,6 +1337,11 @@ public sealed class TemplatesActivity : AppCompatActivity
     private void SaveCurrentTemplate()
     {
         if (editingTemplate == null) return;
+        if (editingTemplate.Configurable && !editingTemplate.Topics && !editingTemplate.Summary && !editingTemplate.Terms && editingTemplate.Sections.Count == 0)
+        {
+            ShowToast(L.T("请至少开启一项或添加一个栏目。"));
+            return;
+        }
 
         var trimmedName = (nameInput?.Text ?? editingTemplate.Name).Trim();
         if (trimmedName.Length == 0)
@@ -1573,19 +1591,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         return $"sec_{n}";
     }
 
-    private static NoteTemplate CloneTemplate(NoteTemplate t) => new()
-    {
-        Id = t.Id,
-        Name = t.Name,
-        Category = t.Category,
-        Description = t.Description,
-        Focus = t.Focus,
-        Topics = t.Topics,
-        Fishbone = t.Fishbone,
-        Terms = t.Terms,
-        BuiltIn = t.BuiltIn,
-        Sections = t.Sections.Select(s => s.Clone()).ToList(),
-    };
+    private static NoteTemplate CloneTemplate(NoteTemplate t) => t.Clone();
 
     private void HideKeyboard()
     {

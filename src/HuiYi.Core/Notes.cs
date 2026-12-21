@@ -19,19 +19,28 @@ public sealed class MeetingNotes
     /// The template's parts in its order (decisions and to-dos included), as written.
     public List<NoteSection>? Sections { get; set; }
     public string? TemplateId { get; set; }
+    /// The effective layout used to generate these notes, for live updates only.
+    public string? TemplateLayout { get; set; }
     public int Covered { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool Final { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsEmpty => Summary.Length == 0 && Topics.Count == 0 && (Sections?.All(s => s.Items.Count == 0) ?? true);
+    public bool IsEmpty => Summary.Length == 0 && Topics.Count == 0 && Terms.Count == 0 && Parts().All(s => s.Items.Count == 0);
 
     /// The parts to show, in order: the template's, or decisions and to-dos for older notes.
-    public List<NoteSection> Parts() => Sections is { Count: > 0 } s ? s :
-    [
-        new() { Key = "conclusions", Title = "已经定下的", Style = "check", Items = Conclusions },
-        new() { Key = "todos", Title = "待办事项", Style = "todo", Items = Todos },
-    ];
+    public List<NoteSection> Parts()
+    {
+        if (Sections is { Count: > 0 }) return Sections;
+        if (Topics.Any(t => t.Sections != null) || Sections != null && Conclusions.Count == 0 && Todos.Count == 0) return [];
+        return
+        [
+            new() { Key = "conclusions", Title = "已经定下的", Style = "check", Items = Conclusions },
+            new() { Key = "todos", Title = "待办事项", Style = "todo", Items = Todos },
+        ];
+    }
+
+    public IEnumerable<NoteSection> AllParts() => Topics.SelectMany(t => t.Sections ?? []).Concat(Parts());
 }
 
 public sealed class NoteSection
@@ -39,6 +48,9 @@ public sealed class NoteSection
     public string Key { get; set; } = "";
     public string Title { get; set; } = "";
     public string Style { get; set; } = "dot";
+    // Explicit metadata for configurable columns; null preserves legacy export and todo behavior.
+    public bool? Owner { get; set; }
+    public bool? Due { get; set; }
     public List<NoteItem> Items { get; set; } = [];
 }
 
@@ -50,6 +62,10 @@ public sealed class NoteTopic
     public List<string> Points { get; set; } = [];
     public Fishbone? Fishbone { get; set; }
     public List<double?>? PointTimes { get; set; }
+    public List<List<int>>? PointEvidenceLines { get; set; }
+    public int? FirstLine { get; set; }
+    public List<int>? EvidenceLines { get; set; }
+    public List<NoteSection>? Sections { get; set; }
 
     public double? PointTime(int i) => PointTimes != null && i < PointTimes.Count ? PointTimes[i] : null;
 }
@@ -66,6 +82,7 @@ public sealed class FishboneBranch
     public string Detail { get; set; } = "";
     public double? T { get; set; }
     public int Support { get; set; }
+    public List<int>? EvidenceLines { get; set; }
 }
 
 public sealed class NoteItem
@@ -74,11 +91,13 @@ public sealed class NoteItem
     public string? Id { get; set; }
     public string Text { get; set; } = "";
     public string? Owner { get; set; }
-    /// The deadline as a real date ("11月6日（周三）"), resolved from what was said against the meeting's date.
+    /// The deadline as stated; a concrete date only when the meeting provides one.
     public string? Due { get; set; }
     public int Support { get; set; }
     public double? T { get; set; }
-    /// User completion check for action items (omitted from JSON when false/null to stay Cicada-compatible).
+    /// Original transcript line numbers, including separate evidence of task acceptance.
+    public List<int>? EvidenceLines { get; set; }
+    /// Cicada-compatible checkmark. Explicit reopen operations are tracked on the session, not in this field.
     public bool? Done { get; set; }
     /// UTC timestamp of the last completion toggle (check or uncheck) for field-level LWW sync merges (omitted when null).
     public DateTime? DoneAt { get; set; }
@@ -103,6 +122,8 @@ public sealed class NoteTerm
 /// Cicada's Notes.swift.
 public static class NotesPrompt
 {
+    private const int MaxTopicPoints = 4;
+    internal const string DiscussionRetry = "\nThe previous response omitted topic discussion. Return a topics array ([] if there are no substantive topics). For each topic, supply a one-sentence overview and up to four distinct key points supported by original L lines, separate from the columns. Keep the original topic ids and evidence. Preserve each distinct discussion point or cite its original lines in a combined point. If more than four points compete, choose the most important, including significant new developments. Use an empty points array only when there are no supported points.\n";
     private static readonly string[] Weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
     /// "2026年11月4日（周三）14:05", the meeting's start as the AI should date things from.
@@ -130,21 +151,7 @@ public static class NotesPrompt
             var star = l.Starred == true ? " ★" : "";
             return $"[L{i + 1}{star} {TranscriptExport.Clock(l.T)} {who}] {l.Src}";
         }
-        var current = "{}";
-        if (!notes.IsEmpty)
-        {
-            var compact = new JsonObject
-            {
-                ["title"] = notes.Title,
-                ["summary"] = notes.Summary,
-            };
-            if (template.Topics)
-                compact["topics"] = JsonSerializer.SerializeToNode(notes.Topics.Select(t => new { start = t.Start, title = t.Title, summary = t.Summary, points = t.Points, fishbone = t.Fishbone }), Json.Options);
-            foreach (var part in notes.Parts())
-                compact[part.Key] = JsonSerializer.SerializeToNode(part.Items.Select(i => new { text = i.Text, owner = i.Owner, due = i.Due }), Json.Options);
-            if (template.Terms) compact["terms"] = JsonSerializer.SerializeToNode(notes.Terms, Json.Options);
-            current = compact.ToJsonString(Json.Options);
-        }
+        var current = !final && !notes.IsEmpty ? Context(notes, template) : "{}";
         var context = Math.Max(0, from - 2);
         var p = new StringBuilder();
         p.Append($"You keep notes for a meeting {(final ? "that has just ended. Rewrite them from the whole transcript" : "that is still going on. Update them with the new lines")}.\n");
@@ -160,6 +167,11 @@ public static class NotesPrompt
             p.Append("\n\nUser highlights: lines marked with ★ were starred by the user as important. Always capture those points accurately in the notes, decisions, or action items.");
         if (!string.IsNullOrWhiteSpace(userNotes))
             p.Append($"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{userNotes.Trim()}");
+        if (template.Configurable)
+        {
+            AppendConfigurableRules(p, template, language);
+            return p.ToString();
+        }
         if (template.Topics)
         {
             if (final && lines.Count > 0)
@@ -188,12 +200,7 @@ public static class NotesPrompt
         p.Append("{\"title\": \"the meeting's name: what it is about, a few words\",\n");
         p.Append($" \"summary\": \"{(template.Topics ? "2-3 sentences on the whole meeting so far" : "3-5 sentences on the whole meeting so far")}\",\n");
         if (template.Topics)
-        {
-            var fish = template.Fishbone
-                ? ",\n             \"fishbone\": null or {\"question\": \"the problem or question\", \"branches\": [{\"label\": \"2-6 words\", \"detail\": \"one short line\", \"t\": seconds, \"evidence\": [\"L5\"]}]}"
-                : "";
-            p.Append(" \"topics\": [{\"start\": seconds, \"title\": \"short title\", \"summary\": \"one sentence\", \"points\": [{\"text\": \"key point\", \"evidence\": [\"L4\"]}], \"evidence\": [\"L3\"]" + fish + "}],\n");
-        }
+            p.Append(" \"topics\": [{\"start\": seconds, \"title\": \"short title\", \"id\": \"L3\", \"evidence\": [\"L3\"]" + DiscussionShape + "}],\n");
         foreach (var s in template.Sections)
         {
             var fields = "\"text\": \"...\"" + (s.Owner ? $", \"owner\": {owner}" : "") + (s.Due ? $", \"due\": {due}" : "") + ", \"evidence\": [\"L7\"]";
@@ -211,39 +218,276 @@ public static class NotesPrompt
         if (template.Topics)
         {
             p.Append($"- Topics in time order, at most 8 in total. A topic is a stretch of the meeting, usually 3-10 minutes, not a single remark: start a new one only when the subject clearly changes and the current topic started at least 2 minutes before the newest line{(final ? "" : "; add at most one new topic per update")}. Otherwise add to the current one, and merge small neighbouring topics. Keep earlier topics as they are unless new lines correct them. The last topic is the one being discussed now.\n");
-            p.Append("- At most 4 points per topic, each one short phrase. Merge rather than repeat.\n");
-            if (template.Fishbone) p.Append("- Add a fishbone only to a topic that discusses causes, reasons or factors (3-5 branches); otherwise null.\n");
+            AppendDiscussionRules(p);
         }
         foreach (var s in template.Sections)
             p.Append($"- {s.Key} ({s.Title}): {s.Instruction}. At most 8 items, each one short line; [] when the meeting said nothing for it.\n");
         if (template.Sections.Any(s => s.Owner))
             p.Append("- owner: only someone the transcript names or clearly implies; never guess.\n");
         p.Append($"- Dates and times: whenever an item mentions when (a deadline, a milestone, the next meeting, \"tomorrow\", \"周三前\", \"下周一\", \"月底\"), write it as a real date resolved against the meeting date {start:yyyy年M月d日}（{Weekdays[(int)start.DayOfWeek]}）, e.g. \"11月6日（周三）\"; keep a clock time if one was said (\"11月6日 15:00\"). Never leave a relative word alone, and never invent a date that was not said.\n");
-        p.Append("- Every topic, point, branch and item needs evidence: the ids of the lines that say it. Never state anything the transcript does not say.\n");
+        p.Append("- Every topic, point and item needs evidence: the ids of the lines that say it. Never state anything the transcript does not say.\n");
         if (template.Terms)
             p.Append("- terms: at most 10 in total, replacing less useful ones rather than adding: first names the transcript misspells (heard), then the people, places and jargon a reader would not know. Leave out what everyone knows unless it was misheard. name is the correct spelling in the transcript's language; heard lists only the wrong forms the transcript used; note is a few words.\n");
-        p.Append($"- Write the meeting title and every summary, title, point, branch and item in {language}, even when the transcript is in another language. Only term names keep the transcript's spelling.\n");
+        p.Append($"- Write the meeting title and every summary, title, point and item in {language}, even when the transcript is in another language. Only term names keep the transcript's spelling.\n");
         p.Append("- Write about what was said, never about the transcript or recognition quality.\n");
         p.Append("- Use empty arrays when there is nothing. No markdown, no text outside the JSON.");
         return p.ToString();
+    }
+
+    private const string DiscussionShape = ", \"summary\": \"one sentence\", \"points\": [{\"text\": \"key point\", \"evidence\": [\"L4\"]}]";
+
+    private static void AppendDiscussionRules(StringBuilder p)
+    {
+        p.Append("- Give each substantive topic a one-sentence overview, even without a whole-meeting summary. Then give at most 4 short, distinct points about the discussion: facts, options, disagreements, suggestions or key changes. Do not simply repeat the columns. Cite original L lines for each point; its time comes from those lines. Keep distinct supported points when they fit and cite their original lines if combining them. If more than 4 compete, choose the most important, including significant new developments. Use [] if there are no supported points; do not fill space or invent times.\n");
+        p.Append("- Use the first substantive L line as the topic id. Merge later returns to the same issue under that id, retaining cited lines; same titles alone do not imply the same issue. If there is no substantive topic, use an empty topics array.\n");
+    }
+
+    private static void AppendConfigurableRules(StringBuilder p, NoteTemplate template, string language)
+    {
+        var topic = template.TopicSections();
+        var meeting = template.MeetingSections();
+        static string Columns(IEnumerable<TemplateSection> sections) => string.Join(", ", sections.Select(s =>
+            $"{JsonSerializer.Serialize(s.Key)}: [{{\"text\": \"short item\", \"evidence\": [\"L7\"]" +
+            (s.Owner ? ", \"owner\": null" : "") + (s.Due ? ", \"due\": null" : "") +
+            (s.Style == "todo" ? ", \"accepted\": true" : "") + "}]"));
+        var shape = new List<string> { "\"title\": \"short meeting title\"" };
+        if (template.Summary) shape.Add("\"summary\": \"at most 3 short sentences for the whole meeting\"");
+        if (template.Topics)
+        {
+            shape.Add("\"topics\": [{\"title\": \"short topic title\", \"id\": \"L3\", \"evidence\": [\"L3\"]" + DiscussionShape +
+                (topic.Count == 0 ? "" : $", \"sections\": {{{Columns(topic)}}}") + "}]");
+        }
+        if (meeting.Count > 0) shape.Add($"\"sections\": {{{Columns(meeting)}}}");
+        if (template.Terms) shape.Add("\"terms\": [{\"name\": \"correct spelling\", \"note\": \"who or what\", \"heard\": [\"misheard form\"]}]");
+        p.Append("\n\nReturn the full notes as one JSON object. Use only this shape:\n{\n " + string.Join(",\n ", shape) + "\n}\n");
+        if (!string.IsNullOrWhiteSpace(template.Focus)) p.Append($"- Focus: {template.Focus}\n");
+        if (template.Topics) AppendDiscussionRules(p);
+        else p.Append("- Do not output topics.\n");
+        if (topic.Count > 0) p.Append("- Fill these columns only in topics[].sections, once per relevant topic:\n");
+        AppendColumns(topic);
+        if (meeting.Count > 0) p.Append("- Fill these columns only in the root sections, once for the whole meeting after the timeline:\n");
+        AppendColumns(meeting);
+        void AppendColumns(IEnumerable<TemplateSection> sections)
+        {
+            foreach (var section in sections)
+                p.Append($"  - {section.Key} ({section.Title}): {section.Instruction}. Omit the column if it has no supported items.\n");
+        }
+        if (template.Sections.Any(s => s.Style == "todo"))
+            p.Append("- For to-do columns, include only specific actions someone explicitly accepted. Set accepted to true only when the cited transcript lines establish acceptance. An unassigned request, suggestion or proposed action is not a task. Include each action only once across topic and meeting-wide columns.\n");
+        if (template.Sections.Any(s => s.Owner)) p.Append("- owner: use only the name or label of the actual assignee stated or clearly identified in the transcript; otherwise null. Never guess.\n");
+        if (template.Sections.Any(s => s.Due)) p.Append("- due: use the stated deadline, retaining relative wording if there is no explicit calendar date; use null if none is stated. Never invent a date.\n");
+        p.Append("- Keep previously cited items in their original columns unless new evidence corrects them. Cite original L line ids for each topic and each item. Do not turn suggestions into decisions, invent dates or names, or add unsupported facts.\n");
+        if (template.Terms) p.Append("- terms: once for the whole meeting; prioritize misheard names, then unfamiliar names and terminology. At most 10 entries.\n");
+        p.Append($"- Write in {language}; keep term names in the transcript's spelling. Use [] for an empty topic or term list, and {{}} for an empty sections object. No markdown or text outside the JSON.");
+    }
+
+    private static string[] Evidence(List<int>? ids) => ids?.Select(id => $"L{id}").ToArray() ?? [];
+
+    private static JsonObject TopicContext(NoteTopic topic) => new()
+    {
+        ["title"] = topic.Title,
+        ["id"] = topic.FirstLine is { } id ? $"L{id}" : null,
+        ["evidence"] = JsonSerializer.SerializeToNode(Evidence(topic.EvidenceLines), Json.Options),
+        ["summary"] = topic.Summary,
+        ["points"] = JsonSerializer.SerializeToNode(topic.Points.Select((text, i) =>
+            new { text, evidence = Evidence(topic.PointEvidenceLines?.ElementAtOrDefault(i)) }), Json.Options),
+    };
+
+    internal static string DiscussionContext(IEnumerable<NoteTopic> topics) => new JsonObject
+    {
+        ["topics"] = new JsonArray(topics.Select(TopicContext).ToArray()),
+    }.ToJsonString(Json.Options);
+
+    internal static string Context(MeetingNotes notes, NoteTemplate template)
+    {
+        var topic = template.TopicSections();
+        var meeting = template.MeetingSections();
+        JsonObject Sections(IEnumerable<NoteSection> parts, IEnumerable<TemplateSection> columns)
+        {
+            var selected = new JsonObject();
+            foreach (var s in columns)
+            {
+                if (parts.FirstOrDefault(x => x.Key == s.Key && x.Style == s.Style) is not { } part) continue;
+                selected[s.Key] = JsonSerializer.SerializeToNode(part.Items.Select(i => new
+                {
+                    text = i.Text, evidence = Evidence(i.EvidenceLines), owner = s.Owner ? i.Owner : null,
+                    due = s.Due ? i.Due : null, accepted = s.Style == "todo" ? true : (bool?)null,
+                }), Json.Options);
+            }
+            return selected;
+        }
+        var current = new JsonObject { ["title"] = notes.Title };
+        if (!template.Configurable || template.Summary) current["summary"] = notes.Summary;
+        if (template.Topics)
+            current["topics"] = new JsonArray(notes.Topics.Select(t =>
+            {
+                var node = TopicContext(t);
+                if (!template.Configurable) node["start"] = t.Start;
+                if (topic.Count > 0) node["sections"] = Sections(t.Sections ?? [], topic);
+                return node;
+            }).ToArray());
+        if (template.Configurable && meeting.Count > 0) current["sections"] = Sections(notes.Parts(), meeting);
+        else if (!template.Configurable)
+            foreach (var part in notes.Parts())
+                current[part.Key] = JsonSerializer.SerializeToNode(part.Items.Select(i => new
+                {
+                    text = i.Text, owner = i.Owner, due = i.Due, evidence = Evidence(i.EvidenceLines),
+                }), Json.Options);
+        if (template.Terms) current["terms"] = JsonSerializer.SerializeToNode(notes.Terms, Json.Options);
+        return current.ToJsonString(Json.Options);
+    }
+
+    private static string? Layout(NoteTemplate template, List<TemplateSection> topic, List<TemplateSection> meeting) =>
+        !template.Configurable && !template.Topics ? null : JsonSerializer.Serialize(new
+        {
+            template.Summary, template.Topics, template.Terms, template.Configurable,
+            discussion = template.Topics,
+            topic = topic.Select(s => s.Key), meeting = meeting.Select(s => s.Key),
+        }, Json.Options);
+
+    internal static bool FitsTemplate(MeetingNotes notes, NoteTemplate template)
+    {
+        var topic = template.TopicSections();
+        var meeting = template.MeetingSections();
+        static bool Fits(IEnumerable<NoteSection> parts, IEnumerable<TemplateSection> expected) => parts.All(p =>
+            expected.Any(s => s.Key == p.Key && s.Title == p.Title && s.Style == p.Style && s.Owner == p.Owner && s.Due == p.Due));
+        if (!template.Configurable && notes.TemplateLayout == null && notes.Topics.Count == 0) return true;
+        var layoutMatches = notes.TemplateLayout == Layout(template, topic, meeting);
+        if (!layoutMatches && template.Configurable && !template.Topics && notes.Topics.Count == 0)
+        {
+            // The earlier signature's fishbone option never affected a template with the timeline off.
+            layoutMatches = notes.TemplateLayout == JsonSerializer.Serialize(new
+            {
+                template.Summary, template.Topics, Fishbone = false, template.Terms,
+                topic = topic.Select(s => s.Key), meeting = meeting.Select(s => s.Key),
+            }, Json.Options);
+        }
+        return layoutMatches && (!template.Configurable || Fits(notes.Parts(), meeting) && notes.Topics.All(t => Fits(t.Sections ?? [], topic)));
+    }
+
+    internal static string FactText(string? value) => value == null ? "" :
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    internal static (string Text, string Owner, string Due) ItemIdentity(NoteItem item) =>
+        (FactText(item.Text), FactText(item.Owner), FactText(item.Due));
+
+    // A later fragment can start an issue before it knows the earlier id. Require its evidence,
+    // not an identical title, to establish that it belongs to the earlier discussion.
+    internal static bool SameTopic(NoteTopic source, NoteTopic result) => source.FirstLine == result.FirstLine
+        || result.FirstLine < source.FirstLine && source.EvidenceLines!.All(result.EvidenceLines!.Contains);
+
+    internal static bool KeepsDiscussion(IEnumerable<NoteTopic> previous, MeetingNotes result, int? previouslyCovered = null)
+    {
+        var sourcesByTopic = new Dictionary<NoteTopic, List<NoteTopic>>();
+        foreach (var source in previous)
+        {
+            var candidates = result.Topics.Where(t => SameTopic(source, t)
+                && source.EvidenceLines!.All(t.EvidenceLines!.Contains)).ToList();
+            var candidate = candidates.FirstOrDefault(t => t.FirstLine == source.FirstLine) ?? candidates.FirstOrDefault();
+            if (candidate == null) return false;
+            if (!sourcesByTopic.TryGetValue(candidate, out var sources)) sourcesByTopic[candidate] = sources = [];
+            sources.Add(source);
+        }
+        return sourcesByTopic.All(group => KeepsPoints(group.Value, group.Key, previouslyCovered));
+    }
+
+    private static IEnumerable<(string Text, List<int> Evidence)> DistinctPoints(IEnumerable<NoteTopic> topics) =>
+        topics.SelectMany(t => t.Points.Select((text, i) => (Text: text, Evidence: t.PointEvidenceLines![i])))
+            .GroupBy(p => FactText(p.Text))
+            .Select(same => (same.First().Text, same.SelectMany(p => p.Evidence).Distinct().Order().ToList()));
+
+    private static bool KeepsPoints(IEnumerable<NoteTopic> sources, NoteTopic result, int? previouslyCovered)
+    {
+        var known = DistinctPoints(sources).ToDictionary(p => FactText(p.Text), p => p.Evidence);
+        var returned = DistinctPoints([result]).ToDictionary(p => FactText(p.Text), p => p.Evidence);
+        var changed = returned.Where(p => !known.ContainsKey(p.Key)).ToList();
+        // Only a distinct point with evidence from newly covered transcript lines can displace an
+        // old point. A new citation for the same text does not consume an extra slot.
+        var additions = previouslyCovered is { } covered ? changed.Count(p => p.Value.Exists(id => id > covered)) : 0;
+        var needed = Math.Min(known.Count, MaxTopicPoints - additions);
+        // A rewritten point may combine distinct facts supported by the same line. An unchanged
+        // point only preserves its own fact, even when it shares citations with other points.
+        var combinedEvidence = changed.SelectMany(p => p.Value).ToHashSet();
+        return known.Count(p => returned.TryGetValue(p.Key, out var ids) && p.Value.Any(ids.Contains)
+            || p.Value.Any(combinedEvidence.Contains)) >= needed;
+    }
+
+    private static void NormalizeTopics(MeetingNotes notes, IReadOnlyList<TemplateSection> topicSections, IReadOnlyList<double> times, bool configurable)
+    {
+        // The first evidence line is the topic identity. Identical titles can describe separate issues.
+        var ordered = notes.Topics.OrderBy(t => t.FirstLine).GroupBy(t => t.FirstLine);
+        var topics = new List<NoteTopic>();
+        foreach (var group in ordered)
+        {
+            var first = group.OrderBy(t => t.EvidenceLines![0]).First();
+            first.EvidenceLines = group.SelectMany(t => t.EvidenceLines!).Distinct().Order().ToList();
+            // Cap in reply order if the model overshoots, then display the chosen points in time order.
+            var points = DistinctPoints(group).Take(MaxTopicPoints)
+                .Select(p => (p.Text, p.Evidence, Time: (double?)times[p.Evidence[0] - 1]))
+                .OrderBy(p => p.Time).ThenBy(p => p.Evidence[0]).ToList();
+            first.Points = points.Select(p => p.Text).ToList();
+            first.PointTimes = points.Count == 0 ? null : points.Select(p => p.Time).ToList();
+            first.PointEvidenceLines = points.Count == 0 ? null : points.Select(p => p.Evidence).ToList();
+            if (configurable)
+            {
+                var byKey = group.SelectMany(t => t.Sections!).ToLookup(s => s.Key);
+                first.Sections = topicSections.Where(s => byKey.Contains(s.Key)).Select(s =>
+                {
+                    var columns = byKey[s.Key].ToList();
+                    var column = columns[0];
+                    column.Items = columns.SelectMany(c => c.Items).ToList();
+                    return column;
+                }).ToList();
+            }
+            topics.Add(first);
+        }
+        notes.Topics = topics;
+        if (!configurable) return;
+        var todos = new Dictionary<(string Text, string Owner, string Due), NoteItem>();
+        foreach (var part in notes.AllParts())
+        {
+            var seen = TodoCenter.IsTodoSection(part) ? todos : new Dictionary<(string Text, string Owner, string Due), NoteItem>();
+            var items = new List<NoteItem>();
+            foreach (var item in part.Items.OrderBy(i => i.T))
+            {
+                var key = ItemIdentity(item);
+                if (seen.TryAdd(key, item)) items.Add(item);
+                else
+                {
+                    var prior = seen[key];
+                    prior.EvidenceLines = prior.EvidenceLines!.Union(item.EvidenceLines!).Order().ToList();
+                    prior.Support = prior.EvidenceLines.Count;
+                    if (item.T is { } time && (prior.T == null || time < prior.T)) prior.T = time;
+                }
+            }
+            part.Items = items.OrderBy(i => i.T).ToList();
+        }
+        notes.Sections!.RemoveAll(s => s.Items.Count == 0);
+        foreach (var topic in notes.Topics) topic.Sections!.RemoveAll(s => s.Items.Count == 0);
     }
 
     /// Whether the notes' own words are in `language`: Chinese, Japanese and Korean need a fair
     /// share of CJK, other languages must not be mostly CJK.
     public static bool Written(MeetingNotes notes, string language)
     {
-        var text = notes.Summary + string.Concat(notes.Topics.Select(t => t.Title));
-        if (text.Length < 8) text += string.Concat(notes.Parts().SelectMany(s => s.Items).Select(i => i.Text).Take(5));
+        var text = notes.Summary + string.Concat(notes.Topics.Select(t => t.Title + t.Summary));
+        if (text.Length < 8 || notes.Topics.Any(t => t.Sections != null) || notes.Parts().Any(s => s.Owner != null))
+            text += string.Concat(notes.AllParts().SelectMany(s => s.Items).Select(i => i.Text)
+                .Concat(notes.Topics.SelectMany(t => t.Points)).Take(5));
         var (cjk, letters) = Languages.CjkShare(text);
         if (letters == 0) return true;
         var wantsCjk = new[] { "Chinese", "Japanese", "Korean" }.Any(language.Contains);
         return wantsCjk ? cjk * 5 >= letters : cjk * 2 < letters;
     }
 
-    /// Lenient: missing keys become empty, evidence ids are checked against the transcript.
-    public static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, double startedAt, NoteTemplate? template = null)
+    /// Parse generated notes, checking the timeline shape and evidence against the transcript.
+    public static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, double startedAt, NoteTemplate? template = null, bool allowEmptyPart = false) =>
+        Parse(raw, times, template ?? NoteTemplates.BuiltIn[0], out _, allowEmptyPart);
+
+    internal static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, NoteTemplate template,
+        out bool incompleteDiscussion, bool allowEmptyPart = false, IReadOnlySet<int>? transcriptPart = null)
     {
-        template ??= NoteTemplates.BuiltIn[0];
+        incompleteDiscussion = false;
         var a = raw.IndexOf('{');
         var b = raw.LastIndexOf('}');
         if (a < 0 || b <= a) return null;
@@ -253,102 +497,140 @@ public static class NotesPrompt
         if (mended != null) Log.Debug($"notes: reply JSON mended ({mended}, {raw.Length} chars)");
 
         static string Str(JsonNode? v) => v is JsonValue jv && jv.TryGetValue<string>(out var s) ? s.Trim() : "";
-        static double? Num(JsonNode? v)
-        {
-            if (v is not JsonValue jv) return null;
-            if (jv.TryGetValue<double>(out var d)) return d;
-            if (jv.TryGetValue<string>(out var s) && double.TryParse(s, out d)) return d;
-            return null;
-        }
-        HashSet<int> LineNumbers(JsonNode? v)
+        List<int> LineNumbers(JsonNode? v, bool discussion = false)
         {
             var set = new HashSet<int>();
-            if (v is not JsonArray arr) return set;
+            if (v is not JsonArray arr) return [];
             foreach (var x in arr)
             {
                 var id = Str(x);
-                var digits = new string(id.SkipWhile(c => !char.IsDigit(c)).ToArray());
-                if (int.TryParse(digits, out var n) && n >= 1 && n <= times.Count) set.Add(n);
+                if (template.Configurable && !id.StartsWith("L", StringComparison.OrdinalIgnoreCase)) continue;
+                var digits = template.Configurable ? id.AsSpan(1) : id.AsSpan(id.TakeWhile(c => !char.IsDigit(c)).Count());
+                if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= times.Count
+                    && (!discussion || transcriptPart == null || transcriptPart.Contains(n))) set.Add(n);
             }
-            return set;
+            return set.Order().ToList();
         }
-        int Support(JsonNode? v) => LineNumbers(v).Count;
-        double? Time(JsonNode? v)
+        var topicSections = template.TopicSections();
+        var meetingSections = template.MeetingSections();
+        bool SectionShape(JsonNode? node, List<TemplateSection> expected, List<TemplateSection> other)
         {
-            var nums = LineNumbers(v);
-            return nums.Count == 0 ? null : times[nums.Min() - 1];
+            if (node == null) return expected.Count == 0;
+            return node is JsonObject columns && !other.Any(s => columns.ContainsKey(s.Key)) && expected.All(s =>
+                !columns.TryGetPropertyValue(s.Key, out var value) || value is JsonArray entries && entries.All(x => x is JsonObject));
         }
-
-        var n = new MeetingNotes { Summary = Str(root["summary"]), TemplateId = template.Id };
+        var n = new MeetingNotes
+        {
+            Summary = !template.Configurable || template.Summary ? Str(root["summary"]) : "",
+            TemplateId = template.Id,
+            TemplateLayout = Layout(template, topicSections, meetingSections),
+        };
         var title = Str(root["title"]).Trim('"', '“', '”', '「', '」', '《', '》');
         n.Title = title.Length == 0 ? null : title;
-        foreach (var tn in root["topics"] as JsonArray ?? [])
+        if (template.Topics && root["topics"] is not JsonArray)
         {
-            if (tn is not JsonObject t) continue;
+            incompleteDiscussion = true;
+            return null;
+        }
+        foreach (var tn in template.Topics ? root["topics"] as JsonArray ?? [] : [])
+        {
+            if (tn is not JsonObject t)
+            {
+                incompleteDiscussion = true;
+                return null;
+            }
             var tt = Str(t["title"]);
-            if (tt.Length == 0) continue;
-            Fishbone? fish = null;
-            if (t["fishbone"] is JsonObject f)
+            var summary = Str(t["summary"]);
+            if (tt.Length == 0 || summary.Length == 0 || t["points"] is not JsonArray entries)
             {
-                var branches = new List<FishboneBranch>();
-                foreach (var bn in f["branches"] as JsonArray ?? [])
-                {
-                    if (bn is not JsonObject br) continue;
-                    var label = Str(br["label"]);
-                    if (label.Length > 0)
-                        branches.Add(new FishboneBranch { Label = label, Detail = Str(br["detail"]), T = Num(br["t"]), Support = Support(br["evidence"]) });
-                }
-                if (branches.Count >= 2) fish = new Fishbone { Question = Str(f["question"]), Branches = branches };
+                incompleteDiscussion = true;
+                return null;
             }
+            if (template.Configurable && !SectionShape(t["sections"], topicSections, meetingSections)) return null;
             var points = new List<string>();
-            var pointTimes = new List<double?>();
-            foreach (var pn in t["points"] as JsonArray ?? [])
+            var pointEvidence = new List<List<int>>();
+            foreach (var point in entries.OfType<JsonObject>())
             {
-                var text = pn is JsonObject po ? Str(po["text"]) : Str(pn);
-                if (text.Length == 0) continue;
+                var text = Str(point["text"]);
+                var cited = LineNumbers(point["evidence"], discussion: true);
+                if (text.Length == 0 || cited.Count == 0) continue;
                 points.Add(text);
-                pointTimes.Add(pn is JsonObject po2 ? Time(po2["evidence"]) : null);
+                pointEvidence.Add(cited);
             }
+            var topicEvidence = LineNumbers(t["evidence"], discussion: true);
+            // Some old-style replies cite only the points; those lines can establish the topic too.
+            if (!template.Configurable && topicEvidence.Count == 0)
+                topicEvidence = pointEvidence.SelectMany(ids => ids).Distinct().Order().ToList();
+            if (topicEvidence.Count == 0 || entries.Count > 0 && points.Count == 0)
+            {
+                incompleteDiscussion = true;
+                return null;
+            }
+            var first = topicEvidence[0];
+            // A return to an earlier discussion keeps its original id, but a leaf only knows its own lines.
+            var id = Str(t["id"]);
+            if (id.StartsWith("L", StringComparison.OrdinalIgnoreCase) && int.TryParse(id.AsSpan(1), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var origin) && origin >= 1 && origin <= first
+                && (transcriptPart == null || transcriptPart.Contains(origin))) first = origin;
             n.Topics.Add(new NoteTopic
             {
-                Start = Num(t["start"]) ?? startedAt,
-                Title = tt,
-                Summary = Str(t["summary"]),
-                Points = points,
-                Fishbone = fish,
-                PointTimes = pointTimes.Any(x => x != null) ? pointTimes : null,
+                Start = times[first - 1], FirstLine = first, EvidenceLines = topicEvidence, Title = tt, Summary = summary,
+                Points = points, PointEvidenceLines = pointEvidence,
+                Sections = template.Configurable ? ReadSections(t["sections"] as JsonObject, topicSections) : null,
             });
         }
-        List<NoteItem> Items(string key)
+        if (template.Configurable)
+        {
+            if (template.Summary && (root["summary"] is not JsonValue summary || !summary.TryGetValue<string>(out _))
+                || template.Terms && root["terms"] is not JsonArray
+                || !SectionShape(root["sections"], meetingSections, topicSections)) return null;
+            if (!template.Topics && root["topics"] is JsonArray ignoredTopics && ignoredTopics.OfType<JsonObject>().Any(t =>
+                t["sections"] is JsonObject columns && meetingSections.Any(s => columns.ContainsKey(s.Key)))) return null;
+        }
+        List<NoteItem> Items(JsonArray? entries, TemplateSection section)
         {
             var list = new List<NoteItem>();
-            foreach (var x in root[key] as JsonArray ?? [])
+            foreach (var x in entries ?? [])
             {
                 // Plain strings are fine too: some models flatten simple lists.
                 if (x is JsonValue)
                 {
                     var plain = Str(x);
-                    if (plain.Length > 0) list.Add(new NoteItem { Text = plain });
+                    if (!template.Configurable && plain.Length > 0) list.Add(new NoteItem { Text = plain });
                     continue;
                 }
                 if (x is not JsonObject i) continue;
                 var text = Str(i["text"]);
-                var owner = Str(i["owner"]);
-                var due = Str(i["due"]);
+                var owner = !template.Configurable || section.Owner ? Str(i["owner"]) : "";
+                var due = !template.Configurable || section.Due ? Str(i["due"]) : "";
+                var evidence = LineNumbers(i["evidence"]);
+                if (template.Configurable && (evidence.Count == 0 || section.Style == "todo" &&
+                    (i["accepted"] is not JsonValue accepted || !accepted.TryGetValue<bool>(out var yes) || !yes))) continue;
                 if (text.Length > 0)
                     list.Add(new NoteItem
                     {
                         Text = text, Owner = owner.Length == 0 || owner == "null" ? null : owner,
                         Due = due.Length == 0 || due == "null" ? null : due,
-                        Support = Support(i["evidence"]), T = Time(i["evidence"]),
+                        Support = evidence.Count, T = evidence.Count == 0 ? null : times[evidence[0] - 1],
+                        EvidenceLines = evidence.Count > 0 ? evidence : null,
                     });
             }
             return list;
         }
-        n.Sections = template.Sections.Select(s => new NoteSection { Key = s.Key, Title = s.Title, Style = s.Style, Items = Items(s.Key) }).ToList();
-        n.Conclusions = n.Sections.FirstOrDefault(s => s.Key == "conclusions")?.Items ?? [];
-        n.Todos = n.Sections.FirstOrDefault(s => s.Key == "todos")?.Items ?? [];
-        foreach (var x in root["terms"] as JsonArray ?? [])
+        List<NoteSection> ReadSections(JsonObject? source, IEnumerable<TemplateSection> sections) => sections.Select(s => new NoteSection
+        {
+            Key = s.Key, Title = s.Title, Style = s.Style,
+            Owner = template.Configurable ? s.Owner : null, Due = template.Configurable ? s.Due : null,
+            Items = Items(source?[s.Key] as JsonArray, s),
+        }).Where(s => !template.Configurable || s.Items.Count > 0).ToList();
+
+        n.Sections = template.Configurable ? ReadSections(root["sections"] as JsonObject, meetingSections) : ReadSections(root, template.Sections);
+        NormalizeTopics(n, topicSections, times, template.Configurable);
+        n.Conclusions = n.AllParts().Where(s => template.Configurable ? s.Style == "check" : s.Key == "conclusions")
+            .SelectMany(s => s.Items).ToList();
+        n.Todos = template.Configurable ? n.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToList()
+            : n.Sections.FirstOrDefault(s => s.Key == "todos")?.Items ?? [];
+        foreach (var x in template.Terms || !template.Configurable ? root["terms"] as JsonArray ?? [] : [])
         {
             if (x is not JsonObject t) continue;
             var name = Str(t["name"]);
@@ -358,29 +640,19 @@ public static class NotesPrompt
         }
         // The model keeps every term it ever had: bound the glossary, keeping the misheard ones.
         if (n.Terms.Count > 20) n.Terms = NoteTerm.Ordered(n.Terms).Take(20).ToList();
-        return n.IsEmpty ? null : n;
+        // All selected sections have been validated. Empty batch fragments are legitimate; an
+        // empty final/live response must not replace the previous notes.
+        return !n.IsEmpty || allowEmptyPart && (template.Configurable || template.Topics && root["topics"] is JsonArray
+            || root["summary"] is JsonValue value && value.TryGetValue<string>(out _)) ? n : null;
     }
 
-    /// The model echoes points it already had without evidence: keep the times they had.
+    /// Legacy columns can echo an item without evidence. Topic points always use their verified line times.
     public static void CarryTimes(MeetingNotes old, MeetingNotes next)
     {
-        var known = new Dictionary<string, double>();
-        foreach (var t in old.Topics)
-            for (var i = 0; i < t.Points.Count; i++)
-                if (t.PointTime(i) is { } x) known[t.Points[i]] = x;
-        foreach (var t in next.Topics)
-        {
-            var times = t.Points.Select((p, i) =>
-            {
-                var c = new[] { t.PointTime(i), known.TryGetValue(p, out var k) ? k : (double?)null }.Where(v => v != null).ToList();
-                return c.Count == 0 ? null : c.Min();
-            }).ToList();
-            t.PointTimes = times.Any(v => v != null) ? times : null;
-        }
         var items = new Dictionary<string, double>();
-        foreach (var i in old.Parts().SelectMany(s => s.Items))
+        foreach (var i in old.Parts().Where(s => s.Owner == null).SelectMany(s => s.Items))
             if (i.T is { } t && !items.ContainsKey(i.Text)) items[i.Text] = t;
-        foreach (var i in next.Parts().SelectMany(s => s.Items))
+        foreach (var i in next.Parts().Where(s => s.Owner == null).SelectMany(s => s.Items))
             if (items.TryGetValue(i.Text, out var t)) i.T = i.T is { } x ? Math.Min(x, t) : t;
     }
 }
@@ -460,6 +732,12 @@ public sealed class NotesEngine
     {
         this.ai = ai;
         this.store = store;
+        store.TodoCenterChanged += () =>
+        {
+            if (ShownId is not { } id || store.Get(id)?.Notes is not { } saved || ReferenceEquals(Notes, saved)) return;
+            Notes = saved;
+            Changed?.Invoke();
+        };
     }
 
     /// Names for the translation glossary: "江充 (heard as 江松, 江冲)".
@@ -481,13 +759,26 @@ public sealed class NotesEngine
         Changed?.Invoke();
     }
 
-    public void Finish()
+    public void Finish(bool generate = true)
     {
         timer?.Dispose();
         timer = null;
         var id = sessionId;
         sessionId = null;
-        if (id != null) _ = Update(id, final: true);
+        if (generate && id != null) _ = Update(id, final: true);
+    }
+
+    internal void Abort(string id)
+    {
+        if (sessionId != id) return;
+        timer?.Dispose();
+        timer = null;
+        sessionId = null;
+        if (ShownId == id)
+        {
+            ShownId = null;
+            Notes = new MeetingNotes();
+        }
     }
 
     public void Show(string id)
@@ -517,12 +808,12 @@ public sealed class NotesEngine
         var id = sessionId;
         if (id == null || IsBusy || !Live()) return;
         var s = store.Get(id);
-        if (s == null || s.Lines.Count <= Notes.Covered) return;
+        if (s == null || s.Lines.Count <= (s.Notes?.Covered ?? 0)) return;
         // First notes as soon as there is something to say, then every 45 s. After failures (a slow
         // or overloaded service timing out) wait longer each time, up to 5 minutes, so the service
         // isn't kept busy with requests that will time out too.
         var backoff = failures == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Min(300, Interval.TotalSeconds * Math.Pow(2, failures - 1)));
-        var due = (Notes.IsEmpty ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
+        var due = (s.Notes is not { IsEmpty: false } ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
                                  : DateTime.Now - lastAttempt >= Interval)
                   && DateTime.Now - lastAttempt >= backoff;
         if (due) _ = Update(id, final: false);
@@ -530,6 +821,7 @@ public sealed class NotesEngine
 
     public Task Update(string id, bool final)
     {
+        if (final && store.IsTranscriptEndingPending(id)) return Task.CompletedTask;
         var queuedWhileBusy = false;
         lock (stateGate)
         {
@@ -556,7 +848,9 @@ public sealed class NotesEngine
     {
         try
         {
-            var session = store.Get(id);
+            // A queued request can reach this point after end-of-meeting retranscription has started.
+            if (final && store.IsTranscriptEndingPending(id)) return;
+            var session = store.Snapshot(id);
             if (session == null || session.Lines.Count == 0)
             {
                 if (final)
@@ -586,12 +880,13 @@ public sealed class NotesEngine
             }
             Changed?.Invoke();
 
-            var lines = store.LinesOf(id);
+            var lines = session.Lines;
             var template = Template(session);
-            var based = final ? new MeetingNotes() : (id == ShownId ? Notes : session.Notes ?? new MeetingNotes());
-            // Notes written with another template start over: their parts don't fit this one.
-            if (!based.IsEmpty && (based.TemplateId ?? NoteTemplates.DefaultId) != template.Id) based = new MeetingNotes();
-            var from = final ? 0 : Math.Min(based.Covered, lines.Count);
+            var previous = session.LocalTranscript?.NotesStale != true && session.Notes is { IsEmpty: false } saved
+                && (saved.TemplateId ?? NoteTemplates.DefaultId) == template.Id && NotesPrompt.FitsTemplate(saved, template)
+                ? saved : new MeetingNotes();
+            var based = final ? new MeetingNotes() : previous;
+            var from = Math.Min(based.Covered, lines.Count);
             var lang = Language();
             var displayMode = SpeakerDisplay(session);
             // When a meeting is set to anonymous (NumberOnly), keep speaker names out of the AI notes prompt too.
@@ -624,6 +919,7 @@ public sealed class NotesEngine
                 : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{mergedUserNotes}";
             var prompt = estimate <= NotesBatch.MaxPromptChars
                 ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: mergedUserNotes) + glossary : null;
+            if (final && store.IsTranscriptEndingPending(id)) { Status = State.Idle; return; }
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {
@@ -633,15 +929,27 @@ public sealed class NotesEngine
                     p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
                         AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
                     finalChat: p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}.",
-                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout));
+                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout), previous: previous);
             }
             else
             {
+                var times = lines.Select(l => l.T).ToList();
+                var retryHint = "";
                 for (var attempt = 1; attempt <= (final ? 2 : 1); attempt++)
                 {
-                    var raw = await ai.Chat(prompt, $"Update the notes. Write them in {lang}.", AiClient.Priority.Notes,
+                    var raw = await ai.Chat(prompt + retryHint, $"Update the notes. Write them in {lang}.", AiClient.Priority.Notes,
                         json: true, maxTokens: null, timeout: NotesTimeout);
-                    var parsed = NotesPrompt.Parse(raw, lines.Select(l => l.T).ToList(), lines.FirstOrDefault()?.T ?? 0, template);
+                    var parsed = NotesPrompt.Parse(raw, times, template, out var incompleteDiscussion);
+                    if (parsed != null && !NotesPrompt.KeepsDiscussion(previous.Topics, parsed, previous.Covered))
+                        incompleteDiscussion = true;
+                    if (incompleteDiscussion)
+                    {
+                        retryHint = NotesPrompt.DiscussionRetry;
+                        if (final && previous.Topics.Count > 0)
+                            retryHint += "Earlier verified notes (JSON):\n" + NotesPrompt.Context(previous, template) + "\n";
+                        Log.Debug($"notes: reply omitted topic discussion (attempt {attempt}), dropped");
+                        continue;
+                    }
                     if (parsed == null) break;
                     if (NotesPrompt.Written(parsed, lang)) { next = parsed; break; }
                     Log.Debug($"notes: reply not in {lang} (attempt {attempt}), dropped");
@@ -665,9 +973,9 @@ public sealed class NotesEngine
             next.Covered = lines.Count;
             next.UpdatedAt = DateTime.UtcNow;
             next.Final = final;
-            if (id == ShownId) Notes = next;
-            store.SetNotes(id, next);
-            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
+            if (!store.TrySetGeneratedNotes(session, next)) { Status = State.Idle; return; }
+            if (id == ShownId) Notes = store.Get(id)?.Notes ?? next;
+            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes && store.IsCurrentNotesInput(session))
                 await onFinalNotes(id);
             Status = State.Idle;
             if (LastFailedId == id) { LastFailedId = null; LastError = null; }

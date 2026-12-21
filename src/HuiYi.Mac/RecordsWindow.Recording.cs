@@ -14,17 +14,18 @@ public partial class RecordsWindow
     /// 另存录音… at the end of the export menu, when the meeting has a recording and isn't the live one.
     private void AddRecordingExport(ContextMenu menu, string id)
     {
-        if (id == model.Store.LiveId || AudioArchive.FindAudioFile(model.Store.SessionFolder(id)) is not { } source) return;
+        if (id == model.Store.LiveId || AudioArchive.Identify(model.Store.SessionFolder(id)) is not { } recording) return;
         menu.Items.Add(new Separator());
         var save = new MenuItem { Header = L.T(SaveRecordingLabel) };
-        save.Click += (_, _) => _ = SaveRecording(id, source);
+        save.Click += (_, _) => _ = SaveRecording(id, recording);
         menu.Items.Add(save);
     }
 
-    private async Task SaveRecording(string id, string source)
+    private async Task SaveRecording(string id, AudioArchive.Identity recording)
     {
         var folder = model.Store.SessionFolder(id);
-        bool SourceIsAvailable() => AudioArchive.FindAudioFiles(folder).Contains(source, StringComparer.OrdinalIgnoreCase);
+        var source = recording.Path;
+        bool SourceIsAvailable() => AudioArchive.Matches(recording, AudioArchive.Identify(folder));
         if (model.Store.Get(id) is not { } session || !SourceIsAvailable())
         {
             model.Say(L.T(MissingRecordingMessage));
@@ -36,11 +37,6 @@ public partial class RecordsWindow
             var name = RecordingBackup.SuggestedFileName(session.StartedAt, session.DisplayTitle, source);
             while (await PickRecordingDestination(source, name, L.T(SaveRecordingLabel)) is { } destination)
             {
-                if (!SourceIsAvailable())
-                {
-                    model.Say(L.T(MissingRecordingMessage));
-                    return;
-                }
                 if (!HasRecordingExtension(source, destination))
                 {
                     await Dialog.Tell(this, L.T("无法另存录音"), L.F("请保留录音的 {0} 扩展名。", Path.GetExtension(source)));
@@ -51,7 +47,15 @@ public partial class RecordsWindow
                     await Dialog.Tell(this, L.T("无法另存录音"), L.T("请选择会议目录之外的保存位置。"));
                     continue;
                 }
-                await CopyRecordings(folder, [(source, destination)]);
+                using var input = AudioArchive.OpenMatching(folder, recording);
+                if (input == null)
+                {
+                    model.Say(L.T(MissingRecordingMessage));
+                    return;
+                }
+                IsEnabled = false;
+                try { await Task.Run(() => RecordingBackup.SaveOpenCopy(folder, input, destination)); }
+                finally { IsEnabled = true; }
                 // As the other exports do: show where the copy went.
                 MacWindows.Reveal(destination);
                 return;

@@ -40,10 +40,10 @@ internal sealed class EndMeetingPopover : Window
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
         UiText.Set(this, nameof(Title), () => L.T("结束当前会议？"));
 
-        var heading = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var heading = new TextBlock { FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
         UiText.Set(heading, nameof(TextBlock.Text), () => L.T("结束当前会议？"));
-        var description = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), LineHeight = 19 };
+        var description = new TextBlock { FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), LineHeight = 19 };
         description.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         UiText.Set(description, nameof(TextBlock.Text), () => L.T("确认后将停止收听并保存本场记录。"));
 

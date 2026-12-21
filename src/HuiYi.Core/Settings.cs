@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace HuiYi;
 
+public enum DesktopThemeMode { System, Light, Dark }
 public enum DisplayMode { Notes, Subtitles }
 /// App appearance across normal windows and dialogs; live overlays stay dark.
 public enum AppTheme { System, Light, Dark }
@@ -41,9 +42,45 @@ public sealed class AppSettings
     public double UiScale { get; set; } = 1.0;
     public static double ClampUiScale(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : Math.Round(value * 20) / 20.0, 0.8, 2.0);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DesktopThemeMode DesktopTheme
+    {
+        get => (DesktopThemeMode)Theme;
+        set => Theme = (AppTheme)value;
+    }
     /// Listen to the microphone too, beside what the PC plays: my own words, or a room round one
     /// mic. On by default, as a meeting app records both ends.
     public bool ListenMic { get; set; } = true;
+    /// The last successful new Windows meeting’s Todo Center choice.
+    public bool IncludeNewMeetingsInTodoCenter { get; set; }
+    /// The last successful 导入音视频 加入待办中心 choice, kept apart from the live meeting's. Off until
+    /// the first import that turns it on.
+    public bool ImportIncludeInTodoCenter { get; set; }
+    /// The last successful 导入音视频 保留本地音频副本 choice; on until the user turns it off (the
+    /// import window shipped with it checked).
+    public bool ImportKeepAudio { get; set; } = true;
+
+    /// What one import will do after saving the meeting; nothing is remembered by a cancelled or failed one.
+    public readonly record struct ImportChoices(bool IncludeInTodoCenter, bool KeepAudio)
+    {
+        public static ImportChoices Default => new(false, true);
+    }
+
+    /// Remembers the import window's two choices only once its meeting is saved. A failed write puts both
+    /// back, so what the window shows is what the next start reads.
+    public bool TryRememberImportChoices(ImportChoices choices)
+    {
+        lock (SettingsGate)
+        {
+            var previous = new ImportChoices(ImportIncludeInTodoCenter, ImportKeepAudio);
+            ImportIncludeInTodoCenter = choices.IncludeInTodoCenter;
+            ImportKeepAudio = choices.KeepAudio;
+            if (TrySaveCore()) return true;
+            (ImportIncludeInTodoCenter, ImportKeepAudio) = (previous.IncludeInTodoCenter, previous.KeepAudio);
+            return false;
+        }
+    }
+
     /// The microphone listened to (an endpoint id); null: my real one, never the virtual cable.
     public string? ListenMicId { get; set; }
     /// Keep the live panel and subtitles out of screenshots, recordings and screen shares (with a
@@ -53,11 +90,11 @@ public sealed class AppSettings
     /// Translate the subtitles. Off by default: many meetings only need the words and the notes,
     /// and with it off nothing is sent to a translator.
     public bool TranslationOn { get; set; }
-    /// The free translator for the line being said (and whole lines without an AI service):
-    /// "auto" or an engine id from MachineTranslators.
+    /// The source for live drafts: "auto", a free engine id, legacy "ai", or "ai:<serviceId>".
     public string MachineTranslator { get; set; } = MachineTranslators.Auto;
     /// Tell the other side's voices apart (发言人 1、发言人 2…). On by default.
     public bool SpeakerVoices { get; set; } = true;
+    public string VoiceMatchMode { get; set; } = "centered";
     /// After a meeting, check who said what again over its whole recording (kept until then). On by default.
     public bool RedoSpeakers { get; set; } = true;
     /// Default way named speakers appear across transcripts, notes and exports.
@@ -81,6 +118,9 @@ public sealed class AppSettings
     /// How large the reading text is in the records window (transcript lines and notes): 1.0 is the
     /// original size, 0.8–2.0. The live panel and floating subtitles keep their own independent sizes.
     public double ReadingScale { get; set; } = 1.0;
+    /// Preferred Windows records sidebar width, in logical DIPs before interface zoom.
+    public double RecordsSidebarWidth { get; set; } = 290;
+    public const double MinimumReadingScale = 0.8, MaximumReadingScale = 2.0;
     public static double ClampReadingScale(double value) =>
         Math.Clamp(double.IsNaN(value) || double.IsInfinity(value) ? 1.0 : value, 0.8, 2.0);
     /// Independent reading text scale for the live panel (null falls back to ReadingScale for upgrades).
@@ -132,10 +172,157 @@ public sealed class AppSettings
     public bool LaunchAtLogin { get; set; }
     /// Prefer China mirror (hf-mirror) when downloading on-device speech models; falls back to official hosts on failure.
     public bool ChinaMirror { get; set; } = true;
-    /// On-device speech recognition model id ("sensevoice", "whisper-base", "whisper-small").
+    /// Local baseline used for Windows fallback and echo recognition, and the Android model.
     public string AsrModel { get; set; } = "sensevoice";
+    public const string FollowLiveAsr = "follow";
+    /// Legacy Windows setting used only when migrating a missing transcription choice.
+    public string AsrTranscribeModel { get; set; } = FollowLiveAsr;
+
+    public Speech.AsrModel? ExplicitTranscribeModel() => Speech.AsrModels.All.FirstOrDefault(m =>
+        m.Id.Equals(AsrTranscribeModel?.Trim(), StringComparison.OrdinalIgnoreCase))?.Model;
+    public Speech.AsrModel LocalTranscribeModel() => AsrChoiceLocalModel(TranscribeAsrChoice()) ?? Speech.AsrModels.Parse(AsrModel);
+    public Speech.AsrModel LocalRedoModel(Speech.AsrModel? currentLocal) =>
+        AsrChoiceLocalModel(TranscribeAsrChoice()) ?? currentLocal ?? Speech.AsrModels.Parse(AsrModel);
+    public string? AsrRealtimeChoice { get; set; }
+    public string? AsrTranscribeChoice { get; set; }
+    /// Use one continuous Soniox connection for each active channel of the next meeting.
+    public bool SonioxContinuousStream { get; set; }
+
+    public static string LocalAsrChoice(Speech.AsrModel model) => "local:" + Speech.AsrModels.IdOf(model);
+    public static string RemoteAsrChoice(string backend, string? preset = null) => "remote:" + backend + (preset == null ? "" : ":" + preset);
+    public static Speech.AsrModel? AsrChoiceLocalModel(string? choice) => Speech.AsrModels.All
+        .FirstOrDefault(m => choice == "local:" + m.Id)?.Model;
+    public static string? AsrChoiceOpenAiPreset(string? choice) => Speech.RemoteAsrPresets.All
+        .FirstOrDefault(p => p.Id != Speech.RemoteAsrPresets.DeepSeek && choice == RemoteAsrChoice(Speech.AsrBackends.OpenAi, p.Id))?.Id;
+    public static string? AsrChoiceRemoteBackend(string? choice) => AsrChoiceOpenAiPreset(choice) != null ? Speech.AsrBackends.OpenAi
+        : choice?.StartsWith("remote:", StringComparison.Ordinal) == true && Speech.AsrBackends.Normalize(choice[7..]) != Speech.AsrBackends.Local ? choice[7..] : null;
+
+    public string ResolveAsrChoice(string choice)
+    {
+        if (choice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) return RemoteAsrChoice(Speech.AsrBackends.OpenAi, SelectedOpenAiPreset());
+        return AsrChoiceLocalModel(choice) != null || AsrChoiceRemoteBackend(choice) != null ? choice : LocalAsrChoice(Speech.AsrModels.Parse(AsrModel));
+    }
+
+    public string RealtimeAsrChoice()
+    {
+        var backend = Speech.AsrBackends.Normalize(AsrBackend);
+        return ResolveAsrChoice(AsrRealtimeChoice ?? (backend == Speech.AsrBackends.Local
+            ? LocalAsrChoice(Speech.AsrModels.Parse(AsrModel)) : RemoteAsrChoice(backend)));
+    }
+    public string TranscribeAsrChoice() => ResolveAsrChoice(AsrTranscribeChoice ?? (ExplicitTranscribeModel() is { } local
+        ? LocalAsrChoice(local) : RealtimeAsrChoice()));
+
+    public void SyncLegacyWindowsAsr()
+    {
+        var choice = RealtimeAsrChoice();
+        AsrBackend = AsrChoiceRemoteBackend(choice) ?? Speech.AsrBackends.Local;
+        if (AsrChoiceLocalModel(choice) is { } model) AsrModel = Speech.AsrModels.IdOf(model);
+    }
+
+    private bool MigrateWindowsAsr(JsonElement source)
+    {
+        var changed = false;
+        if (!source.TryGetProperty("asrRealtimeChoice", out _)) { AsrRealtimeChoice = RealtimeAsrChoice(); changed = true; }
+        if (!source.TryGetProperty("asrTranscribeChoice", out _)) { AsrTranscribeChoice = TranscribeAsrChoice(); changed = true; }
+        if (AsrRealtimeChoice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) { AsrRealtimeChoice = ResolveAsrChoice(AsrRealtimeChoice); changed = true; }
+        if (AsrTranscribeChoice == RemoteAsrChoice(Speech.AsrBackends.OpenAi)) { AsrTranscribeChoice = ResolveAsrChoice(AsrTranscribeChoice); changed = true; }
+        changed |= BindLegacyDashScope();
+        if (WindowsAsrTimeouts == null)
+        {
+            WindowsAsrTimeouts = Speech.AsrBackends.Remote.ToDictionary(id => id, _ => WindowsAsrTimeoutSeconds);
+            changed = true;
+        }
+        if (WindowsOpenAiSlots == null)
+        {
+            var preset = SelectedOpenAiPreset();
+            WindowsOpenAiPreset = preset;
+            WindowsOpenAiSlots = new();
+            if (!string.IsNullOrWhiteSpace(OpenAiAsrBaseUrl) || !string.IsNullOrWhiteSpace(OpenAiAsrModel)
+                || (!string.IsNullOrWhiteSpace(OpenAiAsrLanguage) && !OpenAiAsrLanguage.Equals("auto", StringComparison.OrdinalIgnoreCase)))
+            {
+                var credential = WindowsAsrCredentials?.GetValueOrDefault(Speech.AsrBackends.OpenAi);
+                if (credential == null && Speech.OpenAiSpeechRecognizer.TryBaseUrl(OpenAiAsrBaseUrl, out var baseUrl))
+                    credential = new(Speech.OpenAiSpeechRecognizer.KeyId, baseUrl + "/audio/transcriptions");
+                WindowsOpenAiSlots[preset] = new(OpenAiAsrBaseUrl, OpenAiAsrModel, OpenAiAsrLanguage, credential);
+            }
+            changed = true;
+        }
+        return changed;
+    }
+
     /// Spoken language hint for multilingual Whisper models ("auto" or ISO code like "ru", "de", "fr").
     public string AsrLanguage { get; set; } = "auto";
+    /// Speech recognition stays on this device until a Windows user explicitly chooses a cloud backend.
+    public string AsrBackend { get; set; } = Speech.AsrBackends.Local;
+    public Dictionary<string, AsrCredentialBinding>? WindowsAsrCredentials { get; set; }
+    public sealed record AsrCredentialBinding(string KeyId, string Destination);
+    public bool WindowsAsrFallback { get; set; } = true;
+    /// Zero preserves each legacy adapter's default timeout.
+    public int WindowsAsrTimeoutSeconds { get; set; }
+    public Dictionary<string, int>? WindowsAsrTimeouts { get; set; }
+    public int AsrTimeout(string backend) => WindowsAsrTimeouts?.GetValueOrDefault(backend, WindowsAsrTimeoutSeconds) ?? WindowsAsrTimeoutSeconds;
+    public string? WindowsOpenAiPreset { get; set; }
+    public Dictionary<string, OpenAiAsrSlot>? WindowsOpenAiSlots { get; set; }
+    public sealed record OpenAiAsrSlot(string Address, string Model, string Language, AsrCredentialBinding? Credential = null);
+
+    public static Speech.RemoteAsrPreset OpenAiPresetForAddress(string? address)
+    {
+        if (Speech.OpenAiSpeechRecognizer.TryBaseUrl(address, out var url))
+            foreach (var preset in Speech.RemoteAsrPresets.All)
+                if (preset.Id is not (Speech.RemoteAsrPresets.DeepSeek or Speech.RemoteAsrPresets.Custom) && preset.DefaultBaseUrl == url)
+                    return preset;
+        return Speech.RemoteAsrPresets.Find(Speech.RemoteAsrPresets.Custom);
+    }
+
+    public string SelectedOpenAiPreset() => WindowsOpenAiPreset ?? OpenAiPresetForAddress(OpenAiAsrBaseUrl).Id;
+    public string DeepSeekAsrLanguage { get; set; } = "auto";
+    public string SonioxAsrModel { get; set; } = Speech.SonioxRecognizer.DefaultModel;
+    public string SonioxAsrLanguage { get; set; } = "auto";
+    public string OpenAiAsrBaseUrl { get; set; } = "";
+    public string OpenAiAsrModel { get; set; } = "";
+    public string OpenAiAsrLanguage { get; set; } = "auto";
+    public string ElevenLabsAsrModel { get; set; } = Speech.ElevenLabsRecognizer.DefaultModel;
+    public string ElevenLabsAsrLanguage { get; set; } = "auto";
+    public string DeepgramAsrModel { get; set; } = Speech.DeepgramSpeechRecognizer.DefaultModel;
+    public string DeepgramAsrLanguage { get; set; } = "auto";
+    public string MistralAsrModel { get; set; } = Speech.MistralSpeechRecognizer.DefaultModel;
+    public string MistralAsrLanguage { get; set; } = "auto";
+    public string VolcAsrLanguage { get; set; } = "auto";
+    public string DashScopeAsrWorkspace { get; set; } = "";
+    public string DashScopeAsrRegion { get; set; } = Speech.DashScopeSpeechRecognizer.Beijing;
+    public string DashScopeAsrLanguage { get; set; } = "auto";
+    /// The self-hosted Qwen3-ASR + aligner service: its address may be the root, its `/v1`, or the
+    /// whole endpoint. Empty until the user configures it; no address ships with the app.
+    public string QwenAlignerAsrBaseUrl { get; set; } = "";
+    public string QwenAlignerAsrModel { get; set; } = Speech.QwenAlignerRecognizer.DefaultModel;
+    public string QwenAlignerAsrLanguage { get; set; } = "auto";
+
+    // Legacy versions stored each provider's parameters directly, even when no key had been saved yet.
+    public bool HasWindowsAsrParameters(string backend, string? presetId = null)
+    {
+        static bool SetLanguage(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        static bool ChangedModel(string? value, string defaultModel) => !string.IsNullOrWhiteSpace(value) && value != defaultModel;
+        if (backend != Speech.AsrBackends.OpenAi && AsrTimeout(backend) != WindowsAsrTimeoutSeconds) return true;
+        return backend switch
+        {
+            Speech.AsrBackends.DeepSeek => SetLanguage(DeepSeekAsrLanguage),
+            Speech.AsrBackends.Soniox => SetLanguage(SonioxAsrLanguage) || ChangedModel(SonioxAsrModel, Speech.SonioxRecognizer.DefaultModel),
+            Speech.AsrBackends.ElevenLabs => SetLanguage(ElevenLabsAsrLanguage) || ChangedModel(ElevenLabsAsrModel, Speech.ElevenLabsRecognizer.DefaultModel),
+            Speech.AsrBackends.Deepgram => SetLanguage(DeepgramAsrLanguage) || ChangedModel(DeepgramAsrModel, Speech.DeepgramSpeechRecognizer.DefaultModel),
+            Speech.AsrBackends.Mistral => SetLanguage(MistralAsrLanguage) || ChangedModel(MistralAsrModel, Speech.MistralSpeechRecognizer.DefaultModel),
+            Speech.AsrBackends.Volc => SetLanguage(VolcAsrLanguage),
+            Speech.AsrBackends.QwenAligner => !string.IsNullOrWhiteSpace(QwenAlignerAsrBaseUrl)
+                || SetLanguage(QwenAlignerAsrLanguage)
+                || (!string.IsNullOrWhiteSpace(QwenAlignerAsrModel) && QwenAlignerAsrModel != Speech.QwenAlignerRecognizer.DefaultModel),
+            Speech.AsrBackends.DashScope => SetLanguage(DashScopeAsrLanguage) || !string.IsNullOrWhiteSpace(DashScopeAsrWorkspace)
+                || (!string.IsNullOrWhiteSpace(DashScopeAsrRegion) && DashScopeAsrRegion != Speech.DashScopeSpeechRecognizer.Beijing),
+            Speech.AsrBackends.OpenAi => WindowsOpenAiSlots?.ContainsKey(presetId ?? SelectedOpenAiPreset()) == true
+                || WindowsOpenAiSlots == null && (presetId == null || presetId == SelectedOpenAiPreset())
+                    && (!string.IsNullOrWhiteSpace(OpenAiAsrBaseUrl) || !string.IsNullOrWhiteSpace(OpenAiAsrModel) || SetLanguage(OpenAiAsrLanguage)),
+            _ => false,
+        };
+    }
+
     /// When true, replaces on-device ASR inference with a configured remote ASR HTTP API (local Silero VAD still segments speech).
     public bool UseRemoteAsr { get; set; }
     /// When using local ASR, optionally send each finished utterance to the configured remote ASR in the background to refine accuracy.
@@ -157,6 +344,8 @@ public sealed class AppSettings
     public bool SnapshotVisionOn { get; set; } = true;
     /// Optional local compressed audio retention for click-to-replay transcript verification (off by default, never synced).
     public bool KeepAudio { get; set; }
+    /// Windows only: reduce loudspeaker echo when creating a new meeting playback archive.
+    public bool ReduceArchiveEcho { get; set; } = true;
     /// Automatic retention window in days for locally kept meeting audio (0 = keep until deleted).
     public int AudioRetentionDays { get; set; } = 30;
     /// Notify when a meeting app activates the microphone while HuiYi is idle (never auto-records without user click).
@@ -167,14 +356,51 @@ public sealed class AppSettings
     /// Optional WebDAV cloud sync configuration (passwords and E2EE passphrases live only in AIKey).
     public Sync.SyncSettings Sync { get; set; } = new();
 
+    internal bool BindLegacyDashScope()
+    {
+        if (WindowsAsrCredentials?.ContainsKey(Speech.AsrBackends.DashScope) == true ||
+            Speech.DashScopeSpeechRecognizer.WorkspaceEndpoint(DashScopeAsrWorkspace.ToLowerInvariant(), DashScopeAsrRegion) is not { } endpoint) return false;
+        WindowsAsrCredentials = WindowsAsrCredentials == null ? new() : new(WindowsAsrCredentials);
+        WindowsAsrCredentials[Speech.AsrBackends.DashScope] = new(Speech.DashScopeSpeechRecognizer.KeyId, endpoint.AbsoluteUri);
+        return true;
+    }
+
+    private static readonly object SettingsGate = new();
     private static string File => Path.Combine(Paths.Roaming, "settings.json");
 
-    public static AppSettings Load()
+    public static AppSettings Load(bool writeMigration = true)
+    {
+        lock (SettingsGate) return LoadCore(writeMigration);
+    }
+
+    private static AppSettings LoadCore(bool writeMigration)
     {
         try
         {
             if (System.IO.File.Exists(File))
-                return JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(File), Json.Options) ?? new();
+            {
+                using var source = JsonDocument.Parse(System.IO.File.ReadAllText(File));
+                var settings = source.RootElement.Deserialize<AppSettings>(Json.Options) ?? new();
+                if (OperatingSystem.IsWindows() && source.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    var root = source.RootElement;
+                    var changed = settings.MigrateWindowsAsr(root);
+                    if (!root.TryGetProperty("theme", out _) && root.TryGetProperty("desktopTheme", out var legacyTheme))
+                    {
+                        if (Enum.TryParse<DesktopThemeMode>(legacyTheme.ToString(), ignoreCase: true, out var mode) && Enum.IsDefined(mode))
+                            settings.DesktopTheme = mode;
+                        if (!root.TryGetProperty("uiScale", out _))
+                        {
+                            settings.UiScale = ClampUiScale(settings.ReadingScale);
+                            settings.LivePanelReadingScale ??= settings.ReadingScale;
+                            settings.ReadingScale = 1;
+                        }
+                        changed = true;
+                    }
+                    if (writeMigration && changed) settings.TrySave();
+                }
+                return settings;
+            }
         }
         catch (Exception e)
         {
@@ -183,16 +409,36 @@ public sealed class AppSettings
         return new();
     }
 
-    public void Save()
+    public void Save() => TrySave();
+
+    public AppSettings CopyForAsrEdit() => (AppSettings)MemberwiseClone();
+
+    public bool TrySave()
     {
+        lock (SettingsGate) return TrySaveCore();
+    }
+
+    private bool TrySaveCore()
+    {
+        string? pending = null;
         try
         {
+            if (OperatingSystem.IsWindows()) SyncLegacyWindowsAsr();
             Directory.CreateDirectory(Paths.Roaming);
-            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Json.Options));
+            pending = File + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            System.IO.File.WriteAllText(pending, JsonSerializer.Serialize(this, Json.Options));
+            System.IO.File.Move(pending, File, overwrite: true);
+            return true;
         }
         catch (Exception e)
         {
             Log.Debug($"settings: save failed ({e.GetType().Name})");
+            return false;
+        }
+        finally
+        {
+            if (pending != null)
+                try { System.IO.File.Delete(pending); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 }

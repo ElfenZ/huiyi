@@ -358,13 +358,8 @@ public sealed class AndroidAppModel
             meeting.Redo = (slice, lines, step) => Prints() is { } vp
                 ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step)
                 : null;
-            meeting.ArchiveAudio = (id, paths) =>
-            {
-                var outWav = Path.Combine(Store.SessionFolder(id), "audio.wav");
-                return AudioArchive.MixWavsToMonoPcm16(paths, outWav) ? outWav : null;
-            };
-            meeting.CheckLine = CheckLine;
-            meeting.RefineLine = RefineLineAsync;
+            meeting.ArchiveAudio = Store.WriteAndroidWavArchive;
+            meeting.CheckMeetingLine = CheckLine;
             meeting.Redone += (_, relabelled, split) => Ui(() => Toast?.Invoke(
                 L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。",
                     relabelled + split,
@@ -639,7 +634,9 @@ public sealed class AndroidAppModel
             var projectId = Interlocked.Exchange(ref pendingProjectId, null);
             try
             {
-                meeting.Start(source, resumeId, resumeId == null ? projectId : null);
+                var context = resumeId == null ? new GlossaryContext(TemplateFor(null).Id, projectId) : GlossaryFor(resumeId);
+                if (!meeting.TryStart(source, resumeId == null ? projectId : null, resumeId,
+                    CaptureRefinement(context), includeInTodoCenter: null)) return false;
             }
             catch (Exception e)
             {
@@ -784,15 +781,16 @@ public sealed class AndroidAppModel
         return fixes;
     }
 
-    private Task<Recognized?> RefineLineAsync(string sessionId, float[] samples, CancellationToken ct)
+    private Func<float[], CancellationToken, Task<Recognized?>>? CaptureRefinement(GlossaryContext context)
     {
         if (Settings.UseRemoteAsr || !Settings.RefineWithRemoteAsr || !Settings.RemoteAsr.IsConfigured())
-            return Task.FromResult<Recognized?>(null);
-        var context = GlossaryFor(sessionId);
+            return null;
+        var route = Settings.RemoteAsr.Clone();
+        var key = AIKey.Read(RemoteAsrSettings.KeyId);
         Func<string, (string Text, IReadOnlyList<TermFix>? Fixes)>? fix = Settings.GlossaryOn
             ? text => Glossary.FixWithDetails(text, context.Template, context.Project)
             : null;
-        return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
+        return (samples, ct) => RemoteAsrRecognizer.TranscribeOnceAsync(route, samples, fix, keyReader: () => key, ct: ct);
     }
 
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
@@ -957,7 +955,11 @@ public sealed class AndroidAppModel
     {
         var vec = VoiceVectorOf(sessionId, voice);
         if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
-        var ok = Voices.Enroll(name, vec) != null;
+        MeetingController? meeting;
+        lock (engineGate) meeting = Meeting;
+        var stable = meeting?.SessionId == sessionId
+            ? meeting.StableVoiceCentroids() : VoiceCentering.StableFrom(Store.Snapshot(sessionId));
+        var ok = Voices.Enroll(name, vec, VoiceCentering.Center(stable).GetValueOrDefault(voice.ToString())) != null;
         if (ok) Ui(() => StateChanged?.Invoke());
         return ok;
     }

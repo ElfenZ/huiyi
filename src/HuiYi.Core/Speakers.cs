@@ -479,8 +479,12 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
     }
 
     /// The voice of a line; nil when unsure. It counts towards that voice.
-    public int? Voice(float[] samples)
+    public int? Voice(float[] samples) => Voice(samples, null, Merged);
+
+    internal int? Voice(float[] samples, Func<bool>? accepts, Action<int, int>? onMerged)
     {
+        VoiceClusterer active;
+        lock (gate) active = clusterer;
         var m = model();
         if (m == null) return null;
         float[]? v;
@@ -490,18 +494,26 @@ public sealed class SpeakerTagger(Func<Voiceprints?> model)
             Log.Debug($"voiceprint failed: {e.Message}");
             return null;
         }
-        if (v == null) return null;
+        return v == null ? null : LabelEmbedding(v, samples.Length / (double)Recognizer.SampleRate, active, accepts, onMerged);
+    }
+
+    internal int? LabelEmbedding(float[] embedding, double duration) => LabelEmbedding(embedding, duration, null, null, Merged);
+
+    private int? LabelEmbedding(float[] embedding, double duration, VoiceClusterer? active,
+        Func<bool>? accepts, Action<int, int>? onMerged)
+    {
         int? voice;
         List<(int From, int Into)> merged;
         lock (gate)
         {
-            voice = clusterer.Label(v, samples.Length / (double)Recognizer.SampleRate);
+            if ((active != null && !ReferenceEquals(active, clusterer)) || accepts?.Invoke() == false) return null;
+            voice = clusterer.Label(embedding, duration);
             merged = clusterer.FoldStrays();
         }
         foreach (var (from, into) in merged)
         {
             Log.Debug($"speakers: stray voice {from} folded into {into}");
-            Merged?.Invoke(from, into);
+            onMerged?.Invoke(from, into);
         }
         return voice;
     }
@@ -596,7 +608,7 @@ public static class SpeakerLabels
             {
                 if (mine.Length > 0) outp[n] = mine;
             }
-            else if (s.VoiceGuesses?.TryGetValue(v.ToString(), out var g) == true)
+            else if (s.VoiceGuesses?.TryGetValue(v.ToString(), out var g) == true && g.Evidence != VoiceLibrary.GuessEvidence)
             {
                 guessed[n] = (g.Name, s.Lines.Count(l => l.Speaker == "them" && l.Voice == v));
             }
@@ -695,6 +707,9 @@ public static class SpeakerLabels
     /// The notes as they should read now. The AI writes them with the labels of the moment ("发言人1" or
     /// a known name), and switching speaker names or display mode updates them everywhere without rewriting
     /// the stored notes. Returns a copy; the stored notes are left alone.
+    public static IReadOnlyDictionary<int, string> NamesForNotes(Session session) => session.LocalTranscript is { NotesStale: true } state
+        ? state.NotesNames ?? new Dictionary<int, string>() : Names(session);
+
     public static MeetingNotes WithNames(MeetingNotes notes, IReadOnlyDictionary<int, string> names) =>
         FormatNotes(notes, names, SpeakerDisplayMode.Name);
 
@@ -732,7 +747,8 @@ public static class SpeakerLabels
         }
         Items(c.Conclusions);
         Items(c.Todos);
-        if (c.Sections != null) foreach (var s in c.Sections) Items(s.Items);
+        foreach (var s in c.AllParts())
+            if (s.Items != c.Conclusions && s.Items != c.Todos) Items(s.Items);
         foreach (var term in c.Terms) term.Note = R(term.Note);
         return c;
     }
@@ -741,7 +757,7 @@ public static class SpeakerLabels
     public static string? NameOf(Session s, int voice)
     {
         if (s.VoiceNames?.TryGetValue(voice.ToString(), out var mine) == true) return mine.Length > 0 ? mine : null;
-        return s.VoiceGuesses?.TryGetValue(voice.ToString(), out var g) == true ? g.Name : null;
+        return s.VoiceGuesses?.TryGetValue(voice.ToString(), out var g) == true && g.Evidence != VoiceLibrary.GuessEvidence ? g.Name : null;
     }
 
     /// Another voice on show that already goes by `name`: the user giving a second voice the same
@@ -771,7 +787,7 @@ public static class SpeakerLabels
         }
         Move(s.VoiceNames, from, into);
         Move(s.VoiceGuesses, from, into);
-        if (s.Notes == null) return;
+        if (s.Notes == null || s.LocalTranscript?.NotesStale == true) return;
         var after = VoiceNumbers(s);
         var renumber = new Dictionary<int, string>();
         foreach (var (v, n) in before)
@@ -965,6 +981,7 @@ public sealed class SpeakerNamer(AiClient ai, SessionStore store)
         if (!ai.HasKey || store.Get(id) is not { } s) return;
         var kw = SpeakerNameGuess.EffectiveKeywords(Keywords?.Invoke());
         var triggerNow = false;
+        var waitingForReplyLines = false;
         lock (busy)
         {
             var count = s.Lines.Count;
@@ -982,44 +999,41 @@ public sealed class SpeakerNamer(AiClient ai, SessionStore store)
                     triggerNow = true;
                 }
             }
+            waitingForReplyLines = armedAtLine.TryGetValue(id, out var nextLine) && count < nextLine;
         }
         if (triggerNow) Guess(id, force: true);
-        else if (hasVoice) Guess(id);
+        else if (hasVoice && !waitingForReplyLines) Guess(id);
     }
 
     public void Guess(string id, bool force = false)
     {
-        if (!ai.HasKey || store.Get(id) is not { } s) return;
+        if (!ai.HasKey || store.Get(id) is not { } current) return;
         var kw = SpeakerNameGuess.EffectiveKeywords(Keywords?.Invoke());
+        Session snapshot;
         lock (busy)
         {
             if (busy.Contains(id)) return;
-            if (!force && s.Lines.Count < askedAt.GetValueOrDefault(id, -1000) + 20) return;
-            var numbers = SpeakerLabels.VoiceNumbers(s.Lines);
+            if (!force && current.Lines.Count < askedAt.GetValueOrDefault(id, -1000) + 20) return;
+            if (store.Snapshot(id) is not { } input) return;
+            snapshot = input;
+            var numbers = SpeakerLabels.VoiceNumbers(snapshot.Lines);
             // Everyone already has a name the user gave: nothing to ask.
-            if (numbers.Count == 0 || numbers.Keys.All(v => s.VoiceNames?.ContainsKey(v.ToString()) == true)) return;
+            if (numbers.Count == 0 || numbers.Keys.All(v => snapshot.VoiceNames?.ContainsKey(v.ToString()) == true)) return;
             busy.Add(id);
-            askedAt[id] = s.Lines.Count;
+            askedAt[id] = snapshot.Lines.Count;
             lastAskedUtc[id] = DateTime.UtcNow;
         }
         _ = Task.Run(async () =>
         {
             try
             {
-                var snapshot = new Session { Id = s.Id, Lines = store.LinesOf(id), VoiceNames = s.VoiceNames, VoiceGuesses = s.VoiceGuesses };
                 if (SpeakerNameGuess.Content(snapshot) is not { } content) return;
                 // No max_tokens cap and generous timeout so speaker name extraction never silently drops.
                 var reply = await ai.Chat(content, SpeakerNameGuess.BuildInstruction(kw), AiClient.Priority.Notes,
                     json: true, timeout: TimeSpan.FromSeconds(60));
                 var (found, refuted) = SpeakerNameGuess.Read(reply, snapshot, kw);
                 if (found.Count == 0 && refuted.Count == 0) return;
-                store.Mutate(id, x =>
-                {
-                    x.VoiceGuesses ??= new();
-                    foreach (var (v, name) in refuted)
-                        if (x.VoiceGuesses.TryGetValue(v.ToString(), out var g) && g.Name == name) x.VoiceGuesses.Remove(v.ToString());
-                    foreach (var (v, g) in found) SpeakerNameGuess.Put(x, v, g);
-                });
+                if (!store.TrySetSpeakerGuesses(snapshot, found, refuted)) return;
                 Log.Debug($"speakers: {found.Count} names guessed");
                 Guessed?.Invoke(id);
             }

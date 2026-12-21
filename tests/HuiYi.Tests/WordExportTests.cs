@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Wordprocessing;
+using HuiYi.Localization;
 
 namespace HuiYi.Tests;
 
@@ -32,11 +33,31 @@ public sealed class WordExportTests
         Assert.Contains("王敏确认本周完成", body.InnerText);
         Assert.Contains("Testing starts today.", body.InnerText);
         Assert.Contains("等待确认", body.InnerText);
-        Assert.Contains("会意", body.InnerText);
+        Assert.DoesNotContain(L.T("人名与术语"), body.InnerText);
+        Assert.DoesNotContain("HuiYi", body.InnerText);
+        Assert.DoesNotContain("会议助手", body.InnerText);
+        Assert.DoesNotContain("会意", body.InnerText);
+        Assert.Contains("王敏  请在周五前完成检查。", body.InnerText);
         Assert.Contains("王敏", body.Elements<Table>().Single().InnerText);
         Assert.Equal(2, body.Elements<Table>().Single().Elements<TableRow>().Count());
         Assert.NotEmpty(body.Descendants<NumberingProperties>());
         Assert.Equal("Title", body.Elements<Paragraph>().First().ParagraphProperties!.ParagraphStyleId!.Val);
+    }
+
+    [Fact]
+    public void LegacyCombinedWordOmitsTheEmptyNotesHeadingWhenOnlyTermsExist()
+    {
+        var session = new Session
+        {
+            Title = "旧会议", StartedAt = DateTime.UtcNow, Lines = [new() { Src = "TRANSCRIPT-BODY" }],
+            Notes = new MeetingNotes { Terms = [new() { Name = "SLA", Note = "仅供校对" }] },
+        };
+        using var document = WordprocessingDocument.Open(new MemoryStream(WordExport.Create(session)), false);
+        AssertValid(document);
+        var body = document.MainDocumentPart!.Document!.Body!;
+        Assert.DoesNotContain(L.T("纪要"), body.InnerText);
+        Assert.DoesNotContain("SLA", body.InnerText);
+        Assert.Contains("TRANSCRIPT-BODY", body.InnerText);
     }
 
     [Fact]

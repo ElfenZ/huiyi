@@ -113,11 +113,12 @@ public sealed class S3Transport : ISyncTransport
         byte[] data,
         string contentType = "application/octet-stream",
         string? ifMatch = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ifNoneMatch = null)
     {
-        var extra = string.IsNullOrEmpty(ifMatch)
-            ? null
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["If-Match"] = ifMatch };
+        var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(ifMatch)) extra["If-Match"] = ifMatch;
+        if (!string.IsNullOrEmpty(ifNoneMatch)) extra["If-None-Match"] = ifNoneMatch;
 
         using var req = CreateSignedRequest(HttpMethod.Put, BuildKey(relativePath), data, contentType, extra);
         using var resp = await SendCheckedAsync(req, [HttpStatusCode.OK, HttpStatusCode.Created, HttpStatusCode.NoContent, HttpStatusCode.PreconditionFailed], ct).ConfigureAwait(false);
@@ -273,8 +274,8 @@ public sealed class S3Transport : ISyncTransport
     {
         if (response.Headers.TryGetValues("ETag", out var vals))
         {
-            var raw = vals.FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(raw)) return raw;
+            var tags = vals.ToArray();
+            return tags.Length == 1 ? tags[0].Trim() : null;
         }
         return response.Headers.ETag?.ToString();
     }

@@ -118,7 +118,7 @@ public partial class MainWindow
         UiText.Set(MergeCountText, "Text", () => L.F("已选 {0} 场", mergeCheckedIds.Count));
         MergeConfirmBtn.IsEnabled = mergeCheckedIds.Count >= 2;
         if (MergeModeBtn != null)
-            MergeModeBtn.Foreground = mergeMode ? Theme.Primary : Theme.Grey;
+            MergeModeBtn.SetResourceReference(ForegroundProperty, mergeMode ? "Primary" : "Muted");
     }
 
     private void SetMergeMode(bool enabled, string? precheckId = null)
@@ -146,55 +146,74 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void MergeSelected_Click(object sender, RoutedEventArgs e) => ExecuteMergeChecked();
+    private void MergeSelected_Click(object sender, RoutedEventArgs e) => ExecuteMergeChecked(mergeCheckedIds);
 
-    private void ExecuteMergeChecked()
+    private bool mergingMeetings;
+
+    private async void ExecuteMergeChecked(IEnumerable<string> selection)
     {
-        var ids = mergeCheckedIds.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
+        if (mergingMeetings) return;
+        var ids = selection.Where(id => id != model.Store.LiveId && model.Store.Get(id) != null).ToList();
         if (ids.Count < 2) return;
         try
         {
+            // A meeting that just ended may still be writing its archive; check for recordings only after it is done.
+            if (model.Meeting is { } meeting)
+            {
+                IsEnabled = false;
+                try { await meeting.WaitPostProcessAsync(); }
+                finally { IsEnabled = true; }
+            }
             var preview = model.Store.ComputeMergePreview(ids);
             var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
             if (choice == null) return;
-            var merged = model.Store.MergeSessions(ids, choice.Title);
+            mergingMeetings = true;
+            var audioMerger = preview.Sources.All(source => source.HasLocalAudio) ? new WindowsAudioArchive.MeetingMerger() : null;
+            var (merged, audio) = await Task.Run(() => model.Store.MergeSessionsKeepingSources(ids, choice.Title, audioMerger));
             SetMergeMode(false);
             selected = merged.Id;
             RefreshList();
-            if (choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0)
-            {
-                StartGenerateNotes(merged.Id);
-                model.Say(L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count));
-            }
+            var generate = choice.GenerateNotes && model.Ai.HasKey && merged.Lines.Count > 0;
+            if (generate) StartGenerateNotes(merged.Id);
             else
             {
                 ShowDetail(merged.Id, keepTab: false);
                 TabNotes.IsChecked = true;
-                model.Say(L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
             }
+            model.Say(audio is MergeAudioStatus.Failed or MergeAudioStatus.Missing or MergeAudioStatus.GapLimitExceeded
+                ? L.T("会议已合并，但录音未能拼接。原会议和录音仍保留。")
+                : generate
+                    ? L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count)
+                    : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));
             LibraryError.Visibility = Visibility.Visible;
         }
+        finally { mergingMeetings = false; }
     }
 
-    private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    private void BuildMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups, string query)
     {
-        foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        treeGroups = groups.Select(group =>
+        // Every group starts folded, so the list opens as a table of contents and the rows inside
+        // groups are not picked out until asked for. A group the user opens stays open between
+        // rebuilds; a search opens the groups it matched and puts the folds back when cleared.
+        var searching = query.Length > 0;
+        var openedBySearch = searching && (query != treeQuery || archiveScope != treeScope);
+        // The tree on show was not a search result, so its folds are the user's own: keep them. This
+        // is also what a search started straight after a manual expand relies on.
+        if (treeQuery.Length == 0)
+            foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
+        var previous = treeGroups.ToDictionary(group => group.Id, group => group.IsExpanded);
+        bool Expanded(string id, int rows) => searching
+            // A new search opens what it matched; the same search keeps the folds it was left with.
+            ? openedBySearch ? rows > 0 : previous.GetValueOrDefault(id, rows > 0)
+            : expandedGroups.GetValueOrDefault(id, false);
+        treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, GroupLabel(entry.Group), entry.Rows)
         {
-            var children = byGroup.GetValueOrDefault(group.Id) ?? [];
-            return new SessionGroupNode(group.Id, group.Name, children)
-            {
-                ExportFolder = model.Store.GroupExportFolder(group.Id),
-                IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
-                    ? children.Count > 0 : expandedGroups.GetValueOrDefault(group.Id, true)
-            };
+            ExportFolder = entry.ExportFolder,
+            IsExpanded = Expanded(entry.Group.Id, entry.Rows.Count)
         }).ToList();
         treeQuery = query;
         treeScope = archiveScope;
@@ -202,50 +221,88 @@ public partial class MainWindow
         SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
     }
 
-    /// The same groups holding the same meetings in the same order, under the same search: the rows on
-    /// show take the new titles and counts, and true. Otherwise false, for a new tree.
-    private bool UpdateMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    /// The same groups under the same search: the rows already on show are kept and only the ones
+    /// that came, went or changed place are added, removed or moved (archiving or moving a meeting is
+    /// one row), and true. A changed group list or search returns false, for a new tree. Building every
+    /// row again costs seconds of layout and drops the scroll position.
+    private bool UpdateMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups, string query)
     {
-        if (query != treeQuery || archiveScope != treeScope) return false;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        if (groups.Count != treeGroups.Count) return false;
+        if (query != treeQuery || archiveScope != treeScope || groups.Count != treeGroups.Count) return false;
         for (var i = 0; i < groups.Count; i++)
         {
-            var node = treeGroups[i];
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            if (node.Id != groups[i].Id || node.Title != groups[i].Name || node.Children.Count != children.Count ||
-                node.ExportFolder != model.Store.GroupExportFolder(node.Id)) return false;
-            for (var j = 0; j < children.Count; j++)
-                if (node.Children[j].Id != children[j].Id || node.Children[j].Archived != children[j].Archived) return false;
+            var group = groups[i].Group;
+            if (treeGroups[i].Id != group.Id || treeGroups[i].Title != GroupLabel(group) ||
+                treeGroups[i].ExportFolder != groups[i].ExportFolder) return false;
         }
         for (var i = 0; i < groups.Count; i++)
         {
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            for (var j = 0; j < children.Count; j++)
+            var target = groups[i].Rows;
+            var current = treeGroups[i].Children;
+            var wanted = target.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            for (var j = current.Count - 1; j >= 0; j--)
+                if (!wanted.Contains(current[j].Id)) current.RemoveAt(j);
+            for (var j = 0; j < target.Count; j++)
             {
-                treeGroups[i].Children[j].Title = children[j].Title;
-                treeGroups[i].Children[j].Meta = children[j].Meta;
+                if (j >= current.Count || current[j].Id != target[j].Id)
+                {
+                    var at = -1;
+                    for (var k = j + 1; k < current.Count && at < 0; k++)
+                        if (current[k].Id == target[j].Id) at = k;
+                    if (at >= 0) current.Move(at, j);
+                    else current.Insert(j, target[j]);
+                }
+                var row = current[j];
+                row.Title = target[j].Title;
+                row.Meta = target[j].Meta;
+                row.Archived = target[j].Archived;
             }
         }
         SyncRowCheckState(treeGroups.SelectMany(g => g.Children));
         return true;
     }
 
-    private bool MatchesArchiveScope(string id)
+    private void RevealMeetingRow(string id)
     {
-        var archived = model.Store.IsArchived(id);
-        return archiveScope == 1 || (archiveScope == 2 ? archived : !archived);
+        var group = treeGroups.FirstOrDefault(g => g.Children.Any(row => row.Id == id));
+        if (group == null) return;
+        group.IsExpanded = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            if (selected != id || !treeGroups.Contains(group)) return;
+            var row = group.Children.FirstOrDefault(row => row.Id == id);
+            if (row == null) return;
+            var groupIndex = treeGroups.IndexOf(group);
+            var rowIndex = group.Children.IndexOf(row);
+            if (groupIndex == 0 && rowIndex == 0)
+            {
+                FindChild<ScrollViewer>(SessionList)?.ScrollToTop();
+                return;
+            }
+            FindChild<VirtualizingStackPanel>(SessionList)?.BringIndexIntoViewPublic(groupIndex);
+            SessionList.UpdateLayout();
+            if (SessionList.ItemContainerGenerator.ContainerFromItem(group) is not TreeViewItem container) return;
+            FindChild<VirtualizingStackPanel>(container)?.BringIndexIntoViewPublic(rowIndex);
+            container.UpdateLayout();
+            (container.ItemContainerGenerator.ContainerFromItem(row) as TreeViewItem)?.BringIntoView();
+        });
     }
 
-    private bool InLibraryScope(Session session) => MatchesArchiveScope(session.Id);
+    private bool MatchesLibrary(SessionStore.LibraryMeeting meeting, string query, string? liveId) =>
+        (archiveScope == 1 || (archiveScope == 2) == IsArchivedInList(meeting, liveId)) &&
+        (query.Length == 0 || SessionSearch.Matches(meeting.Session, query)
+            || DisplayTitle(meeting.Session).Contains(query, StringComparison.OrdinalIgnoreCase));
 
-    private string LibraryMeta(string id, bool includeArchive = true)
+    private static string GroupLabel(SessionGroup group) => group.Archived ? L.T("已归档") + " · " + group.Name : group.Name;
+
+    private void RenderMeetingOrganization(string id)
     {
         var groupId = model.Store.GroupOf(id);
         var group = model.Store.Groups.FirstOrDefault(g => g.Id == groupId);
-        return (group == null ? "" : " · " + group.Name) + (includeArchive && model.Store.IsArchived(id) ? " · " + L.T("已归档") : "");
+        var archived = model.Store.IsArchived(id);
+        MeetingGroup.Text = group == null ? "" : GroupLabel(group);
+        MeetingGroup.Visibility = group == null ? Visibility.Collapsed : Visibility.Visible;
+        MeetingArchive.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
+        MeetingOrganization.Visibility = group != null || archived ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderLibraryEmpty(string query)
@@ -269,12 +326,11 @@ public partial class MainWindow
 
     private void RefreshSelectedDetails()
     {
-        if (selected == null) return;
-        var session = model.Store.Get(selected);
+        if (selected is not { } id) return;
         var query = SearchBox.Text.Trim();
-        if (session != null && InLibraryScope(session) && (SessionSearch.Matches(session, query)
-            || DisplayTitle(session).Contains(query, StringComparison.OrdinalIgnoreCase)))
-            ShowDetail(session.Id, keepTab: true);
+        var library = model.Store.CaptureLibrary(includeSearchText: query.Length > 0, onlyMeetingId: id);
+        var meeting = library.Meetings.FirstOrDefault();
+        if (meeting != null && MatchesLibrary(meeting, query, library.LiveId)) ShowDetail(id, keepTab: true);
         else RefreshList();
     }
 
@@ -287,8 +343,13 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            UiText.Set(LibraryError, "Text", () => e is IOException or UnauthorizedAccessException
-                ? L.T("保存失败，请检查数据目录的写入权限后重试。") : L.T("会议或分组已变更，请重新选择。"));
+            UiText.Set(LibraryError, "Text", () => L.T(e switch
+            {
+                IOException or UnauthorizedAccessException => "保存失败，请检查数据目录的写入权限后重试。",
+                GroupArchivedException => "请先恢复分组。",
+                LiveGroupArchiveException => "录音结束后才能归档本场分组。",
+                _ => "会议或分组已变更，请重新选择。",
+            }));
             LibraryError.Visibility = Visibility.Visible;
         }
     }
@@ -299,7 +360,7 @@ public partial class MainWindow
     {
         var dialog = new GroupNameWindow(model.Store, meetingId) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Created == null) return;
-        if (meetingId == null) expandedGroups[dialog.Created.Id] = true;
+        // A new group arrives folded like every other one; 新建 only adds it.
         RefreshList();
         onCreated?.Invoke(dialog.Created.Id);
     }
@@ -321,6 +382,8 @@ public partial class MainWindow
     private void OpenTreeMenu(TreeViewItem item, FrameworkElement target)
     {
         if (item.ContextMenu is not { } menu) return;
+        DesktopTheme.Attach(menu);
+        menu.Resources[typeof(MenuItem)] = FindResource("DesktopRecordMenuItem");
         menu.Items.Clear();
         if (!PopulateTreeMenu(menu, item.DataContext)) return;
         menu.PlacementTarget = target;
@@ -363,16 +426,80 @@ public partial class MainWindow
             move.Items.Add(item);
         }
         AddGroup(null, UiText.Bind(new MenuItem(), ("Header", () => L.T("未分组"))));
-        foreach (var group in model.Store.Groups)
-            AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = group.Name,
-                MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = group.Name, MaxWidth = 300 });
+        var allArchived = ids.All(model.Store.IsArchived);
+        foreach (var group in MoveTargets(allArchived))
+        {
+            var label = GroupLabel(group);
+            AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = label, FontSize = DesktopType.Label,
+                MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = label, MaxWidth = 300 });
+        }
         menu.Items.Add(move);
-        var archive = !ids.All(model.Store.IsArchived);
-        var archiveItem = UiText.Bind(new MenuItem(), ("Header", () => archive ? L.T("归档") : L.T("恢复")));
+        var archive = !allArchived;
+        var restoreBlocked = !archive && ids.Any(model.Store.IsMeetingGroupArchived);
+        var archiveItem = UiText.Bind(new MenuItem { IsEnabled = !restoreBlocked },
+            ("Header", () => archive ? L.T("归档") : L.T("恢复")),
+            ("ToolTip", () => restoreBlocked ? L.T("请先恢复分组。") : ""));
+        ToolTipService.SetShowOnDisabled(archiveItem, true);
         archiveItem.Click += (_, _) => RunBatch(ids, eligible => model.Store.SetArchived(eligible, archive),
             archive ? "已归档 {0} 场会议" : "已恢复 {0} 场会议");
         menu.Items.Add(archiveItem);
+        var merge = UiText.Bind(new MenuItem(), ("Header", () => L.F("合并已选的 {0} 场会议…", ids.Length)));
+        merge.Click += (_, _) => { menu.IsOpen = false; ExecuteMergeChecked(ids); };
+        menu.Items.Add(merge);
+
+        var meetings = ids.Select(id => (Id: id, Title: model.Store.Get(id) is { } session ? DisplayTitle(session) : id)).ToArray();
+        void AddTodoAction(bool include, string label)
+        {
+            var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
+            item.Click += (_, _) => SetBatchTodoInclusion(meetings, include);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        AddTodoAction(true, "加入待办中心");
+        AddTodoAction(false, "移出待办中心");
     }
+
+    private void SetBatchTodoInclusion((string Id, string Title)[] meetings, bool include)
+    {
+        var saved = 0;
+        var unchanged = 0;
+        var failed = new List<string>();
+        foreach (var (id, title) in meetings)
+        {
+            var session = model.Store.Get(id);
+            if (session == null || id == model.Store.LiveId) failed.Add(title);
+            // A legacy null looks unchecked, but an explicit removal still needs to write false.
+            else if (session.IncludeInTodoCenter == include) unchanged++;
+            else if (model.Store.TrySetTodoCenterInclusion(id, include)) saved++;
+            else failed.Add(title);
+        }
+
+        if (saved > 0) RefreshList();
+        string Summary()
+        {
+            var lines = new List<string>();
+            if (saved > 0) lines.Add(L.F(include ? "已加入待办中心：{0} 场会议。" : "已移出待办中心：{0} 场会议。", saved));
+            if (unchanged > 0) lines.Add(L.F("{0} 场会议无需更改。", unchanged));
+            if (failed.Count > 0)
+            {
+                lines.Add(L.F("{0} 场会议未保存。请确认会议仍可操作、文件可写后重试。", failed.Count));
+                lines.AddRange(failed.Select(title => "• " + title));
+            }
+            return string.Join("\n", lines);
+        }
+        if (failed.Count == 0)
+        {
+            LibraryError.Visibility = Visibility.Collapsed;
+            model.Say(Summary());
+            return;
+        }
+
+        UiText.Set(LibraryError, "Text", Summary);
+        LibraryError.Visibility = Visibility.Visible;
+    }
+
+    private IReadOnlyList<SessionGroup> MoveTargets(bool allArchived) =>
+        SessionGroupOrder.ByName(model.Store.Groups.Where(g => allArchived || !g.Archived));
 
     private void BatchMove(string[] ids, string? group) =>
         RunBatch(ids, eligible => model.Store.MoveToGroup(eligible, group), "已移动 {0} 场会议");
@@ -396,7 +523,33 @@ public partial class MainWindow
             if (group != null) new GroupNameWindow(model.Store, editGroup: group) { Owner = this }.ShowDialog();
         };
         menu.Items.Add(rename);
-        if (group != null) AddGroupExportActions(menu, group);
+        if (group != null)
+        {
+            AddGroupExportActions(menu, group);
+            var live = model.Store.LiveId;
+            var archiveBlocked = !group.Archived && live != null && model.Store.GroupOf(live) == group.Id;
+            var archive = UiText.Bind(new MenuItem { IsEnabled = !archiveBlocked },
+                ("Header", () => L.T(group.Archived ? "恢复分组" : "归档分组")),
+                ("ToolTip", () => archiveBlocked ? L.T("录音结束后才能归档本场分组。") : ""));
+            ToolTipService.SetShowOnDisabled(archive, true);
+            archive.Click += (_, _) =>
+            {
+                menu.IsOpen = false;
+                LibraryAction(() =>
+                {
+                    if (group.Archived) model.Store.SetGroupArchived(group.Id, false);
+                    else
+                    {
+                        var count = model.Store.GroupArchiveMeetingCount(group.Id);
+                        if (!Dialog.Confirm(this, L.T("归档分组"), L.F("归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。",
+                            group.Name, count), L.T("归档"))) return;
+                        model.Store.SetGroupArchived(group.Id, true, expectedMeetingCount: count);
+                    }
+                    RefreshList();
+                });
+            };
+            menu.Items.Add(archive);
+        }
         var occupied = group != null && model.Store.GroupHasMeetings(group.Id);
         var delete = UiText.Bind(new MenuItem { IsEnabled = group != null && !occupied },
             ("Header", () => L.T("删除分组")), ("ToolTip", () => occupied ? L.T("请先移出或删除分组内的会议（含归档）。") : L.T("删除分组")));
@@ -415,6 +568,8 @@ public partial class MainWindow
     {
         var id = session.Id;
         var isLive = id == model.Store.LiveId;
+        var groupArchived = model.Store.IsMeetingGroupArchived(id);
+        var archived = model.Store.IsArchived(id);
         if (!isLive)
         {
             if (mergeMode && mergeCheckedIds.Count >= 2 && mergeCheckedIds.Contains(id))
@@ -422,7 +577,7 @@ public partial class MainWindow
                 var count = mergeCheckedIds.Count;
                 var mergeNow = UiText.Bind(new MenuItem { FontWeight = FontWeights.SemiBold, Foreground = Theme.Primary },
                     ("Header", () => L.F("合并已选的 {0} 场会议…", count)));
-                mergeNow.Click += (_, _) => { menu.IsOpen = false; ExecuteMergeChecked(); };
+                mergeNow.Click += (_, _) => { menu.IsOpen = false; ExecuteMergeChecked(mergeCheckedIds); };
                 menu.Items.Add(mergeNow);
             }
             else
@@ -442,38 +597,45 @@ public partial class MainWindow
             }
             if (!model.IsListening)
             {
-                var resumeItem = UiText.Bind(new MenuItem(), ("Header", () => L.T("继续此会议")));
+                var resumeItem = UiText.Bind(new MenuItem { IsEnabled = !groupArchived },
+                    ("Header", () => L.T("继续此会议")), ("ToolTip", () => groupArchived ? L.T("请先恢复分组。") : ""));
+                ToolTipService.SetShowOnDisabled(resumeItem, true);
                 resumeItem.Click += (_, _) => { menu.IsOpen = false; _ = ResumeSessionAsync(id); };
                 menu.Items.Add(resumeItem);
             }
             menu.Items.Add(new Separator());
         }
         var currentGroup = model.Store.GroupOf(id);
-        var move = UiText.Bind(new MenuItem(), ("Header", () => L.T("移动到分组")));
+        var canMove = id != model.Store.LiveId;
+        var move = UiText.Bind(new MenuItem { IsEnabled = canMove }, ("Header", () => L.T("移动到分组")),
+            ("ToolTip", () => canMove ? "" : L.T("收听结束后才能移动会议。")));
+        ToolTipService.SetShowOnDisabled(move, true);
         void AddGroup(string? groupId, string label)
         {
-            var item = new MenuItem { Header = new TextBlock { Text = label, MaxWidth = 230, TextTrimming = TextTrimming.CharacterEllipsis },
+            var item = new MenuItem { Header = new TextBlock { Text = label, FontSize = DesktopType.Label, MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis },
                 ToolTip = label, IsCheckable = true,
                 IsChecked = currentGroup == groupId, MaxWidth = 300 };
             item.Click += (_, _) => LibraryAction(() => model.Store.MoveToGroup(id, groupId));
             move.Items.Add(item);
         }
-        var create = UiText.Bind(new MenuItem(), ("Header", () => "＋ " + L.T("新建分组")));
+        var create = UiText.Bind(new MenuItem { IsEnabled = canMove }, ("Header", () => "＋ " + L.T("新建分组")));
         create.Click += (_, _) => { menu.IsOpen = false; OpenNewGroup(id); };
         move.Items.Add(create);
         move.Items.Add(new Separator());
         AddGroup(null, L.T("未分组"));
-        foreach (var group in model.Store.Groups) AddGroup(group.Id, group.Name);
+        foreach (var group in MoveTargets(archived)) AddGroup(group.Id, GroupLabel(group));
         menu.Items.Add(move);
         menu.Items.Add(new Separator());
-        var archived = model.Store.IsArchived(id);
-        var archive = UiText.Bind(new MenuItem { IsEnabled = id != model.Store.LiveId },
-            ("Header", () => archived ? L.T("恢复") : L.T("归档")));
+        var restoreBlocked = archived && groupArchived;
+        var archive = UiText.Bind(new MenuItem { IsEnabled = !isLive && !restoreBlocked },
+            ("Header", () => archived ? L.T("恢复") : L.T("归档")),
+            ("ToolTip", () => restoreBlocked ? L.T("请先恢复分组。") : ""));
+        ToolTipService.SetShowOnDisabled(archive, true);
         archive.Click += (_, _) => LibraryAction(() => model.Store.SetArchived(id, !archived));
         menu.Items.Add(archive);
         menu.Items.Add(new Separator());
         var delete = UiText.Bind(new MenuItem { IsEnabled = id != model.Store.LiveId,
-            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD5, 0x48, 0x4D)) },
+            Foreground = DesktopTheme.Brush("DangerText") },
             ("Header", () => L.T("删除")));
         delete.Click += (_, _) => { menu.IsOpen = false; DeleteSession(id); };
         menu.Items.Add(delete);

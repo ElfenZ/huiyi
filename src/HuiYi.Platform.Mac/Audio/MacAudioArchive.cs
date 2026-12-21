@@ -33,12 +33,16 @@ public static class MacAudioArchive
             var start = new ProcessStartInfo("/usr/bin/afconvert")
             {
                 ArgumentList = { "-f", "m4af", "-d", "aac", "-b", "48000", wav, m4a },
-                UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true,
+                UseShellExecute = false,
             };
             using var p = Process.Start(start)!;
-            p.StandardOutput.ReadToEnd();
-            p.StandardError.ReadToEnd();
-            p.WaitForExit();
+            if (!p.WaitForExit((int)TimeSpan.FromMinutes(5).TotalMilliseconds))
+            {
+                try { p.Kill(); } catch (InvalidOperationException) { }
+                p.WaitForExit(5000);
+                // Use the same incomplete-output cleanup as any other encoder failure.
+                throw new TimeoutException("afconvert timed out");
+            }
             if (p.ExitCode == 0 && File.Exists(m4a) && new FileInfo(m4a).Length > 128) return true;
             Log.Debug($"audio: afconvert exit {p.ExitCode}, keeping WAV");
         }

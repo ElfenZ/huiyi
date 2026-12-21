@@ -26,6 +26,8 @@ public sealed partial class AppModel
     public AiClient Ai { get; } = new();
     public ModelStore Models { get; } = new();
     public TranslationService Translator { get; }
+    private readonly AiClient translationAi;
+    private string? translationAiProviderId;
     public NotesEngine Notes { get; }
     /// 整理稿: the transcript cleaned up by the AI, written on request (or with the notes, if asked).
     public CleanupEngine Cleanup { get; }
@@ -38,6 +40,7 @@ public sealed partial class AppModel
     public List<NoteTemplate> MyTemplates { get; } = NoteTemplates.LoadMine();
     /// The user's glossary: recognition is corrected against it, translations and notes follow it.
     public Glossary Glossary { get; }
+    public GlossaryReview GlossaryReview { get; } = new();
     /// Cross-meeting voiceprint library (stores normalized embeddings only, never raw audio).
     public VoiceLibrary Voices { get; } = new();
     /// Cross-device WebDAV cloud sync engine (completed meetings, organization, glossary, templates).
@@ -48,9 +51,13 @@ public sealed partial class AppModel
     /// The template a meeting's notes follow: its own pick, else the default.
     public NoteTemplate TemplateFor(Session? s) => NoteTemplates.Find(s?.TemplateId ?? Settings.DefaultTemplateId, MyTemplates);
 
-    public void SaveTemplates()
+    public void SaveTemplates() => TrySaveTemplates([.. MyTemplates]);
+
+    public bool TrySaveTemplates(List<NoteTemplate> mine)
     {
-        NoteTemplates.SaveMine(MyTemplates);
+        if (!NoteTemplates.TrySaveMine(mine)) return false;
+        MyTemplates.Clear();
+        MyTemplates.AddRange(mine);
         // A deleted default falls back to the general template.
         if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
         {
@@ -59,6 +66,7 @@ public sealed partial class AppModel
         }
         StateChanged?.Invoke();
         Sync.RequestAutoSync(5000);
+        return true;
     }
 
     private void ApplySyncedTemplates(List<NoteTemplate> synced)
@@ -88,7 +96,7 @@ public sealed partial class AppModel
 
     private readonly Dispatcher ui = Application.Current.Dispatcher;
     private Task? loading;
-    private ListenEngine? listenEngine;
+    private AsrEngines? asrEngines;
     private Voiceprints? voiceprints;
     private Native.KeyWatch? keyWatch;
 
@@ -96,10 +104,8 @@ public sealed partial class AppModel
     public bool IsPaused => Meeting?.IsPaused == true;
     public string? LiveSessionId => Meeting?.SessionId;
     internal object? ListeningRun => Meeting?.ListeningRun;
-    public AsrModel ActiveAsrModel => AsrModels.Parse(Settings.AsrModel);
-    public bool ModelsReady => Settings.UseRemoteAsr
-        ? (Models.IsVadReady && Settings.RemoteAsr.IsConfigured())
-        : Models.IsReady(ActiveAsrModel);
+    public AsrModel ActiveAsrModel => AppSettings.AsrChoiceLocalModel(EffectiveRealtimeChoice) ?? AsrModels.Parse(Settings.AsrModel);
+    public bool ModelsReady => IsAsrChoiceReady(RealtimeChoice, AsrScene.Realtime) && Models.IsVadReady;
 
     public static IReadOnlyList<string> SystemLanguages()
     {
@@ -109,15 +115,18 @@ public sealed partial class AppModel
 
     public AppModel(bool preview = false)
     {
+        Glossary = new(projectExists: Store.HasGroup);
         L.SetLanguage(Settings.UiLanguage);
-        ReadingScale.Instance.RecordsFactor = Settings.ReadingScale;
-        ReadingScale.Instance.LivePanelFactor = Settings.EffectiveLivePanelReadingScale();
-        ReadingScale.Instance.UiFactor = Settings.UiScale;
+        ReadingScale.Records.Factor = Settings.ReadingScale;
+        ReadingScale.Instance.Factor = Settings.EffectiveLivePanelReadingScale();
+        ReadingScale.Interface.Factor = Settings.UiScale;
         Routing = new MicRouting(Settings);
-        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it.
+        // A recording kept for the after-meeting check outlives the app only if it crashed: drop it,
+        // unless echo reduction was running then: keep the raw tracks and turn echo reduction off.
         if (!preview)
         {
-            try { if (System.IO.Directory.Exists(Paths.Recordings)) System.IO.Directory.Delete(Paths.Recordings, true); } catch { }
+            ArchiveEchoCancellation.PrepareRecordingsOnStartup(Paths.Recordings, Settings, out var echoSettingChanged);
+            if (echoSettingChanged) Settings.Save();
         }
         Ai.Provider = Settings.ActiveProvider;
         Ai.Settings = () => Settings;
@@ -134,13 +143,18 @@ public sealed partial class AppModel
             SpeakerDisplay = SpeakerDisplayFor,
             Terms = Glossary,
             UseGlossary = () => Settings.GlossaryOn,
-            GlossaryProject = s => Store.GroupOf(s.Id),
+            GlossaryProject = s => ProjectFor(s.Id),
             Live = () => Settings.LiveNotes,
             Language = () => Languages.EnglishName(
                 Settings.NotesLanguage != "auto" ? Settings.NotesLanguage
                 : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
             OnFinalNotes = OnFinalNotesAsync,
         };
+        Store.SetGroupExportDefaultSpeakerDisplay(Settings.SpeakerDisplay);
+        Store.GroupExportFailed += (_, draft, sessionSave) => Say(sessionSave
+            ? L.T("逐字稿未保存，无法自动导出。请检查会议数据目录后，从导出菜单重试。")
+            : L.F("{0}自动导出失败。检查分组导出文件夹后，可从本场会议的导出菜单重试。", DraftLabel(draft)));
+        Store.GroupExportRetried += (_, draft) => Say(L.F("已重新导出{0}", DraftLabel(draft)));
         Cleanup = new CleanupEngine(Ai, Store)
         {
             Terms = Glossary,
@@ -180,15 +194,16 @@ public sealed partial class AppModel
         Translator.MachineLimited += id => Ui(() =>
         {
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
-            Toast?.Invoke(Ai.Usable
-                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, Ai.Current?.Name)
+            Toast?.Invoke(translationAi.Usable
+                ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, translationAi.Current?.Name)
                 : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
         });
         if (!preview)
         {
             Models.PreferChinaMirror = Settings.ChinaMirror;
             if (Ai.State == AiClient.KeyState.Unchecked) _ = Ai.Check();
-            if (ModelsReady) loading = Task.Run(Load);
+            if (translationAi.State == AiClient.KeyState.Unchecked) _ = translationAi.Check();
+            if (ModelsReady) _ = EnsureRealtimeEngines();
             ApplySpeakKey();
             _ = Task.Run(() => AudioArchive.PruneExpired(Store, Settings.AudioRetentionDays));
             Sync.RequestAutoSync(2500);
@@ -201,51 +216,63 @@ public sealed partial class AppModel
         else ui.BeginInvoke(a);
     }
 
-    /// Loads the active speech recognizer and builds the engines that need it.
-    private void Load()
+    private sealed record AsrEngines(ISpeechRecognizer Recognizer, OnDemandLocalAsr? Fallback, OnDemandLocalAsr? EchoLocal,
+        ListenEngine Listen, MeetingController Meeting, SpeakEngine Speak, string Choice, CloudAsrRoute? Route) : IDisposable
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var asrModel = ActiveAsrModel;
-        var asrLang = Settings.AsrLanguage;
-        var threads = AppSettings.ClampAsrThreads(Settings.AsrThreads);
-        var useRemote = Settings.UseRemoteAsr && Settings.RemoteAsr.IsConfigured();
-        ISpeechRecognizer rec;
-        TimeSpan? partialEvery;
-        float maxSpeech;
-        if (useRemote)
+        internal bool HoldsModel(AsrModel model) => (Recognizer as OnDemandLocalAsr)?.Model == model ||
+            Fallback?.Model == model || EchoLocal?.Model == model;
+
+        public void Dispose()
         {
-            rec = new RemoteAsrRecognizer(
-                Settings.RemoteAsr,
-                localFallbackFactory: () => Models.IsReady(asrModel)
-                    ? new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
-                    : null,
-                onRemoteFailure: Say)
+            try { Listen.Dispose(); }
+            finally
             {
-                Fix = FixLiveText,
-            };
-            // Remote HTTP ASR runs once per completed sentence (or ~10 s acoustic energy valley) to avoid
-            // 0.6 s draft request storms while keeping latency ~0.5-1.2 s and local CPU near zero.
-            partialEvery = TimeSpan.Zero;
-            maxSpeech = 10f;
+                try { Recognizer.Dispose(); } // The remote recognizer owns its failure fallback.
+                finally { if (!ReferenceEquals(EchoLocal, Fallback)) EchoLocal?.Dispose(); }
+            }
+        }
+    }
+
+    private AsrEngines PrepareEngines(CloudAsrRoute? route, string? choice = null)
+    {
+        choice ??= route == null
+            ? AppSettings.LocalAsrChoice(AsrModels.Parse(Settings.AsrModel))
+            : AppSettings.RemoteAsrChoice(route.Backend, route.Backend == AsrBackends.OpenAi ? route.OpenAiSlot : null);
+        var baseline = AsrModels.Parse(Settings.AsrModel);
+        var asrModel = AppSettings.AsrChoiceLocalModel(choice) ?? baseline;
+        var asrLang = asrModel == baseline ? Settings.AsrLanguage : null;
+        var language = route == null ? asrLang : route.Language;
+        ISpeechRecognizer rec;
+        ISpeechRecognizer? echo = null;
+        OnDemandLocalAsr? primaryLocal = null, fallback = null, echoLocal = null;
+        if (route == null)
+        {
+            // Realtime recognition never loads the retired local 1.7B, even when an old setting
+            // still names it as the preferred model.
+            if (!AsrModelPolicy.IsOffered(asrModel))
+                throw new InvalidOperationException(RetiredAsrHintMessage(AppSettings.LocalAsrChoice(asrModel), AsrScene.Realtime));
+            rec = primaryLocal = DeferLocal(asrModel, asrLang);
         }
         else
         {
-            rec = new Recognizer(Models, threads: threads, model: asrModel, language: asrLang)
-            {
-                Fix = FixLiveText,
-            };
-            // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
-            // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
-            // and pace live drafts by model speed (backlog guard skips drafts if behind).
-            partialEvery = asrModel switch
-            {
-                AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
-                AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
-                _ => (TimeSpan?)null,
-            };
-            maxSpeech = 12f;
+            // Echo and the local review can use the same weights as failover, but none load until a decode needs them.
+            if (FindLocalAsrFallback(asrModel) is { } target)
+                echoLocal = DeferLocal(target, target == asrModel ? asrLang : null);
+            fallback = route.AutoFallback ? echoLocal : null;
+            var cloud = LoadCloudRecognizer(route, fallback, LiveCloudFailed);
+            rec = cloud;
+            echo = new WindowsEchoAsr(cloud, echoLocal);
         }
-        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: maxSpeech);
+        // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
+        // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
+        // and pace live drafts by model speed (backlog guard skips drafts if behind).
+        var partialEvery = asrModel switch
+        {
+            AsrModel.WhisperBase => TimeSpan.FromMilliseconds(1000),
+            AsrModel.WhisperSmall => TimeSpan.FromMilliseconds(1800),
+            _ => (TimeSpan?)null,
+        };
+        var listen = new ListenEngine(rec, Models, partialEvery: partialEvery, maxSpeech: 12f, echoRecognizer: echo);
         // Voiceprints load on first use; without the model, lines just stay 对方.
         Voiceprints? prints = null;
         var printsFailed = false;
@@ -271,138 +298,89 @@ public sealed partial class AppModel
         var meeting = new MeetingController(Settings, Store, Translator, Notes, listen, SystemLanguages,
             tagger, new SpeakerNamer(Ai, Store), Voices);
         var speak = new SpeakEngine(Settings, rec, Translator, () => meeting.TheirLanguage, SystemLanguages, Ai, new WindowsSpeakPlatform());
-        meeting.VocabularyContext = GlossaryFor;
-        speak.GlossaryContextFor = () => GlossaryFor(meeting.SessionId);
-        meeting.SubtitleChanged += s => Ui(() => Subtitle?.Invoke(s));
+        meeting.SubtitleChanged += s => Ui(() =>
+        {
+            if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
+        });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-        meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+        meeting.StateChanged += () => Ui(() => { StateChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
-        meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
-        meeting.ArchiveAudio = (id, paths) => WindowsAudioArchive.CompressToLocalArchive(Store.SessionFolder(id), paths);
-        meeting.CheckLine = CheckLine;
-        meeting.RefineLine = RefineLineAsync;
+        meeting.RedoForMeeting = (id, slice, lines, step) => Prints() is { } vp
+            ? RedoMeeting(id, slice, lines, vp, primaryLocal, echoLocal, step) : null;
+        meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, (folder, tracks) =>
+            WindowsAudioArchive.CompressMeetingArchive(folder, tracks, Settings, archiveEchoShutdown.Token));
+        meeting.CheckMeetingLine = CheckLine;
+        meeting.VocabularyContext = GlossaryFor;
+        meeting.SpeechVocabularyFor = (id, project) => Vocabulary(new(TemplateFor(Store.Get(id)).Id, project),
+            language);
+        speak.GlossaryContextFor = () => GlossaryFor(meeting.SessionId);
+        speak.SpeechVocabularyFor = context => Vocabulary(context, language);
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
         speak.MyMic = Routing.MyMicId;
-        speak.StateChanged += () => Ui(() => SpeakChanged?.Invoke());
+        speak.StateChanged += () => Ui(() => { SpeakChanged?.Invoke(); RefreshRealtimeWhenIdle(); });
         speak.Problem += m => Ui(() => Toast?.Invoke(m));
         speak.Spoke += (src, sl, dst, dl) => meeting.AddMine(src, sl, dst, dl);
-        listenEngine = listen;
-        Recognizer = rec;
-        Meeting = meeting;
-        Speak = speak;
-        Log.Debug(useRemote
-            ? $"app: remote recognizer ({Settings.RemoteAsr.Provider}/{Settings.RemoteAsr.Protocol}) ready in {watch.ElapsedMilliseconds} ms"
-            : $"app: recognizer ({AsrModels.IdOf(asrModel)}, lang={asrLang}) loaded in {watch.ElapsedMilliseconds} ms");
+        return new(rec, fallback, echoLocal, listen, meeting, speak, choice, route);
+    }
+
+    private void InstallEngines(AsrEngines engines)
+    {
+        loadedRealtimeChoice = engines.Choice;
+        loadedCloudAsrRoute = engines.Route is { } route ? route with { ConfirmedKey = null } : null;
+        asrEngines = engines;
+        Recognizer = engines.Recognizer;
+        Meeting = engines.Meeting;
+        Speak = engines.Speak;
     }
 
     private void UnloadEngines()
     {
-        var oldRec = Recognizer;
-        var oldListen = listenEngine;
+        var old = asrEngines;
         var oldPrints = voiceprints;
+        loadedRealtimeChoice = null;
+        loadedCloudAsrRoute = null;
+        asrEngines = null;
         Recognizer = null;
-        listenEngine = null;
         voiceprints = null;
         Meeting = null;
         Speak = null;
-        loading = null;
-        try { oldListen?.Dispose(); } catch { }
-        try { oldRec?.Dispose(); } catch { }
-        try { oldPrints?.Dispose(); } catch { }
+        try { old?.Dispose(); }
+        catch (Exception e) { Log.Debug($"asr: engine release failed ({e.GetType().Name})"); }
+        try { oldPrints?.Dispose(); }
+        catch (Exception e) { Log.Debug($"asr: voiceprint release failed ({e.GetType().Name})"); }
     }
 
-    /// Switches between local ASR and remote ASR, saving the encrypted API key when touched and reloading engines.
-    public async Task<bool> ApplyRemoteAsrSettings(bool useRemote, RemoteAsrSettings config, string? newApiKey = null, bool apiKeyTouched = false)
-    {
-        if (IsListening) return false;
-        if (apiKeyTouched)
-        {
-            if (string.IsNullOrWhiteSpace(newApiKey)) AIKey.Remove(RemoteAsrSettings.KeyId);
-            else AIKey.Save(RemoteAsrSettings.KeyId, newApiKey.Trim());
-        }
-        Settings.UseRemoteAsr = useRemote;
-        Settings.RemoteAsr = config.Clone();
-        Settings.Save();
-
-        if (useRemote && !Models.IsVadReady)
-        {
-            try
-            {
-                await Models.EnsureVadAsync();
-            }
-            catch (Exception ex)
-            {
-                Log.Debug($"remote-asr: vad download failed ({ex.GetType().Name})");
-                Say(L.T("下载语音检测模型失败，请检查网络后重试"));
-                return false;
-            }
-        }
-
-        if (loading != null)
-        {
-            try { await loading; } catch { }
-        }
-        UnloadEngines();
-        StateChanged?.Invoke();
-        if (ModelsReady)
-        {
-            var ok = await EnsureEngines();
-            StateChanged?.Invoke();
-            return ok;
-        }
-        return true;
-    }
-
-    /// Switches the active ASR model (and/or Whisper language hint) when idle, reloading the recognizer if ready.
+    /// Switches the active ASR model (and/or Whisper hint); the new weights load on first use.
     public async Task<bool> SwitchAsrModel(AsrModel nextModel, string? language = null)
     {
-        if (IsListening) return false;
-        Settings.UseRemoteAsr = false;
+        if (AsrBusy || !AsrModelPolicy.IsOffered(nextModel)) return false;
+        Settings.AsrTranscribeChoice ??= Settings.OnboardingDone ? TranscribeChoice : AppSettings.LocalAsrChoice(nextModel);
+        if (AppSettings.AsrChoiceRemoteBackend(RealtimeChoice) == null)
+            Settings.AsrRealtimeChoice = AppSettings.LocalAsrChoice(nextModel);
         Settings.AsrModel = AsrModels.IdOf(nextModel);
         if (language != null) Settings.AsrLanguage = language;
         Settings.Save();
-        if (loading != null)
-        {
-            try { await loading; } catch { }
-        }
-        UnloadEngines();
-        StateChanged?.Invoke();
-        if (Models.IsReady(nextModel))
-        {
-            var ok = await EnsureEngines();
-            StateChanged?.Invoke();
-            return ok;
-        }
-        return true;
+        return await ReloadAsr();
     }
 
     /// Deletes a non-active ASR model's files to free disk space.
     public bool DeleteAsrModel(AsrModel target)
     {
-        if (IsListening || target == ActiveAsrModel) return false;
-        Models.DeleteAsr(target);
+        lock (transcribeGate)
+        {
+            if (!CanDeleteAsrModel(target)) return false;
+            Models.DeleteAsr(target);
+        }
         StateChanged?.Invoke();
         return true;
     }
 
-    /// Makes sure the engines exist: false when the models still need downloading.
-    public async Task<bool> EnsureEngines()
-    {
-        if (Meeting != null) return true;
-        if (!ModelsReady) return false;
-        loading ??= Task.Run(Load);
-        try { await loading; }
-        catch (Exception e)
-        {
-            loading = null;
-            Log.Debug($"app: recognizer failed {e.Message}");
-            Toast?.Invoke(L.T("识别模型加载失败：") + e.Message);
-            return false;
-        }
-        return Meeting != null;
-    }
+    /// Prepares the live route without loading native ASR weights.
+    public Task<bool> EnsureEngines() => applyingWindowsAsr ? Task.FromResult(false)
+        : (IsListening || AsrBusy) && Meeting != null ? Task.FromResult(true)
+        : EnsureRealtimeEngines();
 
     /// Developer switch (--feed): listen to this audio file instead of the PC, at real speed.
     public string? FeedFile { get; set; }
@@ -410,49 +388,274 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
-    public async Task<bool> StartListening(string? resumeSessionId = null, string? project = null)
+    // One draft for new meetings opened from either window; keep it out of the saved ASR defaults.
+    internal const string UnavailableMeetingGroup = "会议分组已不可用，请重新选择。";
+    internal const string RestoreMeetingGroupFirst = "请先恢复分组。";
+    private const string AsrChangedDuringStart = "语音识别配置已更改，请重新开始会议。";
+    internal event Action? RealtimeSelectionChanged;
+    internal string? NextMeetingGroup { get; private set; }
+    internal string? NextMeetingModelOverride { get; private set; }
+    internal string NextMeetingModel => NextMeetingModelOverride ?? RealtimeChoice;
+    internal bool IsStartingMeeting => startingMeeting != null;
+
+    internal void SelectNextMeetingGroup(string? group)
     {
-        if (IsListening) return true;
-        if (!await EnsureEngines()) return false;
-        IAudioSource source;
-        if (FeedFile != null)
-            source = FeedMicFile != null ? new BothEnds(new FileSource(FeedFile), new FileSource(FeedMicFile)) : new FileSource(FeedFile);
-        else
+        if (IsStartingMeeting || IsListening || NextMeetingGroup == group) return;
+        NextMeetingGroup = group;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    internal void SelectNextMeetingModel(string choice)
+    {
+        if (IsStartingMeeting || IsListening || NextMeetingModelOverride == choice) return;
+        NextMeetingModelOverride = choice;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    internal bool CanStartInGroup(string? group) => string.IsNullOrEmpty(group) || Store.HasActiveGroup(group);
+
+    private TaskCompletionSource<bool>? startingMeeting;
+    private CancellationTokenSource? cancelMeetingStart;
+    private volatile bool shuttingDown;
+    private readonly CancellationTokenSource archiveEchoShutdown = new();
+    private volatile bool openingMeetingCapture;
+
+    public Task<bool> StartListening(string? project = null, string? choice = null,
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null) =>
+        StartListening(CancellationToken.None, project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter);
+
+    internal Task<bool> StartListening(CancellationToken requestCancellation, string? project, string? choice,
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null,
+        Action<string>? onFailure = null)
+    {
+        TaskCompletionSource<bool> request;
+        CancellationTokenSource cancellation;
+        lock (transcribeGate)
         {
-            // Listening to the cable would hear only our own interpreted voice, never the meeting.
-            DefaultDevices.KeepRealSpeaker();
-            // Both ends of the meeting, each recognized on its own: the far side in the video and me
-            // in the room can talk at once. While I hold the interpreting key my words become a 我
-            // line of their own, so the microphone is muted for them here.
-            // The microphone can be closed and opened again from the panel or the subtitles mid-meeting;
-            // while closed the device is let go and the channel hears silence, on the same clock.
-            micSwitch = DefaultDevices.Mics().Count > 0 ? new SwitchableSource(() => new MicSource(ListenMicId), Settings.ListenMic) : null;
-            var mic = micSwitch != null ? new SteadySource(micSwitch) : null;
-            source = new BothEnds(
-                new SteadySource(new LoopbackSource()),
-                mic,
-                muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
-                mutePc: () => Speak?.IsMonitoringPlayback == true);
+            if (shuttingDown || requestCancellation.IsCancellationRequested) return Task.FromResult(false);
+            if (IsListening) return Task.FromResult(true);
+            if (startingMeeting != null) return startingMeeting.Task;
+            request = startingMeeting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Link only when creating the request. A later caller joining this task cannot cancel it.
+            cancellation = cancelMeetingStart = requestCancellation.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(requestCancellation) : new();
+        }
+        return StartAndRelease();
+
+        async Task<bool> StartAndRelease()
+        {
+            var success = false;
+            try
+            {
+                RealtimeSelectionChanged?.Invoke();
+                return success = await StartMeeting(project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter,
+                    message => { if (!cancellation.IsCancellationRequested) (onFailure ?? Say)(message); }, cancellation.Token);
+            }
+            finally
+            {
+                lock (transcribeGate)
+                {
+                    startingMeeting = null;
+                    cancelMeetingStart = null;
+                    cancellation.Dispose();
+                    request.TrySetResult(success);
+                }
+                if (success)
+                {
+                    NextMeetingGroup = null;
+                    NextMeetingModelOverride = null;
+                }
+                RealtimeSelectionChanged?.Invoke();
+            }
+        }
+    }
+
+    private async Task<bool> StartMeeting(string? project, string? choice, string? resumeSessionId,
+        Func<string, bool>? confirmRefinement, bool? includeInTodoCenter, Action<string> reportFailure, CancellationToken cancellation)
+    {
+        Log.Debug($"listen: start requested (model {choice ?? "default"}, {(resumeSessionId == null ? "new" : "resume")})");
+        if (!CheckMeetingGroup(project, resumeSessionId, reportFailure)) return false;
+        if (choice != null && !IsAsrChoiceReady(choice, AsrScene.Realtime))
+        {
+            Log.Debug($"listen: start refused, model {choice} is not ready");
+            reportFailure(StartBlockedMessage(choice));
+            return false;
+        }
+        if (!await EnsureRealtimeEngines(choice, reportLoadFailure: false))
+        {
+            Log.Debug("listen: start refused, the recognizer is not available (see the asr: line above)");
+            reportFailure(StartBlockedMessage(choice));
+            return false;
+        }
+        if (cancellation.IsCancellationRequested) return false;
+        if (IsListening) return true;
+        var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, project, confirmRefinement);
+        if (cancellation.IsCancellationRequested) return false;
+        if (IsListening) return true;
+        IAudioSource? source = null;
+        IPreparableAudioSource? loopback = null;
+        SwitchableSource? nextMic = null;
+        var micOnly = false;
+        var ownsSource = true;
+        lock (transcribeGate)
+        {
+            if (separateTranscriber || applyingWindowsAsr || loading != null)
+            {
+                reportFailure(L.T("请等本机转录完成后再开始会议或同声传译。"));
+                return false;
+            }
+            if (!CheckRealtimeRoute(choice ?? RealtimeChoice, reportFailure)) return false;
+            openingMeetingCapture = true;
         }
         try
         {
-            Meeting!.Start(source, resumeSessionId, project);
+            // Confirm at least one enabled live input before touching the record. A --feed request
+            // checks only its file, never opens a live device, and keeps the first decoded audio.
+            try
+            {
+                if (FeedFile is { } feed)
+                {
+                    var file = new FileSource(feed);
+                    source = FeedMicFile is { } micFeed ? new BothEnds(file, new FileSource(micFeed)) : file;
+                    await file.PrepareAsync().WaitAsync(cancellation);
+                }
+                else
+                {
+                    var (pc, microphone) = WindowsCaptureSources?.Invoke() ?? CreateWindowsCaptureSources();
+                    loopback = pc;
+                    nextMic = microphone != null ? new SwitchableSource(microphone, Settings.ListenMic) : null;
+                    try { await loopback.PrepareAsync().WaitAsync(cancellation); }
+                    catch (Exception e) when (!cancellation.IsCancellationRequested && nextMic != null && Settings.ListenMic)
+                    {
+                        Log.Debug($"listen: system audio unavailable, checking microphone ({e.GetType().Name})");
+                        loopback.Dispose();
+                        loopback = null;
+                        nextMic.On = true;
+                        await nextMic.PrepareAsync().WaitAsync(cancellation);
+                        micOnly = true;
+                    }
+                    source = new BothEnds(loopback != null ? new SteadySource(loopback) : null,
+                        nextMic != null ? new SteadySource(nextMic) : null,
+                        muteMic: () => Speak?.Status == SpeakEngine.State.Recording || Speak?.IsMonitoringPlayback == true,
+                        mutePc: () => Speak?.IsMonitoringPlayback == true);
+                }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return false; }
+            catch (Exception e)
+            {
+                Log.Debug($"listen: capture startup failed ({e.GetType().Name})");
+                reportFailure(L.T("无法开始收听，请检查音频设备后重试。"));
+                return false;
+            }
+            lock (transcribeGate)
+            {
+                if (cancellation.IsCancellationRequested) return false;
+                if (micOnly && !Settings.ListenMic)
+                {
+                    reportFailure(L.T("无法开始收听，请检查音频设备后重试。"));
+                    return false;
+                }
+                if (!CheckMeetingGroup(project, resumeSessionId, reportFailure)) return false;
+                var selectedChoice = choice ?? RealtimeChoice;
+                if (!CheckRealtimeRoute(selectedChoice, reportFailure)) return false;
+                if (!IsAsrChoiceReady(selectedChoice, AsrScene.Realtime) || !Models.IsVadReady)
+                {
+                    reportFailure(StartBlockedMessage(selectedChoice));
+                    return false;
+                }
+                bool? participation = string.IsNullOrWhiteSpace(resumeSessionId)
+                    ? includeInTodoCenter ?? Settings.IncludeNewMeetingsInTodoCenter : null;
+                try
+                {
+                    if (nextMic != null) nextMic.On = Settings.ListenMic;
+                    if (cancellation.IsCancellationRequested) return false;
+                    ownsSource = false; // TryStart owns the source even if binding the record throws.
+                    var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation);
+                    if (!started) return IsListening;
+                }
+                catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+                {
+                    // The store checks under its own lock; a group can change after our preflight.
+                    if (CheckMeetingGroup(project, resumeSessionId, reportFailure))
+                        reportFailure(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
+                    return false;
+                }
+                micSwitch = nextMic;
+                // This is the only request that opened a new, confirmed meeting.
+                if (participation is { } included && Settings.IncludeNewMeetingsInTodoCenter != included)
+                {
+                    var previous = Settings.IncludeNewMeetingsInTodoCenter;
+                    Settings.IncludeNewMeetingsInTodoCenter = included;
+                    if (!Settings.TrySave())
+                    {
+                        Settings.IncludeNewMeetingsInTodoCenter = previous;
+                        Toast?.Invoke(L.T("无法保存下次会议的待办偏好。"));
+                    }
+                }
+            }
         }
-        catch (Exception e)
+        finally
         {
-            source.Dispose();
-            micSwitch = null;
-            Log.Debug($"listen: start failed ({e.GetType().Name})");
-            Toast?.Invoke(L.T("会议或分组已变更，请重新选择。"));
-            return false;
+            if (ownsSource)
+            {
+                if (source != null) source.Dispose();
+                else
+                {
+                    loopback?.Dispose();
+                    nextMic?.Dispose();
+                }
+            }
+            lock (transcribeGate) openingMeetingCapture = false;
         }
         StateChanged?.Invoke();
         return true;
     }
 
-    public Task<bool> ResumeMeeting(string sessionId) => StartListening(sessionId);
+    private bool CheckRealtimeRoute(string choice, Action<string> reportFailure)
+    {
+        if (loadedRealtimeChoice == choice && LoadedRealtimeRouteIsCurrent()) return true;
+        reportFailure(L.T(AsrChangedDuringStart));
+        return false;
+    }
+
+    private bool CheckMeetingGroup(string? project, string? resumeSessionId, Action<string> reportFailure)
+    {
+        if (resumeSessionId != null)
+        {
+            if (!Store.IsMeetingGroupArchived(resumeSessionId)) return true;
+            reportFailure(L.T(RestoreMeetingGroupFirst));
+        }
+        else
+        {
+            if (CanStartInGroup(project)) return true;
+            reportFailure(L.T(UnavailableMeetingGroup));
+        }
+        return false;
+    }
+
+    internal Func<(IPreparableAudioSource Pc, Func<IPreparableAudioSource>? Microphone)>? WindowsCaptureSources { get; set; }
+
+    private (IPreparableAudioSource Pc, Func<IPreparableAudioSource>? Microphone) CreateWindowsCaptureSources()
+    {
+        // Do not record our own interpreting cable. Keep the microphone unopened until enabled.
+        DefaultDevices.KeepRealSpeaker();
+        return (new LoopbackSource(), DefaultDevices.Mics().Count > 0 ? () => new MicSource(ListenMicId) : null);
+    }
 
     private SwitchableSource? micSwitch;
+
+    /// Why a start was refused, in words the user can act on (the details go to the debug log).
+    private string StartBlockedMessage(string? choice)
+    {
+        if (Meeting?.IsRedoing == true) return L.T("正在后台校对上一场会议的发言人，校对完成后才能开始新会议。");
+        if (applyingWindowsAsr || Volatile.Read(ref transcribing) != 0) return L.T("请等本机转录完成后再开始会议或同声传译。");
+        var selected = choice ?? RealtimeChoice;
+        if (RetiredAsrHintMessage(selected, AsrScene.Realtime) is { } retired)
+            return retired;
+        return IsAsrChoiceReady(selected, AsrScene.Realtime) && Models.IsVadReady
+            ? L.T("识别引擎没能启动，请检查设置里的语音识别配置。")
+            : L.T("请先完成识别模型下载");
+    }
 
     /// The microphone button (panel and subtitles): heard or not, now and for the next meetings.
     public void SetMic(bool on)
@@ -470,13 +673,6 @@ public sealed partial class AppModel
     public string? ListenMicId() =>
         Settings.ListenMicId is { } chosen && DefaultDevices.Active(chosen) ? chosen : Routing.MyMicId();
 
-    public void StopListening()
-    {
-        Meeting?.Stop();
-        StateChanged?.Invoke();
-        Sync.RequestAutoSync(4000);
-    }
-
     internal void StopListening(object expectedRun)
     {
         if (Meeting?.TryStop(expectedRun) != true) return;
@@ -484,8 +680,14 @@ public sealed partial class AppModel
         Sync.RequestAutoSync(4000);
     }
 
-    public void SetPaused(bool paused) => Meeting?.SetPaused(paused);
-    public void TogglePaused() => Meeting?.TogglePaused();
+    public void SetPaused(bool paused)
+    {
+        if (Meeting is not { IsListening: true } meeting || meeting.IsPaused == paused) return;
+        if (paused) Speak?.CancelRecording();
+        meeting.SetPaused(paused);
+    }
+
+    public void TogglePaused() => SetPaused(!IsPaused);
 
     public void KeepGoing() => Meeting?.KeepGoing();
 
@@ -500,6 +702,12 @@ public sealed partial class AppModel
     }
 
     public SpeakerDisplayMode SpeakerDisplayFor(Session? s) => SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
+
+    internal void SetDefaultSpeakerDisplay(SpeakerDisplayMode mode)
+    {
+        Store.SetGroupExportDefaultSpeakerDisplay(mode);
+        Settings.SpeakerDisplay = mode;
+    }
 
     /// Who said a line of the live meeting ("发言人 2", a name, "名称（发言人 2）", or 发言人) and their number, if shown.
     public (string Who, int? Number) SpeakerOf(string? lineId)
@@ -516,10 +724,6 @@ public sealed partial class AppModel
         return (label, number);
     }
 
-    private GlossaryContext GlossaryFor(string? sessionId) => new(
-        TemplateFor(sessionId == null ? null : Store.Get(sessionId)).Id,
-        sessionId == null ? null : Store.GroupOf(sessionId));
-
     private (string Text, IReadOnlyList<TermFix> Fixes) FixLiveText(string text)
     {
         if (!Settings.GlossaryOn) return (text, []);
@@ -529,10 +733,10 @@ public sealed partial class AppModel
 
     /// The glossary's AI check: only for a line with words that sound close to a term, and only
     /// corrections into the glossary's spellings are taken.
-    private async Task<List<LineFix>?> CheckLine(string sessionId, string text)
+    private async Task<List<LineFix>?> CheckLine(string id, string text)
     {
         if (!Settings.GlossaryAiCheck || !Settings.GlossaryOn || !Ai.Usable) return null;
-        var context = GlossaryFor(sessionId);
+        var context = GlossaryFor(id);
         var suspects = Glossary.Suspects(text, context.Template, context.Project);
         if (suspects.Count == 0) return null;
         var terms = Glossary.ActiveTerms(context.Template, context.Project);
@@ -554,25 +758,21 @@ public sealed partial class AppModel
         return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
     }
 
-    private async Task OnFinalNotesAsync(string id)
+    private Task OnFinalNotesAsync(string id)
     {
-        await ExportFinalNotesAsync(id);
-        // 生成纪要时一并生成整理稿: only when there is none yet or the transcript has grown since.
-        if (Settings.CleanupWithNotes && Store.Get(id) is { } s && (s.Cleaned == null || s.Cleaned.Covered < Store.LinesOf(id).Count))
+        // Generating a second draft is an independent preference; selecting a draft for export never generates it.
+        if (Settings.CleanupWithNotes && Store.Snapshot(id) is { } s && !TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned))
             Cleanup.Generate(id);
+        return Task.CompletedTask;
     }
 
-    private Task ExportFinalNotesAsync(string id)
+    internal static string DraftLabel(MeetingDraft draft) => draft switch
     {
-        var group = Store.GroupOf(id);
-        if (group == null || Store.GroupExportFolder(group) is not { } folder || Store.Snapshot(id) is not { EndedAt: not null } session)
-            return Task.CompletedTask;
-        return Task.Run(() =>
-        {
-            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
-                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
-        });
-    }
+        MeetingDraft.Notes => L.T("纪要"),
+        MeetingDraft.Cleaned => L.T("整理稿"),
+        MeetingDraft.Transcript => L.T("逐字稿"),
+        _ => throw new ArgumentOutOfRangeException(nameof(draft)),
+    };
 
     /// A short message at the corner of the screen.
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
@@ -654,7 +854,20 @@ public sealed partial class AppModel
     {
         var vec = VoiceVectorOf(sessionId, voice);
         if (vec == null || string.IsNullOrWhiteSpace(name)) return false;
-        return Voices.Enroll(name, vec) != null;
+        var stable = Meeting?.SessionId == sessionId
+            ? Meeting.StableVoiceCentroids() : VoiceCentering.StableFrom(Store.Snapshot(sessionId));
+        return Voices.Enroll(name, vec, VoiceCentering.Center(stable).GetValueOrDefault(voice.ToString())) != null;
+    }
+
+    public bool ConfirmVoiceGuess(string sessionId, int voice, string name)
+    {
+        var s = Store.Snapshot(sessionId);
+        var key = voice.ToString();
+        if (s == null || s.VoiceNames?.ContainsKey(key) == true || s.VoiceGuesses?.GetValueOrDefault(key)?.Name != name)
+            return false;
+        if (!EnrollVoice(sessionId, voice, name)) return false;
+        RenameVoice(sessionId, voice, name);
+        return true;
     }
 
     private float[]? VoiceVectorOf(string sessionId, int voice)
@@ -679,6 +892,27 @@ public sealed partial class AppModel
             }
             NotesChanged?.Invoke();
         });
+    }
+
+    public bool MergeVoice(string sessionId, int from, int into)
+    {
+        if (Meeting is { } live && live.SessionId == sessionId)
+        {
+            if (from == into || Store.Snapshot(sessionId) is not { } session ||
+                !session.Lines.Any(l => l.Speaker == "them" && l.Voice == from) ||
+                !session.Lines.Any(l => l.Speaker == "them" && l.Voice == into)) return false;
+            live.MergeVoices(sessionId, from, into);
+        }
+        else if (!Store.MergeArchivedVoices(sessionId, from, into)) return false;
+        NotesChanged?.Invoke();
+        return true;
+    }
+
+    public bool UndoVoiceMerge(string sessionId)
+    {
+        if (!Store.UndoVoiceMerge(sessionId)) return false;
+        NotesChanged?.Invoke();
+        return true;
     }
 
     /// Reassigns a single transcript line to another speaker ("me", an existing voice, or a new named speaker).
@@ -718,8 +952,6 @@ public sealed partial class AppModel
     }
 
     internal bool TranslationSourceWasRemoved { get; set; }
-    private readonly AiClient translationAi;
-    private string? translationAiProviderId;
 
     public void SaveSettings(string? editedProviderId = null)
     {
@@ -738,42 +970,47 @@ public sealed partial class AppModel
         StateChanged?.Invoke();
     }
 
-    /// Reading text size for the records window (independent of the live panel); saved at once.
+    public void SetInterfaceScale(double value)
+    {
+        ReadingScale.Interface.Factor = AppSettings.ClampUiScale(value);
+        Settings.UiScale = ReadingScale.Interface.Factor;
+        Settings.Save();
+    }
+
     public void SetReadingScale(double value)
     {
-        Settings.ReadingScale = AppSettings.ClampReadingScale(value);
-        ReadingScale.Instance.RecordsFactor = Settings.ReadingScale;
-        SaveSettings();
+        Settings.LivePanelReadingScale ??= ReadingScale.Instance.Factor;
+        ReadingScale.Records.Factor = value;
+        Settings.ReadingScale = ReadingScale.Records.Factor;
+        Settings.Save();
     }
 
-    /// Independent reading text size for the floating live panel; saved at once.
-    public void SetLivePanelReadingScale(double value)
-    {
-        var clamped = AppSettings.ClampReadingScale(value);
-        Settings.LivePanelReadingScale = clamped;
-        ReadingScale.Instance.LivePanelFactor = clamped;
-        SaveSettings();
-    }
-
-    /// Overall desktop UI scale (80%–200%, 5% steps) for Records, Settings, and secondary windows.
-    public void SetUiScale(double value)
-    {
-        var clamped = AppSettings.ClampUiScale(value);
-        Settings.UiScale = clamped;
-        ReadingScale.Instance.UiFactor = clamped;
-        SaveSettings();
-        if (System.Windows.Application.Current is { } app)
-            foreach (System.Windows.Window w in app.Windows)
-                if (w is MainWindow or SettingsWindow or GlossaryWindow or TemplateWindow or TodoCenterWindow)
-                    Theme.ClampWindowToWorkArea(w);
-    }
-
-    /// Applies and persists the selected Light / Dark / Follow-System theme immediately.
     public void SetTheme(AppTheme mode)
     {
         Settings.Theme = mode;
-        Theme.Apply(mode);
-        SaveSettings();
+        App.RefreshDesktopTheme();
+        Settings.Save();
+    }
+
+    internal double SubtitleSize => ClampSubtitleSize(Settings.SubtitleFontSize);
+    internal event Action? SubtitleSizeChanged;
+
+    internal void SetSubtitleSize(double value)
+    {
+        value = ClampSubtitleSize(value);
+        if (Settings.SubtitleFontSize == value) return;
+        Settings.SubtitleFontSize = value;
+        Settings.Save();
+        SubtitleSizeChanged?.Invoke();
+    }
+
+    private static double ClampSubtitleSize(double value) => Math.Clamp(double.IsFinite(value) ? value : 26, 16, 72);
+
+    public void SetLivePanelReadingScale(double value)
+    {
+        ReadingScale.Instance.Factor = value;
+        Settings.LivePanelReadingScale = ReadingScale.Instance.Factor;
+        Settings.Save();
     }
 
     private (bool On, bool Route)? routedFor;
@@ -819,9 +1056,17 @@ public sealed partial class AppModel
 
     private async Task PressSpeak()
     {
-        if (!await EnsureEngines()) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
-        if (!speakKeyDown) return;
-        Speak?.Press();
+        if (!(IsListening ? await EnsureEngines() : await EnsureRealtimeEngines())) { Toast?.Invoke(L.T("请先完成识别模型下载")); return; }
+        lock (transcribeGate)
+        {
+            if (separateTranscriber || applyingWindowsAsr || loading != null || !IsListening && loadedRealtimeChoice != RealtimeChoice)
+            {
+                Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
+                return;
+            }
+            if (!speakKeyDown || IsPaused) return;
+            Speak?.Press();
+        }
     }
 
     /// One-click VB-CABLE (settings and setup share it). Returns what to tell the user, null when it just worked.
@@ -841,11 +1086,34 @@ public sealed partial class AppModel
 
     public void Shutdown()
     {
+        lock (transcribeGate)
+        {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            cancelMeetingStart?.Cancel();
+        }
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }
         catch (Exception e) { Log.Debug($"routing: restore failed {e.Message}"); }
-        if (IsListening) Meeting!.Stop();
+        Speak?.CancelRecording();
+        archiveEchoShutdown.Cancel();
+        // Stop serializes with automatic stop. The store tracks audio saves even after engine reload.
+        Meeting?.Stop();
+        using (var saveDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+        {
+            try { Store.WaitRecordingSavesAsync(saveDeadline.Token).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (saveDeadline.IsCancellationRequested)
+            {
+                Log.Debug("app: stopped waiting for recording saves after 15 s");
+            }
+        }
+        Store.DiscardRedoTracks();
+        lock (transcribeGate)
+        {
+            // Busy workers still own these engines; process exit or the idle timer will release them.
+            if (!AsrBusy) UnloadEngines();
+        }
         Store.Flush();
     }
 }

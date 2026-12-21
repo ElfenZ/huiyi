@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HuiYi.Localization;
 
 namespace HuiYi;
 
@@ -72,6 +73,12 @@ public sealed class Session
     public MeetingNotes? Notes { get; set; }
     /// 整理稿 (not in Cicada's format; absent until written).
     public CleanTranscript? Cleaned { get; set; }
+    /// Windows Todo Center participation; missing on older or imported meetings means off.
+    public bool? IncludeInTodoCenter { get; set; }
+    public long? TodoInclusionUtcTicks { get; set; }
+    public Dictionary<string, TodoCompletionEdit>? TodoCompletionEdits { get; set; }
+    public long? TitleEditUtcTicks { get; set; }
+    internal Session ShallowCopy() => (Session)MemberwiseClone();
     public bool? Renamed { get; set; }
     /// UTC timestamp of the last explicit title rename, enabling field-level LWW merge during sync (omitted when null).
     public DateTime? TitleUpdatedAt { get; set; }
@@ -91,23 +98,31 @@ public sealed class Session
     public Dictionary<string, float[]>? VoiceVectors { get; set; }
     /// Screen captures / PPT slides attached during or after the meeting (omitted when null).
     public List<MeetingSnapshot>? Snapshots { get; set; }
+    [JsonIgnore] internal SessionStore.TranscriptState? LocalTranscript { get; set; }
+    [JsonIgnore] internal SessionStore.GroupDestination? GroupExportDestination { get; set; }
+    [JsonIgnore] internal SessionStore.RecordingTitleMove? PendingRecordingTitle { get; set; }
+    [JsonIgnore] internal bool UsesNotesTitle => !(Renamed ?? IsUserTitle(Title));
+
+    private static bool IsUserTitle(string title) => !string.IsNullOrWhiteSpace(title) && !LegacyDefaultTitle.IsMatch(title);
+    private static readonly System.Text.RegularExpressions.Regex LegacyDefaultTitle = new(
+        @"\A会议 (?:\d{4}年)?\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}\z");
 
     /// Times are stored in UTC: a live meeting is measured against UtcNow (against local Now it ran 8 h long in China).
     [JsonIgnore] public TimeSpan Duration => (EndedAt ?? DateTime.UtcNow).ToUniversalTime() - StartedAt.ToUniversalTime();
 
-    /// The user's own title, else the date and the name the notes gave the meeting, else "会议 11月1日 14:30".
+    /// The user's title, generated notes title, or the localized placeholder. Time is shown separately.
     [JsonIgnore]
-    public string DisplayTitle
+    public string DisplayTitle => DisplayTitleFor(L.Language);
+
+    public string DisplayTitleFor(string language)
     {
-        get
-        {
-            if (Renamed ?? !Title.StartsWith("会议 ")) return Title;
-            var name = Notes?.Title;
-            if (string.IsNullOrEmpty(name)) return Title;
-            var local = StartedAt.ToLocalTime();
-            return (local.Year == DateTime.Now.Year ? local.ToString("M月d日") : local.ToString("yyyy年M月d日")) + " " + name;
-        }
+        if (!UsesNotesTitle && !string.IsNullOrWhiteSpace(Title)) return Title;
+        if (!string.IsNullOrWhiteSpace(Notes?.Title)) return Notes.Title;
+        // An imported media filename is useful until notes provide a title.
+        return IsUserTitle(Title) ? Title : L.For(language, "未命名会议");
     }
+
+    public string SuggestedFileName(string extension) => MeetingFileName.Create(StartedAt, DisplayTitle, extension);
 
     public static string DefaultTitle(DateTime date) => "会议 " + date.ToLocalTime().ToString("M月d日 HH:mm", CultureInfo.InvariantCulture);
 }
@@ -153,6 +168,9 @@ public sealed partial class SessionStore
         Directory.CreateDirectory(root);
         Load();
         LoadOrganization();
+        var retired = Path.Combine(root, ".retired-sessions");
+        if (Directory.Exists(retired))
+            foreach (var folder in Directory.EnumerateDirectories(retired)) CleanRetiredFolder(folder);
     }
 
     public string Folder(string id) => Path.Combine(root, id);
@@ -188,8 +206,10 @@ public sealed partial class SessionStore
             {
                 var file = Path.Combine(dir, "session.json");
                 if (!File.Exists(file)) continue;
-                var s = JsonSerializer.Deserialize<Session>(File.ReadAllText(file), Json.Options);
+                var json = File.ReadAllText(file);
+                var s = JsonSerializer.Deserialize<Session>(json, Json.Options);
                 if (s == null) continue;
+                ReadTranscriptState(s, json);
                 s.EndedAt ??= s.Lines.Count > 0 ? s.StartedAt.AddSeconds(s.Lines[^1].T + 5) : s.StartedAt;
                 sessions.Add(s);
             }
@@ -201,9 +221,9 @@ public sealed partial class SessionStore
         sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
     }
 
-    public Session Begin() => Begin(null);
+    public Session Begin(string? groupId = null) => Begin(groupId, null);
 
-    public Session Begin(string? groupId)
+    internal Session Begin(string? groupId, bool? includeInTodoCenter, Action<Session>? onBound = null)
     {
         var now = DateTime.UtcNow;
         var s = new Session
@@ -212,6 +232,7 @@ public sealed partial class SessionStore
             Id = now.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..4],
             Title = Session.DefaultTitle(now),
             StartedAt = now,
+            IncludeInTodoCenter = includeInTodoCenter,
         };
         lock (gate)
         {
@@ -226,31 +247,43 @@ public sealed partial class SessionStore
             }
             sessions.Insert(0, s);
             LiveId = s.Id;
-            liveGlossaryProject = groupId;
         }
+        onBound?.Invoke(s);
         Changed?.Invoke();
         return s;
     }
 
     /// `at`: when the meeting really ended, for one that ended by itself after a hang-up or silence.
-    public void End(DateTime? at = null)
+    public void End(DateTime? at = null) => End(at, deferTranscript: false);
+
+    internal sealed record TranscriptEnding(Session Owner, DateTime EndedAt, GroupDestination? Destination);
+    private readonly Dictionary<string, TranscriptEnding> pendingTranscriptEndings = [];
+    private readonly Dictionary<string, TranscriptEnding> failedTranscriptSaves = [];
+
+    internal bool IsTranscriptEndingPending(string id)
     {
-        string? id;
+        lock (gate) return pendingTranscriptEndings.ContainsKey(id);
+    }
+
+    internal TranscriptEnding? End(DateTime? at, bool deferTranscript)
+    {
+        TranscriptEnding? ending = null;
+        var removedTodos = false;
         lock (gate)
         {
-            id = LiveId;
+            var id = LiveId;
             LiveId = null;
-            liveGlossaryProject = null;
             var s = id == null ? null : sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
+            if (s == null) return null;
             var now = DateTime.UtcNow;
             s.EndedAt = at is { } a ? new DateTime(Math.Min(now.Ticks, Math.Max(s.StartedAt.Ticks, a.ToUniversalTime().Ticks)), DateTimeKind.Utc) : now;
             if (s.Lines.Count == 0)
             {
                 // Nothing was said: don't keep an empty meeting around.
                 sessions.Remove(s);
+                meetingEdits.Remove(s.Id);
+                removedTodos = s.IncludeInTodoCenter == true && s.Notes != null;
                 try { Directory.Delete(Folder(s.Id), true); } catch { }
-                id = null;
                 try { RemoveOrganization(s.Id); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
@@ -258,28 +291,126 @@ public sealed partial class SessionStore
                     Log.Debug($"store: organization cleanup failed {error.GetType().Name}");
                 }
             }
+            else
+            {
+                ending = new(s, s.EndedAt.Value, ExportDestination(s.Id));
+                failedTranscriptSaves.Remove(s.Id);
+                if (deferTranscript) pendingTranscriptEndings[s.Id] = ending;
+                else pendingTranscriptEndings.Remove(s.Id);
+                SaveEndedTranscriptLocked(ending, export: !deferTranscript);
+            }
         }
-        if (id != null) SaveNow(id);
+        if (removedTodos) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
+        return ending;
     }
 
-    public void Mutate(string id, Action<Session> change)
+    internal bool FinishEndedTranscript(TranscriptEnding ending)
     {
         lock (gate)
         {
+            var id = ending.Owner.Id;
+            if (!ReferenceEquals(pendingTranscriptEndings.GetValueOrDefault(id), ending)) return false;
+            pendingTranscriptEndings.Remove(id);
+            if (!IsSameEnding(ending)) return false;
+            SaveEndedTranscriptLocked(ending, export: true);
+            return true;
+        }
+    }
+
+    private bool IsSameEnding(TranscriptEnding ending) => ReferenceEquals(Get(ending.Owner.Id), ending.Owner)
+        && ending.Owner.EndedAt == ending.EndedAt && LiveId != ending.Owner.Id;
+
+    private void SaveEndedTranscriptLocked(TranscriptEnding ending, bool export, bool retry = false)
+    {
+        var s = ending.Owner;
+        try
+        {
+            WriteSessionLocked(s.Id, s, durable: true);
+            if (export)
+            {
+                failedTranscriptSaves.Remove(s.Id);
+                QueueGroupExport(s, MeetingDraft.Transcript, ending.Destination, retry);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Debug($"store: save ended meeting failed {e.GetType().Name}");
+            if (export && ending.Destination is { } target && target.Binding.Includes(MeetingDraft.Transcript)
+                && SameDestination(s.Id, target))
+            {
+                failedTranscriptSaves[s.Id] = ending;
+                _ = Task.Run(() => GroupExportFailed?.Invoke(s.Id, MeetingDraft.Transcript, true));
+            }
+        }
+    }
+
+    public void Mutate(string id, Action<Session> change) => MutateIfChanged(id, s => { change(s); return true; });
+
+    internal void MutateIfChanged(string id, Func<Session, bool> change) => MutateCore(id, change)?.Invoke();
+
+    // The listener commits a line and its run metadata together, then lets subscribers run outside its lock.
+    internal Action? MutateDeferred(string id, Action<Session> change) => MutateCore(id, s => { change(s); return true; });
+
+    private Action? MutateCore(string id, Func<Session, bool> change)
+    {
+        bool todoChanged;
+        lock (gate)
+        {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            if (s == null) return;
-            change(s);
+            if (s == null) return null;
+            var priorNotes = s.Notes;
+            var priorTitle = s.Title;
+            var priorRenamed = s.Renamed;
+            var priorStart = s.StartedAt;
+            var priorIncluded = s.IncludeInTodoCenter;
+            if (!change(s)) return null;
+            todoChanged = (priorIncluded == true || s.IncludeInTodoCenter == true) &&
+                (priorIncluded != s.IncludeInTodoCenter || !ReferenceEquals(s.Notes, priorNotes)
+                 || s.Title != priorTitle || s.Renamed != priorRenamed || s.StartedAt != priorStart);
             dirty.Add(id);
         }
         ScheduleSave();
+        return () =>
+        {
+            if (todoChanged) TodoCenterChanged?.Invoke();
+            Changed?.Invoke();
+        };
+    }
+
+    internal void RollbackStart(string id, Session? before)
+    {
+        lock (gate)
+        {
+            if (LiveId != id) return;
+            LiveId = null;
+            var at = sessions.FindIndex(s => s.Id == id);
+            if (at < 0) return;
+            if (before != null)
+            {
+                sessions[at] = before;
+                dirty.Add(id);
+            }
+            else
+            {
+                sessions.RemoveAt(at);
+                meetingEdits.Remove(id);
+                dirty.Remove(id);
+                try { Directory.Delete(Folder(id), recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Debug($"store: failed start folder cleanup ({e.GetType().Name})"); }
+                try { RemoveOrganization(id); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+                { Log.Debug($"store: failed start organization cleanup ({e.GetType().Name})"); }
+            }
+        }
+        if (before != null) SaveNow(id);
         Changed?.Invoke();
     }
 
     public void SetNotes(string id, MeetingNotes notes)
     {
         EnsureTodoIds(notes);
-        Mutate(id, s => s.Notes = notes);
+        Mutate(id, s => s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits));
     }
 
     public void SetCleaned(string id, CleanTranscript? cleaned) => Mutate(id, s => s.Cleaned = cleaned);
@@ -305,107 +436,6 @@ public sealed partial class SessionStore
         });
         if (changed) SaveNow(id);
         return nowStarred;
-    }
-
-    /// Toggles completion state on a meeting's action item (syncing both Todos and todo-style Sections) and saves immediately.
-    /// The item becomes done unless some copy of it already is; returns whether it is done now (false when not found).
-    public bool ToggleTodoDone(string id, string text, string? owner, string? due)
-    {
-        var key = TodoCenter.ItemKey(text, owner, due);
-        var anyDone = Get(id)?.Notes is { } notes && TodoCopies(notes, key).Any(t => t.Done == true);
-        return SetTodoDone(id, text, owner, due, !anyDone) && !anyDone;
-    }
-
-    /// Marks every copy of a meeting's action item (in Todos and in todo-style Sections, matched by TodoCenter.ItemKey)
-    /// done or not done, and saves at once when something changed. False when the meeting has no such item. Setting
-    /// the state it already has changes nothing.
-    public bool SetTodoDone(string id, string text, string? owner, string? due, bool done)
-    {
-        var key = TodoCenter.ItemKey(text, owner, due);
-        var found = false;
-        var changed = false;
-        Mutate(id, s =>
-        {
-            if (s.Notes == null) return;
-            var copies = TodoCopies(s.Notes, key).ToList();
-            if (copies.Count == 0) return;
-            found = true;
-            var stableId = copies.Select(c => c.Id).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
-                ?? Guid.NewGuid().ToString("N")[..12];
-            var prevDoneAt = copies.Where(c => c.DoneAt.HasValue).Select(c => c.DoneAt!.Value).DefaultIfEmpty().Max();
-            var stamp = MonotonicUtcSecond(prevDoneAt == default ? null : prevDoneAt);
-            foreach (var t in copies)
-            {
-                if (string.IsNullOrWhiteSpace(t.Id)) t.Id = stableId;
-                if ((t.Done == true) == done) continue;
-                t.Done = done ? true : null;
-                t.DoneAt = stamp;
-                changed = true;
-            }
-            if (changed)
-            {
-                // Keep all duplicate copies (Todos + todo-style Sections) aligned on both Done and DoneAt.
-                foreach (var t in copies)
-                {
-                    t.Done = done ? true : null;
-                    t.DoneAt = stamp;
-                }
-            }
-        });
-        if (changed) SaveNow(id);
-        return found;
-    }
-
-    /// Assigns a stable ID to every todo item lacking one, keeping matching copies across Todos and todo-style Sections aligned.
-    internal static void EnsureTodoIds(MeetingNotes? notes)
-    {
-        if (notes == null) return;
-        var all = new List<NoteItem>();
-        all.AddRange(notes.Todos);
-        if (notes.Sections != null)
-            foreach (var sec in notes.Sections.Where(TodoCenter.IsTodoSection))
-                all.AddRange(sec.Items);
-        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in all)
-        {
-            var key = TodoCenter.ItemKey(item.Text, item.Owner, item.Due);
-            if (!string.IsNullOrWhiteSpace(item.Id)) byKey.TryAdd(key, item.Id);
-        }
-        foreach (var item in all)
-        {
-            if (!string.IsNullOrWhiteSpace(item.Id)) continue;
-            var key = TodoCenter.ItemKey(item.Text, item.Owner, item.Due);
-            if (!byKey.TryGetValue(key, out var assigned))
-            {
-                assigned = Guid.NewGuid().ToString("N")[..12];
-                byKey[key] = assigned;
-            }
-            item.Id = assigned;
-        }
-    }
-
-    /// Whole-second UTC timestamp strictly advancing past `previous` so rapid toggles stay ordered after ISO-8601 serialization.
-    internal static DateTime MonotonicUtcSecond(DateTime? previous)
-    {
-        var raw = DateTime.UtcNow;
-        var now = new DateTime(raw.Year, raw.Month, raw.Day, raw.Hour, raw.Minute, raw.Second, DateTimeKind.Utc);
-        if (previous is { } prev)
-        {
-            var p = prev.ToUniversalTime();
-            var prevSec = new DateTime(p.Year, p.Month, p.Day, p.Hour, p.Minute, p.Second, DateTimeKind.Utc);
-            if (now <= prevSec) return prevSec.AddSeconds(1);
-        }
-        return now;
-    }
-
-    /// Every object in the notes that is a copy of the action item with `key`; one object may be listed twice when
-    /// Todos and the todos section are the same list.
-    private static IEnumerable<NoteItem> TodoCopies(MeetingNotes notes, string key)
-    {
-        var all = notes.Todos.AsEnumerable();
-        if (notes.Sections != null)
-            all = all.Concat(notes.Sections.Where(TodoCenter.IsTodoSection).SelectMany(sec => sec.Items));
-        return all.Where(t => TodoCenter.ItemKey(t.Text, t.Owner, t.Due) == key).ToList();
     }
 
     /// Returns the local directory path for meeting `id` (for resolving attached snapshots or local recordings).
@@ -479,6 +509,7 @@ public sealed partial class SessionStore
     {
         Mutate(id, s => s.HasAudio = hasAudio);
         SaveNow(id);
+        if (hasAudio) QueueRecordingTitleMove(id, RecordingTitleStage.WaitingForArchive);
     }
 
     /// Saves personal scratchpad notes for a meeting (blank clears the field).
@@ -492,19 +523,33 @@ public sealed partial class SessionStore
         SaveNow(id);
     }
 
-    public void Rename(string id, string title) => Mutate(id, s =>
+    public void Rename(string id, string title) => MutateIfChanged(id, s =>
     {
-        s.Title = title.Trim();
+        s.PendingRecordingTitle = null;
+        var next = title.Trim();
+        if (s.Title == next && s.Renamed == true) return false;
+        s.Title = next;
         s.Renamed = true;
         s.TitleUpdatedAt = MonotonicUtcSecond(s.TitleUpdatedAt);
+        s.TitleEditUtcTicks = Math.Max(NextEditTime(s.TitleEditUtcTicks), s.TitleUpdatedAt.Value.Ticks);
+        EditsFor(id).Title = Interlocked.Increment(ref meetingEditVersion);
+        return true;
     });
 
     /// The user named a voice ("" = plain 发言人 N, turning down the AI's guess).
-    public void SetVoiceName(string id, int voice, string name) => Mutate(id, s =>
+    public void SetVoiceName(string id, int voice, string name) => TrySetVoiceName(id, voice, name, _ => true);
+
+    internal bool TrySetVoiceName(string id, int voice, string name, Func<Session, bool> canApply)
     {
-        s.VoiceNames ??= new();
-        s.VoiceNames[voice.ToString()] = name.Trim();
-    });
+        var applied = false;
+        MutateIfChanged(id, s =>
+        {
+            if (!canApply(s)) return false;
+            (s.VoiceNames ??= new())[voice.ToString()] = name.Trim();
+            return applied = true;
+        });
+        return applied;
+    }
 
     /// Reassigns a single transcript line to another speaker ("me", an existing voice id, or a newly
     /// created named speaker when `voice` is null and `newSpeakerName` is provided). Returns true if changed.
@@ -636,8 +681,20 @@ public sealed partial class SessionStore
             var s = sessions.FirstOrDefault(x => x.Id == id);
             return s == null ? null : new Session
             {
-                Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt, Lines = s.Lines.ToList(),
-                HasAudio = s.HasAudio, Notes = s.Notes, Cleaned = s.Cleaned, Renamed = s.Renamed, TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
+                Id = s.Id, Title = s.Title, StartedAt = s.StartedAt, EndedAt = s.EndedAt,
+                Lines = s.Lines.Select(l => new TranscriptLine
+                {
+                    Id = l.Id, T = l.T, End = l.End, Speaker = l.Speaker, Src = l.Src, Dst = l.Dst,
+                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred,
+                    Fixes = l.Fixes?.Select(f => new LineFix { From = f.From, To = f.To }).ToList(),
+                }).ToList(),
+                LocalTranscript = s.LocalTranscript, GroupExportDestination = ExportDestination(id),
+                HasAudio = s.HasAudio, Notes = s.Notes, Cleaned = s.Cleaned, Renamed = s.Renamed,
+                TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
+                IncludeInTodoCenter = s.IncludeInTodoCenter,
+                TodoInclusionUtcTicks = s.TodoInclusionUtcTicks,
+                TodoCompletionEdits = s.TodoCompletionEdits == null ? null : new(s.TodoCompletionEdits, StringComparer.Ordinal),
+                TitleEditUtcTicks = s.TitleEditUtcTicks,
                 VoiceNames = s.VoiceNames == null ? null : new(s.VoiceNames),
                 VoiceGuesses = s.VoiceGuesses == null ? null : new(s.VoiceGuesses),
                 SpeakerDisplay = s.SpeakerDisplay,
@@ -661,24 +718,33 @@ public sealed partial class SessionStore
                 RequireSession(id);
                 if (LiveId == id) throw new InvalidOperationException("The live meeting cannot be deleted.");
                 // Resolve the known meeting before touching any path or sidecar entry.
-                var folder = Folder(id);
-                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                var retired = RetireSessionFolder(id);
                 sessions.RemoveAll(s => s.Id == id);
+                CleanRetiredFolder(retired);
                 dirty.Remove(id);
+                meetingEdits.Remove(id);
                 removed = true;
                 RemoveOrganization(id);
             }
         }
         finally
         {
-            if (removed) Changed?.Invoke();
+            if (removed)
+            {
+                TodoCenterChanged?.Invoke();
+                Changed?.Invoke();
+            }
         }
     }
 
     /// Inserts or replaces a completed meeting from cloud sync while preserving its exact ID.
     /// Never overwrites an active live meeting.
-    public bool UpsertSynced(Session session)
+    /// Persists a synced meeting while keeping its eligible local transcript backup.
+    public bool UpsertSynced(Session session) => UpsertSynced(session, long.MaxValue, out _);
+
+    internal bool UpsertSynced(Session session, long editsSince, out Session? saved)
     {
+        saved = null;
         ArgumentNullException.ThrowIfNull(session);
         if (string.IsNullOrWhiteSpace(session.Id) || session.EndedAt == null || session.Lines.Count == 0)
             return false;
@@ -686,19 +752,21 @@ public sealed partial class SessionStore
             return false;
 
         var copy = JsonSerializer.Deserialize<Session>(JsonSerializer.Serialize(session, Json.Options), Json.Options)!;
-        var json = JsonSerializer.Serialize(copy, Json.Options);
         lock (gate)
         {
             if (LiveId == copy.Id) return false;
-            Directory.CreateDirectory(Folder(copy.Id));
-            var file = Path.Combine(Folder(copy.Id), "session.json");
-            File.WriteAllText(file + ".tmp", json);
-            File.Move(file + ".tmp", file, true);
+            var current = sessions.FirstOrDefault(s => s.Id == copy.Id);
+            // MergeSessions already resolved provenance against the raw remote draft. A direct pull resolves it here.
+            if (session.LocalTranscript != null) copy.LocalTranscript = session.LocalTranscript;
+            else if (current is { LocalTranscript: not null }) PreserveLocalTranscript(copy, current, copy);
+            if (current != null) KeepMeetingEdits(copy, current, editsSince);
+            WriteSessionLocked(copy.Id, copy);
             sessions.RemoveAll(s => s.Id == copy.Id);
             sessions.Add(copy);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
-            dirty.Remove(copy.Id);
+            saved = Snapshot(copy.Id);
         }
+        TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return true;
     }
@@ -711,15 +779,43 @@ public sealed partial class SessionStore
         {
             if (LiveId == id) return false;
             if (!sessions.Any(s => s.Id == id)) return false;
-            var folder = Folder(id);
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            string? retired;
+            try { retired = RetireSessionFolder(id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
             sessions.RemoveAll(s => s.Id == id);
+            CleanRetiredFolder(retired);
             dirty.Remove(id);
+            meetingEdits.Remove(id);
             RemoveOrganization(id);
             removed = true;
         }
-        if (removed) Changed?.Invoke();
+        if (removed)
+        {
+            TodoCenterChanged?.Invoke();
+            Changed?.Invoke();
+        }
         return removed;
+    }
+
+    private string? RetireSessionFolder(string id)
+    {
+        var source = Folder(id);
+        if (!Directory.Exists(source)) return null;
+        // First move the whole meeting out of the loader's immediate children. Recursive deletion
+        // must not start while any of this meeting's files may still be used by the app.
+        var trash = Path.Combine(root, ".retired-sessions");
+        Directory.CreateDirectory(trash);
+        var target = Path.Combine(trash, Guid.NewGuid().ToString("N"));
+        Directory.Move(source, target);
+        return target;
+    }
+
+    private static void CleanRetiredFolder(string? folder)
+    {
+        if (folder == null) return;
+        try { Directory.Delete(folder, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { Log.Debug($"store: retired folder cleanup deferred ({e.GetType().Name})"); }
     }
 
     private void ScheduleSave()
@@ -742,28 +838,66 @@ public sealed partial class SessionStore
         foreach (var id in ids) SaveNow(id);
     }
 
+    internal Session? SaveExtractedVoiceVectors(string id, IReadOnlyDictionary<string, (string Name, float[] Vector)> extracted)
+    {
+        var changed = false;
+        Session? snapshot;
+        lock (gate)
+        {
+            var s = sessions.FirstOrDefault(value => value.Id == id);
+            if (s == null || LiveId == id) return null;
+            var previous = s.VoiceVectors;
+            var next = previous == null ? new Dictionary<string, float[]>() : new(previous);
+            foreach (var (key, sample) in extracted)
+            {
+                if (VoiceHistoryLearning.StoredLabel(s, key) != sample.Name
+                    || next.GetValueOrDefault(key) is { } existing && VoiceLibrary.Normalize(existing) != null) continue;
+                next[key] = sample.Vector;
+                changed = true;
+            }
+            if (changed)
+            {
+                s.VoiceVectors = next;
+                try { WriteSessionLocked(id, s); }
+                catch
+                {
+                    s.VoiceVectors = previous;
+                    throw;
+                }
+            }
+            snapshot = Snapshot(id);
+        }
+        if (changed) Changed?.Invoke();
+        return snapshot;
+    }
+
     public void SaveNow(string id)
     {
-        string json;
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
             if (s == null) return;
-            json = JsonSerializer.Serialize(s, Json.Options);
-            dirty.Remove(id);
+            try
+            {
+                WriteSessionLocked(id, s);
+            }
+            catch (Exception e)
+            {
+                Log.Debug($"store: save failed {e.GetType().Name}");
+            }
         }
-        try
+    }
+    private void WriteSessionLocked(string id, Session s, bool durable = false)
+    {
+        Directory.CreateDirectory(Folder(id));
+        var file = Path.Combine(Folder(id), "session.json");
+        if (durable) WriteDurable(file, LocalSessionJson(s));
+        else
         {
-            Directory.CreateDirectory(Folder(id));
-            var file = Path.Combine(Folder(id), "session.json");
-            // Write then swap, so a crash mid-save never leaves half a file.
-            File.WriteAllText(file + ".tmp", json);
+            File.WriteAllText(file + ".tmp", LocalSessionJson(s));
             File.Move(file + ".tmp", file, true);
         }
-        catch (Exception e)
-        {
-            Log.Debug($"store: save failed {e.GetType().Name}");
-        }
+        dirty.Remove(id);
     }
 }
 
@@ -776,84 +910,144 @@ public static class TranscriptExport
         return s >= 3600 ? $"{s / 3600}:{s % 3600 / 60:00}:{s % 60:00}" : $"{s / 60:00}:{s % 60:00}";
     }
 
-    public static string Markdown(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
+    /// Legacy combined export used by the existing text/CLI and non-Windows manual exporters.
+    public static string Markdown(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name) =>
+        BuildDocument(s, defaultDisplay, null, markdown: true);
+
+    public static string? Markdown(Session s, MeetingDraft draft, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name) =>
+        IsAvailable(s, draft) ? BuildDocument(s, defaultDisplay, draft, markdown: true) : null;
+
+    /// A manual export renders only its validated selection, with one shared title and meeting header.
+    internal static string DraftDocument(Session s, MeetingDraft drafts, SpeakerDisplayMode defaultDisplay, bool markdown) =>
+        BuildDocument(s, defaultDisplay, drafts, markdown, manual: true);
+
+    /// Proofreading terms alone are useful in the app but are not a formal notes draft.
+    public static bool HasNotesBody(MeetingNotes? notes) => notes != null &&
+        (!string.IsNullOrWhiteSpace(notes.Summary) || notes.Topics.Count > 0 || notes.Parts().Any(part => part.Items.Count > 0));
+
+    public static bool IsAvailable(Session s, MeetingDraft draft) => draft switch
+    {
+        MeetingDraft.Notes => s.Notes is { } notes && HasNotesBody(notes) && (notes.Covered == 0 || notes.Covered == s.Lines.Count)
+            && s.LocalTranscript?.NotesStale != true,
+        MeetingDraft.Cleaned => s.Cleaned is { Paragraphs.Count: > 0 } clean && clean.Covered == s.Lines.Count
+            && s.LocalTranscript?.CleanedStale != true && HasCleanedSourceLines(s, clean),
+        MeetingDraft.Transcript => s.Lines.Any(l => !string.IsNullOrWhiteSpace(l.Src)),
+        _ => false,
+    };
+
+    private static bool HasCleanedSourceLines(Session s, CleanTranscript clean)
+    {
+        var lineIds = s.Lines.Select(line => line.Id).ToHashSet(StringComparer.Ordinal);
+        return clean.Paragraphs.All(p => p.Lines.Count > 0 && p.Lines.All(lineIds.Contains));
+    }
+
+    private static string BuildDocument(Session s, SpeakerDisplayMode defaultDisplay, MeetingDraft? drafts, bool markdown, bool manual = false)
     {
         var sb = new System.Text.StringBuilder();
         var start = s.StartedAt.ToLocalTime();
         var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
         // Every time is a real clock time: the meeting's start plus the seconds in.
         string At(double seconds) => NotesPrompt.ClockAt(start, seconds);
-        sb.AppendLine($"# {s.DisplayTitle}");
+        bool Includes(MeetingDraft draft) => drafts == null || (drafts.Value & draft) != 0;
+        string Heading(string text, string level) => markdown ? $"{level} {text}" : text;
+        var bullet = markdown ? "- " : "• ";
+        void AppendQuote(string text, string plainPrefix = "")
+        {
+            if (manual && markdown) AppendMarkdownQuote(sb, text);
+            else sb.AppendLine((markdown ? "> " : plainPrefix) + text);
+        }
+        sb.AppendLine(Heading(s.DisplayTitle, "#"));
         sb.AppendLine();
         var end = s.EndedAt?.ToLocalTime();
         sb.AppendLine($"{NotesPrompt.When(start)}{(end != null ? $" – {end:HH:mm}" : "")} · 时长 {Clock(s.Duration.TotalSeconds)}");
         sb.AppendLine();
-        if (s.Notes is { IsEmpty: false } written)
+        if (Includes(MeetingDraft.Notes) && s.Notes is { } written && HasNotesBody(written))
         {
-            var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(s), mode);
-            sb.AppendLine("## 纪要");
+            var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.NamesForNotes(s), mode);
+            sb.AppendLine(Heading("纪要", "##"));
             sb.AppendLine();
+            if (s.LocalTranscript?.NotesStale == true)
+            {
+                AppendQuote(L.T("这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。"));
+                sb.AppendLine();
+            }
             if (n.Summary.Length > 0)
             {
-                sb.AppendLine($"> {n.Summary}");
+                AppendQuote(n.Summary);
                 sb.AppendLine();
             }
             if (n.Topics.Count > 0)
             {
-                sb.AppendLine("### 议题");
+                sb.AppendLine(Heading("议题", "###"));
                 sb.AppendLine();
                 foreach (var t in n.Topics)
                 {
-                    sb.AppendLine($"**{At(t.Start)} {t.Title}**");
-                    if (!string.IsNullOrEmpty(t.Summary)) sb.AppendLine($"{t.Summary}");
+                    var topic = $"{At(t.Start)} {t.Title}";
+                    sb.AppendLine(markdown && t.Sections == null ? $"**{topic}**" : Heading(topic, "####"));
+                    if (!string.IsNullOrEmpty(t.Summary)) sb.AppendLine(t.Summary);
                     for (var i = 0; i < t.Points.Count; i++)
-                        sb.AppendLine($"- {t.Points[i]}{(t.PointTime(i) is { } pt ? $"（{At(pt)}）" : "")}");
+                        sb.AppendLine($"{bullet}{t.Points[i]}{(t.PointTime(i) is { } pt ? $"（{At(pt)}）" : "")}");
                     if (t.Fishbone is { } f)
                     {
-                        sb.AppendLine($"- 原因分析：{f.Question}");
-                        foreach (var b in f.Branches) sb.AppendLine($"  - {b.Label}：{b.Detail}");
+                        sb.AppendLine($"{bullet}原因分析：{f.Question}");
+                        foreach (var b in f.Branches) sb.AppendLine($"  {bullet}{b.Label}：{b.Detail}");
+                    }
+                    sb.AppendLine();
+                    WriteParts(t.Sections ?? [], "#####");
+                }
+            }
+            void WriteParts(IEnumerable<NoteSection> parts, string level)
+            {
+                foreach (var part in parts.Where(p => p.Items.Count > 0))
+                {
+                    sb.AppendLine(Heading(part.Title, level));
+                    sb.AppendLine();
+                    var configurable = part.Owner != null;
+                    string Evidence(NoteItem i) => configurable && i.T is { } t ? $"（{At(t)}）" : "";
+                    if (TodoCenter.IsTodoSection(part))
+                    {
+                        var owner = part.Owner != false;
+                        var due = part.Due != false;
+                        if (markdown)
+                        {
+                            sb.AppendLine($"| 事项 |{(owner ? " 负责人 |" : "")}{(due ? " 截止时间 |" : "")}");
+                            sb.AppendLine($"|---|{(owner ? "---|" : "")}{(due ? "---|" : "")}");
+                        }
+                        static string Cell(string s) => s.Replace("|", "\\|").Replace("\r", "").Replace("\n", " ");
+                        foreach (var i in part.Items)
+                        {
+                            var done = configurable && i.Done == true ? "✓ " : "";
+                            if (markdown)
+                                sb.AppendLine($"| {done}{Cell(i.Text)}{Evidence(i)} |{(owner ? $" {Cell(i.Owner ?? "—")} |" : "")}{(due ? $" {Cell(i.Due ?? "—")} |" : "")}");
+                            else
+                            {
+                                sb.AppendLine($"{bullet}{done}{i.Text}{Evidence(i)}");
+                                if (owner) sb.AppendLine($"  负责人：{i.Owner ?? "—"}");
+                                if (due) sb.AppendLine($"  截止时间：{i.Due ?? "—"}");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        foreach (var i in part.Items)
+                        {
+                            var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+                            sb.AppendLine($"{bullet}{i.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}{Evidence(i)}");
+                        }
                     }
                     sb.AppendLine();
                 }
             }
-            foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
-            {
-                sb.AppendLine($"### {part.Title}");
-                sb.AppendLine();
-                if (part.Style == "todo")
-                {
-                    // To-dos read best as a table: what, who, by when.
-                    sb.AppendLine("| 事项 | 负责人 | 截止时间 |");
-                    sb.AppendLine("|---|---|---|");
-                    foreach (var i in part.Items) sb.AppendLine($"| {i.Text} | {i.Owner ?? "—"} | {i.Due ?? "—"} |");
-                }
-                else
-                {
-                    foreach (var i in part.Items)
-                    {
-                        var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
-                        sb.AppendLine($"- {i.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}");
-                    }
-                }
-                sb.AppendLine();
-            }
-            if (n.Terms.Count > 0)
-            {
-                sb.AppendLine("### 人名与术语");
-                sb.AppendLine();
-                foreach (var t in NoteTerm.Ordered(n.Terms))
-                    sb.AppendLine($"- **{t.Name}** {t.Note}{(t.Heard.Count > 0 ? $"（识别成 {string.Join("、", t.Heard)}）" : "")}");
-                sb.AppendLine();
-            }
+            WriteParts(n.Parts(), "###");
         }
-        if (!string.IsNullOrWhiteSpace(s.UserNotes))
+        if (drafts == null && !string.IsNullOrWhiteSpace(s.UserNotes))
         {
             sb.AppendLine("## 我的笔记");
             sb.AppendLine();
             sb.AppendLine(s.UserNotes.Trim());
             sb.AppendLine();
         }
-        if (s.Snapshots is { Count: > 0 })
+        if (drafts == null && s.Snapshots is { Count: > 0 })
         {
             sb.AppendLine("## 会议截图");
             sb.AppendLine();
@@ -866,13 +1060,15 @@ public static class TranscriptExport
             }
             sb.AppendLine();
         }
-        if (s.Cleaned is { Paragraphs.Count: > 0 })
+        if (Includes(MeetingDraft.Cleaned) && s.Cleaned is { Paragraphs.Count: > 0 })
         {
-            sb.AppendLine("## 整理稿");
+            sb.AppendLine(Heading("整理稿", "##"));
             sb.AppendLine();
-            AppendCleaned(sb, s, mode, markdown: true);
+            sb.AppendLine();
+            AppendCleaned(sb, s, mode, markdown, manual);
         }
-        sb.AppendLine("## 逐字稿");
+        if (!Includes(MeetingDraft.Transcript)) return sb.ToString();
+        sb.AppendLine(Heading("逐字稿", "##"));
         sb.AppendLine();
         var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
@@ -880,8 +1076,8 @@ public static class TranscriptExport
         {
             var who = SpeakerLabels.Who(l, numbers, names, mode);
             var star = l.Starred == true ? "★ " : "";
-            sb.AppendLine($"{star}**{At(l.T)} {who}** {l.Src}  ");
-            if (!string.IsNullOrEmpty(l.Dst)) sb.AppendLine($"> {l.Dst}");
+            sb.AppendLine(markdown ? $"{star}**{At(l.T)} {who}** {l.Src}  " : $"{star}[{At(l.T)}] {who}  {l.Src}");
+            if (!string.IsNullOrEmpty(l.Dst)) AppendQuote(l.Dst, plainPrefix: "  ");
             sb.AppendLine();
         }
         return sb.ToString();
@@ -910,7 +1106,14 @@ public static class TranscriptExport
         return first == null ? (fallbackLabel ?? "发言人") : SpeakerLabels.Who(first, numbers, names, mode, numbered, meLabel, fallbackLabel);
     }
 
-    private static void AppendCleaned(System.Text.StringBuilder sb, Session s, SpeakerDisplayMode mode, bool markdown)
+    private static void AppendMarkdownQuote(System.Text.StringBuilder sb, string text)
+    {
+        // Keep blank lines and both code fences in the same block quote, not in the next section.
+        using var lines = new System.IO.StringReader(text);
+        while (lines.ReadLine() is { } line) sb.Append("> ").AppendLine(line);
+    }
+
+    private static void AppendCleaned(System.Text.StringBuilder sb, Session s, SpeakerDisplayMode mode, bool markdown, bool manual = false)
     {
         var start = s.StartedAt.ToLocalTime();
         var numbers = SpeakerLabels.Numbers(s);
@@ -918,12 +1121,17 @@ public static class TranscriptExport
         foreach (var p in s.Cleaned!.Paragraphs)
         {
             var who = CleanedWho(s, p, numbers, names, mode);
+            if (manual && p.Kept == true) who += " · " + L.T("保留原话");
             var at = NotesPrompt.ClockAt(start, p.T);
             sb.AppendLine(markdown ? $"**{at} {who}**  " : $"[{at}] {who}");
             sb.AppendLine(p.Text);
             if (p.Flags is { Count: > 0 } flags)
                 foreach (var f in flags)
-                    sb.AppendLine(markdown ? $"> 待确认：{f.Text}{(f.Note.Length > 0 ? $" — {f.Note}" : "")}" : $"  待确认：{f.Text}{(f.Note.Length > 0 ? $" — {f.Note}" : "")}");
+                {
+                    var note = $"待确认：{f.Text}{(f.Note.Length > 0 ? $" — {f.Note}" : "")}";
+                    if (manual && markdown) AppendMarkdownQuote(sb, note);
+                    else sb.AppendLine((markdown ? "> " : "  ") + note);
+                }
             sb.AppendLine();
         }
     }

@@ -20,6 +20,8 @@ public partial class RecordsWindow : Window
     private readonly MacAppModel model;
     private readonly ObservableCollection<LineVM> lines = [];
     private string? selected;
+    private string? titleBoxSessionId;
+    private string renderedTitle = "";
     private bool refreshingList;
     private int searchRevision;
     /// A search hit: in the notes, one of their text blocks; in the transcript (whose lines are only
@@ -264,7 +266,7 @@ public partial class RecordsWindow : Window
         selected = id;
         Detail.IsVisible = true;
         EmptyText.IsVisible = false;
-        if (!TitleBox.IsFocused) TitleBox.Text = DisplayTitle(s);
+        if (!TitleBox.IsFocused) RenderTitle(s);
         if (!UserNotesBox.IsFocused) UserNotesBox.Text = s.UserNotes ?? "";
         var starred = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.IsVisible = starred > 0;
@@ -1191,15 +1193,15 @@ public partial class RecordsWindow : Window
     private async void AudioDelete_Click(object? sender, RoutedEventArgs e)
     {
         if (selected is not { } id) return;
+        var reviewed = model.Store.ReviewRecordingDeletion(id);
+        if (reviewed.Length == 0) return;
         if (!await Dialog.Confirm(this, L.T("删除本场本地录音？"), L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"), L.T("删除"), danger: true)) return;
         audioTimer.Stop();
         audioPlayer.Unload();
         currentAudioPath = null;
-        var folder = model.Store.SessionFolder(id);
-        AudioArchive.DeleteAudioFiles(folder);
-        var path = AudioArchive.FindAudioFile(folder);
-        model.Store.SetHasAudio(id, path != null);
-        ApplyAudioPath(path);
+        if (!model.Store.DeleteReviewedRecording(id, reviewed))
+            model.Say(L.T("录音已变化，请重新确认删除。"));
+        if (selected == id) ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
     }
 
     private void OpenRecording_Click(object? sender, RoutedEventArgs e) => LaunchRecording(reveal: false);
@@ -1231,20 +1233,20 @@ public partial class RecordsWindow : Window
         Focus();
     }
 
-    private void SaveTitle()
+    private void RenderTitle(Session session)
     {
-        if (selected == null || model.Store.Get(selected) is not { } s) return;
-        var t = (TitleBox.Text ?? "").Trim();
-        if (t.Length > 0 && t != DisplayTitle(s)) model.Store.Rename(selected, t);
+        titleBoxSessionId = session.Id;
+        TitleBox.Text = renderedTitle = DisplayTitle(session);
     }
 
-    private static string DisplayTitle(Session session)
+    private void SaveTitle()
     {
-        if ((session.Renamed ?? !session.Title.StartsWith("会议 ")) || L.Language == "zh-CN") return session.DisplayTitle;
-        var date = session.StartedAt.ToLocalTime();
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(L.Language);
-        return !string.IsNullOrEmpty(session.Notes?.Title)
-            ? date.ToString("m", culture) + " " + session.Notes.Title
-            : L.F("会议 {0}", date.ToString("g", culture));
+        var title = (TitleBox.Text ?? "").Trim();
+        if (titleBoxSessionId is { } id && model.Store.Get(id) is { } edited &&
+            title.Length > 0 && title != renderedTitle.Trim() && title != DisplayTitle(edited))
+            model.Store.Rename(id, title);
+        if (selected is { } currentId && model.Store.Get(currentId) is { } current) RenderTitle(current);
     }
+
+    private static string DisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 }

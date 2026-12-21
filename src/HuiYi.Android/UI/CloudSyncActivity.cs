@@ -1018,7 +1018,11 @@ public sealed class CloudSyncActivity : AppCompatActivity
         ShowFeedback(L.F("已导入：{0}，正在验证连接…", summary), ColorOnAir);
         Toast.MakeText(this, L.F("已成功导入：{0}", summary), ToastLength.Long)?.Show();
 
-        if (aiOk) _ = Model.Ai.Check();
+        if (aiOk)
+        {
+            Model.RefreshTranslationAi(Model.Settings.ActiveProvider()?.Id);
+            _ = Model.Ai.Check();
+        }
         if (syncOk) _ = RunSyncAsync();
     }
 

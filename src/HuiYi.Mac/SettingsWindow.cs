@@ -394,7 +394,7 @@ public sealed partial class SettingsWindow : Window
             Helper(L.T("开会时只能根据已经听到的声音判断，开头几分钟和抢话容易分错；会后会拿整场的声音重新核对一遍，并更新纪要。录音只临时存在本机，校对完立即删除。")),
             Row(L.T("发言人显示"), Combo(
                 [(nameof(SpeakerDisplayMode.Name), L.T("仅姓名")), (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")), (nameof(SpeakerDisplayMode.NumberOnly), L.T("仅编号（匿名）"))],
-                s.SpeakerDisplay.ToString(), tag => { if (Enum.TryParse<SpeakerDisplayMode>(tag, out var m)) { s.SpeakerDisplay = m; Save(); } }, 180), 10),
+                s.SpeakerDisplay.ToString(), tag => { if (Enum.TryParse<SpeakerDisplayMode>(tag, out var m)) { model.SetDefaultSpeakerDisplay(m); Save(); } }, 180), 10),
             Helper(L.T("选择逐字稿、纪要和导出文件中发言人的显示方式；单场会议也可在详情页单独切换。")),
             Row(L.T("姓名识别触发词"), keywords, 10),
             Helper(L.T("对话中出现这些词时，会更快触发 AI 识别发言人姓名，并将其作为提取线索。")),

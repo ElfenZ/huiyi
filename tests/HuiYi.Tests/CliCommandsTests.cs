@@ -135,6 +135,17 @@ public sealed class CliCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task TodoReportsFailureWhenTheMeetingCannotBeSaved()
+    {
+        var blocked = Path.Combine(app.Store.Folder(C), "session.json.tmp");
+        Directory.CreateDirectory(blocked);
+        var message = await Last("todo", new { id = C, index = 1, done = true });
+        Assert.Equal("error", message.Kind);
+        Assert.Equal(CliExit.Failed, message.Code);
+        Assert.Null(app.Store.Get(C)!.Notes!.Todos[0].Done);
+    }
+
+    [Fact]
     public async Task TodoIndexOutOfRangeIsNotFound()
     {
         Assert.Equal(4, (await Last("todo", new { id = C, index = 3, done = true })).Code);

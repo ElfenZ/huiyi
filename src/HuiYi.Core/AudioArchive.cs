@@ -4,39 +4,174 @@ namespace HuiYi;
 /// and enforces automatic retention cleanup). Audio files are strictly local and never uploaded by cloud sync.
 public static class AudioArchive
 {
-    private static readonly string[] Candidates = ["audio.m4a", "audio.opus", "audio.wav"];
+    public const string DefaultM4aName = "audio.m4a";
+    private static readonly string[] Candidates = [DefaultM4aName, "audio.opus", "audio.wav"];
+    private static readonly string[] Extensions = [".m4a", ".opus", ".wav"];
+    private static readonly StringComparer FileNames = StringComparer.OrdinalIgnoreCase;
+
+    internal static bool IsFixedName(string name) => Candidates.Contains(name, FileNames);
+
+    internal static string ContinuationWavName(int number) => FormattableString.Invariant($"audio ({number}).wav");
+
+    private static int ContinuationWavNumber(string name) =>
+        name.StartsWith("audio (", StringComparison.OrdinalIgnoreCase) && name.EndsWith(").wav", StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(name.AsSpan(7, name.Length - 12), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number >= 2 ? number : 0;
+
+    internal static bool IsArchiveName(string name)
+    {
+        if (!Extensions.Contains(Path.GetExtension(name), FileNames)) return false;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        return !stem.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            && !stem.EndsWith("-tmp", StringComparison.OrdinalIgnoreCase)
+            && !stem.StartsWith("source-audio", StringComparison.OrdinalIgnoreCase)
+            && !stem.StartsWith("transcript-backup", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string AvailableTitledFile(string folder, DateTime startedAt, string? title, string extension)
+    {
+        if (!Extensions.Contains(extension, FileNames)) throw new ArgumentException("Unsupported archive extension.", nameof(extension));
+        var suggested = MeetingFileName.Create(startedAt, title, extension.ToLowerInvariant());
+        if (!IsArchiveName(suggested)) suggested = "_" + suggested;
+        var occupied = Directory.Exists(folder)
+            ? Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).ToHashSet(FileNames) : [];
+        var file = suggested;
+        for (var n = 2; occupied.Contains(file); n++) file = MeetingFileName.Numbered(suggested, n);
+        return Path.Combine(folder, file);
+    }
 
     /// Returns the local archived audio file path inside `sessionFolder`, or null if none exists.
     public static string? FindAudioFile(string sessionFolder) => FindAudioFiles(sessionFolder).FirstOrDefault();
 
-    /// All recognized local recordings, in playback preference order.
-    public static IEnumerable<string> FindAudioFiles(string sessionFolder)
+    public sealed record Identity(string Path, long Length, DateTime Written, DateTime Created);
+
+    /// Allows a title rename for a preview without weakening exact identity checks elsewhere.
+    public static bool Matches(Identity expected, Identity? actual) => expected == actual
+        || (actual != null && expected.Length == actual.Length && expected.Written == actual.Written
+            && expected.Created == actual.Created
+            && IsFixedName(Path.GetFileName(expected.Path)) && !IsFixedName(Path.GetFileName(actual.Path))
+            && Path.GetDirectoryName(expected.Path) == Path.GetDirectoryName(actual.Path)
+            && FileNames.Equals(Path.GetExtension(expected.Path), Path.GetExtension(actual.Path)));
+
+    public static Identity? Identify(string sessionFolder)
+    {
+        var path = FindReadableAudioFile(sessionFolder);
+        if (path == null) return null;
+        try
+        {
+            var file = new FileInfo(path);
+            return new(path, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// Keep the checked archive open for a decode or commit; Windows disallows writes and replacement while held.
+    /// Resolve the current path first: the archive may have acquired its title since the preview was opened.
+    public static FileStream? OpenMatching(string sessionFolder, Identity expected)
+    {
+        try
+        {
+            if (Identify(sessionFolder) is not { } current || !Matches(expected, current)) return null;
+            var lease = File.Open(current.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                if (Identify(sessionFolder) == current) return lease;
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
+            lease.Dispose();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    internal enum TitleMove { Finished, NoArchive, Busy }
+
+    internal static TitleMove TryApplyTitle(string folder, DateTime startedAt, string title)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return TitleMove.NoArchive;
+            var archives = new DirectoryInfo(folder).EnumerateFiles().Where(f => IsArchiveName(f.Name)).Take(2).ToArray();
+            if (archives.Length == 0) return TitleMove.NoArchive;
+            if (archives is [var source] && IsFixedName(source.Name) && source.Length > 44)
+                File.Move(source.FullName, AvailableTitledFile(folder, startedAt, title, source.Extension));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LogTitleMoveFailure(e);
+            if (OperatingSystem.IsWindows() && e is IOException && (e.HResult & 0xffff) is 32 or 33)
+                return TitleMove.Busy;
+        }
+        return TitleMove.Finished;
+    }
+
+    internal static void LogTitleMoveFailure(Exception e) =>
+        Log.Debug($"audio: automatic rename skipped ({e.GetType().Name})");
+
+    /// Check open access, not just metadata. The decoder still validates the audio format.
+    private static string? FindReadableAudioFile(string sessionFolder)
+    {
+        foreach (var path in FindAudioFiles(sessionFolder))
+        {
+            try
+            {
+                using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                if (stream.Length > 44 && stream.ReadByte() >= 0) return path;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
+    }
+
+    /// All existing archives, in playback preference order. Deleting a meeting removes every one.
+    public static IEnumerable<string> FindAudioFiles(string sessionFolder) => FindAudioFiles(sessionFolder, includeEmpty: false);
+
+    private static IEnumerable<string> FindAudioFiles(string sessionFolder, bool includeEmpty)
     {
         if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) yield break;
         foreach (var name in Candidates)
         {
-            string? found = null;
-            try
-            {
-                var file = new FileInfo(Path.Combine(sessionFolder, name));
-                if (file.Exists && file.Length > 44) found = file.FullName;
-            }
-            catch (IOException) { } // The recording may have been removed since the folder was opened.
-            catch (UnauthorizedAccessException) { }
-            if (found != null) yield return found;
+            var file = new FileInfo(Path.Combine(sessionFolder, name));
+            if (Available(file, includeEmpty)) yield return file.FullName;
         }
+        var named = ReadNamedArchives(sessionFolder);
+        var titled = named.Where(file => ContinuationWavNumber(file.Name) == 0).Take(2).ToArray();
+        if (titled is [var single] && Available(single, includeEmpty)) yield return single.FullName;
+        foreach (var clip in named.Where(file => ContinuationWavNumber(file.Name) != 0)
+            .OrderBy(file => ContinuationWavNumber(file.Name)))
+        {
+            if (Available(clip, includeEmpty)) yield return clip.FullName;
+        }
+    }
+
+    private static FileInfo[] ReadNamedArchives(string folder)
+    {
+        try { return new DirectoryInfo(folder).EnumerateFiles().Where(f => !IsFixedName(f.Name) && IsArchiveName(f.Name)).ToArray(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    internal static bool HasNamedArchive(string folder) => new DirectoryInfo(folder).EnumerateFiles()
+        .Any(f => !IsFixedName(f.Name) && IsArchiveName(f.Name));
+
+    internal static bool HasRecordingArchive(string folder) => FindAudioFiles(folder).Any() || ReadNamedArchives(folder).Length != 0;
+
+    private static bool Available(FileInfo file, bool includeEmpty)
+    {
+        try { return file.Exists && (includeEmpty || file.Length > 44); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// Removes any locally archived audio files from `sessionFolder`.
     public static bool DeleteAudioFiles(string sessionFolder)
     {
         var deleted = false;
-        if (string.IsNullOrWhiteSpace(sessionFolder) || !Directory.Exists(sessionFolder)) return false;
-        foreach (var name in Candidates)
+        foreach (var full in FindAudioFiles(sessionFolder, includeEmpty: true))
         {
-            var full = Path.Combine(sessionFolder, name);
-            if (!File.Exists(full)) continue;
-            try { File.Delete(full); deleted = true; } catch { }
+            try { File.Delete(full); deleted = true; } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return deleted;
     }

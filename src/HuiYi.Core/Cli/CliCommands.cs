@@ -463,7 +463,8 @@ public sealed class CliCommands(ICliApp app)
             var items = notes == null ? [] : TodoCenter.Items(notes);
             if (index < 1 || index > items.Count) return null;
             var item = items[index - 1];
-            app.Store.SetTodoDone(s.Id, item.Text, item.Owner, item.Due, done);
+            if (!app.Store.SetTodoDone(s.Id, item.Text, item.Owner, item.Due, done))
+                throw new CliFail(CliExit.Failed, $"could not save to-do {index} in meeting {s.Id}");
             return item.Text;
         });
         if (text == null) throw new CliFail(CliExit.NotFound, $"to-do {index} not found in meeting {s.Id}");

@@ -5,7 +5,8 @@
         Foreground="{DynamicResource Ink}" FontFamily="Microsoft YaHei UI, Segoe UI"
         Title="{local:Loc Key='词库'}" Width="960" Height="680" MinWidth="780" MinHeight="520"
         Background="{DynamicResource Ground}" WindowStartupLocation="CenterScreen">
-    <Grid LayoutTransform="{StaticResource UiScaleTransform}">
+    <Border x:Name="ZoomViewport">
+    <Grid x:Name="ZoomContent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="300"/>
             <ColumnDefinition Width="*"/>
@@ -15,7 +16,7 @@
         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
             <DockPanel Margin="16,18,8,14">
                 <StackPanel DockPanel.Dock="Top" Margin="2,0,8,10">
-                    <TextBlock Text="{local:Loc Key='词库'}" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:Loc Key='词库'}" FontSize="{DynamicResource DesktopType.Heading}" FontWeight="SemiBold"/>
                     <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
                                Text="{local:Loc Key='人名、产品名、行业术语：识别、翻译和纪要都按这里的写法来。'}"/>
                     <ComboBox x:Name="ScopeBox" Margin="0,10,0,0" MinHeight="32" SelectionChanged="Scope_Selected"
@@ -25,7 +26,7 @@
                     <TextBox x:Name="SearchBox" Tag="{local:Loc Key='搜索词条'}" Margin="0,10,0,0" TextChanged="Search_Changed"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="2,10,8,0">
-                    <Button Content="{local:Loc Key='＋ 添加词条'}" Style="{StaticResource PrimaryBtn}" Click="New_Click"/>
+                    <Button x:Name="NewBtn" Content="{local:Loc Key='＋ 添加词条'}" Style="{StaticResource PrimaryBtn}" Click="New_Click"/>
                     <Button x:Name="CandidatesBtn" Content="{local:Loc Key='从会议里找词'}" Style="{StaticResource Btn}" Margin="0,8,0,0" Click="Candidates_Click"/>
                     <Grid x:Name="ExchangeButtons" Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
@@ -38,7 +39,7 @@
                     </Grid>
                     <TextBlock x:Name="CountText" Style="{StaticResource Helper}" Margin="2,8,0,0"/>
                 </StackPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="ListHost"/>
                 </ScrollViewer>
             </DockPanel>
@@ -48,22 +49,24 @@
         <DockPanel Grid.Column="1" Margin="28,20,24,16">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0">
+                    <Button x:Name="CancelEditBtn" Content="{local:Loc Key='取消'}" Style="{StaticResource Btn}" Margin="0,0,8,0" Visibility="Collapsed" Click="CancelEdit_Click"/>
                     <Button x:Name="PromoteBtn" Content="{local:Loc Key='提升为全局…'}" Style="{StaticResource Btn}" Margin="0,0,8,0" Click="Promote_Click"/>
                     <Button x:Name="DeleteBtn" Content="{local:Loc Key='删除'}" Style="{StaticResource DeleteBtn}" Margin="0,0,8,0" Click="Delete_Click"/>
                     <Button x:Name="SaveBtn" Content="{local:Loc Key='保存'}" Style="{StaticResource PrimaryBtn}" MinWidth="72" Click="Save_Click"/>
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="SavedText" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="TitleText" FontSize="{DynamicResource DesktopType.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="SavedText" FontSize="{x:Static local:DesktopType.Label}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
             </DockPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,0">
-                    <Border Style="{StaticResource Panel}">
+                    <Border x:Name="EditorPanel" Style="{StaticResource Panel}">
                         <StackPanel>
                             <Label x:Name="TermScopeLabel" Content="{local:Loc Key='所属范围'}" Target="{Binding ElementName=TermScopeBox}"
-                                   Padding="0" FontWeight="SemiBold"/>
+                                   Padding="0" FontSize="{DynamicResource DesktopType.Label}" FontWeight="SemiBold"/>
                             <ComboBox x:Name="TermScopeBox" Margin="0,6,0,0" MinHeight="32" SelectionChanged="TermScope_Selected"
+                                      DropDownClosed="TermScope_Closed" PreviewKeyDown="TermScope_KeyDown"
                                       AutomationProperties.LabeledBy="{Binding ElementName=TermScopeLabel}"/>
                             <TextBlock Text="{local:Loc Key='正确写法'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="TextBox" Tag="{local:Loc Key='比如：伊丽静、Kubernetes、网关'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
@@ -81,14 +84,6 @@
                             <TextBlock Text="{local:Loc Key='说明'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="NoteBox" Tag="{local:Loc Key='比如：支付请求的入口服务（写纪要时 AI 会参考）'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
 
-                            <StackPanel x:Name="LegacyGroupPanel">
-                                <TextBlock Text="{local:Loc Key='分组'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
-                                <ComboBox x:Name="GroupBox" IsEditable="True" Margin="0,6,0,0" MinHeight="32"
-                                          TextBoxBase.TextChanged="Field_Changed" SelectionChanged="Group_Selected"/>
-                                <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
-                                           Text="{local:Loc Key='留空就是通用词条，所有会议都用。填一个分组名（如「支付项目」），可以在左侧分组标题上设置只在哪些模板的会议里用。'}"/>
-                            </StackPanel>
-
                             <CheckBox x:Name="EnabledBox" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='启用这个词条'}" Margin="0,18,0,0"
                                       Checked="Field_Changed" Unchecked="Field_Changed"/>
                             <CheckBox x:Name="ExactBox" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='只替换列出的写法，不按读音猜'}" Margin="0,10,0,0"
@@ -101,7 +96,7 @@
                         <StackPanel>
                             <TextBlock Text="{local:Loc Key='试一试'}" Style="{StaticResource Overline}"/>
                             <TextBox x:Name="TryBox" Tag="{local:Loc Key='输入一句识别出来的话，看看会被改成什么'}" TextChanged="Try_Changed"/>
-                            <TextBlock x:Name="TryResult" FontSize="14" TextWrapping="Wrap" Margin="2,10,0,0"/>
+                            <TextBlock x:Name="TryResult" FontSize="{DynamicResource DesktopType.Detail}" TextWrapping="Wrap" Margin="2,10,0,0"/>
                             <TextBlock x:Name="TryFixes" Style="{StaticResource Helper}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
@@ -109,4 +104,5 @@
             </ScrollViewer>
         </DockPanel>
     </Grid>
+    </Border>
 </Window>

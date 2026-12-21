@@ -29,6 +29,8 @@ public enum MediaFailure
     FfmpegExtraction,
     FfmpegExtractionTimeout,
     NativeDecodeInterrupted,
+    /// Qwen Aligner's configured service could not be reached; `Detail` is its address.
+    QwenAlignerUnreachable,
 }
 
 /// An import or transcription failure of a known kind. `Message` is fixed English, for the command-line tool (it never
@@ -39,7 +41,7 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
     /// Which failure this is.
     public MediaFailure Failure { get; } = failure;
 
-    /// The status code or file extension some failures mention.
+    /// The status code, file extension, or service address some failures mention.
     public string? Detail { get; } = detail;
 
     /// The message in the user's language, worked out each time it is read so a language switch shows.
@@ -59,8 +61,12 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
         MediaFailure.FfmpegExtraction => L.T("FFmpeg 无法提取音轨，请确认文件可播放并含有音轨。"),
         MediaFailure.FfmpegExtractionTimeout => L.T("提取音轨超时，请尝试较短的文件。"),
         MediaFailure.NativeDecodeInterrupted => L.T("读取音轨中途失败，已停止识别。请先转换文件格式，再重新导入。"),
+        MediaFailure.QwenAlignerUnreachable => QwenAlignerMessage(Detail ?? "") + " " + L.T("网络恢复后，请重新开始转录。"),
         _ => L.T("视频下载失败，请检查链接或网络"),
     };
+
+    public static string QwenAlignerMessage(string address) =>
+        L.F("无法连接 Qwen Aligner 服务（{0}）。请确认当前网络能访问该地址，或改用本机 Qwen3-ASR 0.6B / Soniox 整份识别。", address);
 
     private static string English(MediaFailure failure, string? detail) => failure switch
     {
@@ -78,6 +84,7 @@ public sealed class MediaImportException(MediaFailure failure, string? detail = 
         MediaFailure.FfmpegExtraction => "FFmpeg could not extract audio. Check that the file plays and contains an audio track.",
         MediaFailure.FfmpegExtractionTimeout => "Audio extraction timed out. Try a shorter file.",
         MediaFailure.NativeDecodeInterrupted => "Audio decoding failed partway through and transcription stopped. Convert the file to another format before importing it again.",
+        MediaFailure.QwenAlignerUnreachable => "Qwen Aligner service is unreachable",
         _ => "video download failed; check the link or network",
     };
 }

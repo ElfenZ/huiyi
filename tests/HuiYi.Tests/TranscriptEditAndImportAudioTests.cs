@@ -134,6 +134,60 @@ public sealed class TranscriptEditAndImportAudioTests
         }
     }
 
+    [Theory]
+    [InlineData("zh-CN")]
+    [InlineData("zh-TW")]
+    [InlineData("en")]
+    [InlineData("ja")]
+    [InlineData("ko")]
+    public void ImportedFilenameYieldsToNotesUntilRenamedByUser(string language)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"huiyi-import-title-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new SessionStore(dir);
+            const string filename = "会议 材料 001";
+            var imported = MediaImport.CreateSession(filename);
+            imported.EndedAt = imported.StartedAt.AddSeconds(12);
+            imported.Lines.Add(new() { Src = "已转录的会议内容" });
+            var id = store.Import(imported);
+
+            var saved = new SessionStore(dir).Get(id)!;
+            Assert.False(saved.Renamed);
+            Assert.Equal(filename, saved.DisplayTitle);
+            Assert.Equal(filename, saved.DisplayTitleFor(language));
+            store.SetNotes(id, new() { Title = "项目周会" });
+            store.Flush();
+            saved = new SessionStore(dir).Get(id)!;
+            Assert.Equal(filename, saved.Title);
+            Assert.Equal("项目周会", saved.DisplayTitle);
+            Assert.Equal("项目周会", saved.DisplayTitleFor(language));
+
+            store.Rename(id, "我的周会标题");
+            store.SetNotes(id, new() { Title = "重新生成的纪要标题" });
+            store.Flush();
+            saved = new SessionStore(dir).Get(id)!;
+            Assert.True(saved.Renamed);
+            Assert.Equal("重新生成的纪要标题", saved.Notes?.Title);
+            Assert.Equal("我的周会标题", saved.DisplayTitle);
+            Assert.Equal("我的周会标题", saved.DisplayTitleFor(language));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void LegacyDefaultMeetingTitleStillLocalizes()
+    {
+        var start = DateTime.UtcNow;
+        var session = new Session { StartedAt = start, Title = Session.DefaultTitle(start) };
+        Assert.Equal("Untitled meeting", session.DisplayTitleFor("en"));
+        session.Renamed = true;
+        Assert.Equal(session.Title, session.DisplayTitleFor("en"));
+    }
+
     [Fact]
     public async Task MediaImportAudioTapWritesValid16kMonoWavAndDeletesIncompleteFileOnFailure()
     {
@@ -230,6 +284,67 @@ public sealed class TranscriptEditAndImportAudioTests
         finally
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task ImportCopyOpenFailureDoesNotReplaceTheDecodeError()
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-import-copy-open-").FullName;
+        try
+        {
+            // The WAV cannot be created: its parent is an ordinary file.
+            var blocked = Path.Combine(root, "blocked");
+            File.WriteAllText(blocked, "fixture");
+            var path = Path.Combine(blocked, "audio.wav");
+            using (var tap = MediaImport.AudioTap.TryCreate(path)!)
+                Assert.True(tap.Failed);
+
+            var warned = false;
+            var recognizer = (Recognizer)RuntimeHelpers.GetUninitializedObject(typeof(Recognizer));
+            using var source = new StubFiniteAudioSource(failMessage: "decode error");
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MediaImport.Recognize("fixture", 5,
+                source, recognizer, new ModelStore(root), false, null, CancellationToken.None, path,
+                audioCopyFailed: () => warned = true));
+            Assert.Equal("decode error", error.Message);
+            Assert.False(warned);
+            Assert.Equal("fixture", File.ReadAllText(blocked));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ImportCopyWriteAndFinalizationFailuresDeleteThePartialWav(bool failOnWrite)
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-import-copy-write-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "audio.wav");
+            using var tap = MediaImport.AudioTap.ForTest(path, new FailingAudioCopy(path, failOnWrite));
+            tap.Write([0.3f]);
+            tap.Complete();
+            Assert.True(tap.Failed);
+            Assert.False(File.Exists(path));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class FailingAudioCopy(string path, bool failOnWrite) : MediaImport.IAudioCopyWriter
+    {
+        private readonly Pcm16WavWriter wav = new(path);
+
+        public void Write(ReadOnlySpan<float> samples)
+        {
+            wav.Write(samples);
+            if (failOnWrite) throw new IOException("write error");
+        }
+
+        public void Dispose()
+        {
+            wav.Dispose();
+            if (!failOnWrite) throw new IOException("finalization error");
         }
     }
 

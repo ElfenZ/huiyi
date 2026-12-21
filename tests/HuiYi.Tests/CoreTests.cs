@@ -60,9 +60,9 @@ public class NotesTests
         var n = NotesPrompt.Parse(raw, [0, 4.5], 0)!;
         Assert.Equal("发布计划", n.Title);
         Assert.Single(n.Topics);
-        Assert.Equal(["3月3日发布", "设计周五签字"], n.Topics[0].Points);
+        Assert.Equal("3月3日发布", Assert.Single(n.Topics[0].Points));
         Assert.Equal(4.5, n.Topics[0].PointTime(0));
-        Assert.Null(n.Topics[0].PointTime(1));
+        Assert.Equal([2], Assert.Single(n.Topics[0].PointEvidenceLines!));
         Assert.Equal(1, n.Conclusions[0].Support);
         Assert.Equal(["Atlus"], n.Terms[0].Heard);
     }

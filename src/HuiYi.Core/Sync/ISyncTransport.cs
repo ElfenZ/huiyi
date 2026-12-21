@@ -13,6 +13,8 @@ public enum SyncFailure
     PassphraseRequired,
     WrongPassphrase,
     CorruptData,
+    UnsafeManifest,
+    SessionDataMismatch,
 }
 
 public enum SyncBlobStatus
@@ -52,7 +54,7 @@ public interface ISyncTransport : IDisposable
 {
     Task<SyncTestResult> TestConnectionAsync(CancellationToken ct = default);
     Task<SyncBlobResult> GetAsync(string relativePath, string? ifNoneMatch = null, CancellationToken ct = default);
-    Task<SyncPutResult> PutAsync(string relativePath, byte[] data, string contentType = "application/octet-stream", string? ifMatch = null, CancellationToken ct = default);
+    Task<SyncPutResult> PutAsync(string relativePath, byte[] data, string contentType = "application/octet-stream", string? ifMatch = null, CancellationToken ct = default, string? ifNoneMatch = null);
     Task DeleteAsync(string relativePath, CancellationToken ct = default);
     Task EnsureDirectoryAsync(string relativeDir, CancellationToken ct = default);
 }
