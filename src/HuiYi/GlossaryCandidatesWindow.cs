@@ -346,6 +346,7 @@ public sealed class GlossaryCandidatesWindow : Window
             .Where(alias => !Glossary.SameText(alias, original.Text) && !original.Misheard.Contains(alias, StringComparer.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         ConfirmAppend(row, similar.Link, original, aliases);
+        UpdateButtons();
     }
 
     private ReviewSaveStatus ConfirmAppend(Row row, CandidateTermLink link, GlossaryTerm original, IReadOnlyList<string> aliases)
@@ -380,7 +381,7 @@ public sealed class GlossaryCandidatesWindow : Window
     private void AddPicked()
     {
         var picked = Picked();
-        var duplicate = picked.Where(r => r.SavedLink == null && r.Item.Status != TermReviewStatus.NewMisheard && r.Text.Text.Trim().Length > 0)
+        var duplicate = picked.Where(r => r.SavedLink == null && r.AllowedAsNew && r.Item.Status != TermReviewStatus.NewMisheard && r.Text.Text.Trim().Length > 0)
             .GroupBy(r => (GlossaryScopeUi.Project(r.Scope), r.Text.Text.Trim().ToUpperInvariant()))
             .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
         var refused = 0;

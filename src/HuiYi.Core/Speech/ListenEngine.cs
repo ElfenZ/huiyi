@@ -204,12 +204,15 @@ public sealed partial class ListenEngine : IDisposable
 
     public void Start(IAudioSource audio) => Start(audio, null, null, null, false, null);
 
+    internal void Start(IAudioSource audio, LiveRecordingQueue? recording, object? listeningRun = null) =>
+        Start(audio, recording, listeningRun, null, false, null);
+
     internal void Start(IAudioSource audio, Func<SpeechVocabulary>? vocabulary, bool continuousSoniox = false,
         Func<IReadOnlyList<string>>? recentTranscript = null) =>
         Start(audio, null, null, vocabulary, continuousSoniox, recentTranscript);
 
-    internal void Start(IAudioSource audio, LiveRecordingQueue? recording, object? listeningRun = null,
-        Func<SpeechVocabulary>? vocabulary = null, bool continuousSoniox = false,
+    internal void Start(IAudioSource audio, LiveRecordingQueue? recording, object? listeningRun,
+        Func<SpeechVocabulary>? vocabulary, bool continuousSoniox,
         Func<IReadOnlyList<string>>? recentTranscript = null)
     {
         var installed = false;

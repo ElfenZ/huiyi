@@ -66,7 +66,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 
     private ClientWebSocket CreateSocket()
     {
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model)
+            || key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
             throw new CloudRequestException("missing_configuration", retryable: false);
         var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");

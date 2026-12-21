@@ -777,6 +777,7 @@ public static class SpeakerLabels
         }
         Move(s.VoiceNames, from, into);
         Move(s.VoiceGuesses, from, into);
+        Move(s.VoiceVectors, from, into);
         if (s.Notes == null) return;
         var after = VoiceNumbers(s);
         var renumber = new Dictionary<int, string>();

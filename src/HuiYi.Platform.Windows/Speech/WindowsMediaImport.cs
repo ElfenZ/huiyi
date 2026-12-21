@@ -35,9 +35,17 @@ public static class WindowsMediaImport
             stages?.Report(FfmpegImportStage.Extracting);
             await WindowsFfmpeg.ExtractAsync(executable, path, wav, token).ConfigureAwait(false);
         }
-        using var extracted = new WaveFileReader(wav);
-        SonioxAsyncClient.CheckDuration(extracted.TotalTime.TotalSeconds);
-        return checked((int)(extracted.Length / extracted.WaveFormat.BlockAlign));
+        WaveFileReader extracted;
+        try { extracted = new WaveFileReader(wav); }
+        catch (Exception error) when (error is InvalidDataException or FormatException)
+        {
+            throw new MediaImportException(MediaFailure.FfmpegExtraction);
+        }
+        using (extracted)
+        {
+            SonioxAsyncClient.CheckDuration(extracted.TotalTime.TotalSeconds);
+            return checked((int)(extracted.Length / extracted.WaveFormat.BlockAlign));
+        }
 
         int WriteWave()
         {

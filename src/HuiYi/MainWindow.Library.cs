@@ -162,6 +162,7 @@ public partial class MainWindow
             // A just-ended meeting may still have its archive open for writing.
             IsEnabled = false;
             if (model.Meeting is { } meeting) await meeting.WaitPostProcessAsync();
+            await model.Store.WaitRecordingSavesAsync();
             var preview = model.Store.ComputeMergePreview(ids);
             IsEnabled = true;
             var choice = MergeSessionsWindow.Ask(this, preview, hasAiKey: model.Ai.HasKey);
@@ -194,8 +195,9 @@ public partial class MainWindow
                     ? L.F("已合并 {0} 场会议，正在生成完整 AI 纪要…", ids.Count)
                     : L.F("已合并 {0} 场会议，可点击「生成纪要」整理完整纪要", ids.Count));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Log.Debug($"merge: failed ({ex.GetType().Name})");
             if (releasedAudioId == selected && releasedAudioId != null && model.Store.Get(releasedAudioId) is { } source)
                 RenderAudioSection(source);
             UiText.Set(LibraryError, "Text", () => L.T("合并失败，请检查所选会议状态后重试。"));

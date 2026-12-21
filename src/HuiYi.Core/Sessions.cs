@@ -115,7 +115,10 @@ public sealed class Session
         return HasStoredTitle ? Title : L.For(language, "未命名会议");
     }
 
-    public string SuggestedFileName(string extension) => MeetingFileName.Create(StartedAt, DisplayTitle, extension);
+    public string SuggestedFileName(string extension) => SuggestedFileName(extension, null);
+
+    public string SuggestedFileName(string extension, string? suffix) =>
+        MeetingFileName.Create(StartedAt, DisplayTitle, string.IsNullOrWhiteSpace(suffix) ? extension : $"_{suffix.Trim()}{extension}");
 
     public static string DefaultTitle(DateTime date) => "会议 " + date.ToLocalTime().ToString("M月d日 HH:mm", CultureInfo.InvariantCulture);
 }
@@ -151,8 +154,6 @@ public sealed partial class SessionStore
     private readonly string root;
     private Timer? saveTimer;
     private readonly HashSet<string> dirty = [];
-    private readonly object recordingArchiveGate = new();
-    private int pendingRecordingArchives;
 
     public string? LiveId { get; private set; }
     public event Action? Changed;
@@ -334,7 +335,6 @@ public sealed partial class SessionStore
         }
         if (before != null) SaveNow(id);
         Changed?.Invoke();
-        return true;
     }
 
     public void SetNotes(string id, MeetingNotes notes)
@@ -534,27 +534,8 @@ public sealed partial class SessionStore
         }
     }
 
-    internal void BeginRecordingArchive()
-    {
-        lock (recordingArchiveGate) pendingRecordingArchives++;
-    }
-
-    internal void EndRecordingArchive()
-    {
-        lock (recordingArchiveGate)
-        {
-            if (--pendingRecordingArchives == 0) Monitor.PulseAll(recordingArchiveGate);
-        }
-    }
-
     /// Drain recording saves from every meeting controller, including ones replaced on an engine reload.
-    public void WaitRecordingArchives()
-    {
-        lock (recordingArchiveGate)
-        {
-            while (pendingRecordingArchives > 0) Monitor.Wait(recordingArchiveGate);
-        }
-    }
+    public void WaitRecordingArchives() => WaitRecordingSavesAsync().GetAwaiter().GetResult();
 
     /// Marks whether a locally archived audio file is available for click-to-replay verification.
     public void SetHasAudio(string id, bool hasAudio)

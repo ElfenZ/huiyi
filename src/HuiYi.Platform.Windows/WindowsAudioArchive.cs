@@ -90,10 +90,14 @@ public static class WindowsAudioArchive
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Debug($"merge: AAC unavailable ({ex.GetType().Name}), keeping WAV fallback");
-                File.Delete(m4a);
+                try { File.Delete(m4a); }
+                catch (Exception delEx) when (delEx is IOException or UnauthorizedAccessException)
+                { Log.Debug($"merge: m4a cleanup skipped ({delEx.GetType().Name})"); }
                 return wav;
             }
-            File.Delete(wav);
+            try { File.Delete(wav); }
+            catch (Exception delEx) when (delEx is IOException or UnauthorizedAccessException)
+            { Log.Debug($"merge: wav cleanup skipped ({delEx.GetType().Name})"); }
             return m4a;
         }
 

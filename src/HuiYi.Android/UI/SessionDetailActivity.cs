@@ -2374,7 +2374,8 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
             try
             {
-                AndroidExportHelper.ShareMeeting(this, snapshot, "." + ext, bytes, mimeType);
+                var suffix = format is ExportFormat.CleanedMarkdown or ExportFormat.CleanedText ? L.T("整理稿") : null;
+                AndroidExportHelper.ShareMeeting(this, snapshot, "." + ext, bytes, mimeType, suffix);
             }
             catch (ActivityNotFoundException)
             {

@@ -181,8 +181,8 @@ public sealed class SessionMergeTests : IDisposable
         foreach (var (path, bytes) in originalAudio) Assert.Equal(bytes, File.ReadAllBytes(path));
         Assert.Equal(0, resampleCalls);
         Assert.Equal(MergeAudioStatus.Included, status);
-        var wav = Path.Combine(store.SessionFolder(merged.Id), "audio.wav");
-        Assert.Equal(new[] { wav }, Directory.GetFiles(store.SessionFolder(merged.Id), "audio*"));
+        var wav = Path.Combine(store.SessionFolder(merged.Id), merged.SuggestedFileName(".wav"));
+        Assert.Equal(new[] { wav }, AudioArchive.FindAudioFiles(store.SessionFolder(merged.Id)));
         using var playback = new WaveFileReader(wav);
         Assert.Equal(new WaveFormat(16_000, 16, 1), playback.WaveFormat);
         Assert.Equal(start.AddSeconds(3), merged.EndedAt);

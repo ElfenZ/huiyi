@@ -893,9 +893,10 @@ public partial class RecordsWindow : Window
             "cleaned-txt" => ("txt", L.T("整理稿（纯文本）")),
             _ => ("txt", L.T("文本 (.txt)")),
         };
+        var suffix = format is "cleaned-md" or "cleaned-txt" ? L.T("整理稿") : null;
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            SuggestedFileName = s.SuggestedFileName("." + extension), DefaultExtension = extension, ShowOverwritePrompt = true,
+            SuggestedFileName = s.SuggestedFileName("." + extension, suffix), DefaultExtension = extension, ShowOverwritePrompt = true,
             FileTypeChoices = [new FilePickerFileType(label) { Patterns = ["*." + extension] }],
         });
         if (file?.TryGetLocalPath() is not { } path) return;

@@ -1235,13 +1235,17 @@ public sealed class MeetingController
     /// Explicitly merges two voices in the current transcript without creating an undo entry.
     public bool MergeLiveVoices(string id, int from, int into)
     {
+        Action? notifyStore;
         lock (lifecycleGate)
         lock (finalGate)
         {
             // Finish any line being assigned before merging its voice in both the transcript and clusterer.
-            if (SessionId != id || !store.MergeLiveVoices(id, from, into)) return false;
+            if (SessionId != id) return false;
+            notifyStore = store.MergeLiveVoicesDeferred(id, from, into, out var changed);
+            if (!changed) return false;
             speakers?.Merge(from, into);
         }
+        notifyStore?.Invoke();
         Log.Debug($"speakers: voice {from} merged into {into} in transcript");
         LineChanged?.Invoke("");
         return true;

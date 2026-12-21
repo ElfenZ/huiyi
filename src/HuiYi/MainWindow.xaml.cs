@@ -1047,9 +1047,10 @@ public partial class MainWindow : Window
             "vtt-bilingual" => (".vtt", L.T("双语字幕 (.vtt)")),
             _ => (".txt", L.T("文本 (.txt)")),
         };
+        var suffix = format is "cleaned-md" or "cleaned-txt" ? L.T("整理稿") : null;
         var dlg = new SaveFileDialog
         {
-            FileName = s.SuggestedFileName(extension), Filter = filter + "|*" + extension,
+            FileName = s.SuggestedFileName(extension, suffix), Filter = filter + "|*" + extension,
             DefaultExt = extension, AddExtension = true,
         };
         if (dlg.ShowDialog(this) != true) return;

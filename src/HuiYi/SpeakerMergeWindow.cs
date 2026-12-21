@@ -7,32 +7,12 @@ namespace HuiYi.App;
 
 internal sealed class SpeakerMergeWindow : Window
 {
-    internal sealed record Choice(int Voice, int Number, string? Name, int Lines, double Seconds)
-    {
-        internal string Label => SpeakerLabels.Format(Number, Name, SpeakerDisplayMode.NameWithNumber,
-            number => L.F("发言人 {0}", number));
-        internal string Detail => L.F("{0} 行 · {1}", Lines, TranscriptExport.Clock(Seconds));
-    }
-
-    // Established numbers stay the same. A detected voice with only one substantive line can
-    // still be merged even if it hasn't acquired a normal display number in the transcript.
-    internal static Choice[] Choices(Session session, SpeakerDisplayMode displayMode)
-    {
-        var numbers = SpeakerLabels.VoiceNumbers(session);
-        var names = SpeakerLabels.Names(session);
-        var next = numbers.Count;
-        return session.Lines.Where(l => l.Speaker == "them" && l.Voice.HasValue).GroupBy(l => l.Voice!.Value)
-            .Select(group =>
-            {
-                var number = numbers.TryGetValue(group.Key, out var shown) ? shown : ++next;
-                var name = displayMode == SpeakerDisplayMode.NumberOnly ? null : names.GetValueOrDefault(number);
-                return new Choice(group.Key, number, name, group.Count(), group.Sum(l => Math.Max(0, (l.End ?? l.T) - l.T)));
-            }).OrderByDescending(c => c.Lines).ThenBy(c => c.Number).ToArray();
-    }
+    internal static SpeakerMergeChoice[] Choices(Session session, SpeakerDisplayMode displayMode) =>
+        SessionStore.SpeakerMergeChoices(session, displayMode);
 
     internal int? SelectedVoice { get; private set; }
 
-    internal SpeakerMergeWindow(Choice from, IEnumerable<Choice> targets, bool live)
+    internal SpeakerMergeWindow(SpeakerMergeChoice from, IEnumerable<SpeakerMergeChoice> targets, bool live)
     {
         Width = 440;
         MaxHeight = Math.Min(620, SystemParameters.WorkArea.Height * .8);

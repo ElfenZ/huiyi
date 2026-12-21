@@ -10,7 +10,8 @@ internal sealed record TimedLine(string Text, int FromSample, int ToSample, List
 internal static class TimedLines
 {
     private const int MaxLineSamples = 12 * Recognizer.SampleRate;
-    private const int MaxLineChars = 24;
+    private const int MaxCjkLineChars = 24;
+    private const int MaxLatinLineChars = 84;
     private const int MinPauseSamples = Recognizer.SampleRate / 4;
     private static readonly Regex ProtectedText = new(
         @"[A-Za-z0-9_+%-]+(?:\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|[-+−][0-9]+(?:\.[0-9]+)*|[0-9]+(?:\.[0-9]+)+",
@@ -69,7 +70,9 @@ internal static class TimedLines
                 }
                 var gap = pieces[j + 1].FromSample - pieces[j].ToSample;
                 if (gap > pauseGap) (pauseGap, pause) = (gap, j + 1);
-                if (pieces[j].ToSample - pieces[first].FromSample < MaxLineSamples && pieces[j].TextTo - starts[first] < MaxLineChars)
+                var maxChars = HeardText.IsCjk(text.AsSpan(starts[first], pieces[j].TextTo - starts[first]))
+                    ? MaxCjkLineChars : MaxLatinLineChars;
+                if (pieces[j].ToSample - pieces[first].FromSample < MaxLineSamples && pieces[j].TextTo - starts[first] < maxChars)
                     continue;
                 return clause > first ? clause : pause > first ? pause : j + 1;
             }

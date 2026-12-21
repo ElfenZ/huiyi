@@ -152,7 +152,13 @@ public static partial class NotesPrompt
             if (topicSections.Count == 0)
             {
                 var points = group.SelectMany(t => t.Points.Select((text, i) => (text, time: t.PointTime(i), ids: t.PointEvidenceLines![i])))
-                    .OrderBy(p => p.time).DistinctBy(p => p.text).ToList();
+                    .OrderBy(p => p.time)
+                    .GroupBy(p => p.text)
+                    .Select(same => (
+                        text: same.Key,
+                        time: same.Min(p => p.time),
+                        ids: same.SelectMany(p => p.ids).Distinct().Order().ToList()))
+                    .ToList();
                 first.Points = points.Select(p => p.text).ToList();
                 first.PointTimes = points.Count > 0 ? points.Select(p => p.time).ToList() : null;
                 first.PointEvidenceLines = points.Count > 0 ? points.Select(p => p.ids).ToList() : null;

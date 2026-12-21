@@ -39,8 +39,8 @@ public static class AndroidExportHelper
     }
 
     // Meeting names already have a safe title and date; the generic 60-character limit would cut off the date.
-    public static void ShareMeeting(Context context, Session session, string extension, byte[] data, string mimeType) =>
-        ShareFile(context, session.SuggestedFileName(extension), data, mimeType);
+    public static void ShareMeeting(Context context, Session session, string extension, byte[] data, string mimeType, string? suffix = null) =>
+        ShareFile(context, session.SuggestedFileName(extension, suffix), data, mimeType);
 
     private static void ShareFile(Context context, string fileName, byte[] data, string mimeType)
     {

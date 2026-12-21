@@ -294,6 +294,11 @@ public partial class GlossaryWindow : Window
                 SavedText.Text = removal == GlossaryWriteResult.Conflict
                     ? L.T("原词条或目标词条已变更，未移除原词条。请重新选择词条。")
                     : GlossaryScopeUi.Error(removal);
+                if (removal != GlossaryWriteResult.SourceRemovalFailed)
+                {
+                    pendingMove = null;
+                    RenderTitle();
+                }
                 return false;
             }
             CompleteMove(pending.Destination, pending.TargetId!, FromFields());

@@ -8,8 +8,9 @@ public sealed class MeetingStopTests
 {
     private sealed class SilentSource : IAudioSource
     {
-        public event Action<float[]>? Samples { add { } remove { } }
+        public event Action<float[]>? Samples;
         public event Action<string>? Failed { add { } remove { } }
+        public void Push(float[] samples) => Samples?.Invoke(samples);
         public void Start() { }
         public void Stop() { }
         public void Dispose() { }
@@ -42,10 +43,11 @@ public sealed class MeetingStopTests
                 },
             };
 
-            meeting.Start(new SilentSource());
+            var source = new SilentSource();
+            meeting.Start(source);
             var sessionId = Assert.IsType<string>(meeting.SessionId);
             store.Mutate(sessionId, s => s.Lines.Add(new TranscriptLine { Id = "synthetic", Src = "合成测试文本。" }));
-            meeting.Record(0, [0.1f, 0.2f]);
+            source.Push([0.1f, 0.2f]);
             meeting.Stop();
 
             // Replacing the controller does not lose the already queued archive.
@@ -89,7 +91,8 @@ public sealed class MeetingStopTests
                 if (!release.Wait(TimeSpan.FromSeconds(15))) return null;
                 return new(new() { ["0"] = [new(0, 1, "测试逐字稿。", "zh-CN", 20)] }, 1, 0);
             };
-            meeting.Start(new SilentSource());
+            var source = new SilentSource();
+            meeting.Start(source);
             var id = meeting.SessionId!;
             try
             {
@@ -97,7 +100,7 @@ public sealed class MeetingStopTests
                 {
                     Id = i.ToString(), Src = "测试逐字稿。", Voice = i == 0 ? 20 : 10,
                 }).ToList());
-                meeting.Record(0, new float[Recognizer.SampleRate]);
+                source.Push(new float[Recognizer.SampleRate]);
                 if (mergeLive)
                 {
                     Assert.True(meeting.MergeLiveVoices(id, 20, 10));

@@ -59,6 +59,7 @@ internal sealed class SonioxStreamClient
     private sealed class Fence
     {
         internal TaskCompletionSource<bool> Acknowledged { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal long EnqueuedThrough;
         internal long SentThrough;
         internal bool Delayed;
     }
@@ -116,8 +117,13 @@ internal sealed class SonioxStreamClient
             {
                 if (ended) return default;
                 // A prior fence often already includes the following short utterance. Reuse its
-                // marker instead of requesting another; its tokens remain until their actual owner reads them.
-                fence = lastSentFence is { } sent && sent.SentThrough >= span.End ? sent : (pendingFence ??= PlanFence());
+                // marker only when it is still delayed (will enqueue after all fed audio) or was
+                // enqueued after span.End; otherwise plan a fresh fence behind the new audio.
+                fence = lastSentFence is { } sent && sent.SentThrough >= span.End
+                    ? sent
+                    : pendingFence is { } pending && (pending.Delayed || pending.EnqueuedThrough >= span.End)
+                        ? pending
+                        : (pendingFence = PlanFence());
                 response = fence.Acknowledged.Task;
                 if (fence.Delayed && budget < CoalescedWait) budget = CoalescedWait;
             }
@@ -221,7 +227,11 @@ internal sealed class SonioxStreamClient
     {
         var delay = lastFinalize + FinalizeSpacing - Age;
         var fence = new Fence { Delayed = delay > TimeSpan.Zero };
-        if (!fence.Delayed) writes.Writer.TryWrite(new(Fence: fence));
+        if (!fence.Delayed)
+        {
+            fence.EnqueuedThrough = enqueuedThrough;
+            writes.Writer.TryWrite(new(Fence: fence));
+        }
         else _ = EnqueueAfterSpacing(fence, delay);
         return fence;
     }
@@ -231,7 +241,12 @@ internal sealed class SonioxStreamClient
         try { await Task.Delay(delay, abort).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
         lock (gate)
-            if (!ended && !closing) writes.Writer.TryWrite(new(Fence: fence));
+            if (!ended && !closing)
+            {
+                fence.Delayed = false;
+                fence.EnqueuedThrough = enqueuedThrough;
+                writes.Writer.TryWrite(new(Fence: fence));
+            }
     }
 
     /// Once the ordinary decoder owns a segment, late stream tokens must not leak into another line.
@@ -367,7 +382,7 @@ internal sealed class SonioxStreamClient
                     lock (gate)
                     {
                         var fence = write.Fence ?? pendingFence ?? new Fence();
-                        pendingFence = null;
+                        if (ReferenceEquals(pendingFence, fence)) pendingFence = null;
                         fence.SentThrough = sentThrough;
                         lastSentFence = fence;
                         lastFinalize = Age;
