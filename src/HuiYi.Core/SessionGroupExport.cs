@@ -25,6 +25,9 @@ public static class SessionGroupExport
     /// users have put in place of a previously exported file. Neither is part of session.json.
     public static bool TryWrite(Session session, string meetingFolder, string folder, SpeakerDisplayMode speakerDisplay)
     {
+        // No notes body means there is no new automatic export; leave any previous file alone.
+        if (!TranscriptExport.HasNotesBody(session.Notes)) return true;
+
         try
         {
             folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));

@@ -1043,6 +1043,12 @@ public partial class MainWindow : Window
     private void ExportTo(string format)
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
+        if ((format == "docx" && !WordExport.CanExport(s)) ||
+            (format is "md" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
+        {
+            model.Say(L.T("这场会议还没有对话内容"));
+            return;
+        }
         var (extension, filter) = format switch
         {
             "docx" => (".docx", L.T("Word 文档 (.docx)")),
