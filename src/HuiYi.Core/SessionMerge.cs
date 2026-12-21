@@ -139,7 +139,9 @@ public sealed partial class SessionStore
     private const float MergeVoiceSimThreshold = 0.65f;
 
     /// Re-opens an ended meeting as the active live session so recording continues into the same record.
-    public Session Resume(string id)
+    public Session Resume(string id) => Resume(id, null);
+
+    internal Session Resume(string id, Action<Session>? onBound)
     {
         Session resumed;
         lock (gate)
@@ -154,6 +156,7 @@ public sealed partial class SessionStore
             dirty.Add(s.Id);
             resumed = s;
         }
+        onBound?.Invoke(resumed);
         SaveNow(resumed.Id);
         Changed?.Invoke();
         return resumed;

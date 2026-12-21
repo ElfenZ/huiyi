@@ -5629,4 +5629,16 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="会议或词库有变化，请关闭词条并重新打开审阅。" xml:space="preserve"><value>会議または用語集が変更されました。このウィンドウを閉じ、確認画面を開き直してください。</value></data>
   <data name="使用已有词条" xml:space="preserve"><value>既存の用語を使う</value></data>
   <data name="已收录到{0}" xml:space="preserve"><value>{0}に登録済み</value></data>
+  <data name="录音保存失败" xml:space="preserve">
+    <value>録音を保存できませんでした</value>
+  </data>
+  <data name="录音归档失败，已保留 WAV 回放" xml:space="preserve">
+    <value>録音を圧縮保存できなかったため、WAV 形式で保存しました</value>
+  </data>
+  <data name="录音归档失败，未能保存回放" xml:space="preserve">
+    <value>再生用の録音を保存できませんでした</value>
+  </data>
+  <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
+    <value>前回の音声認識がまだ終了していません。少し待ってから再試行してください。</value>
+  </data>
 </root>

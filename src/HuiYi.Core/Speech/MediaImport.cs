@@ -33,8 +33,7 @@ public static class MediaImport
         // never drop recognized speech past it, and finalize EndedAt from the actual decoded audio length.
         var estimatedDuration = Math.Max(0, duration);
         result.EndedAt = result.StartedAt.AddSeconds(estimatedDuration);
-        // Declare audioTap before engine so LIFO disposal stops the engine worker thread before
-        // closing/deleting the WAV writer on failure or cancellation.
+        // The offline worker finishes before we close the WAV writer, including on failure or cancellation.
         using var audioTap = AudioTap.TryCreate(saveAudioWavPath);
         using var engine = new ListenEngine(recognizer, models);
         string? failure = null;
@@ -77,6 +76,8 @@ public static class MediaImport
             source.Finished -= engine.CompleteInput;
             engine.Failed -= OnFailed;
             engine.Audio -= OnAudio;
+            engine.Stop();
+            await engine.StopCompletion.ConfigureAwait(false);
         }
         token.ThrowIfCancellationRequested();
         if (failure != null) throw new InvalidOperationException(failure);

@@ -5629,4 +5629,16 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="会议或词库有变化，请关闭词条并重新打开审阅。" xml:space="preserve"><value>The meeting or glossary changed. Close this window and reopen the review.</value></data>
   <data name="使用已有词条" xml:space="preserve"><value>Use existing term</value></data>
   <data name="已收录到{0}" xml:space="preserve"><value>Already in {0}</value></data>
+  <data name="录音保存失败" xml:space="preserve">
+    <value>Could not save the recording</value>
+  </data>
+  <data name="录音归档失败，已保留 WAV 回放" xml:space="preserve">
+    <value>Could not archive the recording; WAV playback is available</value>
+  </data>
+  <data name="录音归档失败，未能保存回放" xml:space="preserve">
+    <value>Could not save the recording for playback</value>
+  </data>
+  <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
+    <value>The previous recognition session is still finishing. Try again shortly.</value>
+  </data>
 </root>

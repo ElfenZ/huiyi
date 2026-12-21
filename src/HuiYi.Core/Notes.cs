@@ -490,6 +490,19 @@ public sealed class NotesEngine
         if (id != null) _ = Update(id, final: true);
     }
 
+    internal void Abort(string id)
+    {
+        if (sessionId != id) return;
+        timer?.Dispose();
+        timer = null;
+        sessionId = null;
+        if (ShownId == id)
+        {
+            ShownId = null;
+            Notes = new MeetingNotes();
+        }
+    }
+
     public void Show(string id)
     {
         ShownId = id;

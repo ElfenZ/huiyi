@@ -5629,4 +5629,16 @@
   <data name="会议或词库有变化，请关闭词条并重新打开审阅。" xml:space="preserve"><value>会议或词库有变化，请关闭词条并重新打开审阅。</value></data>
   <data name="使用已有词条" xml:space="preserve"><value>使用已有词条</value></data>
   <data name="已收录到{0}" xml:space="preserve"><value>已收录到{0}</value></data>
+  <data name="录音保存失败" xml:space="preserve">
+    <value>录音保存失败</value>
+  </data>
+  <data name="录音归档失败，已保留 WAV 回放" xml:space="preserve">
+    <value>录音归档失败，已保留 WAV 回放</value>
+  </data>
+  <data name="录音归档失败，未能保存回放" xml:space="preserve">
+    <value>录音归档失败，未能保存回放</value>
+  </data>
+  <data name="上一次识别还未结束，请稍后再试" xml:space="preserve">
+    <value>上一次识别还未结束，请稍后再试</value>
+  </data>
 </root>

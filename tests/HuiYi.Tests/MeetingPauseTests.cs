@@ -69,13 +69,13 @@ public sealed class MeetingPauseTests
                 onPartial.Invoke(controller, ["late draft", "en", before]);
                 Assert.Equal("resumed draft", shown!.Partial);
 
-                onFinal.Invoke(controller, [new HeardSegment("before pause", "en", 0, 1, false) { InputEpoch = before }]);
+                onFinal.Invoke(controller, [new HeardSegment("before pause", "en", 0, 1, false) { InputEpoch = before, ListeningRun = controller.ListeningRun }]);
                 Assert.Equal("before pause", Assert.Single(store.Get(id)!.Lines).Src);
                 Assert.Equal("resumed draft", shown!.Partial);
 
                 // With zero audio-clock gap these short segments would otherwise join.
                 onFinal.Invoke(controller, [new HeardSegment("after resume", "en", 1, 2, false)
-                    { StartsAfterPause = true, InputEpoch = after }]);
+                    { StartsAfterPause = true, InputEpoch = after, ListeningRun = controller.ListeningRun }]);
                 Assert.Equal(new[] { "before pause", "after resume" }, store.Get(id)!.Lines.Select(line => line.Src));
             }
             finally { controller.Stop(); }
