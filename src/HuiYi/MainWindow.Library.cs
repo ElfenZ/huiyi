@@ -180,21 +180,39 @@ public partial class MainWindow
         }
     }
 
-    private void BuildMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    private IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> OrderMeetingGroups(
+        IReadOnlyList<SessionRow> rows)
     {
-        foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        treeGroups = groups.Select(group =>
+        var byGroup = rows.GroupBy(row => model.Store.GroupOf(row.Id) ?? "")
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<SessionRow>)group.ToList());
+        // Rows already run newest-first. Keep 未分组 at the top even when it has no visible meetings.
+        return model.Store.Groups.Prepend(new SessionGroup("", L.T("未分组")))
+            .Select(group => (Group: group, Rows: byGroup.GetValueOrDefault(group.Id) ?? [],
+                ExportFolder: model.Store.GroupExportFolder(group.Id)))
+            .OrderBy(group => group.Group.Id.Length != 0)
+            .ThenByDescending(group => group.Rows.FirstOrDefault()?.StartedAt)
+            .ToArray();
+    }
+
+    private void BuildMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups,
+        string query)
+    {
+        // Search folds are temporary. Capture the normal folds before entering a search, including a
+        // manual toggle immediately before it. The same search keeps its folds through refreshes.
+        if (treeQuery.Length == 0)
+            foreach (var group in treeGroups) expandedGroups[group.Id] = group.IsExpanded;
+        var sameSearch = query.Length > 0 && query == treeQuery && archiveScope == treeScope;
+        var previous = sameSearch ? treeGroups.ToDictionary(group => group.Id) : null;
+        bool Expanded(string id, int count)
         {
-            var children = byGroup.GetValueOrDefault(group.Id) ?? [];
-            return new SessionGroupNode(group.Id, group.Name, children)
-            {
-                ExportFolder = model.Store.GroupExportFolder(group.Id),
-                IsExpanded = query.Length > 0 && (query != treeQuery || archiveScope != treeScope)
-                    ? children.Count > 0 : expandedGroups.GetValueOrDefault(group.Id, true)
-            };
+            if (query.Length == 0) return expandedGroups.GetValueOrDefault(id);
+            if (count == 0) return false;
+            return previous?.GetValueOrDefault(id) is { Count: > 0 } group ? group.IsExpanded : true;
+        }
+        treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, entry.Group.Name, entry.Rows)
+        {
+            ExportFolder = entry.ExportFolder,
+            IsExpanded = Expanded(entry.Group.Id, entry.Rows.Count)
         }).ToList();
         treeQuery = query;
         treeScope = archiveScope;
@@ -204,25 +222,22 @@ public partial class MainWindow
 
     /// The same groups holding the same meetings in the same order, under the same search: the rows on
     /// show take the new titles and counts, and true. Otherwise false, for a new tree.
-    private bool UpdateMeetingTree(IReadOnlyList<SessionRow> rows, string query)
+    private bool UpdateMeetingTree(IReadOnlyList<(SessionGroup Group, IReadOnlyList<SessionRow> Rows, string? ExportFolder)> groups,
+        string query)
     {
-        if (query != treeQuery || archiveScope != treeScope) return false;
-        var byGroup = rows.GroupBy(r => model.Store.GroupOf(r.Id) ?? "").ToDictionary(g => g.Key, g => g.ToList());
-        var groups = new List<SessionGroup> { new("", L.T("未分组")) };
-        groups.AddRange(model.Store.Groups);
-        if (groups.Count != treeGroups.Count) return false;
+        if (query != treeQuery || archiveScope != treeScope || groups.Count != treeGroups.Count) return false;
         for (var i = 0; i < groups.Count; i++)
         {
             var node = treeGroups[i];
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
-            if (node.Id != groups[i].Id || node.Title != groups[i].Name || node.Children.Count != children.Count ||
-                node.ExportFolder != model.Store.GroupExportFolder(node.Id)) return false;
+            var (group, children, exportFolder) = groups[i];
+            if (node.Id != group.Id || node.Title != group.Name || node.Children.Count != children.Count ||
+                node.ExportFolder != exportFolder) return false;
             for (var j = 0; j < children.Count; j++)
                 if (node.Children[j].Id != children[j].Id || node.Children[j].Archived != children[j].Archived) return false;
         }
         for (var i = 0; i < groups.Count; i++)
         {
-            var children = byGroup.GetValueOrDefault(groups[i].Id) ?? [];
+            var children = groups[i].Rows;
             for (var j = 0; j < children.Count; j++)
             {
                 treeGroups[i].Children[j].Title = children[j].Title;
@@ -299,7 +314,6 @@ public partial class MainWindow
     {
         var dialog = new GroupNameWindow(model.Store, meetingId) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Created == null) return;
-        if (meetingId == null) expandedGroups[dialog.Created.Id] = true;
         RefreshList();
         onCreated?.Invoke(dialog.Created.Id);
     }
@@ -363,7 +377,7 @@ public partial class MainWindow
             move.Items.Add(item);
         }
         AddGroup(null, UiText.Bind(new MenuItem(), ("Header", () => L.T("未分组"))));
-        foreach (var group in model.Store.Groups)
+        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups))
             AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = group.Name,
                 MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = group.Name, MaxWidth = 300 });
         menu.Items.Add(move);
@@ -463,7 +477,7 @@ public partial class MainWindow
         move.Items.Add(create);
         move.Items.Add(new Separator());
         AddGroup(null, L.T("未分组"));
-        foreach (var group in model.Store.Groups) AddGroup(group.Id, group.Name);
+        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups)) AddGroup(group.Id, group.Name);
         menu.Items.Add(move);
         menu.Items.Add(new Separator());
         var archived = model.Store.IsArchived(id);
