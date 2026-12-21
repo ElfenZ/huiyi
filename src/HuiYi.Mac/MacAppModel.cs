@@ -285,7 +285,11 @@ public sealed partial class MacAppModel
             if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
         });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-        meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+        meeting.StateChanged += () => Ui(() =>
+        {
+            UpdateScreenAwake();
+            StateChanged?.Invoke();
+        });
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
@@ -910,8 +914,11 @@ public sealed partial class MacAppModel
         if (micSwitch != null) micSwitch.On = Settings.ListenMic;
         // The system mic changes only when 同声传译 or its routing did, not for every switch flipped.
         ApplySpeakKey(route: routedFor != (Settings.SpeakEnabled, Settings.SpeakRouteMic));
+        UpdateScreenAwake();
         StateChanged?.Invoke();
     }
+
+    private void UpdateScreenAwake() => MacScreenAwake.SetActive(IsListening && Settings.KeepScreenOn);
 
     // MARK: 同声传译
 
@@ -1056,6 +1063,7 @@ public sealed partial class MacAppModel
     {
         if (Interlocked.Exchange(ref shutDown, 1) == 1) return;
         Log.Debug("app: shutting down");
+        MacScreenAwake.SetActive(false);
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }

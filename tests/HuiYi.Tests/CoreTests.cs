@@ -151,6 +151,19 @@ public class SessionFormatTests
     [InlineData(65, "01:05")]
     [InlineData(3725, "1:02:05")]
     public void Clock(double t, string text) => Assert.Equal(text, TranscriptExport.Clock(t));
+
+    [Fact]
+    public void KeepScreenOnDefaultsTrueAndRoundTrips()
+    {
+        var defaults = new AppSettings();
+        Assert.True(defaults.KeepScreenOn);
+
+        defaults.KeepScreenOn = false;
+        var json = System.Text.Json.JsonSerializer.Serialize(defaults, Json.Options);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, Json.Options);
+        Assert.NotNull(loaded);
+        Assert.False(loaded!.KeepScreenOn);
+    }
 }
 
 public class SpeakSafetyTests

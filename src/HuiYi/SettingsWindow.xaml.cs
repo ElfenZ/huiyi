@@ -94,6 +94,7 @@ public partial class SettingsWindow : Window
 
         FollowApps.IsChecked = s.FollowMeetingApps;
         MeetingDetectOn.IsChecked = s.MeetingDetectPrompt;
+        KeepScreenOnBox.IsChecked = s.KeepScreenOn;
         KeepAudioOn.IsChecked = s.KeepAudio;
         ReduceArchiveEchoOn.IsChecked = s.ReduceArchiveEcho;
         Fill(AudioRetentionBox, [("7", L.T("7 天后自动清理")), ("30", L.T("30 天后自动清理")), ("90", L.T("90 天后自动清理")), ("0", L.T("不自动清理"))], s.AudioRetentionDays.ToString());
@@ -315,6 +316,7 @@ public partial class SettingsWindow : Window
         s.ListenMicId = TagOf(ListenMicBox) is { Length: > 0 } room ? room : null;
         s.FollowMeetingApps = FollowApps.IsChecked == true;
         s.MeetingDetectPrompt = MeetingDetectOn.IsChecked == true;
+        s.KeepScreenOn = KeepScreenOnBox.IsChecked == true;
         s.KeepAudio = KeepAudioOn.IsChecked == true;
         s.ReduceArchiveEcho = ReduceArchiveEchoOn.IsChecked == true;
         s.AudioRetentionDays = int.TryParse(TagOf(AudioRetentionBox), out var rd) ? rd : 30;

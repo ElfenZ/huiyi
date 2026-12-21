@@ -47,7 +47,7 @@ Most AI meeting assistants join your calls as an awkward bot, lock basic feature
 
 **HuiYi** runs speech recognition and speaker separation locally by default, captures system audio directly without bots or plugins, lets you bring your own AI API key (or 100% local Ollama), and syncs across **macOS, Windows, and Android** using your own WebDAV or S3-compatible storage.
 
-You can pause during a meeting. Speech already captured is kept in the transcript, and speech after resuming starts a new segment.
+You can pause during a meeting. Speech already captured is kept in the transcript, and speech after resuming starts a new segment. While listening, **Keep screen awake during meetings** stays on by default across Windows, macOS, and Android (toggleable in Settings), and all three platforms let you independently adjust live transcript/notes text size (`Aa`) and saved meeting reading text size (80%–200%).
 
 | Capability | What HuiYi Does |
 | --- | --- |

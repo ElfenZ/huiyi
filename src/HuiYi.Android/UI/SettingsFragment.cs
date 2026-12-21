@@ -92,6 +92,14 @@ public sealed class SettingsFragment : Fragment
     private TextView? floatingOpacityTitle;
     private TextView? floatingOpacitySub;
     private TextView? floatingOpacityValue;
+    private View? rowLiveReadingScale;
+    private TextView? liveReadingScaleTitle;
+    private TextView? liveReadingScaleSub;
+    private TextView? liveReadingScaleValue;
+    private View? rowReadingScale;
+    private TextView? readingScaleTitle;
+    private TextView? readingScaleSub;
+    private TextView? readingScaleValue;
 
     private TextView? meetingHeader;
     private TextView? liveNotesTitle;
@@ -109,6 +117,9 @@ public sealed class SettingsFragment : Fragment
     private TextView? keepAudioTitle;
     private TextView? keepAudioSub;
     private MaterialSwitch? keepAudioSwitch;
+    private TextView? keepScreenOnTitle;
+    private TextView? keepScreenOnSub;
+    private MaterialSwitch? keepScreenOnSwitch;
     private TextView? speakerDisplayTitle;
     private TextView? speakerDisplaySub;
     private TextView? speakerDisplayValue;
@@ -233,6 +244,14 @@ public sealed class SettingsFragment : Fragment
         floatingOpacityTitle = null;
         floatingOpacitySub = null;
         floatingOpacityValue = null;
+        rowLiveReadingScale = null;
+        liveReadingScaleTitle = null;
+        liveReadingScaleSub = null;
+        liveReadingScaleValue = null;
+        rowReadingScale = null;
+        readingScaleTitle = null;
+        readingScaleSub = null;
+        readingScaleValue = null;
 
         meetingHeader = null;
         liveNotesTitle = null;
@@ -250,6 +269,9 @@ public sealed class SettingsFragment : Fragment
         keepAudioTitle = null;
         keepAudioSub = null;
         keepAudioSwitch = null;
+        keepScreenOnTitle = null;
+        keepScreenOnSub = null;
+        keepScreenOnSwitch = null;
         speakerDisplayTitle = null;
         speakerDisplaySub = null;
         speakerDisplayValue = null;
@@ -346,6 +368,14 @@ public sealed class SettingsFragment : Fragment
         floatingOpacityTitle = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacityTitle);
         floatingOpacitySub = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacitySub);
         floatingOpacityValue = root.FindViewById<TextView>(Resource.Id.settingsFloatingOpacityValue);
+        rowLiveReadingScale = root.FindViewById<View>(Resource.Id.settingsRowLiveReadingScale);
+        liveReadingScaleTitle = root.FindViewById<TextView>(Resource.Id.settingsLiveReadingScaleTitle);
+        liveReadingScaleSub = root.FindViewById<TextView>(Resource.Id.settingsLiveReadingScaleSub);
+        liveReadingScaleValue = root.FindViewById<TextView>(Resource.Id.settingsLiveReadingScaleValue);
+        rowReadingScale = root.FindViewById<View>(Resource.Id.settingsRowReadingScale);
+        readingScaleTitle = root.FindViewById<TextView>(Resource.Id.settingsReadingScaleTitle);
+        readingScaleSub = root.FindViewById<TextView>(Resource.Id.settingsReadingScaleSub);
+        readingScaleValue = root.FindViewById<TextView>(Resource.Id.settingsReadingScaleValue);
 
         meetingHeader = root.FindViewById<TextView>(Resource.Id.settingsMeetingHeader);
         liveNotesTitle = root.FindViewById<TextView>(Resource.Id.settingsLiveNotesTitle);
@@ -363,6 +393,9 @@ public sealed class SettingsFragment : Fragment
         keepAudioTitle = root.FindViewById<TextView>(Resource.Id.settingsKeepAudioTitle);
         keepAudioSub = root.FindViewById<TextView>(Resource.Id.settingsKeepAudioSub);
         keepAudioSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsKeepAudioSwitch);
+        keepScreenOnTitle = root.FindViewById<TextView>(Resource.Id.settingsKeepScreenOnTitle);
+        keepScreenOnSub = root.FindViewById<TextView>(Resource.Id.settingsKeepScreenOnSub);
+        keepScreenOnSwitch = root.FindViewById<MaterialSwitch>(Resource.Id.settingsKeepScreenOnSwitch);
         speakerDisplayTitle = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayTitle);
         speakerDisplaySub = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplaySub);
         speakerDisplayValue = root.FindViewById<TextView>(Resource.Id.settingsSpeakerDisplayValue);
@@ -461,6 +494,15 @@ public sealed class SettingsFragment : Fragment
                 Model.SaveSettings();
             };
         }
+        if (keepScreenOnSwitch != null)
+        {
+            keepScreenOnSwitch.CheckedChange += (_, args) =>
+            {
+                if (suppressEvents) return;
+                Model.Settings.KeepScreenOn = args.IsChecked;
+                Model.SaveSettings();
+            };
+        }
         if (floatingSubSwitch != null)
         {
             floatingSubSwitch.CheckedChange += (_, args) =>
@@ -481,6 +523,8 @@ public sealed class SettingsFragment : Fragment
             };
         }
         if (rowFloatingOpacity != null) rowFloatingOpacity.Click += (_, _) => ShowFloatingOpacityDialog();
+        if (rowLiveReadingScale != null) rowLiveReadingScale.Click += (_, _) => ShowLiveReadingScaleDialog();
+        if (rowReadingScale != null) rowReadingScale.Click += (_, _) => ShowReadingScaleDialog();
 
         if (rowSpeakerDisplay != null) rowSpeakerDisplay.Click += (_, _) => ShowSpeakerDisplayPicker();
         if (rowSpeakerKeywords != null) rowSpeakerKeywords.Click += (_, _) => ShowSpeakerKeywordsDialog();
@@ -510,6 +554,7 @@ public sealed class SettingsFragment : Fragment
         {
             L.Changed += OnLanguageChanged;
             Model.StateChanged += OnModelStateChanged;
+            Model.ReadingScaleChanged += OnModelStateChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
             Model.Voices.Changed += OnVoicesChanged;
             Model.Updates.Changed += OnUpdatesChanged;
@@ -518,6 +563,7 @@ public sealed class SettingsFragment : Fragment
         {
             L.Changed -= OnLanguageChanged;
             Model.StateChanged -= OnModelStateChanged;
+            Model.ReadingScaleChanged -= OnModelStateChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
             Model.Voices.Changed -= OnVoicesChanged;
             Model.Updates.Changed -= OnUpdatesChanged;
@@ -630,6 +676,16 @@ public sealed class SettingsFragment : Fragment
             floatingOpacitySub.Text = L.T("调整悬浮字幕条的整体透明度，方便透视查看背后的视频或会议画面");
         if (floatingOpacityValue != null)
             floatingOpacityValue.Text = $"{Math.Round(AppSettings.ClampOpacity(s.OverlayOpacity) * 100):0}%";
+        if (liveReadingScaleTitle != null) liveReadingScaleTitle.Text = L.T("实时面板文字大小");
+        if (liveReadingScaleSub != null)
+            liveReadingScaleSub.Text = L.T("会议记录与实时面板的阅读文字大小各自独立，互不影响。");
+        if (liveReadingScaleValue != null)
+            liveReadingScaleValue.Text = ReadingScaleDialog.FormatPercent(s.EffectiveLivePanelReadingScale());
+        if (readingScaleTitle != null) readingScaleTitle.Text = L.T("会议记录文字大小");
+        if (readingScaleSub != null)
+            readingScaleSub.Text = L.T("会议记录与实时面板的阅读文字大小各自独立，互不影响。");
+        if (readingScaleValue != null)
+            readingScaleValue.Text = ReadingScaleDialog.FormatPercent(s.ReadingScale);
 
         // Card 3: 会议与纪要
         if (meetingHeader != null) meetingHeader.Text = L.T("会议与纪要");
@@ -647,6 +703,9 @@ public sealed class SettingsFragment : Fragment
         if (keepAudioTitle != null) keepAudioTitle.Text = L.T("会后保留本机录音");
         if (keepAudioSub != null)
             keepAudioSub.Text = L.T("默认关闭；开启后仅保存在本机并按期自动清理，永不参与云同步。");
+        if (keepScreenOnTitle != null) keepScreenOnTitle.Text = L.T("开会时保持屏幕常亮");
+        if (keepScreenOnSub != null)
+            keepScreenOnSub.Text = L.T("收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。");
 
         if (speakerDisplayTitle != null) speakerDisplayTitle.Text = L.T("发言人显示");
         if (speakerDisplaySub != null)
@@ -671,6 +730,7 @@ public sealed class SettingsFragment : Fragment
         if (speakerVoicesSwitch != null) speakerVoicesSwitch.Checked = s.SpeakerVoices;
         if (redoSpeakersSwitch != null) redoSpeakersSwitch.Checked = s.RedoSpeakers;
         if (keepAudioSwitch != null) keepAudioSwitch.Checked = s.KeepAudio;
+        if (keepScreenOnSwitch != null) keepScreenOnSwitch.Checked = s.KeepScreenOn;
         if (floatingSubSwitch != null) floatingSubSwitch.Checked = s.AndroidFloatingSubtitles && FloatingSubtitleOverlay.HasOverlayPermission(ctx);
         if (mirrorSwitch != null) mirrorSwitch.Checked = s.ChinaMirror;
         suppressEvents = false;
@@ -887,6 +947,30 @@ public sealed class SettingsFragment : Fragment
                 RefreshAll();
             })!
             .Show();
+    }
+
+    private void ShowLiveReadingScaleDialog()
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+        activeDialog = ReadingScaleDialog.Show(
+            RequireContext(),
+            L.T("实时面板文字大小"),
+            L.T("会议记录与实时面板的阅读文字大小各自独立，互不影响。"),
+            Model.Settings.EffectiveLivePanelReadingScale(),
+            scale => Model.SetLivePanelReadingScale(scale));
+    }
+
+    private void ShowReadingScaleDialog()
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+        activeDialog = ReadingScaleDialog.Show(
+            RequireContext(),
+            L.T("会议记录文字大小"),
+            L.T("会议记录与实时面板的阅读文字大小各自独立，互不影响。"),
+            AppSettings.ClampReadingScale(Model.Settings.ReadingScale),
+            scale => Model.SetReadingScale(scale));
     }
 
     private void PromptOverlayPermission()

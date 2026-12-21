@@ -5821,4 +5821,13 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="上传并转录" xml:space="preserve">
     <value>Upload and transcribe</value>
   </data>
+  <data name="屏幕常亮" xml:space="preserve">
+    <value>Keep screen awake</value>
+  </data>
+  <data name="开会时保持屏幕常亮" xml:space="preserve">
+    <value>Keep screen awake during meetings</value>
+  </data>
+  <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
+    <value>Prevents the display from sleeping while a meeting is active so you can follow live captions and transcripts; restores normal sleep when the meeting ends.</value>
+  </data>
 </root>

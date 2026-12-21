@@ -5821,4 +5821,13 @@
   <data name="上传并转录" xml:space="preserve">
     <value>上傳並轉錄</value>
   </data>
+  <data name="屏幕常亮" xml:space="preserve">
+    <value>螢幕常亮</value>
+  </data>
+  <data name="开会时保持屏幕常亮" xml:space="preserve">
+    <value>開會時保持螢幕常亮</value>
+  </data>
+  <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
+    <value>收聽會議期間防止自動熄屏或休眠，方便持續查看即時字幕和逐字稿；結束會議後恢復系統預設設定。</value>
+  </data>
 </root>

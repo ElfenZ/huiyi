@@ -299,7 +299,11 @@ public sealed partial class AppModel
             if (ReferenceEquals(Meeting, meeting) && meeting.AcceptsSubtitle(s)) Subtitle?.Invoke(s);
         });
         meeting.LineChanged += id => Ui(() => LineChanged?.Invoke(id));
-        meeting.StateChanged += () => Ui(() => StateChanged?.Invoke());
+        meeting.StateChanged += () => Ui(() =>
+        {
+            UpdateScreenAwake();
+            StateChanged?.Invoke();
+        });
         meeting.Error += m => Ui(() => Toast?.Invoke(m));
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
@@ -834,8 +838,11 @@ public sealed partial class AppModel
         // Checking the system mic asks Windows about every audio device (half a second or more): only
         // when 同声传译 or its routing changed, not for every switch flipped in settings (issue #1).
         ApplySpeakKey(route: routedFor != (Settings.SpeakEnabled, Settings.SpeakRouteMic));
+        UpdateScreenAwake();
         StateChanged?.Invoke();
     }
+
+    private void UpdateScreenAwake() => Ui(() => Native.SetKeepScreenOn(IsListening && Settings.KeepScreenOn));
 
     /// Reading text size for the records window (independent of the live panel); saved at once.
     public void SetReadingScale(double value)
@@ -944,6 +951,8 @@ public sealed partial class AppModel
     public void Shutdown()
     {
         if (Interlocked.Exchange(ref shutDown, 1) != 0) return;
+        if (ui.CheckAccess()) Native.SetKeepScreenOn(false);
+        else try { ui.Invoke(() => Native.SetKeepScreenOn(false)); } catch { }
         Sync.Dispose();
         keyWatch?.Dispose();
         try { Routing.Restore(); }

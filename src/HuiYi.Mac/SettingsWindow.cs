@@ -1330,12 +1330,15 @@ public sealed partial class SettingsWindow : Window
         var detect = Panel(Overline(L.T("开会检测提醒")),
             Switch(L.T("检测到会议软件通话时，提醒我开始记录"), s.MeetingDetectPrompt, on => { s.MeetingDetectPrompt = on; Save(); }),
             Helper(L.T("当 Zoom、Teams、腾讯会议、飞书、钉钉等占用麦克风且会译未在录制时，弹出轻量提示，绝不自动偷录。")));
+        var screen = Panel(Overline(L.T("屏幕常亮")),
+            Switch(L.T("开会时保持屏幕常亮"), s.KeepScreenOn, on => { s.KeepScreenOn = on; Save(); }),
+            Helper(L.T("收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。")));
         var audio = Panel(Overline(L.T("本机录音回听")),
             Switch(L.T("会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）"), s.KeepAudio, on => { s.KeepAudio = on; Save(); }),
             Helper(L.T("录音只保存在本机，从不同步。压缩录音每小时约 20 MB，默认保留 30 天，可在下方调整。")),
             Row(L.T("录音自动清理"), Combo([("7", L.T("7 天后自动清理")), ("30", L.T("30 天后自动清理")), ("90", L.T("90 天后自动清理")), ("0", L.T("不自动清理"))],
                 s.AudioRetentionDays.ToString(), tag => { s.AudioRetentionDays = int.TryParse(tag, out var d) ? d : 30; Save(); }, 160), 10));
-        return Pages(end, detect, audio);
+        return Pages(end, detect, screen, audio);
     }
 
     // MARK: 云同步

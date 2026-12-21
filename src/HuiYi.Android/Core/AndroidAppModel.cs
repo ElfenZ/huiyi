@@ -63,6 +63,7 @@ public sealed class AndroidAppModel
     public Action<Context>? OnStopMeetingRequested { get; set; }
 
     public event Action? StateChanged;
+    public event Action? ReadingScaleChanged;
     public event Action<string>? MeetingEnded;
     public event Action<MeetingController.Subtitle>? Subtitle;
     public event Action<string>? LineChanged;
@@ -98,6 +99,32 @@ public sealed class AndroidAppModel
         Settings.Theme = theme;
         Settings.Save();
         UI.AppColors.ApplyAppTheme(theme);
+    }
+
+    public void SetReadingScale(double value)
+    {
+        var clamped = AppSettings.ClampReadingScale(value);
+        if (Math.Abs(Settings.ReadingScale - clamped) < 0.001) return;
+        Settings.ReadingScale = clamped;
+        Settings.Save();
+        Ui(() =>
+        {
+            ReadingScaleChanged?.Invoke();
+            StateChanged?.Invoke();
+        });
+    }
+
+    public void SetLivePanelReadingScale(double value)
+    {
+        var clamped = AppSettings.ClampReadingScale(value);
+        if (Settings.LivePanelReadingScale is { } current && Math.Abs(current - clamped) < 0.001) return;
+        Settings.LivePanelReadingScale = clamped;
+        Settings.Save();
+        Ui(() =>
+        {
+            ReadingScaleChanged?.Invoke();
+            StateChanged?.Invoke();
+        });
     }
 
     public AndroidAppModel()

@@ -5821,4 +5821,13 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="上传并转录" xml:space="preserve">
     <value>업로드하고 받아쓰기</value>
   </data>
+  <data name="屏幕常亮" xml:space="preserve">
+    <value>화면 켜짐 유지</value>
+  </data>
+  <data name="开会时保持屏幕常亮" xml:space="preserve">
+    <value>회의 중 화면 켜짐 유지</value>
+  </data>
+  <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
+    <value>회의를 듣는 동안 화면 꺼짐이나 절전을 방지해 실시간 자막과 전체 기록을 계속 볼 수 있으며, 회의가 끝나면 시스템 기본 설정으로 돌아갑니다.</value>
+  </data>
 </root>

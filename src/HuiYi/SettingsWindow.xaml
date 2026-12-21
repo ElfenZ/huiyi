@@ -498,6 +498,13 @@
                     </Border>
                     <Border Style="{StaticResource Panel}">
                         <StackPanel>
+                            <TextBlock Text="{local:Loc Key='屏幕常亮'}" Style="{StaticResource Overline}"/>
+                            <CheckBox x:Name="KeepScreenOnBox" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='开会时保持屏幕常亮'}" Checked="Changed" Unchecked="Changed"/>
+                            <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap" Text="{local:Loc Key='收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。'}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
                             <TextBlock Text="{local:Loc Key='本机录音回听'}" Style="{StaticResource Overline}"/>
                             <CheckBox x:Name="KeepAudioOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='会后保留本机压缩录音，支持逐字稿点句回听（默认关闭）'}" Checked="Changed" Unchecked="Changed"/>
                             <CheckBox x:Name="ReduceArchiveEchoOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='降低外放回声'}"

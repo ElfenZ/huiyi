@@ -103,9 +103,13 @@ internal sealed class NotesSearchSession
 /// and light Material cards with structured todo tables and glossary learn actions for SessionDetailActivity.
 internal static class LiveNotesViewBuilder
 {
-    private sealed class Palette(Context ctx, bool cards)
+    private sealed class Palette(Context ctx, bool cards, float textScale = 1f)
     {
         public bool Cards { get; } = cards;
+        public float Scale { get; } = (float)AppSettings.ClampReadingScale(textScale);
+        public float MetaScale { get; } = ReadingScaleDialog.MetaScale((float)AppSettings.ClampReadingScale(textScale));
+        public float Sp(float baseSp) => baseSp * Scale;
+        public float MetaSp(float baseSp) => baseSp * MetaScale;
         public int Surface { get; } = cards ? AppColors.Surface(ctx) : AppColors.Night;
         public int Text { get; } = cards ? AppColors.Ink(ctx) : Color.Rgb(0xE8, 0xEA, 0xF2);
         public int Muted { get; } = cards ? AppColors.Muted(ctx) : Color.Rgb(0x8E, 0x94, 0xA8);
@@ -158,7 +162,8 @@ internal static class LiveNotesViewBuilder
         bool localizeHeadings,
         bool hasAiKey,
         bool liveNotesOn,
-        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name)
+        SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name,
+        float textScale = 1f)
     {
         var emptyMessage = !hasAiKey
             ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
@@ -177,7 +182,8 @@ internal static class LiveNotesViewBuilder
             cards: false,
             emptyMessage,
             termExtra: null,
-            highlightQuery: null);
+            highlightQuery: null,
+            textScale: textScale);
     }
 
     /// Populates the light Material-card meeting notes view for SessionDetailActivity.
@@ -193,7 +199,8 @@ internal static class LiveNotesViewBuilder
         string? highlightQuery = null,
         SpeakerDisplayMode displayMode = SpeakerDisplayMode.Name,
         Func<View>? termAction = null,
-        Func<NoteTerm, bool>? foldTerm = null)
+        Func<NoteTerm, bool>? foldTerm = null,
+        float textScale = 1f)
     {
         return PopulateCore(
             ctx,
@@ -208,7 +215,8 @@ internal static class LiveNotesViewBuilder
             termExtra,
             highlightQuery,
             termAction,
-            foldTerm);
+            foldTerm,
+            textScale);
     }
 
     private static NotesSearchSession PopulateCore(
@@ -224,11 +232,12 @@ internal static class LiveNotesViewBuilder
         Func<NoteTerm, View?>? termExtra,
         string? highlightQuery,
         Func<View>? termAction = null,
-        Func<NoteTerm, bool>? foldTerm = null)
+        Func<NoteTerm, bool>? foldTerm = null,
+        float textScale = 1f)
     {
         container.RemoveAllViews();
         var search = new NotesSearchSession();
-        var p = new Palette(ctx, cards);
+        var p = new Palette(ctx, cards, textScale);
         var dp = ctx.Resources!.DisplayMetrics!.Density;
         var availWidthPx = Math.Max((int)(280 * dp), ctx.Resources.DisplayMetrics.WidthPixels - (int)(32 * dp));
 
@@ -236,7 +245,7 @@ internal static class LiveNotesViewBuilder
         {
             var hint = new TextView(ctx)
             {
-                TextSize = 13.5f,
+                TextSize = p.Sp(13.5f),
                 Text = emptyMessage,
             };
             hint.SetTextColor(new Color(p.Muted));
@@ -335,7 +344,7 @@ internal static class LiveNotesViewBuilder
                     var headerText = new TextView(ctx)
                     {
                         Text = (expanded ? "▾ " : "▸ ") + L.F("已收录（{0}）", knownTerms.Count),
-                        TextSize = 12.5f,
+                        TextSize = p.MetaSp(12.5f),
                         Clickable = true,
                         Focusable = true,
                         LayoutParameters = new LinearLayout.LayoutParams(
@@ -416,7 +425,7 @@ internal static class LiveNotesViewBuilder
             var summary = new TextView(ctx)
             {
                 Text = notes.Summary,
-                TextSize = 14.5f,
+                TextSize = p.Sp(14.5f),
             };
             summary.SetTextColor(new Color(p.Text));
             summary.SetLineSpacing(0f, 1.45f);
@@ -433,7 +442,7 @@ internal static class LiveNotesViewBuilder
 
         if (counts.Count > 0)
         {
-            var chips = counts.Select(c => MakeChip(ctx, c, p.Accent, p.OverviewChipBack, dp, small: false)).ToList();
+            var chips = counts.Select(c => MakeChip(ctx, c, p.Accent, p.OverviewChipBack, dp, small: false, p.MetaScale)).ToList();
             var flow = CreateFlowRows(ctx, chips, availWidthPx - (int)(36 * dp), (int)(6 * dp), (int)(6 * dp));
             if (flow.LayoutParameters is ViewGroup.MarginLayoutParams lp) lp.TopMargin = (int)(10 * dp);
             else flow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -480,9 +489,9 @@ internal static class LiveNotesViewBuilder
 
             var rail = new LinearLayout(ctx) { Orientation = Orientation.Vertical };
             rail.SetGravity(GravityFlags.CenterHorizontal);
-            rail.LayoutParameters = new LinearLayout.LayoutParams((int)(56 * dp), ViewGroup.LayoutParams.MatchParent);
+            rail.LayoutParameters = new LinearLayout.LayoutParams((int)(Math.Max(56f, 56f * p.MetaScale) * dp), ViewGroup.LayoutParams.MatchParent);
 
-            var pill = MakeChip(ctx, NotesPrompt.ClockAt(localStart, topic.Start), p.Accent, p.Soft, dp, small: true);
+            var pill = MakeChip(ctx, NotesPrompt.ClockAt(localStart, topic.Start), p.Accent, p.Soft, dp, small: true, p.MetaScale);
             rail.AddView(pill);
 
             if (!isLast)
@@ -509,7 +518,7 @@ internal static class LiveNotesViewBuilder
             var title = new TextView(ctx)
             {
                 Text = topic.Title,
-                TextSize = 15.5f,
+                TextSize = p.Sp(15.5f),
             };
             title.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
             title.SetTextColor(new Color(p.Text));
@@ -521,7 +530,7 @@ internal static class LiveNotesViewBuilder
                 var summary = new TextView(ctx)
                 {
                     Text = topic.Summary,
-                    TextSize = 13.5f,
+                    TextSize = p.Sp(13.5f),
                 };
                 summary.SetTextColor(new Color(p.Muted));
                 summary.SetLineSpacing(0f, 1.35f);
@@ -594,7 +603,7 @@ internal static class LiveNotesViewBuilder
         var q = new TextView(ctx)
         {
             Text = L.T("原因分析 · ") + f.Question,
-            TextSize = 13.5f,
+            TextSize = p.Sp(13.5f),
         };
         q.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
         q.SetTextColor(new Color(p.Text));
@@ -617,7 +626,7 @@ internal static class LiveNotesViewBuilder
             var line = new TextView(ctx)
             {
                 TextFormatted = sb,
-                TextSize = 13f,
+                TextSize = p.Sp(13f),
             };
             line.SetTextColor(new Color(b.Support == 0 ? p.Faint : p.Text));
             line.SetLineSpacing(0f, 1.3f);
@@ -670,7 +679,7 @@ internal static class LiveNotesViewBuilder
         var countView = new TextView(ctx)
         {
             Text = count.ToString(),
-            TextSize = 11.5f,
+            TextSize = p.MetaSp(11.5f),
         };
         countView.SetTextColor(new Color(p.Faint));
         countView.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
@@ -724,7 +733,7 @@ internal static class LiveNotesViewBuilder
             var tv = new TextView(ctx)
             {
                 Text = label,
-                TextSize = 11.5f,
+                TextSize = p.MetaSp(11.5f),
             };
             tv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
             tv.SetTextColor(new Color(p.Accent));
@@ -758,7 +767,7 @@ internal static class LiveNotesViewBuilder
             var taskText = new TextView(ctx)
             {
                 Text = item.Text,
-                TextSize = 13.5f,
+                TextSize = p.Sp(13.5f),
             };
             taskText.SetTextColor(new Color(p.Text));
             taskText.SetLineSpacing(0f, 1.35f);
@@ -770,7 +779,7 @@ internal static class LiveNotesViewBuilder
                 var whenText = new TextView(ctx)
                 {
                     Text = NotesPrompt.ClockAt(localStart, t),
-                    TextSize = 11f,
+                    TextSize = p.MetaSp(11f),
                 };
                 whenText.SetTextColor(new Color(p.Faint));
                 whenText.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
@@ -797,7 +806,7 @@ internal static class LiveNotesViewBuilder
             }
             else
             {
-                var emptyOwner = new TextView(ctx) { Text = "—", TextSize = 12.5f };
+                var emptyOwner = new TextView(ctx) { Text = "—", TextSize = p.MetaSp(12.5f) };
                 emptyOwner.SetTextColor(new Color(p.Faint));
                 ownerCol.AddView(emptyOwner);
             }
@@ -819,7 +828,7 @@ internal static class LiveNotesViewBuilder
             }
             else
             {
-                var emptyDue = new TextView(ctx) { Text = "—", TextSize = 12.5f };
+                var emptyDue = new TextView(ctx) { Text = "—", TextSize = p.MetaSp(12.5f) };
                 emptyDue.SetTextColor(new Color(p.Faint));
                 dueCol.AddView(emptyDue);
             }
@@ -864,7 +873,7 @@ internal static class LiveNotesViewBuilder
         var textView = new TextView(ctx)
         {
             Text = text,
-            TextSize = 14f,
+            TextSize = p.Sp(14f),
         };
         textView.SetTextColor(new Color(p.Text));
         textView.SetLineSpacing(0f, 1.38f);
@@ -902,7 +911,7 @@ internal static class LiveNotesViewBuilder
             var when = new TextView(ctx)
             {
                 Text = NotesPrompt.ClockAt(localStart, t),
-                TextSize = 11.5f,
+                TextSize = p.MetaSp(11.5f),
             };
             when.SetTextColor(new Color(p.Faint));
             when.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
@@ -955,7 +964,7 @@ internal static class LiveNotesViewBuilder
         var tv = new TextView(ctx)
         {
             TextFormatted = sb,
-            TextSize = 13.5f,
+            TextSize = p.Sp(13.5f),
         };
         tv.SetTextColor(new Color(p.Text));
         tv.SetLineSpacing(0f, 1.3f);
@@ -1041,7 +1050,7 @@ internal static class LiveNotesViewBuilder
         var tv = new TextView(ctx)
         {
             Text = text,
-            TextSize = 12.5f,
+            TextSize = p.MetaSp(12.5f),
         };
         tv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
         tv.SetTextColor(new Color(p.Accent));
@@ -1052,12 +1061,12 @@ internal static class LiveNotesViewBuilder
         return tv;
     }
 
-    private static TextView MakeChip(Context ctx, string text, int fg, int bg, float dp, bool small)
+    private static TextView MakeChip(Context ctx, string text, int fg, int bg, float dp, bool small, float metaScale = 1f)
     {
         var tv = new TextView(ctx)
         {
             Text = text,
-            TextSize = small ? 11f : 12f,
+            TextSize = (small ? 11f : 12f) * metaScale,
         };
         tv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
         tv.SetTextColor(new Color(fg));
@@ -1077,7 +1086,7 @@ internal static class LiveNotesViewBuilder
         var tv = new TextView(ctx)
         {
             Text = text,
-            TextSize = 11.5f,
+            TextSize = p.MetaSp(11.5f),
         };
         tv.SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
         tv.SetTextColor(c);

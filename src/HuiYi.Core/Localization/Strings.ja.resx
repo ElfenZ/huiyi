@@ -5821,4 +5821,13 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="上传并转录" xml:space="preserve">
     <value>アップロードして文字起こし</value>
   </data>
+  <data name="屏幕常亮" xml:space="preserve">
+    <value>画面を常時点灯</value>
+  </data>
+  <data name="开会时保持屏幕常亮" xml:space="preserve">
+    <value>会議中は画面を常時点灯する</value>
+  </data>
+  <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
+    <value>会議の聞き取り中は自動スリープを防ぎ、リアルタイム字幕と文字起こしを見やすく保ちます。会議終了後はシステム設定に戻ります。</value>
+  </data>
 </root>

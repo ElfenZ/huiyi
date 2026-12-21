@@ -9,6 +9,7 @@ using Android.Media;
 using Android.OS;
 using Android.Runtime;
 using Android.Text;
+using Android.Util;
 using Android.Views;
 using Android.Widget;
 using AndroidX.Activity.Result;
@@ -88,6 +89,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
     private TextView? metaText;
     private MaterialButton? askBtn;
     private MaterialButton? glossaryBtn;
+    private MaterialButton? fontSizeBtn;
     private MaterialButton? exportBtn;
     private View? speakerScroll;
     private LinearLayout? speakerRow;
@@ -252,6 +254,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         metaText = FindViewById<TextView>(Resource.Id.detailMetaText);
         askBtn = FindViewById<MaterialButton>(Resource.Id.detailAskBtn);
         glossaryBtn = FindViewById<MaterialButton>(Resource.Id.detailGlossaryBtn);
+        fontSizeBtn = FindViewById<MaterialButton>(Resource.Id.detailFontSizeBtn);
         exportBtn = FindViewById<MaterialButton>(Resource.Id.detailExportBtn);
         speakerScroll = FindViewById<View>(Resource.Id.detailSpeakerScroll);
         speakerRow = FindViewById<LinearLayout>(Resource.Id.detailSpeakerRow);
@@ -330,6 +333,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         if (linesRecycler == null) return;
         linesLayoutManager = new LinearLayoutManager(this);
         linesAdapter = new DetailLineAdapter(OnSpeakerPillClicked, OnGlossaryLineClicked, OnLineLongClicked, OnDetailStarClicked, OnDetailPlayClicked, ShowEditLineDialog);
+        linesAdapter.SetTextScale((float)AppSettings.ClampReadingScale(Model.Settings.ReadingScale));
         linesRecycler.SetLayoutManager(linesLayoutManager);
         linesRecycler.SetAdapter(linesAdapter);
         if (linesRecycler.GetItemAnimator() is SimpleItemAnimator animator)
@@ -344,6 +348,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         if (titleContainer != null) titleContainer.Click += (_, _) => ShowRenameTitleDialog();
         if (askBtn != null) askBtn.Click += (_, _) => StartActivity(AskMeetingActivity.CreateIntent(this, sessionId));
         if (glossaryBtn != null) glossaryBtn.Click += (_, _) => StartActivity(GlossaryActivity.CreateIntent(this, Model.Store.GroupOf(sessionId)));
+        if (fontSizeBtn != null) fontSizeBtn.Click += (_, _) => ShowReadingScaleDialog();
         if (exportBtn != null) exportBtn.Click += (_, _) => ShowExportMenu();
         if (templatePicker != null) templatePicker.Click += (_, _) => ShowTemplatePicker();
         if (generateBtn != null) generateBtn.Click += (_, _) => OnGenerateNotesClicked();
@@ -384,6 +389,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             Model.NotesChanged += OnNotesChanged;
             Model.CleanupChanged += OnCleanupChanged;
             Model.StateChanged += OnModelStateChanged;
+            Model.ReadingScaleChanged += OnReadingScaleChanged;
             Model.Glossary.Changed += OnGlossaryChanged;
             Model.GlossaryReview.Changed += OnGlossaryChanged;
             Model.LineChanged += OnLineChanged;
@@ -395,6 +401,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             Model.NotesChanged -= OnNotesChanged;
             Model.CleanupChanged -= OnCleanupChanged;
             Model.StateChanged -= OnModelStateChanged;
+            Model.ReadingScaleChanged -= OnReadingScaleChanged;
             Model.Glossary.Changed -= OnGlossaryChanged;
             Model.GlossaryReview.Changed -= OnGlossaryChanged;
             Model.LineChanged -= OnLineChanged;
@@ -420,6 +427,47 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
     {
         if (IsAlive()) RefreshAll(allowSearchJump: false);
     });
+
+    private void OnReadingScaleChanged() => Model.Ui(() =>
+    {
+        if (!IsAlive()) return;
+        ApplyReadingScaleVisuals();
+        if (Model.Store.Snapshot(sessionId) is { } session)
+        {
+            RenderNotes(session);
+            RenderCleaned(session);
+            RenderLines(session);
+            RebuildSearchMatches(jumpToActive: false);
+        }
+    });
+
+    private void ApplyReadingScaleVisuals()
+    {
+        var scale = (float)AppSettings.ClampReadingScale(Model.Settings.ReadingScale);
+        var pct = ReadingScaleDialog.ScaleToPercent(scale);
+        linesAdapter?.SetTextScale(scale);
+        linesEmptyText?.SetTextSize(ComplexUnitType.Sp, 14f * scale);
+        if (fontSizeBtn != null)
+        {
+            fontSizeBtn.Text = "Aa";
+            fontSizeBtn.ContentDescription = L.T("会议记录文字大小");
+            var custom = pct != 100;
+            fontSizeBtn.SetTextColor(new Color(custom ? ColorPrimary : AppColors.Ink(this)));
+            fontSizeBtn.StrokeColor = ColorStateList.ValueOf(new Color(custom ? AppColors.PrimaryBorder(this) : ColorLine));
+        }
+    }
+
+    private void ShowReadingScaleDialog()
+    {
+        if (!IsAlive()) return;
+        activeDialog?.Dismiss();
+        activeDialog = ReadingScaleDialog.Show(
+            this,
+            L.T("会议记录文字大小"),
+            L.T("会议记录与实时面板的阅读文字大小各自独立，互不影响。"),
+            AppSettings.ClampReadingScale(Model.Settings.ReadingScale),
+            scale => Model.SetReadingScale(scale));
+    }
 
     private void OnGlossaryChanged() => Model.Ui(() =>
     {
@@ -452,6 +500,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         }
 
         RenderLocalizedLabels();
+        ApplyReadingScaleVisuals();
         RenderHeader(session);
         RenderSpeakers(session);
         RenderNotesToolsAndProgress(session);
@@ -468,6 +517,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         if (backBtn != null) backBtn.ContentDescription = L.T("返回");
         if (askBtn != null) askBtn.Text = L.T("AI 追问");
         if (glossaryBtn != null) glossaryBtn.Text = L.T("词库");
+        if (fontSizeBtn != null) fontSizeBtn.ContentDescription = L.T("会议记录文字大小");
         if (exportBtn != null) exportBtn.Text = L.T("导出 ▾");
         if (templatePrefix != null) templatePrefix.Text = L.T("模板");
         if (tabNotes != null) tabNotes.Text = L.T("纪要");
@@ -979,11 +1029,14 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var snapshotsKey = session.Snapshots is { Count: > 0 }
             ? string.Join(";", session.Snapshots.Select(s => $"{s.Id}:{s.FileName}:{s.Caption}"))
             : "";
+        var scale = (float)AppSettings.ClampReadingScale(Model.Settings.ReadingScale);
+        var scalePct = ReadingScaleDialog.ScaleToPercent(scale);
         var key = string.Join("|",
             session.Id,
             Model.Store.GroupOf(session.Id) ?? "",
             tpl.Id,
             L.Language,
+            scalePct,
             Model.Ai.HasKey,
             Model.Ai.Usable,
             isBusy,
@@ -1030,16 +1083,18 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             searchQuery,
             displayMode,
             termAction: () => CreateReviewTermsButton(session.Id),
-            foldTerm: term => ResolveTerm(term)?.Status == TermReviewStatus.Known);
+            foldTerm: term => ResolveTerm(term)?.Status == TermReviewStatus.Known,
+            textScale: scale);
 
         // Prepend personal scratchpad and meeting snapshots cards at the top of Notes pane.
-        notesContainer.AddView(CreateUserNotesCard(session.UserNotes), 0);
-        notesContainer.AddView(CreateSnapshotsCard(session), 1);
+        notesContainer.AddView(CreateUserNotesCard(session.UserNotes, scale), 0);
+        notesContainer.AddView(CreateSnapshotsCard(session, scale), 1);
     }
 
-    private View CreateUserNotesCard(string? userNotes)
+    private View CreateUserNotesCard(string? userNotes, float scale)
     {
         var dp = Resources!.DisplayMetrics!.Density;
+        var metaScale = ReadingScaleDialog.MetaScale(scale);
         var card = new MaterialCardView(this)
         {
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -1066,7 +1121,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var title = new TextView(this)
         {
             Text = L.T("我的笔记"),
-            TextSize = 12.5f,
+            TextSize = 12.5f * metaScale,
             LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
         };
         title.SetTypeface(null, TypefaceStyle.Bold);
@@ -1074,7 +1129,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var action = new TextView(this)
         {
             Text = string.IsNullOrWhiteSpace(userNotes) ? L.T("添加") : L.T("编辑"),
-            TextSize = 12f,
+            TextSize = 12f * metaScale,
         };
         action.SetTextColor(new Color(ColorPrimary));
         head.AddView(title);
@@ -1086,7 +1141,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             Text = string.IsNullOrWhiteSpace(userNotes)
                 ? L.T("记下你的重点或待确认问题，AI 整理纪要时会优先纳入。")
                 : userNotes.Trim(),
-            TextSize = 13.5f,
+            TextSize = 13.5f * scale,
         };
         body.SetTextColor(new Color(string.IsNullOrWhiteSpace(userNotes) ? AppColors.Faint(this) : AppColors.Ink(this)));
         body.SetPadding(0, (int)(6 * dp), 0, 0);
@@ -1097,9 +1152,10 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         return card;
     }
 
-    private View CreateSnapshotsCard(Session session)
+    private View CreateSnapshotsCard(Session session, float scale)
     {
         var dp = Resources!.DisplayMetrics!.Density;
+        var metaScale = ReadingScaleDialog.MetaScale(scale);
         var snaps = session.Snapshots ?? [];
         var card = new MaterialCardView(this)
         {
@@ -1126,7 +1182,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var title = new TextView(this)
         {
             Text = snaps.Count > 0 ? $"{L.T("会议截图")}  ·  {L.F("{0} 张截图", snaps.Count)}" : L.T("会议截图"),
-            TextSize = 12.5f,
+            TextSize = 12.5f * metaScale,
             LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f),
         };
         title.SetTypeface(null, TypefaceStyle.Bold);
@@ -1135,7 +1191,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var addBtn = new TextView(this)
         {
             Text = $"＋ {L.T("添加")}",
-            TextSize = 12f,
+            TextSize = 12f * metaScale,
             Clickable = true,
             Focusable = true,
         };
@@ -1153,7 +1209,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             var hint = new TextView(this)
             {
                 Text = L.T("截取会议画面（PPT / 流程图），可选 AI 识图融合进纪要"),
-                TextSize = 12.5f,
+                TextSize = 12.5f * scale,
                 Clickable = true,
                 Focusable = true,
             };
@@ -3107,12 +3163,21 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         Action<DetailLineItem> onEditClick) : RecyclerView.Adapter
     {
         private List<DetailLineItem> items = [];
+        private float textScale = 1f;
         private string? searchQuery;
         private int activeLinePos = -1;
         private bool activeInDst;
         private int activeOrdinal = -1;
 
         public override int ItemCount => items.Count;
+
+        public void SetTextScale(float scale)
+        {
+            var clamped = (float)AppSettings.ClampReadingScale(scale);
+            if (Math.Abs(textScale - clamped) < 0.001f) return;
+            textScale = clamped;
+            if (items.Count > 0) NotifyItemRangeChanged(0, items.Count);
+        }
 
         public void Submit(List<DetailLineItem> next)
         {
@@ -3162,6 +3227,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 var isActiveLine = position == activeLinePos;
                 vh.Bind(
                     items[position],
+                    textScale,
                     searchQuery,
                     isActiveLine && !activeInDst ? activeOrdinal : -1,
                     isActiveLine && activeInDst ? activeOrdinal : -1);
@@ -3243,9 +3309,10 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 dstText.LongClick += (_, e) => { TriggerLongClick(); e.Handled = true; };
             }
 
-            public void Bind(DetailLineItem item, string? query, int activeSrcOrdinal, int activeDstOrdinal)
+            public void Bind(DetailLineItem item, float scale, string? query, int activeSrcOrdinal, int activeDstOrdinal)
             {
                 var dp = ItemView.Resources!.DisplayMetrics!.Density;
+                var metaScale = ReadingScaleDialog.MetaScale(scale);
                 var speakerColor = new Color(item.SpeakerColor);
 
                 accentBar.Background = LiveNotesViewBuilder.MakeRounded(item.SpeakerColor, 2 * dp);
@@ -3257,12 +3324,15 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
                 speakerText.Text = item.Who;
                 speakerText.SetTextColor(speakerColor);
+                speakerText.SetTextSize(ComplexUnitType.Sp, 12f * metaScale);
 
                 speakerEditMark.Text = "▾";
                 speakerEditMark.Visibility = ViewStates.Visible;
                 speakerEditMark.SetTextColor(speakerColor);
+                speakerEditMark.SetTextSize(ComplexUnitType.Sp, 10.5f * metaScale);
 
                 timeText.Text = item.Time;
+                timeText.SetTextSize(ComplexUnitType.Sp, 11.5f * metaScale);
                 playBtn.Visibility = item.CanReplay ? ViewStates.Visible : ViewStates.Gone;
                 playBtn.ContentDescription = L.T("点击从此句原声回听");
                 editBtn.ContentDescription = L.T("编辑逐字稿");
@@ -3270,6 +3340,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 starBtn.SetTextColor(new Color(item.Starred ? AppColors.Warn() : AppColors.Faint()));
 
                 srcText.SetTranscriptText(item.Src, item.Fixes, query, activeSrcOrdinal);
+                srcText.SetTextSize(ComplexUnitType.Sp, 15f * scale);
                 var hasFixes = !string.IsNullOrEmpty(srcText.FixesSummary);
                 srcText.Clickable = hasFixes;
                 srcText.Focusable = hasFixes;
@@ -3277,6 +3348,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 if (!string.IsNullOrEmpty(item.Dst))
                 {
                     GlossaryTextView.SetHighlightedText(dstText, item.Dst!, query, activeDstOrdinal);
+                    dstText.SetTextSize(ComplexUnitType.Sp, 14f * scale);
                     dstText.Visibility = ViewStates.Visible;
                 }
                 else

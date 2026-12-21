@@ -167,6 +167,8 @@ public sealed class AppSettings
     public bool ReduceArchiveEcho { get; set; } = true;
     /// Automatic retention window in days for locally kept meeting audio (0 = keep until deleted).
     public int AudioRetentionDays { get; set; } = 30;
+    /// Keep display awake while listening to a meeting so live captions and transcripts stay visible. On by default.
+    public bool KeepScreenOn { get; set; } = true;
     /// Notify when a meeting app activates the microphone while HuiYi is idle (never auto-records without user click).
     public bool MeetingDetectPrompt { get; set; } = true;
     /// Android floating bilingual subtitle overlay toggle (requires SYSTEM_ALERT_WINDOW on demand).
