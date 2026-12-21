@@ -7,11 +7,11 @@ internal static class GlossaryScopeUi
 {
     internal static string? Project(ComboBox box) => box.SelectedValue is string { Length: > 0 } id ? id : null;
 
-    internal static void Fill(ComboBox box, SessionStore store, string? project)
+    internal static void Fill(ComboBox box, SessionStore store, string? project, bool allProjects = true)
     {
         box.SelectedValuePath = nameof(ComboBoxItem.Tag);
         box.ItemsSource = new[] { new SessionGroup("", L.T("全局词库")) }
-            .Concat(store.Groups.Select(g => g with { Name = L.F("项目：{0}", g.Name) }))
+            .Concat(store.Groups.Where(g => allProjects || g.Id == project).Select(g => g with { Name = L.F("项目：{0}", g.Name) }))
             .Select(g => new ComboBoxItem { Content = g.Name, Tag = g.Id }).ToArray();
         box.SelectedValue = project ?? "";
     }

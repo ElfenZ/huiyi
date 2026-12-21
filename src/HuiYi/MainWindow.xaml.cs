@@ -82,8 +82,15 @@ public partial class MainWindow : Window
         model.MeetingsDeleting += BeforeDelete;
         model.MeetingsDeleted += AfterDelete;
         Closed += (_, _) => { model.MeetingsDeleting -= BeforeDelete; model.MeetingsDeleted -= AfterDelete; };
-        // 加入词库 buttons in the notes show what the glossary knows.
-        model.Glossary.Changed += () => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
+        // The notes card reflects both current entries and saved candidate associations.
+        void RefreshGlossaryReview() => Dispatcher.BeginInvoke(() => { glossaryRevision++; RefreshSelectedDetails(); });
+        model.Glossary.Changed += RefreshGlossaryReview;
+        model.GlossaryReview.Changed += RefreshGlossaryReview;
+        Closed += (_, _) =>
+        {
+            model.Glossary.Changed -= RefreshGlossaryReview;
+            model.GlossaryReview.Changed -= RefreshGlossaryReview;
+        };
         Refresh();
     }
 
@@ -225,6 +232,7 @@ public partial class MainWindow : Window
         var names = SpeakerLabels.Names(s);
         var builtIn = model.TemplateFor(s).BuiltIn;
         var key = string.Join("|", s.Id, model.Store.GroupOf(s.Id), L.Language, Theme.IsDark, model.Ai.HasKey, generating, notesErr ?? "", glossaryRevision, builtIn, displayMode,
+            model.TemplateFor(s).Id,
             string.Join(",", names.OrderBy(n => n.Key).Select(n => $"{n.Key}={n.Value}")),
             s.Notes is { IsEmpty: false } ? System.Text.Json.JsonSerializer.Serialize(s.Notes) : "");
         if (key == notesKey && NotesHost.Content != null) { FinishDetail(s, keepTab, switched); return; }
@@ -238,8 +246,14 @@ public partial class MainWindow : Window
     {
         if (s.Notes is { IsEmpty: false } n)
         {
+            var context = model.GlossaryFor(s.Id);
+            var view = model.Glossary.ScopeView(context.Template, context.Project);
+            var review = GlossaryReview.ReviewTerms(n).ToDictionary(t => t.Name,
+                t => model.GlossaryReview.Resolve(s.Id, t, context, model.Glossary, view), StringComparer.OrdinalIgnoreCase);
+            TermReviewItem? Resolve(NoteTerm term) => review.GetValueOrDefault(term.Name.Trim());
             var rendered = NotesRenderer.Build(n, s.StartedAt, 14, cards: true, names: names, localizeHeadings: builtIn,
-                termExtra: term => LearnButton(s.Id, term), displayMode: displayMode);
+                termExtra: term => TermReviewButton(s.Id, term, Resolve(term)), displayMode: displayMode,
+                termAction: () => ReviewButton(s.Id), foldTerm: term => Resolve(term)?.Status == TermReviewStatus.Known);
             if (!generating && string.IsNullOrEmpty(notesErr)) return rendered;
 
             var wrap = new StackPanel();
@@ -773,25 +787,57 @@ public partial class MainWindow : Window
 
     private void StickyNotes_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenStickyNotes();
 
-    /// Under a name or term the AI found misheard: add it to the glossary, or say it is there.
-    private UIElement? LearnButton(string meetingId, NoteTerm t)
+    /// 整理术语…, with how many differences still wait, so the card says what is left without opening it.
+    private UIElement ReviewButton(string id) => TermAction(ReviewLabel(id), () =>
     {
-        if (t.Heard.Count == 0 || t.Name.Trim().Length == 0) return null;
-        if (!model.Store.TryGroupOf(meetingId, out var project)) return null;
-        if (model.Glossary.KnowsIn(project, t.Name, t.Heard))
-            return new TextBlock { Text = L.T("✓ 已在词库"), FontSize = 11, Foreground = Theme.OnAir, Margin = new Thickness(0, 4, 0, 0) };
-        var b = new Button
+        if (model.Store.Get(id) is not { } session) return;
+        ReviewTerms(id, model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary,
+            new HashSet<string>(), includeKnown: true));
+    });
+
+    private string ReviewLabel(string id)
+    {
+        if (model.Store.Get(id) is not { } session) return L.T("整理术语…");
+        var pending = model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>()).Count;
+        return pending > 0 ? L.F("整理术语（{0}）…", pending) : L.T("整理术语…");
+    }
+
+    private Button? TermReviewButton(string id, NoteTerm term, TermReviewItem? item)
+    {
+        if (item == null) return null;
+        string Label(TermReviewItem row) => row.Status switch
         {
-            Content = L.T("＋ 加入词库"), Style = (Style)FindResource("GhostBtn"), FontSize = 11, Padding = new Thickness(0, 2, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-2, 2, 0, 0),
-            ToolTip = L.F("以后识别成「{0}」时自动改成「{1}」", string.Join("、", t.Heard), t.Name),
+            TermReviewStatus.Known => L.F("{0} · 编辑词条…", GlossaryScopeUi.ScopeName(model.Store, row.Project)),
+            TermReviewStatus.NewMisheard => L.F("{0} · 补充误听…", GlossaryScopeUi.ScopeName(model.Store, row.Project)),
+            TermReviewStatus.Similar or TermReviewStatus.Conflict => L.T("查看词库对照…"),
+            _ => L.T("编辑后加入…"),
         };
-        b.Click += (_, _) =>
+        return TermAction(Label(item), () =>
         {
-            if (LearnForMeeting(meetingId, t.Name, t.Heard, t.Note))
-                model.Say(L.F("「{0}」已加入词库", t.Name));
-        };
+            var context = model.GlossaryFor(id);
+            var current = GlossaryReview.ReviewTerms(model.Store.Get(id)?.Notes).FirstOrDefault(t => Glossary.SameText(t.Name, term.Name.Trim()));
+            if (current == null) { RefreshSelectedDetails(); return; }
+            if (model.GlossaryReview.Resolve(id, current, context, model.Glossary) is not { } fresh) return;
+            if (fresh is { Status: TermReviewStatus.Known, Target: { } known })
+                new GlossaryWindow(model, initialProject: known.Project, termId: known.TermId, reviewItem: fresh) { Owner = this }.ShowDialog();
+            else ReviewTerms(id, [fresh]);
+        });
+    }
+
+    private Button TermAction(string label, Action action)
+    {
+        var b = new Button { Content = label, Style = (Style)FindResource("GhostBtn"), FontSize = 12,
+            Padding = new Thickness(4, 3, 4, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        b.Click += (_, _) => action();
         return b;
+    }
+
+    private void ReviewTerms(string id, IReadOnlyList<TermReviewItem> terms)
+    {
+        var window = new GlossaryCandidatesWindow(model, terms, meetingId: id) { Owner = this };
+        window.ShowDialog();
+        glossaryRevision++;
+        if (selected == id) RefreshSelectedDetails();
     }
 
     /// Right-click on a transcript line: copy, correct the selected word into the glossary, or edit/delete the line.
@@ -873,23 +919,33 @@ public partial class MainWindow : Window
         if (model.Store.Get(id) is not { } s) return;
         var count = s.Lines.Sum(l => Glossary.CountOf(l.Src, heard));
         if (TermFixWindow.Ask(this, heard, count) is not { } answer) return;
-        var unchanged = answer.Text == heard;
-        if (!LearnForMeeting(id, answer.Text, unchanged ? [] : [heard])) return;
-        var changed = !unchanged && answer.Everywhere ? model.CorrectMeeting(id, heard, answer.Text) : 0;
-        model.Say(changed > 0 ? L.F("已加入词库，这场会议改正了 {0} 处", changed) : L.F("「{0}」已加入词库", answer.Text));
-    }
-
-    private bool LearnForMeeting(string id, string text, IEnumerable<string> misheard, string note = "")
-    {
-        if (!model.Store.TryGroupOf(id, out var project))
+        if (!model.Store.TryGroupOf(id, out var project) || model.Store.Get(id) is not { } current)
         {
             model.Say(L.T("会议已不存在。"));
-            return false;
+            return;
         }
-        var result = model.Glossary.LearnIn(project, text, misheard, note);
-        if (result == GlossaryWriteResult.Saved) return true;
-        model.Say(GlossaryScopeUi.Error(result));
-        return false;
+        var context = new GlossaryContext(model.TemplateFor(current).Id, project);
+        // The correction the user typed is a new spelling for the transcript: resolve it as a candidate so
+        // a word the glossary already has offers to append rather than make a second entry.
+        var term = new NoteTerm { Name = answer.Text, Heard = answer.Text == heard ? [] : [heard] };
+        var item = model.GlossaryReview.Resolve(id, term, context, model.Glossary, respectIgnored: false, useAssociation: false);
+        if (item == null) return;
+        if (item is { Status: TermReviewStatus.Known, TargetTerm: { } known })
+        {
+            // The first dialog already asked whether to correct this meeting. There is nothing left to
+            // write to the glossary, but the user can still apply that correction to the old transcript.
+            if (answer.Everywhere) ApplyMeetingCorrection(id, heard, known.Text);
+            return;
+        }
+        var review = new GlossaryCandidatesWindow(model, [item with { Manual = true }], meetingId: id) { Owner = this };
+        review.ShowDialog();
+        if (review.SavedCount > 0 && answer.Everywhere) ApplyMeetingCorrection(id, heard, review.LastSavedText!);
+    }
+
+    private void ApplyMeetingCorrection(string id, string heard, string text)
+    {
+        var changed = model.CorrectMeeting(id, heard, text);
+        if (changed > 0) model.Say(L.F("已加入词库，这场会议改正了 {0} 处", changed));
     }
 
     private void Templates_Click(object sender, RoutedEventArgs e) =>

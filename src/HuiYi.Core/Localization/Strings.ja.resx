@@ -5489,4 +5489,144 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>整理稿の作成中にエラーが発生しました。再試行してください</value>
   </data>
+  <data name="词条已移动，但未能更新候选记录。" xml:space="preserve">
+    <value>用語を移動しましたが、候補とのリンクを更新できませんでした。</value>
+  </data>
+  <data name="保存到" xml:space="preserve">
+    <value>保存先</value>
+  </data>
+  <data name="整理术语" xml:space="preserve">
+    <value>用語を整理</value>
+  </data>
+  <data name="整理术语…" xml:space="preserve">
+    <value>用語を整理…</value>
+  </data>
+  <data name="编辑后加入…" xml:space="preserve">
+    <value>編集して追加…</value>
+  </data>
+  <data name="编辑词条…" xml:space="preserve">
+    <value>用語を編集…</value>
+  </data>
+  <data name="{0} · 编辑词条…" xml:space="preserve">
+    <value>{0} · 用語を編集…</value>
+  </data>
+  <data name="本次所选在同一词库内有重名，请改名或取消勾选。" xml:space="preserve">
+    <value>同じ用語集に同じ表記の選択項目があります。表記を変えるか、選択を外してください。</value>
+  </data>
+  <data name="已保存 {0} 项，所选仍待处理 {1} 项" xml:space="preserve">
+    <value>保存済み：{0} 件。選択中の未保存：{1} 件。</value>
+  </data>
+  <data name="确认保存" xml:space="preserve">
+    <value>保存を確定</value>
+  </data>
+  <data name="已写入{0}，候选状态未保存；可重试。" xml:space="preserve">
+    <value>{0} に保存しましたが、候補の状態は更新できませんでした。再試行できます。</value>
+  </data>
+  <data name="整理术语（{0}）…" xml:space="preserve">
+    <value>用語を整理（{0}）…</value>
+  </data>
+  <data name="从过往纪要挑选要收录的词。相似词默认不选中，原纪要不变。" xml:space="preserve"><value>過去の議事メモから登録する用語を選んでください。類似語は初期状態では未選択です。元のメモは変更されません。</value></data>
+  <data name="确认要收录的词和要补充的误听写法。相似词默认不选中，原纪要不变。" xml:space="preserve"><value>登録する用語と聞き間違いの表記を確認してください。類似語は初期状態では未選択です。元のメモは変更されません。</value></data>
+  <data name="词库已有「{0}」，只补新的误听写法。原词条的说明、译法、分组和开关都不变。" xml:space="preserve">
+    <value>辞書には「{0}」があります。新しい聞き間違いの表記だけを追加し、説明・訳語・グループ・スイッチは変わりません。</value>
+  </data>
+  <data name="本次补充：{0}" xml:space="preserve">
+    <value>今回の追加：{0}</value>
+  </data>
+  <data name="目标词条：{0}（{1}）" xml:space="preserve">
+    <value>対象の項目：{0}（{1}）</value>
+  </data>
+  <data name="相似词条" xml:space="preserve">
+    <value>似た項目</value>
+  </data>
+  <data name="只关联" xml:space="preserve">
+    <value>関連付けのみ</value>
+  </data>
+  <data name="仍然另建新词" xml:space="preserve">
+    <value>別の新しい語として追加</value>
+  </data>
+  <data name="就是它的误听写法" xml:space="preserve">
+    <value>すでに聞き間違いの表記</value>
+  </data>
+  <data name="只差分隔符或大小写" xml:space="preserve">
+    <value>区切り記号や大文字小文字だけが違う</value>
+  </data>
+  <data name="写法相近" xml:space="preserve">
+    <value>表記が近い</value>
+  </data>
+  <data name="同名但已停用" xml:space="preserve">
+    <value>同名だが無効</value>
+  </data>
+  <data name="同名但受纪要模板限制" xml:space="preserve">
+    <value>同名だが議事録テンプレート限定</value>
+  </data>
+  <data name="相近" xml:space="preserve">
+    <value>近い</value>
+  </data>
+  <data name="同名词条已停用，请先打开它确认要不要启用，而不是新建重复词条。" xml:space="preserve">
+    <value>同じ名前の項目が無効です。重複を作らず、まずそれを開いて有効にするか決めてください。</value>
+  </data>
+  <data name="同名全局词条只在本组某些纪要模板里生效，这里不宜另建。可打开原词条维护。" xml:space="preserve">
+    <value>同じ名前の全体項目は、このグループの一部の議事録テンプレートでのみ有効です。ここで別に作らず、元の項目を開いて整えてください。</value>
+  </data>
+  <data name="这条误听写法已被其他词条使用。请打开那个词条维护，或换一个写法。" xml:space="preserve">
+    <value>この聞き間違いの表記は別の項目が使っています。その項目を開くか、別の表記にしてください。</value>
+  </data>
+  <data name="同名条目状态冲突，请打开已有词条确认。" xml:space="preserve">
+    <value>同じ名前の項目と状態が衝突しています。既存の項目を開いて確認してください。</value>
+  </data>
+  <data name="相似或冲突的词条不会自动加入。请选择只关联、编辑已有词条，或勾选「仍然另建新词」。" xml:space="preserve">
+    <value>似た語や衝突する語は自動では追加されません。「関連付けのみ」を選ぶか、既存の項目を編集するか、「別の新しい語として追加」にチェックしてください。</value>
+  </data>
+  <data name="已有同名词条或写法冲突。" xml:space="preserve">
+    <value>同じ名前の項目か表記が衝突しています。</value>
+  </data>
+  <data name="已关联到已有词条，词库没有改动。" xml:space="preserve">
+    <value>既存の項目に関連付けました。辞書は変わっていません。</value>
+  </data>
+  <data name="已写入{0}，但候选状态未保存；再次勾选并保存只会补记关联。" xml:space="preserve">
+    <value>{0}に書き込みましたが、候補の状態を保存できませんでした。もう一度チェックして保存すると関連だけを記録します。</value>
+  </data>
+  <data name="词条已不在目标词库，请重新确认保存范围。" xml:space="preserve">
+    <value>項目が対象の辞書にありません。保存先を選び直してください。</value>
+  </data>
+  <data name="{0} · 补充误听…" xml:space="preserve">
+    <value>{0} · 聞き間違いを追加…</value>
+  </data>
+  <data name="已收录（{0}）" xml:space="preserve">
+    <value>辞書に登録済み（{0}）</value>
+  </data>
+  <data name="查看词库对照…" xml:space="preserve">
+    <value>辞書の候補と照合…</value>
+  </data>
+  <data name="补充误听写法？" xml:space="preserve">
+    <value>聞き間違いの表記を追加しますか？</value>
+  </data>
+  <data name="会议或词库有变化，请确认更新后的候选。" xml:space="preserve">
+    <value>会議または辞書が変わりました。更新された候補を確認してください。</value>
+  </data>
+  <data name="原会议或术语已不存在。" xml:space="preserve">
+    <value>元の会議または用語が見つかりません。</value>
+  </data>
+  <data name="这个改动会影响全局词条：适用的会议会用到，原纪要不变。" xml:space="preserve">
+    <value>全体辞書の項目を変更します。対象の会議に適用され、元の議事録は変わりません。</value>
+  </data>
+  <data name="只关联、补充误听或另建词条；相似项默认不选中。" xml:space="preserve">
+    <value>関連付けのみ、聞き間違いの表記を追加、または別の項目を作成できます。似た候補は既定で選択されません。</value>
+  </data>
+  <data name="新词按所选词库生效。" xml:space="preserve">
+    <value>新しい用語は選んだ辞書で有効になります。</value>
+  </data>
+  <data name="已忽略 {0} 项；出现新的误听写法时会再提示。" xml:space="preserve">
+    <value>{0} 件を無視しました。新しい聞き間違いの表記は再度表示されます。</value>
+  </data>
+  <data name="已保存 {0} 项；另有 {1} 项发生变化，已重新核对。" xml:space="preserve">
+    <value>{0} 件を保存し、変更のあった {1} 件を確認し直しました。</value>
+  </data>
+  <data name="「{0}」已移至{1}" xml:space="preserve">
+    <value>「{0}」を{1}に移動しました。</value>
+  </data>
+  <data name="会议或词库有变化，请关闭词条并重新打开审阅。" xml:space="preserve"><value>会議または用語集が変更されました。このウィンドウを閉じ、確認画面を開き直してください。</value></data>
+  <data name="使用已有词条" xml:space="preserve"><value>既存の用語を使う</value></data>
+  <data name="已收录到{0}" xml:space="preserve"><value>{0}に登録済み</value></data>
 </root>
