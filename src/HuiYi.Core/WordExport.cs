@@ -21,7 +21,7 @@ public static class WordExport
                     new StyleParagraphProperties(new SpacingBetweenLines { After = "120", Line = "288", LineRule = LineSpacingRuleValues.Auto }),
                     new StyleRunProperties(new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri", EastAsia = "Microsoft YaHei" }, new FontSize { Val = "22" }))
                 { Type = StyleValues.Paragraph, StyleId = "Normal", Default = true },
-                HeadingStyle("Title", "32", null), HeadingStyle("Heading1", "28", 0), HeadingStyle("Heading2", "24", 1));
+                HeadingStyle("Title", "32", null), HeadingStyle("Heading1", "28", 0), HeadingStyle("Heading2", "24", 1), HeadingStyle("Heading3", "24", 2));
             main.AddNewPart<NumberingDefinitionsPart>().Numbering = new Numbering(
                 new AbstractNum(new Level(new StartNumberingValue { Val = 1 },
                     new NumberingFormat { Val = NumberFormatValues.Bullet }, new LevelText { Val = "•" },
@@ -50,17 +50,23 @@ public static class WordExport
                         body.Append(Paragraph(L.T("原因分析") + " · " + fishbone.Question));
                         foreach (var branch in fishbone.Branches) body.Append(Bullet(branch.Label + " · " + branch.Detail));
                     }
+                    WriteSections(topic.Sections ?? [], "Heading3");
                 }
-                foreach (var section in notes.Parts().Where(p => p.Items.Count > 0))
+                void WriteSections(IEnumerable<NoteSection> sections, string heading)
                 {
-                    body.Append(Paragraph(section.Title, "Heading2"));
-                    if (section.Style == "todo") body.Append(TodoTable(section.Items));
-                    else foreach (var item in section.Items)
+                    foreach (var section in sections.Where(p => p.Items.Count > 0))
                     {
-                        var extra = new[] { item.Owner, item.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
-                        body.Append(Bullet(item.Text + (extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")));
+                        body.Append(Paragraph(section.Title, heading));
+                        string Evidence(NoteItem i) => section.Owner != null && i.T is { } t ? $"（{At(t)}）" : "";
+                        if (TodoCenter.IsTodoSection(section)) body.Append(TodoTable(section, Evidence));
+                        else foreach (var item in section.Items)
+                        {
+                            var extra = new[] { item.Owner, item.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+                            body.Append(Bullet(item.Text + (extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "") + Evidence(item)));
+                        }
                     }
                 }
+                WriteSections(notes.Parts(), "Heading2");
                 if (notes.Terms.Count > 0)
                 {
                     body.Append(Paragraph(L.T("人名与术语"), "Heading2"));
@@ -120,8 +126,15 @@ public static class WordExport
         return paragraph;
     }
 
-    private static Table TodoTable(IReadOnlyList<NoteItem> items)
+    private static Table TodoTable(NoteSection section, Func<NoteItem, string> evidence)
     {
+        var columns = new List<(string Title, string Width, Func<NoteItem, string> Value)>
+        {
+            (L.T("事项"), (9600 - (section.Owner != false ? 1600 : 0) - (section.Due != false ? 2800 : 0)).ToString(),
+                i => (section.Owner != null && i.Done == true ? "✓ " : "") + i.Text + evidence(i)),
+        };
+        if (section.Owner != false) columns.Add((L.T("负责人"), "1600", i => i.Owner ?? "—"));
+        if (section.Due != false) columns.Add((L.T("截止时间"), "2800", i => i.Due ?? "—"));
         var table = new Table(new TableProperties(new TableWidth { Width = "9600", Type = TableWidthUnitValues.Dxa },
             new TableBorders(new TopBorder { Val = BorderValues.Single, Size = 4, Color = "D5D9E3" },
                 new LeftBorder { Val = BorderValues.Single, Size = 4, Color = "D5D9E3" },
@@ -129,8 +142,8 @@ public static class WordExport
                 new RightBorder { Val = BorderValues.Single, Size = 4, Color = "D5D9E3" },
                 new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Color = "D5D9E3" },
                 new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Color = "D5D9E3" })),
-            new TableGrid(new GridColumn { Width = "5200" }, new GridColumn { Width = "1600" }, new GridColumn { Width = "2800" }));
-        var header = TableRow([L.T("事项"), L.T("负责人"), L.T("截止时间")]);
+            new TableGrid(columns.Select(c => new GridColumn { Width = c.Width })));
+        var header = TableRow(columns.Select(c => (c.Title, c.Width)));
         header.PrependChild(new TableRowProperties(new TableHeader()));
         foreach (var cell in header.Elements<TableCell>())
         {
@@ -138,10 +151,10 @@ public static class WordExport
             cell.Descendants<Run>().First().PrependChild(new RunProperties(new Bold()));
         }
         table.Append(header);
-        foreach (var item in items) table.Append(TableRow([item.Text, item.Owner ?? "—", item.Due ?? "—"]));
+        foreach (var item in section.Items) table.Append(TableRow(columns.Select(c => (c.Value(item), c.Width))));
         return table;
     }
 
-    private static TableRow TableRow(string[] values) => new(values.Select((value, index) =>
-        new TableCell(new TableCellProperties(new TableCellWidth { Width = new[] { "5200", "1600", "2800" }[index], Type = TableWidthUnitValues.Dxa }), Paragraph(value))));
+    private static TableRow TableRow(IEnumerable<(string Value, string Width)> values) => new(values.Select(c =>
+        new TableCell(new TableCellProperties(new TableCellWidth { Width = c.Width, Type = TableWidthUnitValues.Dxa }), Paragraph(c.Value))));
 }

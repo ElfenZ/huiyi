@@ -1,8 +1,16 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace HuiYi;
 
-public record SessionGroup(string Id, string Name);
+public record SessionGroup(string Id, string Name)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Archived { get; init; }
+}
+
+public sealed class GroupArchivedException() : InvalidOperationException("The group is archived.");
+public sealed class LiveGroupArchiveException() : InvalidOperationException("The group contains the live meeting.");
 
 public sealed partial class SessionStore
 {
@@ -16,6 +24,8 @@ public sealed partial class SessionStore
 
     private Organization organization = new() { Groups = [], Sessions = [] };
     private Exception? organizationLoadError;
+    private long organizationRevision;
+    internal long OrganizationRevision { get { lock (gate) return organizationRevision; } }
     private string OrganizationPath => Path.Combine(root, "organization.json");
 
     public IReadOnlyList<SessionGroup> Groups
@@ -28,15 +38,18 @@ public sealed partial class SessionStore
     public sealed record LibrarySnapshot(string? LiveId, IReadOnlyList<LibraryMeeting> Meetings,
         IReadOnlyList<SessionGroup> Groups, IReadOnlyDictionary<string, string> ExportFolders)
     {
-        /// Filters and orders this snapshot without holding the store lock: 未分组 first, where new and
-        /// ungrouped meetings always are, then the other groups by their newest visible meeting. A group
-        /// with nothing to show keeps its place only if it has no start time, that is, after the rest.
-        public IReadOnlyList<(SessionGroup? Group, IReadOnlyList<LibraryMeeting> Meetings)> OrderGroups(IEnumerable<LibraryMeeting> visible)
+        public IReadOnlyList<(SessionGroup? Group, IReadOnlyList<LibraryMeeting> Meetings)> OrderGroups(IEnumerable<LibraryMeeting> visible) =>
+            OrderGroups(visible, includeArchivedGroups: true);
+
+        /// Keep 未分组 first, then rank groups by their newest visible meeting's start time.
+        /// Empty groups have no start time and sort after groups with visible meetings.
+        public IReadOnlyList<(SessionGroup? Group, IReadOnlyList<LibraryMeeting> Meetings)> OrderGroups(
+            IEnumerable<LibraryMeeting> visible, bool includeArchivedGroups)
         {
             var byGroup = visible.OrderByDescending(m => m.Session.StartedAt)
                 .GroupBy(m => m.GroupId ?? "")
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<LibraryMeeting>)g.ToArray());
-            return Groups.Prepend(null)
+            return Groups.Where(group => includeArchivedGroups || !group.Archived).Prepend<SessionGroup?>(null)
                 .Select(group => (Group: group, Meetings: byGroup.GetValueOrDefault(group?.Id ?? "") ?? []))
                 .OrderBy(group => group.Group == null ? 0 : 1)
                 .ThenByDescending(group => group.Meetings.FirstOrDefault()?.Session.StartedAt)
@@ -82,12 +95,28 @@ public sealed partial class SessionStore
         lock (gate) return organization.Groups.Any(g => g.Id == groupId);
     }
 
+    public bool HasActiveGroup(string groupId)
+    {
+        lock (gate) return organization.Groups.Any(g => g.Id == groupId && !g.Archived);
+    }
+
+    public bool IsMeetingGroupArchived(string sessionId)
+    {
+        lock (gate) return IsGroupArchived(organization, organization.Sessions.GetValueOrDefault(sessionId)?.GroupId);
+    }
+
     private void BindNewMeeting(string sessionId, string? groupId)
     {
         if (groupId == null) return;
+        var group = RequireGroup(organization, groupId);
+        if (group.Archived) throw new GroupArchivedException();
+        BindMeetingToGroup(sessionId, group);
+    }
+
+    private void BindMeetingToGroup(string sessionId, SessionGroup group)
+    {
         var next = CopyOrganization();
-        RequireGroup(next, groupId);
-        next.Sessions[sessionId] = new(GroupId: groupId);
+        next.Sessions[sessionId] = new(group.Id, group.Archived);
         SaveOrganization(next);
     }
 
@@ -147,6 +176,38 @@ public sealed partial class SessionStore
                 organization.Sessions.Values.Any(entry => entry.GroupId == groupId);
     }
 
+    public int GroupArchiveMeetingCount(string groupId)
+    {
+        lock (gate)
+        {
+            RequireGroup(organization, groupId);
+            RequireGroupNotLive(groupId);
+            return organization.Sessions.Values.Count(entry => entry.GroupId == groupId);
+        }
+    }
+
+    /// Archive the group and every existing member in one write. Restoring a group only reopens it.
+    public void SetGroupArchived(string groupId, bool archived, int? expectedMeetingCount = null) => ChangeOrganization(next =>
+    {
+        var group = RequireGroup(next, groupId);
+        if (archived)
+        {
+            RequireGroupNotLive(groupId);
+            var members = next.Sessions.Where(kv => kv.Value.GroupId == groupId).ToArray();
+            if (expectedMeetingCount is { } count && count != members.Length)
+                throw new InvalidOperationException("The group's meeting count changed.");
+            foreach (var (id, entry) in members)
+                next.Sessions[id] = entry with { Archived = true };
+        }
+        next.Groups[next.Groups.IndexOf(group)] = group with { Archived = archived };
+    });
+
+    private void RequireGroupNotLive(string groupId)
+    {
+        if (LiveId is { } live && organization.Sessions.GetValueOrDefault(live)?.GroupId == groupId)
+            throw new LiveGroupArchiveException();
+    }
+
     public void DeleteGroup(string groupId) => ChangeOrganization(next =>
     {
         var group = RequireGroup(next, groupId);
@@ -155,34 +216,22 @@ public sealed partial class SessionStore
         next.Groups.Remove(group);
         next.ExportFolders?.Remove(groupId);
     });
-    public void MoveToGroup(string sessionId, string? groupId) => ChangeOrganization(next =>
-    {
-        RequireSession(sessionId);
-        groupId = string.IsNullOrEmpty(groupId) ? null : groupId;
-        if (groupId != null) RequireGroup(next, groupId);
-        RequireNotLive(sessionId);
-        var entry = next.Sessions.GetValueOrDefault(sessionId) ?? new();
-        next.Sessions[sessionId] = entry with { GroupId = groupId };
-    });
 
-    public void SetArchived(string sessionId, bool archived) => ChangeOrganization(next =>
-    {
-        RequireSession(sessionId);
-        if (archived && LiveId == sessionId)
-            throw new InvalidOperationException("The live meeting cannot be archived.");
-        var entry = next.Sessions.GetValueOrDefault(sessionId) ?? new();
-        next.Sessions[sessionId] = entry with { Archived = archived };
-    });
+    public void MoveToGroup(string sessionId, string? groupId) => MoveToGroup([sessionId], groupId);
+
+    public void SetArchived(string sessionId, bool archived) =>
+        ChangeOrganization(next => ChangeMeetingArchive(next, sessionId, archived));
 
     public void MoveToGroup(IEnumerable<string> sessionIds, string? groupId) => ChangeOrganization(next =>
     {
         groupId = string.IsNullOrEmpty(groupId) ? null : groupId;
-        if (groupId != null) RequireGroup(next, groupId);
+        var groupArchived = groupId != null && RequireGroup(next, groupId).Archived;
         foreach (var id in sessionIds)
         {
             RequireSession(id);
             RequireNotLive(id);
             var entry = next.Sessions.GetValueOrDefault(id) ?? new();
+            if (groupArchived && !entry.Archived) throw new GroupArchivedException();
             next.Sessions[id] = entry with { GroupId = groupId };
         }
     });
@@ -191,12 +240,23 @@ public sealed partial class SessionStore
     {
         foreach (var id in sessionIds)
         {
-            RequireSession(id);
             RequireNotLive(id);
-            var entry = next.Sessions.GetValueOrDefault(id) ?? new();
-            next.Sessions[id] = entry with { Archived = archived };
+            ChangeMeetingArchive(next, id, archived);
         }
     });
+
+    private void ChangeMeetingArchive(Organization next, string sessionId, bool archived)
+    {
+        RequireSession(sessionId);
+        if (archived && LiveId == sessionId)
+            throw new InvalidOperationException("The live meeting cannot be archived.");
+        var entry = next.Sessions.GetValueOrDefault(sessionId) ?? new();
+        if (!archived && IsGroupArchived(next, entry.GroupId)) throw new GroupArchivedException();
+        next.Sessions[sessionId] = entry with { Archived = archived };
+    }
+
+    private static bool IsGroupArchived(Organization state, string? groupId) =>
+        groupId != null && state.Groups.Any(g => g.Id == groupId && g.Archived);
 
     private void RequireNotLive(string sessionId)
     {
@@ -238,9 +298,14 @@ public sealed partial class SessionStore
                     if (group == null || string.IsNullOrWhiteSpace(group.Id) || !ids.Add(group.Id) ||
                         string.IsNullOrWhiteSpace(group.Name) || group.Name != group.Name.Trim() || !names.Add(group.Name))
                         throw new JsonException("Invalid group.");
-                foreach (var entry in loaded.Sessions.Values)
+                var archivedGroups = loaded.Groups.Where(g => g.Archived).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (var (id, entry) in loaded.Sessions.ToArray())
+                {
                     if (entry == null || (entry.GroupId != null && !ids.Contains(entry.GroupId)))
                         throw new JsonException("Invalid meeting organization.");
+                    if (!entry.Archived && entry.GroupId is { } groupId && archivedGroups.Contains(groupId))
+                        loaded.Sessions[id] = entry with { Archived = true };
+                }
                 // Unreadable session files still own their metadata while their directory exists.
                 var folders = Directory.EnumerateDirectories(root).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (var id in loaded.Sessions.Keys.ToArray())
@@ -298,6 +363,7 @@ public sealed partial class SessionStore
             if (File.Exists(OrganizationPath)) File.Replace(temporary, OrganizationPath, null);
             else File.Move(temporary, OrganizationPath);
             organization = next;
+            organizationRevision++;
         }
         finally
         {
@@ -314,12 +380,16 @@ public sealed partial class SessionStore
     }
 
     /// Thread-safe snapshot of groups and per-session organization metadata for cloud sync.
-    public (List<SessionGroup> Groups, Dictionary<string, (string? GroupId, bool Archived)> Sessions) ExportOrganizationSnapshot()
+    public (List<SessionGroup> Groups, Dictionary<string, (string? GroupId, bool Archived)> Sessions) ExportOrganizationSnapshot() =>
+        ExportOrganizationSnapshot(out _);
+
+    internal (List<SessionGroup> Groups, Dictionary<string, (string? GroupId, bool Archived)> Sessions) ExportOrganizationSnapshot(out long revision)
     {
         lock (gate)
         {
+            revision = organizationRevision;
             return (
-                organization.Groups.Select(g => new SessionGroup(g.Id, g.Name)).ToList(),
+                organization.Groups.ToList(),
                 organization.Sessions.ToDictionary(kv => kv.Key, kv => (kv.Value.GroupId, kv.Value.Archived))
             );
         }
@@ -328,11 +398,15 @@ public sealed partial class SessionStore
     /// Replaces groups and per-session organization metadata with a merged cloud sync result.
     public void ApplyOrganizationSnapshot(
         IEnumerable<SessionGroup> groups,
-        IReadOnlyDictionary<string, (string? GroupId, bool Archived)> entries)
+        IReadOnlyDictionary<string, (string? GroupId, bool Archived)> entries) =>
+        TryApplyOrganizationSnapshot(groups, entries, expectedRevision: null);
+
+    internal bool TryApplyOrganizationSnapshot(IEnumerable<SessionGroup> groups,
+        IReadOnlyDictionary<string, (string? GroupId, bool Archived)> entries, long? expectedRevision)
     {
-        var changed = false;
         lock (gate)
         {
+            if (expectedRevision is { } expected && expected != organizationRevision) return false;
             var validGroups = new List<SessionGroup>();
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -340,23 +414,30 @@ public sealed partial class SessionStore
             {
                 if (g == null || string.IsNullOrWhiteSpace(g.Id)) continue;
                 var name = g.Name?.Trim() ?? "";
-                if (name.Length == 0 || !ids.Add(g.Id) || !names.Add(name)) continue;
-                validGroups.Add(new SessionGroup(g.Id, name));
+                if (name.Length == 0 || ids.Contains(g.Id) || !names.Add(name)) continue;
+                ids.Add(g.Id);
+                validGroups.Add(g with { Name = name });
             }
+            var archivedGroups = validGroups.Where(g => g.Archived).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
             var nextSessions = new Dictionary<string, OrganizationEntry>();
             foreach (var (sid, val) in entries)
             {
                 var gid = val.GroupId != null && ids.Contains(val.GroupId) ? val.GroupId : null;
-                if (gid == null && !val.Archived) continue;
-                nextSessions[sid] = new OrganizationEntry(gid, val.Archived);
+                var archived = val.Archived || (gid != null && archivedGroups.Contains(gid));
+                if (gid == null && !archived) continue;
+                nextSessions[sid] = new OrganizationEntry(gid, archived);
             }
             // The sync pass may have captured organization before this meeting started.
             if (LiveId is { } live)
             {
                 if (organization.Sessions.TryGetValue(live, out var local))
                 {
-                    if (local.GroupId is { } current && !ids.Contains(current))
-                        throw new InvalidOperationException("Cannot remove the live meeting's group during synchronization.");
+                    if (local.GroupId is { } current)
+                    {
+                        if (!ids.Contains(current))
+                            throw new InvalidOperationException("Cannot remove the live meeting's group during synchronization.");
+                        if (archivedGroups.Contains(current)) throw new LiveGroupArchiveException();
+                    }
                     nextSessions[live] = local;
                 }
                 else nextSessions.Remove(live);
@@ -367,12 +448,9 @@ public sealed partial class SessionStore
                 ExportFolders = organization.ExportFolders?.Where(kv => ids.Contains(kv.Key)).ToDictionary(),
             };
             SaveOrganization(next);
-            changed = true;
         }
-        if (changed)
-        {
-            TodoCenterChanged?.Invoke();
-            Changed?.Invoke();
-        }
+        TodoCenterChanged?.Invoke();
+        Changed?.Invoke();
+        return true;
     }
 }

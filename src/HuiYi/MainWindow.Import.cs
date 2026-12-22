@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 
 namespace HuiYi.App;
 
@@ -12,8 +13,12 @@ public partial class MainWindow
         if (selected != id) LeaveRecordingDetail();
         selected = id;
         SearchBox.Clear();
-        archiveScope = 0;
-        ActiveScope.IsChecked = true;
+        var archived = model.Store.IsArchived(id);
+        archiveScope = archived ? 2 : 0;
+        var scopeButton = archived
+            ? ((Panel)ActiveScope.Parent).Children.OfType<RadioButton>().Single(button => Equals(button.Tag, "2"))
+            : ActiveScope;
+        scopeButton.IsChecked = true;
         RefreshList();
         ShowDetail(id, keepTab: false);
         RevealMeetingRow(id);

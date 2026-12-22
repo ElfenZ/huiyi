@@ -647,6 +647,27 @@ public sealed class GlossaryInjectionTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitAliasesReachTranslationWithoutReplacingKnownLongerWords()
+    {
+        var libs = TwoLibraries();
+        var observed = libs.Glossary.Terms.Single(t => t.Text == "网关");
+        var weekly = observed.Clone();
+        weekly.Misheard.Add("航标");
+        weekly.Translations["en"] = "gateway";
+        Assert.Equal(GlossaryWriteResult.Saved, libs.Glossary.SaveIn(null, weekly, observed));
+        Assert.Equal(GlossaryWriteResult.Saved, libs.Glossary.SaveIn(libs.Alpha,
+            new() { Text = "航标平台", ExactOnly = true, Translations = new() { ["en"] = "Beacon" } }));
+        var context = new GlossaryContext("weekly", libs.Alpha);
+        const string raw = "航标平台，支付网管和航标";
+        Assert.Equal("航标平台，支付网关和网关", Scoped(libs.Glossary, context.Template, context.Project).Fix(raw).Text);
+        Assert.Equal("Beacon，payment gateway和gateway", libs.Glossary.Pretranslate(raw, "en-US", context));
+        Assert.Contains("支付网关 (written as 支付网管 in this subtitle) → payment gateway", libs.Glossary.Hints(raw, "en", context));
+        Assert.Equal("Beacon，payment gateway和航标", libs.Glossary.Pretranslate(raw, "en", new("monthly", libs.Alpha)));
+        Assert.Contains(libs.Glossary.ForNotes(raw, "weekly", libs.Alpha),
+            note => note == "网关 (the transcript writes it 航标)");
+    }
+
+    [Fact]
     public void NotesUseBothListsAndReportWhatTheTranscriptStillMisspells()
     {
         var libs = TwoLibraries();

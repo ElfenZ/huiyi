@@ -39,7 +39,7 @@
                     </Grid>
                     <TextBlock x:Name="CountText" Style="{StaticResource Helper}" Margin="2,8,0,0"/>
                 </StackPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="ListHost"/>
                 </ScrollViewer>
             </DockPanel>
@@ -61,11 +61,12 @@
             </DockPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,0">
-                    <Border Style="{StaticResource Panel}">
+                    <Border x:Name="EditorPanel" Style="{StaticResource Panel}">
                         <StackPanel>
                             <Label x:Name="TermScopeLabel" Content="{local:Loc Key='所属范围'}" Target="{Binding ElementName=TermScopeBox}"
                                    Padding="0" FontSize="{DynamicResource DesktopType.Label}" FontWeight="SemiBold"/>
                             <ComboBox x:Name="TermScopeBox" Margin="0,6,0,0" MinHeight="32" SelectionChanged="TermScope_Selected"
+                                      DropDownClosed="TermScope_Closed" PreviewKeyDown="TermScope_KeyDown"
                                       AutomationProperties.LabeledBy="{Binding ElementName=TermScopeLabel}"/>
                             <TextBlock Text="{local:Loc Key='正确写法'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="TextBox" Tag="{local:Loc Key='比如：伊丽静、Kubernetes、网关'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
@@ -79,12 +80,6 @@
                             <TextBox x:Name="TranslationBox" Tag="{local:Loc Key='比如：gateway; ja=ゲートウェイ'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>
                             <TextBlock Style="{StaticResource Helper}" TextWrapping="Wrap"
                                        Text="{local:Loc Key='翻译时固定这样译。直接写的是英文译法，其他语言写成「ja=…」，用分号隔开。'}"/>
-
-                            <StackPanel x:Name="LegacyGroupPanel">
-                                <TextBlock Text="{local:Loc Key='分组'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
-                                <ComboBox x:Name="GroupBox" IsEditable="True" Margin="0,6,0,0" MinHeight="32"
-                                          TextBoxBase.TextChanged="Field_Changed"/>
-                            </StackPanel>
 
                             <TextBlock Text="{local:Loc Key='说明'}" FontWeight="SemiBold" Margin="0,16,0,0"/>
                             <TextBox x:Name="NoteBox" Tag="{local:Loc Key='比如：支付请求的入口服务（写纪要时 AI 会参考）'}" Margin="0,6,0,0" TextChanged="Field_Changed"/>

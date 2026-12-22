@@ -103,6 +103,28 @@ public sealed class ImportPreferencesTests : IDisposable
     }
 
     [Fact]
+    public void AnInFlightImportKeepsItsProjectAndSavesArchivedWhenTheGroupCloses()
+    {
+        var folder = Path.Combine(root, "sessions");
+        var store = new SessionStore(folder);
+        var group = store.CreateGroup("客户周会");
+        var target = store.BeginMediaImport(group.Id);
+        store.SetGroupArchived(group.Id, true);
+        Assert.Throws<GroupArchivedException>(() => store.BeginMediaImport(group.Id));
+        var start = DateTime.UtcNow;
+        var (id, archived) = target.Save(new Session
+        {
+            Title = "Completed import", StartedAt = start, EndedAt = start.AddMinutes(1), IncludeInTodoCenter = true,
+            Lines = [new() { Id = "line", Src = "Already transcribed" }],
+        });
+        Assert.True(archived);
+        var reloaded = new SessionStore(folder);
+        Assert.Equal(group.Id, reloaded.GroupOf(id));
+        Assert.True(reloaded.IsArchived(id));
+        Assert.Equal("Already transcribed", Assert.Single(Assert.Single(reloaded.All).Lines).Src);
+    }
+
+    [Fact]
     public void AnImportIntoAGroupDeletedMeanwhileSavesNothing()
     {
         var folder = Path.Combine(root, "sessions");

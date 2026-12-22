@@ -379,8 +379,8 @@ Recognized as </value>
   <data name="关键的问题和回答" xml:space="preserve">
     <value>Key questions and answers</value>
   </data>
-  <data name="关闭时，单击图标只打开实时面板，点面板上的「开始会议」才开始录制，避免误点就录。" xml:space="preserve">
-    <value>When off, clicking the icon opens the live panel. Recording starts when you click “Start meeting” in the panel, preventing accidental recording.</value>
+  <data name="关闭时，单击只打开实时面板。有临时分组或模型时，也会先打开面板。" xml:space="preserve">
+    <value>When off, clicking only opens the live panel. The panel also opens first if you’ve chosen a group or model for the next meeting.</value>
   </data>
   <data name="具体、对事不对人；每条改进行动都要对应到它要解决的问题。" xml:space="preserve">
     <value>Be specific and focus on issues. Link each improvement action to the problem it addresses.</value>
@@ -6367,5 +6367,122 @@ Tap a bubble to hear it again.</value>
   </data>
   <data name="{0}–{1} 待重试" xml:space="preserve">
     <value>{0}–{1} Waiting to retry</value>
+  </data>
+  <data name="归档分组" xml:space="preserve">
+    <value>Archive group</value>
+  </data>
+  <data name="恢复分组" xml:space="preserve">
+    <value>Restore group</value>
+  </data>
+  <data name="请先恢复分组。" xml:space="preserve">
+    <value>Restore the group first.</value>
+  </data>
+  <data name="录音结束后才能归档本场分组。" xml:space="preserve">
+    <value>You can archive this meeting’s group after recording ends.</value>
+  </data>
+  <data name="归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。" xml:space="preserve">
+    <value>Archive group “{0}” and its {1} meetings? Restoring the group won’t unarchive existing records.</value>
+  </data>
+  <data name="会议分组已不可用，请重新选择。" xml:space="preserve">
+    <value>The meeting group is no longer available. Select another group.</value>
+  </data>
+  <data name="分组已归档，请重新选择分组后再次开始转录。" xml:space="preserve">
+    <value>That group is archived. Choose a group, then start again.</value>
+  </data>
+  <data name="转录期间分组已归档，本条会议已保存到原分组的「已归档」。" xml:space="preserve">
+    <value>The group was archived during transcription. This meeting was saved in the original group and marked as archived.</value>
+  </data>
+  <data name="语音识别配置已更改，请重新开始会议。" xml:space="preserve">
+    <value>Speech recognition settings changed. Start the meeting again.</value>
+  </data>
+  <data name="写法已被其他全局词条使用。请修改冲突写法后再提升。" xml:space="preserve">
+    <value>This spelling is already used by another global entry. Change the conflicting spelling before moving it to the global glossary.</value>
+  </data>
+  <data name="项目交付" xml:space="preserve">
+    <value>Project delivery</value>
+  </data>
+  <data name="按议题整理项目决策、原因、结论和待办。" xml:space="preserve">
+    <value>Organize project decisions, causes, conclusions, and action items by topic.</value>
+  </data>
+  <data name="决策" xml:space="preserve">
+    <value>Decisions</value>
+  </data>
+  <data name="记录明确拍板的事项；建议和备选方案不算决策" xml:space="preserve">
+    <value>Record only matters that were explicitly decided; suggestions and alternatives are not decisions.</value>
+  </data>
+  <data name="记录会上提出的原因和依据，区分已证实的原因和猜测" xml:space="preserve">
+    <value>Record the causes and evidence given in the meeting, distinguishing confirmed causes from guesses.</value>
+  </data>
+  <data name="结论" xml:space="preserve">
+    <value>Conclusions</value>
+  </data>
+  <data name="记录讨论形成的判断或已确认的结果，不重复决策" xml:space="preserve">
+    <value>Record judgments formed in the discussion or confirmed outcomes, without repeating decisions.</value>
+  </data>
+  <data name="只记录有人明确承接的行动；未承接的要求不算待办" xml:space="preserve">
+    <value>Record only actions someone explicitly took on; requests no one accepted are not action items.</value>
+  </data>
+  <data name="纪要结构" xml:space="preserve">
+    <value>Notes structure</value>
+  </data>
+  <data name="整场会议只写一次" xml:space="preserve">
+    <value>Written once for the whole meeting</value>
+  </data>
+  <data name="开启后逐议题填写栏目，关闭后按整场填写。" xml:space="preserve">
+    <value>When on, fill in the sections for each topic. When off, fill them in for the whole meeting.</value>
+  </data>
+  <data name="栏目类型" xml:space="preserve">
+    <value>Section type</value>
+  </data>
+  <data name="请填写栏目标题。" xml:space="preserve">
+    <value>Enter a section title.</value>
+  </data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve">
+    <value>Turn on at least one item or add a section.</value>
+  </data>
+  <data name="没有匹配的词条。" xml:space="preserve">
+    <value>No matching terms.</value>
+  </data>
+  <data name="保存新词条？" xml:space="preserve">
+    <value>Save the new term?</value>
+  </data>
+  <data name="保留两处词条并离开？" xml:space="preserve">
+    <value>Leave with both entries kept?</value>
+  </data>
+  <data name="离开" xml:space="preserve">
+    <value>Leave</value>
+  </data>
+  <data name="目标：{0}" xml:space="preserve">
+    <value>Destination: {0}</value>
+  </data>
+  <data name="已写入{0}，原词条未能移除。请重试。" xml:space="preserve">
+    <value>Saved to {0}, but the original could not be removed. Retry.</value>
+  </data>
+  <data name="无法核对已写入{0}的词条或原词条，未移除原词条。" xml:space="preserve">
+    <value>Could not verify the term saved to {0} or its original. The original was not removed.</value>
+  </data>
+  <data name="「{0}」已移至{1}" xml:space="preserve">
+    <value>“{0}” moved to {1}.</value>
+  </data>
+  <data name="「{0}」已保存到{1}" xml:space="preserve">
+    <value>“{0}” saved to {1}.</value>
+  </data>
+  <data name="取消移动" xml:space="preserve">
+    <value>Cancel move</value>
+  </data>
+  <data name="已取消移动，修改未保存。" xml:space="preserve">
+    <value>Move canceled. Your edits are not saved.</value>
+  </data>
+  <data name="收听电脑声音和麦克风。" xml:space="preserve">
+    <value>Listens to computer audio and your microphone.</value>
+  </data>
+  <data name="仅收听电脑声音。" xml:space="preserve">
+    <value>Listens to computer audio only.</value>
+  </data>
+  <data name="正在开始会议…" xml:space="preserve">
+    <value>Starting meeting…</value>
+  </data>
+  <data name="开始新会议后，这里会显示逐字稿和纪要。" xml:space="preserve">
+    <value>The transcript and notes will appear here after you start a new meeting.</value>
   </data>
 </root>

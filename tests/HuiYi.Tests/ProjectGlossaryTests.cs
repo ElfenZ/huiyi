@@ -102,6 +102,46 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(["global alias", "project alias"], Assert.Single(glossary.Terms).Misheard);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PromotionCannotIntroduceAnAliasOwnedByAnotherGlobalTerm(bool merge)
+    {
+        var file = Path.Combine(root, "glossary.json");
+        var glossary = new Glossary(file, id => id is "a" or "b");
+        var atlas = new GlossaryTerm { Text = "Atlas", Translations = new() { ["en"] = "Global Atlas" } };
+        if (merge) Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, atlas));
+        var beacon = new GlossaryTerm { Text = "Beacon", Misheard = ["relayx"], Translations = new() { ["en"] = "Beacon translation" } };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, beacon));
+        var source = new GlossaryTerm { Text = "Atlas", Misheard = ["RelayX", "atlasx"], Translations = new() { ["en"] = "Project Atlas" } };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("a", source));
+        var b = new GlossaryContext(null, "b");
+        Assert.Equal("Atlas", glossary.FixWithDetails("relayx", null, "a").Text);
+        Assert.Equal("Beacon", glossary.FixWithDetails("relayx", b.Template, b.Project).Text);
+
+        var (blocked, target) = glossary.MoveTerm(source.Id, "a", null, source, confirmedTarget: merge ? atlas : null);
+        var reopened = new Glossary(file, id => id is "a" or "b");
+        Assert.Equal(("Beacon", "Beacon translation"),
+            (reopened.FixWithDetails("relayx", b.Template, b.Project).Text, reopened.Pretranslate("relayx", "en", b)));
+        Assert.Equal(GlossaryWriteResult.GlobalSpellingConflict, blocked);
+        Assert.Equal(GlossaryWriteResult.GlobalSpellingConflict, reopened.PromotionEligibility(source, merge ? atlas : null));
+        Assert.Null(target);
+        Assert.True(Glossary.SameEntry(source, Assert.Single(reopened.TermsIn("a"))));
+        Assert.True(Glossary.SameEntry(beacon, reopened.Original(null, beacon.Id)!));
+        Assert.Equal("Atlas", reopened.FixWithDetails("relayx", null, "a").Text);
+        if (merge) Assert.True(Glossary.SameEntry(atlas, reopened.Original(null, atlas.Id)!));
+
+        var draft = source.Clone();
+        draft.Misheard = ["atlasx"];
+        var (saved, id) = reopened.MoveTerm(source.Id, "a", null, source, draft, merge ? atlas : null);
+        Assert.Equal(GlossaryWriteResult.Saved, saved);
+        Assert.Empty(reopened.TermsIn("a"));
+        Assert.NotNull(id);
+        if (merge) Assert.Equal(atlas.Id, id);
+        Assert.Equal("Atlas", reopened.FixWithDetails("atlasx", b.Template, b.Project).Text);
+        Assert.Equal("Beacon translation", reopened.Pretranslate("relayx", "en", b));
+    }
+
     [Fact]
     public void PromotionRequiresConsentAndDoesNotReplaceRestrictedTerms()
     {
@@ -163,14 +203,18 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal((GlossaryWriteResult.ConfirmationRequired, null), glossary.MoveTerm(source.Id, null, "a"));
         Assert.Equal(new[] { "existing alias" }, Assert.Single(glossary.TermsIn("a")).Misheard);
         Directory.CreateDirectory(file + ".tmp");
-        Assert.Equal((GlossaryWriteResult.SourceRemovalFailed, target.Id), glossary.MoveTerm(source.Id, null, "a", confirmedTarget: target));
+        Assert.Equal((GlossaryWriteResult.SourceRemovalFailed, target.Id), glossary.MoveTerm(source.Id, null, "a", out var pending, confirmedTarget: target));
+        Assert.NotNull(pending);
         var partial = new Glossary(file, id => id == "a");
         Assert.Equal(source.Id, Assert.Single(partial.Terms).Id);
         var merged = Assert.Single(partial.TermsIn("a"));
         Assert.Equal((target.Id, "target", "target", "追加"), (merged.Id, merged.Note, merged.Translations["en"], merged.Translations["ja"]));
         Assert.Equal(new[] { "existing alias", "old alias" }, merged.Misheard);
         Directory.Delete(file + ".tmp");
-        Assert.Equal((GlossaryWriteResult.Saved, target.Id), partial.MoveTerm(source.Id, null, "a", confirmedTarget: merged));
+        // The destination cannot be written again, even to merge the same values.
+        Directory.CreateDirectory(Path.ChangeExtension(file, ".projects.json") + ".tmp");
+        Assert.Equal(GlossaryWriteResult.Saved, partial.FinishMove(pending));
+        Assert.Equal(GlossaryWriteResult.Conflict, partial.FinishMove(pending));
         var reopened = new Glossary(file, id => id == "a");
         Assert.Empty(reopened.Terms);
         Assert.Equal(merged.Misheard, Assert.Single(reopened.TermsIn("a")).Misheard);
@@ -185,8 +229,9 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("a", source));
         var blocked = Path.ChangeExtension(file, ".projects.json") + ".tmp";
         Directory.CreateDirectory(blocked);
-        var (result, targetId) = glossary.MoveTerm(source.Id, "a", null);
+        var (result, targetId) = glossary.MoveTerm(source.Id, "a", null, out var pending);
         Assert.Equal(GlossaryWriteResult.SourceRemovalFailed, result);
+        Assert.NotNull(pending);
         var partial = new Glossary(file, id => id == "a");
         var written = Assert.Single(partial.Terms);
         Assert.Equal(targetId, written.Id);
@@ -194,9 +239,31 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(source.Id, Assert.Single(partial.TermsIn("a")).Id);
         Assert.Equal(GlossaryWriteResult.ConfirmationRequired, partial.MoveTerm(source.Id, "a", null).Result);
         Directory.Delete(blocked);
-        Assert.Equal((GlossaryWriteResult.Saved, targetId), partial.MoveTerm(source.Id, "a", null, confirmedTarget: written));
+        Assert.Equal(GlossaryWriteResult.Saved, partial.FinishMove(pending));
         Assert.Empty(partial.TermsIn("a"));
         Assert.Equal(source.Misheard, Assert.Single(partial.Terms).Misheard);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovalRetryDoesNotDeleteWhenEitherEntryChanged(bool changeTarget)
+    {
+        var file = Path.Combine(root, "glossary.json");
+        var glossary = new Glossary(file, id => id == "a");
+        var source = new GlossaryTerm { Text = "Term" };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, source));
+        Directory.CreateDirectory(file + ".tmp");
+        Assert.Equal(GlossaryWriteResult.SourceRemovalFailed, glossary.MoveTerm(source.Id, null, "a", out var pending).Result);
+        Directory.Delete(file + ".tmp");
+        var scope = changeTarget ? "a" : null;
+        var observed = Assert.Single(glossary.TermsIn(scope));
+        var changed = observed.Clone();
+        changed.Note = "Edited elsewhere";
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(scope, changed, observed));
+        Assert.Equal(GlossaryWriteResult.Conflict, glossary.FinishMove(pending!));
+        Assert.Equal(source.Id, Assert.Single(glossary.Terms).Id);
+        Assert.Equal(source.Id, Assert.Single(glossary.TermsIn("a")).Id);
     }
 
     [Fact]

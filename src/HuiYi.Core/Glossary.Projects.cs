@@ -4,7 +4,7 @@ namespace HuiYi;
 
 public readonly record struct GlossaryContext(string? Template, string? Project);
 
-public enum GlossaryWriteResult { Saved, Empty, Conflict, InvalidProject, Failed, ConfirmationRequired, ProjectDisabled, GlobalDisabled, GlobalTemplateLimited, SourceRemovalFailed }
+public enum GlossaryWriteResult { Saved, Empty, Conflict, InvalidProject, Failed, ConfirmationRequired, ProjectDisabled, GlobalDisabled, GlobalTemplateLimited, SourceRemovalFailed, GlobalSpellingConflict }
 
 /// One entry of the effective view: the term as the corrector and the notes use it, the library it is
 /// stored in (null: global), its original group, and whether a template limits that group.
@@ -221,13 +221,40 @@ public sealed partial class Glossary
         if (global is { Enabled: false }) return GlossaryWriteResult.GlobalDisabled;
         if (global is { Group.Length: > 0 } && scopes.TryGetValue(global.Group, out var templates) && templates.Count > 0)
             return GlossaryWriteResult.GlobalTemplateLimited;
+
+        // Only check what promotion would add. Old conflicts in an existing global entry
+        // are unchanged, and project aliases may still take precedence inside their own project.
+        var added = global == null ? source.Misheard.Prepend(source.Text)
+            : source.Misheard.Except(global.Misheard.Prepend(global.Text), StringComparer.OrdinalIgnoreCase);
+        var spellings = added.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (terms.Any(t => t.Id != global?.Id && (spellings.Contains(t.Text) || t.Misheard.Any(spellings.Contains))))
+            return GlossaryWriteResult.GlobalSpellingConflict;
         return GlossaryWriteResult.Saved;
     }
 
-    /// Write the target before removing the original. A failed removal leaves both copies for retry.
-    public (GlossaryWriteResult Result, string? TargetId) MoveTerm(string termId, string? fromProject, string? toProject,
-        GlossaryTerm? observed = null, GlossaryTerm? draft = null, GlossaryTerm? confirmedTarget = null)
+    public sealed class PendingMove
     {
+        internal readonly string? From, To;
+        internal readonly GlossaryTerm Source, Target;
+
+        internal PendingMove(string? from, string? to, GlossaryTerm source, GlossaryTerm target)
+        {
+            From = from;
+            To = to;
+            Source = source.Clone();
+            Target = target.Clone();
+        }
+    }
+
+    public (GlossaryWriteResult Result, string? TargetId) MoveTerm(string termId, string? fromProject, string? toProject,
+        GlossaryTerm? observed = null, GlossaryTerm? draft = null, GlossaryTerm? confirmedTarget = null) =>
+        MoveTerm(termId, fromProject, toProject, out _, observed, draft, confirmedTarget);
+
+    /// Write the target before removing the original. Keep the exact entries for a removal-only retry.
+    public (GlossaryWriteResult Result, string? TargetId) MoveTerm(string termId, string? fromProject, string? toProject,
+        out PendingMove? pending, GlossaryTerm? observed = null, GlossaryTerm? draft = null, GlossaryTerm? confirmedTarget = null)
+    {
+        pending = null;
         if ((fromProject != null && ValidProject(fromProject) == null) || (toProject != null && ValidProject(toProject) == null))
             return (GlossaryWriteResult.InvalidProject, null);
         GlossaryWriteResult result;
@@ -256,22 +283,42 @@ public sealed partial class Glossary
             if (existing != null && confirmedTarget == null) return (GlossaryWriteResult.ConfirmationRequired, null);
             if (confirmedTarget != null && (existing == null || !Unchanged(existing, confirmedTarget))) return (GlossaryWriteResult.Conflict, null);
             if (target.Any(t => t.Id == moved.Id && t != existing)) return (GlossaryWriteResult.Conflict, null);
+            var written = moved;
             if (existing != null)
             {
-                var merged = existing.Clone();
-                merged.Misheard = merged.Misheard.Concat(moved.Misheard).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                foreach (var translation in moved.Translations) merged.Translations.TryAdd(translation.Key, translation.Value);
-                if (merged.Note.Length == 0) merged.Note = moved.Note;
-                target[target.IndexOf(existing)] = merged;
+                written = existing.Clone();
+                written.Misheard = written.Misheard.Concat(moved.Misheard).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var translation in moved.Translations) written.Translations.TryAdd(translation.Key, translation.Value);
+                if (written.Note.Length == 0) written.Note = moved.Note;
+                target[target.IndexOf(existing)] = written;
             }
-            else target.Add(moved);
+            else target.Add(written);
             if (!PersistList(toProject, target)) return (GlossaryWriteResult.Failed, null);
-            targetId = existing?.Id ?? moved.Id;
+            targetId = written.Id;
             source.Remove(entry);
             result = PersistList(fromProject, source) ? GlossaryWriteResult.Saved : GlossaryWriteResult.SourceRemovalFailed;
+            if (result == GlossaryWriteResult.SourceRemovalFailed) pending = new(fromProject, toProject, entry, written);
         }
         Changed?.Invoke();
         return (result, targetId);
+    }
+
+    public GlossaryWriteResult FinishMove(PendingMove pending)
+    {
+        if ((pending.From != null && ValidProject(pending.From) == null) || (pending.To != null && ValidProject(pending.To) == null))
+            return GlossaryWriteResult.InvalidProject;
+        lock (gate)
+        {
+            var source = WorkingList(pending.From);
+            var entry = source.Find(t => t.Id == pending.Source.Id && Unchanged(t, pending.Source));
+            var target = WorkingList(pending.To).Find(t => t.Id == pending.Target.Id && Unchanged(t, pending.Target));
+            if (entry == null || target == null) return GlossaryWriteResult.Conflict;
+            if (pending.To == null && TemplateLimited(target)) return GlossaryWriteResult.GlobalTemplateLimited;
+            source.Remove(entry);
+            if (!PersistList(pending.From, source)) return GlossaryWriteResult.SourceRemovalFailed;
+        }
+        Changed?.Invoke();
+        return GlossaryWriteResult.Saved;
     }
 
     public (GlossaryWriteResult Global, GlossaryWriteResult Project) Promote(string project, GlossaryTerm source,

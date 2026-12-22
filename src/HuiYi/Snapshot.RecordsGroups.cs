@@ -1,4 +1,5 @@
 using HuiYi.Localization;
+using HuiYi.Speech;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,8 +10,8 @@ namespace HuiYi.App;
 
 public static partial class Snapshot
 {
-    // --snapshot <folder> --records-groups-acceptance: the meeting list's folds and the move-to-group
-    // menus, checked on real WPF controls in this off-screen copy, then rendered to PNG.
+    // --snapshot <folder> --records-groups-acceptance: check the library, move menus and archive actions
+    // on real WPF controls in this off-screen copy, then render to PNG.
     internal static async Task VerifyRecordsGroups(AppModel model, string folder)
     {
         Directory.CreateDirectory(folder);
@@ -43,18 +44,20 @@ public static partial class Snapshot
         var install = store.CreateGroup("安装包");
         var review = store.CreateGroup("复盘");
         var alpha = store.CreateGroup("alpha team");
-        string Add(string groupId, string title)
+        var start = DateTime.UtcNow.AddHours(-1);
+        string Add(string groupId, string title, int minute)
         {
-            var at = DateTime.UtcNow.AddMinutes(-30);
+            var at = start.AddMinutes(minute);
             var id = store.Import(new Session { Id = "groups-" + Guid.NewGuid().ToString("N"), Title = title,
                 StartedAt = at, EndedAt = at.AddMinutes(5), Lines = [new() { Src = title }] });
             store.MoveToGroup(id, groupId);
             return id;
         }
-        var inWeekly = Add(weekly.Id, "周会：支付项目复盘");
-        var inInstall = Add(install.Id, "安装包构建检查");
-        var inReview = Add(review.Id, "复盘：上线风险");
-        var inAlpha = Add(alpha.Id, "alpha team sync");
+        var inWeekly = Add(weekly.Id, "周会：支付项目复盘", 0);
+        var inInstall = Add(install.Id, "安装包构建检查", 20);
+        var inReview = Add(review.Id, "复盘：上线风险", 30);
+        var inAlpha = Add(alpha.Id, "alpha team sync", 10);
+        var inWeeklyLatest = Add(weekly.Id, "周会：支付项目进展", 40);
         var main = new MainWindow(model) { Width = 1320 };
         string? createdGroupId = null;
         try
@@ -79,11 +82,12 @@ public static partial class Snapshot
             }
 
             Layout();
-            // 未分组 is on top; the others keep their activity order here (only the menus sort by name).
-            var others = new[] { "alpha team", "Zulu team", "安装包", "复盘", "周会" };
-            Check(Groups().FirstOrDefault()?.Title == L.T("未分组") && Groups().Count() == 6
-                && Groups().Skip(1).Select(group => group.Title).ToHashSet().SetEquals(others),
-                "the list starts with 未分组, then the five groups: " + string.Join(" | ", Groups().Select(group => group.Title)));
+            var ordered = new[] { L.T("未分组"), "周会", "复盘", "安装包", "alpha team", "Zulu team" };
+            Check(Groups().Select(group => group.Title).SequenceEqual(ordered),
+                "the list starts with 未分组, then occupied groups by latest start time (reverse name order), then the empty group: "
+                + string.Join(" | ", Groups().Select(group => group.Title)));
+            Check(Groups().Single(group => group.Id == weekly.Id).Children.Select(row => row.Id)
+                .SequenceEqual([inWeeklyLatest, inWeekly]), "meetings in 周会 are newest first");
             Check(Groups().All(group => !group.IsExpanded), "every group is folded in a fresh list");
             var containers = Groups().Select(group => main.SessionList.ItemContainerGenerator.ContainerFromItem(group) as TreeViewItem).ToList();
             Check(containers.Count == 6 && containers.All(item => item is { IsExpanded: false }),
@@ -107,9 +111,9 @@ public static partial class Snapshot
 
             // Straight from that manual expand into a search, with no rebuild in between: the search
             // opens what it matched, and clearing it must bring back the fold made a moment ago.
-            // 构建 matches one meeting, so this opens one group only.
             // 构建 matches only 安装包构建检查, so 周会 going empty is what proves the tree was rebuilt:
             // waiting on 安装包 alone would be satisfied before the search even ran.
+            main.SearchToggle.IsChecked = true;
             main.SearchBox.Text = "构建";
             await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 0,
                 "the search to reach the tree");
@@ -122,23 +126,30 @@ public static partial class Snapshot
                 "search opens every group with matches and no group without them");
             Save(main, folder, "records-groups-search", keepOpen: true);
             main.SearchBox.Text = "";
-            await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 1, "clearing the search to reach the tree");
+            await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 2, "clearing the search to reach the tree");
             Check(Groups().Single(group => group.Id == weekly.Id).IsExpanded
                 && Groups().Where(group => group.Id != weekly.Id).All(group => !group.IsExpanded),
                 "clearing a search started right after a manual expand restores that fold");
 
             // A search matching two groups opens both, and clearing it still brings back one fold.
-            // 复盘 matches 周会：支付项目复盘 and 复盘：上线风险; 安装包 going empty is the proof this ran.
+            // 复盘 leaves the older 周会 meeting, so 复盘 must move ahead of 周会.
             main.SearchBox.Text = "复盘";
-            await WaitFor(() => Groups().Single(group => group.Id == install.Id).Count == 0,
-                "a search matching two groups to reach the tree");
+            await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 1,
+                "a search that filters out the latest 周会 meeting to reach the tree");
+            Check(Groups().Take(3).Select(group => group.Id).SequenceEqual(["", review.Id, weekly.Id])
+                && Groups().Skip(3).All(group => group.Count == 0)
+                && Groups().Single(group => group.Id == review.Id).Children.Single().Id == inReview
+                && Groups().Single(group => group.Id == weekly.Id).Children.Single().Id == inWeekly,
+                "filtering out the latest 周会 meeting moves 复盘 ahead of 周会 and empty groups behind both: " + Folds());
             Check(Groups().Single(group => group.Id == weekly.Id).IsExpanded
                 && Groups().Single(group => group.Id == review.Id).IsExpanded
                 && Groups().Where(group => group.Id != weekly.Id && group.Id != review.Id).All(group => !group.IsExpanded),
                 "a search opens every group it matched and no other: "
                 + string.Join(" | ", Groups().Select(group => $"{group.Title}={group.Count}/{(group.IsExpanded ? "open" : "folded")}")));
+            Save(main, folder, "records-groups-search-reordered", keepOpen: true);
             main.SearchBox.Text = "";
-            await WaitFor(() => Groups().Single(group => group.Id == review.Id).Count == 1, "clearing the two-group search to reach the tree");
+            await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 2, "clearing the two-group search to reach the tree");
+            Check(Groups().Select(group => group.Title).SequenceEqual(ordered), "clearing the search restores the original activity order");
             Check(Groups().Single(group => group.Id == weekly.Id).IsExpanded
                 && Groups().Where(group => group.Id != weekly.Id).All(group => !group.IsExpanded),
                 "clearing a two-group search restores only the fold the user had made");
@@ -175,6 +186,8 @@ public static partial class Snapshot
             // The move menus: 未分组 on top, then one alphabetical order.
             // alpha team (al…), 安装包 (an…), 复盘 (fu…), 新建验证组 (xin…), 周会 (zhou…), Zulu team (zul…).
             var expectedMenu = new[] { L.T("未分组"), "alpha team", "安装包", "复盘", "新建验证组", "周会", "Zulu team" };
+            Check(main.ListenProjectBox.Items.OfType<ComboBoxItem>().Select(item => (string)item.Content).SequenceEqual(expectedMenu),
+                "the records window's group picker still uses name order");
             var single = new ContextMenu();
             Check(main.PopulateTreeMenu(single, Row(inWeekly)), "a meeting opens its context menu");
             Check(MoveOrder(single).SequenceEqual(expectedMenu),
@@ -234,6 +247,115 @@ public static partial class Snapshot
             main.ApplyMeetingSelection(Row(inAlpha), System.Windows.Input.ModifierKeys.Control);
             Check(Rows().All(row => !row.IsMultiSelected), "the batch selection was cleared again");
 
+            MenuItem ActionFor(object node, string resourceKey)
+            {
+                var menu = new ContextMenu();
+                if (!main.PopulateTreeMenu(menu, node)) throw new InvalidOperationException("The node has no menu.");
+                return menu.Items.OfType<MenuItem>().Single(item => HeaderOf(item) == L.T(resourceKey));
+            }
+            void Scope(string value)
+            {
+                Descendants(main).OfType<RadioButton>().Single(button => Equals(button.Tag, value) && button.GroupName == "archiveScope").IsChecked = true;
+                Layout();
+            }
+            void ArchiveGroup(SessionGroup group, int count)
+            {
+                var menu = ActionFor(Groups().Single(g => g.Id == group.Id), "归档分组");
+                Check(menu.IsEnabled, "archive is available for " + group.Name);
+                var entry = new Button();
+                entry.Click += (_, _) => menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                DriveModal<Dialog>(entry, dialog =>
+                {
+                    Check(Elements<TextBlock>(dialog).Any(text => text.Text == L.F(
+                        "归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。", group.Name, count)),
+                        "confirmation shows the exact count and explains what restoring the group does: " + count);
+                    Click(Elements<Button>(dialog).Single(button => Equals(button.Content, L.T("归档"))));
+                });
+            }
+
+            store.Begin(weekly.Id);
+            Check(!ActionFor(Groups().Single(g => g.Id == weekly.Id), "归档分组").IsEnabled,
+                "a group containing the live meeting cannot be archived");
+            store.End();
+            var import = new MediaImportWindow(model);
+            import.GroupPicker.SelectedValue = weekly.Id;
+            ArchiveGroup(weekly, 2);
+            ArchiveGroup(zulu, 0);
+            Check(Groups().All(g => g.Id != weekly.Id && g.Id != zulu.Id), "active scope hides archived groups");
+            await import.Run("not-opened.wav", remote: false);
+            Check(import.GroupPicker.SelectedIndex == -1 && import.ImportedId == null,
+                "an archived selection is rejected before transcribing and requires choosing a group again");
+            Check(import.GroupPicker.Items.OfType<ComboBoxItem>().Select(item => (string)item.Content)
+                .SequenceEqual(expectedMenu.Where(name => name != weekly.Name && name != zulu.Name)),
+                "the import picker lists only active groups in the same order");
+            import.Close();
+
+            Scope("1");
+            Check(Groups().Any(g => g.Id == weekly.Id) && Groups().Any(g => g.Id == zulu.Id),
+                "all scope can find both occupied and empty archived groups");
+            Scope("2");
+            Check(Row(inWeekly).Archived && Groups().Single(g => g.Id == zulu.Id).Count == 0 &&
+                Groups().Take(2).Select(g => g.Id).SequenceEqual(["", weekly.Id]) &&
+                Groups().Where(g => g.Id == weekly.Id || g.Id == zulu.Id).All(g => g.Title.StartsWith(L.T("已归档"), StringComparison.Ordinal)),
+                "archive scope marks the occupied and empty archived groups");
+            Check(!ActionFor(Row(inWeekly), "恢复").IsEnabled && !ActionFor(Row(inWeekly), "继续此会议").IsEnabled
+                && !main.ResumeBtn.IsEnabled && Equals(main.ResumeBtn.ToolTip, L.T("请先恢复分组。")),
+                "restore and continue are unavailable while the meeting's group is archived, including the details button");
+            Save(main, folder, "records-groups-archived", keepOpen: true);
+            foreach (var group in new[] { weekly, zulu })
+                ActionFor(Groups().Single(g => g.Id == group.Id), "恢复分组").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(store.IsArchived(inWeekly) && store.HasActiveGroup(weekly.Id) && store.HasActiveGroup(zulu.Id),
+                "restoring both groups reopens their entries and keeps the existing meeting archived");
+            Check(ActionFor(Row(inWeeklyLatest), "继续此会议").IsEnabled && main.ResumeBtn.IsEnabled,
+                "after restoring the group, the archived record can be resumed from the menu or details");
+            Scope("0");
+            Check(Groups().Any(g => g.Id == weekly.Id) && Groups().Any(g => g.Id == zulu.Id) && Rows().All(r => r.Id != inWeeklyLatest),
+                "the restored groups rejoin active scope without reviving the archived record");
+            store.Resume(inWeeklyLatest);
+            await WaitFor(() => Rows().Any(r => r.Id == inWeeklyLatest), "the resumed meeting in active scope");
+            Check(Row(inWeeklyLatest) is { IsSelected: true, Archived: false } && store.IsArchived(inWeeklyLatest),
+                "the resumed meeting is selected in active scope without changing its saved archive state");
+            store.End();
+            await WaitFor(() => Rows().All(r => r.Id != inWeeklyLatest), "the ended meeting to return to the archive");
+
+            var previousRemoteAsr = model.Settings.RemoteAsr;
+            string? lateImportId = null;
+            var lateImport = new MediaImportWindow(model);
+            try
+            {
+                // No network: exercise the save and notice using a completed transcript at the decoder boundary.
+                model.Settings.RemoteAsr = new RemoteAsrSettings
+                {
+                    Provider = RemoteAsrPresets.Custom, Protocol = RemoteAsrProtocols.OpenAi,
+                    BaseUrl = "http://127.0.0.1:19571/v1", Model = "Snapshot fixture",
+                };
+                lateImport.ModelPicker.Refresh(model, AppModel.LegacyImportAsrChoice, AsrScene.Transcribe, explicitChoice: true, includeLegacy: true);
+                lateImport.GroupPicker.SelectedValue = weekly.Id;
+                lateImport.KeepAudioSwitch.IsChecked = false;
+                var recognitions = 0;
+                await lateImport.Run("completed-fixture.wav", remote: false, confirmation: _ => true, recognize: (_, _, _, _, _) =>
+                {
+                    recognitions++;
+                    store.SetGroupArchived(weekly.Id, true);
+                    var now = DateTime.UtcNow;
+                    return Task.FromResult(new Session { Title = "在途导入验证", StartedAt = now, EndedAt = now.AddSeconds(1),
+                        Lines = [new() { Src = "已完成的转录" }] });
+                });
+                lateImportId = lateImport.ImportedId;
+                Check(recognitions == 1 && lateImportId is { } importedId && store.GroupOf(importedId) == weekly.Id
+                    && store.IsArchived(importedId) && store.LinesOf(importedId).Single().Src == "已完成的转录",
+                    "an in-flight import finishes once and is saved archived in the original group");
+                Check(Elements<TextBlock>(lateImport).Any(text => text.Text == L.T("转录期间分组已归档，本条会议已保存到原分组的「已归档」。")),
+                    "the import window tells the user where to find the saved result");
+                Save(lateImport, folder, "records-groups-inflight-import", keepOpen: true);
+            }
+            finally
+            {
+                lateImport.Close();
+                model.Settings.RemoteAsr = previousRemoteAsr;
+                if (lateImportId != null) store.Delete(lateImportId);
+            }
+
             File.WriteAllText(Path.Combine(folder, "records-groups-verification.txt"),
                 "PASS on real WPF TreeViewItem/ToggleButton/MenuItem controls, off screen, in the snapshot's own copy:\n  "
                 + string.Join("\n  ", steps) + "\n"
@@ -242,7 +364,8 @@ public static partial class Snapshot
         finally
         {
             main.Close();
-            foreach (var id in new[] { inWeekly, inInstall, inReview, inAlpha }) store.Delete(id);
+            if (store.LiveId == inWeeklyLatest) store.End();
+            foreach (var id in new[] { inWeekly, inInstall, inReview, inAlpha, inWeeklyLatest }) store.Delete(id);
             if (createdGroupId != null && store.HasGroup(createdGroupId)) store.DeleteGroup(createdGroupId);
             foreach (var group in new[] { zulu, weekly, install, review, alpha }) store.DeleteGroup(group.Id);
         }

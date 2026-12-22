@@ -58,6 +58,7 @@ public static partial class Snapshot
         if (double.TryParse(Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_SUBTITLE_SIZE"), out var subtitleSize)) model.Settings.SubtitleFontSize = subtitleSize;
         if (demo)
         {
+            VerifyConfigurableNotes(model, folder);
             await VerifySonioxFileViews(model, folder);
             await VerifyMeetingMergeUi(model, folder);
             await VerifyNotesStayWithMeeting(model, folder);
@@ -357,11 +358,10 @@ public static partial class Snapshot
         };
         Save(menuHost, folder, "tray-menu");
         var ready = new NotesWindow(model);
-        Prepare(ready);
-        ready.ShowReady();
+        ready.ShowStandby(lastMeetingId: null, offscreen: true);
         Save(ready, folder, "panel-ready");
         Save(UpdateWindow.ForSnapshot(model, App.Updates, "0.1.5",
-            ["单击托盘图标先打开面板，点「开始会议」才开始录制", "在实时面板里点发言人的名字就能改名，纪要跟着变",
+            ["单击托盘图标打开实时面板，选好分组和模型后可一键开始新会议", "在实时面板里点发言人的名字就能改名，纪要跟着变",
              "新的删除按钮和确认弹窗", "发现新版本时先问你，点「立即更新」才下载"]), folder, "update");
         Save(Dialog.MeetingDeletion(L.F("删除「{0}」？", "11月4日 支付项目周会"),
             L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), hasRecording: false), folder, "dialog-delete");
@@ -645,8 +645,56 @@ public static partial class Snapshot
         });
         SyncCheck(model.Store.Get(fixId)!.Lines.Single().Src == "样例正确" && model.Glossary.TermsIn(project).Count == count,
             "Known transcript correction did not apply to the meeting without adding another entry.");
+        var anchor = new NoteTerm { Name = "锚点服务", Heard = ["锚点服物"] };
+        var anchorId = ImportReviewFixture(model, project, anchor);
+        void SaveGlobally(GlossaryCandidatesWindow sheet)
+        {
+            var row = sheet.BatchRows.Single();
+            SyncCheck(row.Scope.IsEnabled && Equals(row.Scope.SelectedValue, project), "New word must default to the meeting's project.");
+            row.Scope.SelectedValue = "";
+            Click(Submit(sheet));
+            SyncCheck(sheet.SavedCount == 1, "New word could not be saved to the global glossary.");
+        }
+        DriveModal<GlossaryCandidatesWindow>((Button)main.LearnButton(anchorId, anchor)!, SaveGlobally);
+        SyncCheck(ReviewFixture(model, anchorId).Single().Status == TermReviewStatus.Known &&
+            model.Glossary.Terms.Single(t => t.Text == anchor.Name).Misheard.SequenceEqual(anchor.Heard), "Global save repeated the term in the same meeting.");
+
+        var start = DateTime.UtcNow.AddDays(-2);
+        var manualId = model.Store.Import(new Session { StartedAt = start, EndedAt = start.AddMinutes(1),
+            Lines = [new() { Id = "manual-fixture", Src = "灯塔服物" }] }, project);
+        var manual = new Button();
+        manual.Click += (_, _) => main.FixWord(manualId, "灯塔服物");
+        System.Windows.Threading.DispatcherOperation? manualSave = null;
+        Exception? manualError = null;
+        DriveModal<TermFixWindow>(manual, dialog =>
+        {
+            Elements<TextBox>(dialog).Single().Text = "灯塔服务";
+            // FixWord opens the sheet after the first modal returns to its caller.
+            manualSave = dialog.Dispatcher.InvokeAsync(() =>
+            {
+                var sheet = Application.Current.Windows.OfType<GlossaryCandidatesWindow>().LastOrDefault(w => w.IsVisible);
+                try { SaveGlobally(sheet ?? throw new InvalidOperationException("Missing transcript review sheet.")); }
+                catch (Exception e) { manualError = e; }
+                finally { if (sheet?.IsVisible == true) sheet.Close(); }
+            }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("加入词库"))));
+        });
+        if (manualSave?.Status == System.Windows.Threading.DispatcherOperationStatus.Pending) manualSave.Abort();
+        if (manualError != null) throw manualError;
+        SyncCheck(model.Glossary.Terms.Single(t => t.Text == "灯塔服务").Misheard.Contains("灯塔服物") &&
+            model.Store.Get(manualId)!.Lines.Single().Src == "灯塔服务", "Transcript correction did not save globally and apply the approved change.");
+        var archived = model.Store.CreateGroup("Alpha archive fixture");
+        model.Store.SetGroupArchived(archived.Id, true);
+        var editor = new GlossaryWindow(model, initialProject: archived.Id);
+        Prepare(editor);
+        var scopeItems = editor.TermScopeBox.Items.Cast<ComboBoxItem>().ToList();
+        SyncCheck(scopeItems.Select(i => (string)i.Tag).SequenceEqual(new[] { "" }.Concat(SessionGroupOrder.ByName(model.Store.Groups).Select(g => g.Id))) &&
+            Equals(editor.TermScopeBox.SelectedValue, archived.Id) &&
+            ((string)scopeItems.Single(i => Equals(i.Tag, archived.Id)).Content).EndsWith(L.T("已归档")),
+            "Archived projects must keep their sorted position, label and selection in glossary management.");
+        editor.Close();
         File.WriteAllText(Path.Combine(folder, "glossary-review-verification.txt"),
-            "PASS: actual button paths for append confirmation and cancel, global target, partial save and retry, link-only and new difference, stale row refresh, and known transcript correction.");
+            "PASS: actual button paths for single-meeting and transcript global saves, append confirmation and cancel, global target, partial save and retry, link-only and new difference, stale row refresh, known transcript correction, and sorted archived glossary scopes.");
     }
 
     private static void VerifyGlossaryPromotion(AppModel model, string project, string folder)
@@ -669,22 +717,10 @@ public static partial class Snapshot
             throw new InvalidOperationException("Rejected promotion changed the glossary.");
         Respond(true);
         var promoted = model.Glossary.Terms.Single(t => t.Text == word.Text && t.Enabled);
-        if (model.Glossary.TermsIn(project).Any(t => t.Id == word.Id) || promoted.Id == word.Id)
-            throw new InvalidOperationException("Confirmed promotion did not move the enabled word.");
-        var other = model.Store.CreateGroup("验收项目");
-        editor.TermScopeBox.SelectedValue = project;
-        Save(editor, folder, "glossary-move-scope", keepOpen: true);
-        SaveDropDown(editor.TermScopeBox, folder, "glossary-move-scope-options");
-        DriveModal<Dialog>(editor.SaveBtn, dialog => Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("移动")))));
-        SyncCheck(Equals(editor.ScopeBox.SelectedValue, project) && editor.TextBox.Text == word.Text
-            && model.Glossary.TermsIn(project).Any(t => t.Id == promoted.Id) && model.Glossary.Terms.All(t => t.Id != promoted.Id),
-            "Moving a global term did not select it in the destination project");
-        editor.TermScopeBox.SelectedValue = other.Id;
-        Click(editor.SaveBtn);
-        SyncCheck(Equals(editor.ScopeBox.SelectedValue, other.Id) && editor.TextBox.Text == word.Text
-            && model.Glossary.TermsIn(other.Id).Any(t => t.Id == promoted.Id) && model.Glossary.TermsIn(project).All(t => t.Id != promoted.Id),
-            "Moving a term between projects did not select the saved term");
-        Save(editor, folder, "glossary-move-saved");
+        SyncCheck(model.Glossary.TermsIn(project).All(t => t.Id != word.Id) && promoted.Id != word.Id &&
+            Equals(editor.ScopeBox.SelectedValue, project), "Promotion must move the word without leaving the original library.");
+        editor.Close();
+        VerifyGlossaryEditing(model, project, folder);
     }
 
     private static void VerifyKnownGlossaryEdits(AppModel model, MainWindow main, string folder)

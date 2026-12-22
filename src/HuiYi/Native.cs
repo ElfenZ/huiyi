@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
@@ -21,7 +22,12 @@ internal static class Native
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(ScreenPoint point, uint flags);
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenPoint { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
@@ -43,19 +49,67 @@ internal static class Native
             toDip.Transform(new Point(info.WorkRight, info.WorkBottom)));
     }
 
-    /// A panel that never takes focus from the meeting app and stays off the taskbar and Alt-Tab.
-    public static void MakeNonActivating(Window w)
+    internal static Rect ScreenWorkArea(Point point)
     {
-        var hwnd = new WindowInteropHelper(w).EnsureHandle();
+        const uint nearest = 2;
+        var pixel = new ScreenPoint { X = (int)point.X, Y = (int)point.Y };
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return GetMonitorInfo(MonitorFromPoint(pixel, nearest), ref info)
+            ? new Rect(new Point(info.WorkLeft, info.WorkTop), new Point(info.WorkRight, info.WorkBottom))
+            : new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+    }
+
+    internal static void MoveWithoutActivation(IntPtr hwnd, Point point)
+    {
+        const uint noSize = 0x0001, noZOrder = 0x0004, noActivate = 0x0010;
+        SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(point.X), (int)Math.Round(point.Y), 0, 0,
+            noSize | noZOrder | noActivate);
+    }
+
+    /// A panel that never takes focus from the meeting app and stays off the taskbar and Alt-Tab.
+    public static void MakeNonActivating(Window w) => MakeNonActivating(HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle()));
+
+    internal static void MakeNonActivating(HwndSource source)
+    {
+        var hwnd = source.Handle;
         SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        source.AddHook(KeepForeground);
+    }
+
+    private static IntPtr KeepForeground(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // This also covers Windows' activate-by-hover setting, which may ignore WS_EX_NOACTIVATE.
+        if (message != 0x0021) return IntPtr.Zero; // WM_MOUSEACTIVATE
+        handled = true;
+        return new IntPtr(3); // MA_NOACTIVATE: still deliver the click.
     }
 
     /// Kept out of screen shares and recordings (Windows 10 2004+; older systems show it black).
-    public static void SetCapturable(Window w, bool capturable)
+    public static void SetCapturable(Window w, bool capturable) => SetCapturable(new WindowInteropHelper(w).EnsureHandle(), capturable);
+
+    internal static void SetCapturable(IntPtr hwnd, bool capturable)
     {
-        var hwnd = new WindowInteropHelper(w).EnsureHandle();
         if (capturable) { SetWindowDisplayAffinity(hwnd, WDA_NONE); return; }
         if (!SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)) SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
+    }
+
+    // A WPF Popup has its own HWND and does not inherit the overlay's capture affinity.
+    internal static void ProtectOverlayPopup(Popup popup, Window overlay, Func<bool> capturable)
+    {
+        var child = (FrameworkElement)popup.Child;
+        DesktopTheme.Attach(child);
+        PresentationSource.AddSourceChangedHandler(child, (_, e) =>
+        {
+            if (e.NewSource is not HwndSource source || source == PresentationSource.FromVisual(overlay)) return;
+            MakeNonActivating(source);
+            SetCapturable(source.Handle, capturable());
+        });
+    }
+
+    internal static void SetPopupCapturable(Popup popup, bool capturable)
+    {
+        if (popup.IsOpen && PresentationSource.FromVisual(popup.Child) is HwndSource source)
+            SetCapturable(source.Handle, capturable);
     }
 
     // MARK: Push-to-talk key

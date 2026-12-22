@@ -29,17 +29,31 @@ public sealed class NoteTemplate
     /// What to pay most attention to, said to the AI before the rules.
     public string Focus { get; set; } = "";
     public bool Topics { get; set; } = true;
+    // Older templates keep their independent timeline and meeting-wide columns.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Configurable { get; set; }
+    public bool Summary { get; set; } = true;
     public bool Fishbone { get; set; }
     public bool Terms { get; set; } = true;
     public List<TemplateSection> Sections { get; set; } = [];
     public bool BuiltIn { get; set; }
 
-    public NoteTemplate CopyAsMine(string name) => new()
+    public NoteTemplate CopyAsMine(string name)
     {
-        Id = "my-" + Guid.NewGuid().ToString("N")[..8],
-        Name = name, Category = "我的模板", Description = Description, Focus = Focus,
-        Topics = Topics, Fishbone = Fishbone, Terms = Terms, Sections = Sections.Select(s => s.Clone()).ToList(),
-    };
+        var copy = Clone();
+        copy.Id = "my-" + Guid.NewGuid().ToString("N")[..8];
+        copy.Name = name;
+        copy.Category = "我的模板";
+        copy.BuiltIn = false;
+        return copy;
+    }
+
+    public NoteTemplate Clone()
+    {
+        var copy = (NoteTemplate)MemberwiseClone();
+        copy.Sections = Sections.Select(s => s.Clone()).ToList();
+        return copy;
+    }
 }
 
 public static class NoteTemplates
@@ -178,6 +192,18 @@ public static class NoteTemplates
             S("cases", "案例", "用来说明的例子和故事"),
             S("quotes", "金句", "值得记住的话，尽量贴近原话"),
             S("qa", "问答", "听众的提问和回答")),
+        new NoteTemplate
+        {
+            Id = "project-delivery", Name = "项目交付", Category = "项目与研发", BuiltIn = true,
+            Description = "按议题整理项目决策、原因、结论和待办。", Configurable = true,
+            Sections =
+            [
+                S("decisions", "决策", "记录明确拍板的事项；建议和备选方案不算决策", "check"),
+                S("causes", "原因分析", "记录会上提出的原因和依据，区分已证实的原因和猜测"),
+                S("conclusions", "结论", "记录讨论形成的判断或已确认的结果，不重复决策", "check"),
+                S("todos", "待办事项", "只记录有人明确承接的行动；未承接的要求不算待办", "todo", owner: true, due: true),
+            ],
+        },
         T("podcast", "访谈 / 播客", "学习与内容", "嘉宾背景、主要观点、精彩引用和问答。",
             "记下每位发言人的观点和最精彩的话，分清谁说的。",
             true, false,
@@ -203,16 +229,27 @@ public static class NoteTemplates
         return [];
     }
 
-    public static void SaveMine(List<NoteTemplate> mine)
+    public static void SaveMine(List<NoteTemplate> mine) => TrySaveMine(mine);
+
+    public static bool TrySaveMine(IEnumerable<NoteTemplate> mine)
     {
+        var file = File;
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            Directory.CreateDirectory(Paths.Roaming);
-            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(mine.Where(t => !t.BuiltIn).ToList(), Json.Options));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(mine.Where(t => !t.BuiltIn).ToList(), Json.Options));
+            System.IO.File.Move(temp, file, overwrite: true);
+            return true;
         }
-        catch
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Log.Debug("templates: save failed");
+            Log.Debug($"templates: save failed ({e.GetType().Name})");
+            return false;
+        }
+        finally
+        {
+            try { System.IO.File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 

@@ -160,6 +160,8 @@ public sealed partial class SessionStore
                 throw new InvalidOperationException("Another meeting is already active.");
             var s = sessions.FirstOrDefault(x => x.Id == id)
                 ?? throw new ArgumentException("Unknown meeting.", nameof(id));
+            if (IsGroupArchived(organization, organization.Sessions.GetValueOrDefault(id)?.GroupId))
+                throw new GroupArchivedException();
             s.EndedAt = null;
             LiveId = s.Id;
             dirty.Add(s.Id);
@@ -303,15 +305,7 @@ public sealed partial class SessionStore
         bool removeSources, IMeetingAudioMerger? audioMerger)
     {
         List<Session> ordered;
-        string? inheritedGroupId;
-        bool inheritedArchived;
-
-        lock (gate)
-        {
-            ordered = ResolveMergeSourcesLocked(sessionIds);
-            inheritedGroupId = organization.Sessions.GetValueOrDefault(ordered[0].Id)?.GroupId;
-            inheritedArchived = ordered.All(s => organization.Sessions.GetValueOrDefault(s.Id)?.Archived == true);
-        }
+        lock (gate) ordered = ResolveMergeSourcesLocked(sessionIds);
 
         var plan = BuildSpeakerMergePlan(ordered);
         var first = ordered[0];
@@ -448,6 +442,28 @@ public sealed partial class SessionStore
         var sourceIds = removeSources ? ordered.Select(s => s.Id).ToList() : [];
         lock (gate)
         {
+            // The group can be archived while the audio is being stitched. Use the current sidecar,
+            // and don't publish or remove any records if its write fails.
+            var inheritedGroupId = organization.Sessions.GetValueOrDefault(first.Id)?.GroupId;
+            var inheritedArchived = IsGroupArchived(organization, inheritedGroupId) ||
+                ordered.All(s => organization.Sessions.GetValueOrDefault(s.Id)?.Archived == true);
+            var nextOrg = CopyOrganization();
+            var removedEntries = false;
+            foreach (var oldId in sourceIds) removedEntries |= nextOrg.Sessions.Remove(oldId);
+            if (inheritedGroupId != null || inheritedArchived)
+                nextOrg.Sessions[merged.Id] = new OrganizationEntry(inheritedGroupId, inheritedArchived);
+            try
+            {
+                if (removedEntries || inheritedGroupId != null || inheritedArchived) SaveOrganization(nextOrg);
+            }
+            catch
+            {
+                try { Directory.Delete(mergedFolder, recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                { Log.Debug($"merge: new meeting cleanup failed ({e.GetType().Name})"); }
+                throw;
+            }
+
             sessions.Add(merged);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
 
@@ -464,18 +480,6 @@ public sealed partial class SessionStore
                 }
             }
 
-            try
-            {
-                var nextOrg = CopyOrganization();
-                foreach (var oldId in sourceIds) nextOrg.Sessions.Remove(oldId);
-                if (inheritedGroupId != null || inheritedArchived)
-                    nextOrg.Sessions[merged.Id] = new OrganizationEntry(inheritedGroupId, inheritedArchived);
-                SaveOrganization(nextOrg);
-            }
-            catch (Exception ex)
-            {
-                Log.Debug($"merge: organization update failed ({ex.GetType().Name})");
-            }
         }
 
         TodoCenterChanged?.Invoke();

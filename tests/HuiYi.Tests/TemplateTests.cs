@@ -39,7 +39,13 @@ public class TemplateTests
             Assert.Equal(t.Topics, p.Contains("\"topics\""));
             Assert.Equal(t.Fishbone && t.Topics, p.Contains("\"fishbone\""));
             if (t.Sections.Any(s => s.Due)) Assert.Contains("\"due\"", p);
-            Assert.Contains("never leave a relative word alone", p, StringComparison.OrdinalIgnoreCase);
+            if (t.Configurable)
+            {
+                Assert.Contains("retaining relative wording", p);
+                Assert.Contains("same titles alone do not imply the same issue", p);
+                Assert.Contains("\"sections\": {", p);
+            }
+            else Assert.Contains("never leave a relative word alone", p, StringComparison.OrdinalIgnoreCase);
             if (t.Focus.Length > 0) Assert.Contains("- Focus: " + t.Focus, p);
             Assert.DoesNotContain("__", p);
         }

@@ -251,7 +251,7 @@ public partial class SubtitleWindow : Window
         ((App)Application.Current).ApplyOverlayOpacity();
     }
 
-    public void ShowNoFocus()
+    public void ShowNoFocus(bool offscreen = false)
     {
         listeningRun = model.ListeningRun;
         BeginSubtitleSession(model.LiveSessionId);
@@ -259,8 +259,8 @@ public partial class SubtitleWindow : Window
         {
             var area = SystemParameters.WorkArea;
             Width = Math.Min(1000, area.Width * 0.66);
-            Left = area.Left + (area.Width - Width) / 2;
-            Top = area.Bottom - 200;
+            Left = offscreen ? -30000 : area.Left + (area.Width - Width) / 2;
+            Top = offscreen ? -30000 : area.Bottom - 200;
             placed = true;
         }
         ApplyOpacity();

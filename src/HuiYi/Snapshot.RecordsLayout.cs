@@ -287,10 +287,8 @@ public static partial class Snapshot
                 Drag(-50, canceled: true);
                 Check(Width() == 430 && AppSettings.Load().RecordsSidebarWidth == 430, "Canceled resize lost the chosen width.");
                 main.ListenProjectBox.SelectedValue = project.Id;
-                var projectTip = (ToolTip)main.ListenProjectBox.ToolTip;
-                projectTip.PlacementTarget = main.ListenProjectBox;
-                var projectTipText = (TextBlock)((StackPanel)projectTip.Content).Children[1];
-                Check(projectTipText.Text == project.Name && main.ListenProjectBox.SelectionBoxItemTemplate != null,
+                Check(Equals(main.ListenProjectBox.ToolTip, $"{L.T("本次会议的项目")}\n{project.Name}")
+                    && ReferenceEquals(main.ListenProjectBox.SelectionBoxItemTemplate, main.FindResource("ListenProjectText")),
                     "Project picker did not expose the full selection or apply the display template.");
                 ReadingScale.Interface.Factor = zoom;
                 main.Width = main.MinWidth;

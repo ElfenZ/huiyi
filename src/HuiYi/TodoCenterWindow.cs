@@ -64,7 +64,7 @@ public sealed partial class TodoCenterWindow : Window
         var next = TodoCenter.Collect(model.Store, includeArchived: false, includedOnly: true);
         var owner = OwnerFilter.SelectedValue as string ?? "";
         var group = GroupFilter.SelectedValue as string ?? "";
-        var groups = model.Store.Groups;
+        var groups = SessionGroupOrder.ByName(model.Store.Groups.Where(g => !g.Archived));
         if (!force && snapshot.SequenceEqual(next) && GroupFilter.Items.Count == groups.Count + 1
             && groups.Select((g, i) => GroupFilter.Items[i + 1] is ComboBoxItem item && Equals(item.Tag, g.Id) && Equals(item.Content, g.Name)).All(x => x)) return;
         snapshot = next;

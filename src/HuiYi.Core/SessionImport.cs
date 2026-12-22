@@ -33,13 +33,34 @@ public sealed partial class SessionStore
 
     public string Import(Session session) => Import(session, null);
 
-    /// Imports a finished transcript as a new meeting. `groupId` is the import window's 分组, written
-    /// in the same save as the meeting and its 待办 choice.
-    /// The order is: stage the record beside its final name (the loader only ever reads
-    /// `session.json`), bind the group, then publish — so a meeting is never listed before its group
-    /// is known. A failure rolls the group back and removes the folder, and a group deleted meanwhile
-    /// leaves nothing behind and asks the user for another one.
-    public string Import(Session session, string? groupId)
+    public string Import(Session session, string? groupId) => ImportCompleted(session, groupId, inFlight: false).Id;
+
+    /// Capture the chosen group immediately before recognition starts. A group that closes while
+    /// recognition runs can still receive this already-started import, as an archived record.
+    public MediaImportTarget BeginMediaImport(string? groupId)
+    {
+        lock (gate)
+        {
+            if (groupId != null && ImportGroup(groupId).Archived) throw new GroupArchivedException();
+            return new MediaImportTarget(this, groupId);
+        }
+    }
+
+    public sealed class MediaImportTarget
+    {
+        private readonly SessionStore store;
+        private readonly string? groupId;
+
+        internal MediaImportTarget(SessionStore store, string? groupId) => (this.store, this.groupId) = (store, groupId);
+
+        public (string Id, bool Archived) Save(Session session) => store.ImportCompleted(session, groupId, inFlight: true);
+    }
+
+    private SessionGroup ImportGroup(string groupId) => organization.Groups.FirstOrDefault(g => g.Id == groupId)
+        ?? throw new ImportGroupMissingException();
+
+    // Stage before binding the group, then publish session.json so the library never sees a meeting without its group.
+    private (string Id, bool Archived) ImportCompleted(Session session, string? groupId, bool inFlight)
     {
         if (session.EndedAt == null || session.EndedAt < session.StartedAt || session.Lines.Count == 0)
             throw new ArgumentException("A completed transcript is required", nameof(session));
@@ -60,14 +81,17 @@ public sealed partial class SessionStore
             throw;
         }
         var bound = false;
+        var archived = false;
         try
         {
             lock (gate)
             {
                 if (groupId != null)
                 {
-                    if (!HasGroup(groupId)) throw new ImportGroupMissingException();
-                    BindNewMeeting(copy.Id, groupId);
+                    var group = ImportGroup(groupId);
+                    archived = group.Archived;
+                    if (archived && !inFlight) throw new GroupArchivedException();
+                    BindMeetingToGroup(copy.Id, group);
                     bound = true;
                 }
                 // Publishing is the point of no return: from here the meeting is on disk and listed.
@@ -83,7 +107,7 @@ public sealed partial class SessionStore
         }
         if (copy.IncludeInTodoCenter == true && copy.Notes != null) TodoCenterChanged?.Invoke();
         Changed?.Invoke();
-        return copy.Id;
+        return (copy.Id, archived);
     }
 
     /// Undoes an import that never published: its group entry (when one was written), the staged

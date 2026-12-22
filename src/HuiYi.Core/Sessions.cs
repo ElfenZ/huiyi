@@ -875,7 +875,7 @@ public static class TranscriptExport
                 sb.AppendLine();
                 foreach (var t in n.Topics)
                 {
-                    sb.AppendLine($"**{At(t.Start)} {t.Title}**");
+                    sb.AppendLine(t.Sections == null ? $"**{At(t.Start)} {t.Title}**" : $"#### {At(t.Start)} {t.Title}");
                     if (!string.IsNullOrEmpty(t.Summary)) sb.AppendLine($"{t.Summary}");
                     for (var i = 0; i < t.Points.Count; i++)
                         sb.AppendLine($"- {t.Points[i]}{(t.PointTime(i) is { } pt ? $"（{At(pt)}）" : "")}");
@@ -885,29 +885,42 @@ public static class TranscriptExport
                         foreach (var b in f.Branches) sb.AppendLine($"  - {b.Label}：{b.Detail}");
                     }
                     sb.AppendLine();
+                    WriteParts(t.Sections ?? [], "#####");
                 }
             }
-            foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
+            void WriteParts(IEnumerable<NoteSection> parts, string level)
             {
-                sb.AppendLine($"### {part.Title}");
-                sb.AppendLine();
-                if (part.Style == "todo")
+                foreach (var part in parts.Where(p => p.Items.Count > 0))
                 {
-                    // To-dos read best as a table: what, who, by when.
-                    sb.AppendLine("| 事项 | 负责人 | 截止时间 |");
-                    sb.AppendLine("|---|---|---|");
-                    foreach (var i in part.Items) sb.AppendLine($"| {i.Text} | {i.Owner ?? "—"} | {i.Due ?? "—"} |");
-                }
-                else
-                {
-                    foreach (var i in part.Items)
+                    sb.AppendLine($"{level} {part.Title}");
+                    sb.AppendLine();
+                    var configurable = part.Owner != null;
+                    string Evidence(NoteItem i) => configurable && i.T is { } t ? $"（{At(t)}）" : "";
+                    if (TodoCenter.IsTodoSection(part))
                     {
-                        var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
-                        sb.AppendLine($"- {i.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}");
+                        var owner = part.Owner != false;
+                        var due = part.Due != false;
+                        sb.AppendLine($"| 事项 |{(owner ? " 负责人 |" : "")}{(due ? " 截止时间 |" : "")}");
+                        sb.AppendLine($"|---|{(owner ? "---|" : "")}{(due ? "---|" : "")}");
+                        static string Cell(string s) => s.Replace("|", "\\|").Replace("\r", "").Replace("\n", " ");
+                        foreach (var i in part.Items)
+                        {
+                            var done = configurable && i.Done == true ? "✓ " : "";
+                            sb.AppendLine($"| {done}{Cell(i.Text)}{Evidence(i)} |{(owner ? $" {Cell(i.Owner ?? "—")} |" : "")}{(due ? $" {Cell(i.Due ?? "—")} |" : "")}");
+                        }
                     }
+                    else
+                    {
+                        foreach (var i in part.Items)
+                        {
+                            var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+                            sb.AppendLine($"- {i.Text}{(extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "")}{Evidence(i)}");
+                        }
+                    }
+                    sb.AppendLine();
                 }
-                sb.AppendLine();
             }
+            WriteParts(n.Parts(), "###");
             if (n.Terms.Count > 0)
             {
                 sb.AppendLine("### 人名与术语");

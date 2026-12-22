@@ -153,9 +153,16 @@ public class NotesBatchTests
                 {
                     Assert.True(prompt.Length <= NotesBatch.MaxPromptChars);
                     foreach (var section in template.Sections) Assert.Contains($"\"{section.Key}\": [", prompt);
-                    return Task.FromResult("{\"summary\":\"Meeting summary\"}");
+                    return Task.FromResult(template.Configurable
+                        ? """{"summary":"Meeting summary","topics":[{"title":"Release","evidence":["L1"],"sections":{"decisions":[{"text":"Approve release","evidence":["L1"]}]}}],"terms":[]}"""
+                        : "{\"summary\":\"Meeting summary\"}");
                 });
-            Assert.Equal(template.Sections.Select(s => s.Key), result.Sections!.Select(s => s.Key));
+            if (template.Configurable)
+            {
+                Assert.Empty(result.Parts());
+                Assert.Equal("decisions", Assert.Single(Assert.Single(result.Topics).Sections!).Key);
+            }
+            else Assert.Equal(template.Sections.Select(s => s.Key), result.Sections!.Select(s => s.Key));
         }
     }
 

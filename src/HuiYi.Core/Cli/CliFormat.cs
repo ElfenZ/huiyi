@@ -91,18 +91,35 @@ public static class CliFormat
             foreach (var t in n.Topics)
             {
                 var head = $"{At(t.Start)} {t.Title}";
-                sb.Append("- ").Append(markdown ? $"**{head}**" : head).Append('\n');
+                sb.Append(t.Sections == null ? "- " : markdown ? "### " : "").Append(markdown && t.Sections == null ? $"**{head}**" : head).Append('\n');
                 if (!string.IsNullOrEmpty(t.Summary)) sb.Append("  ").Append(t.Summary).Append('\n');
-                foreach (var p in t.Points) sb.Append("  - ").Append(p).Append('\n');
+                for (var i = 0; i < t.Points.Count; i++)
+                    sb.Append("  - ").Append(t.Points[i]).Append(t.PointTime(i) is { } time ? $"（{At(time)}）" : "").Append('\n');
+                if (t.Fishbone is { } fish)
+                {
+                    sb.Append("  - 原因分析：").AppendLine(fish.Question);
+                    foreach (var branch in fish.Branches) sb.Append("    - ").Append(branch.Label).Append('：').AppendLine(branch.Detail);
+                }
+                AppendParts(t.Sections ?? [], nested: true);
             }
             sb.Append('\n');
         }
-        foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
+        void AppendParts(IEnumerable<NoteSection> parts, bool nested = false)
         {
-            sb.Append(H(part.Title)).Append('\n');
-            foreach (var i in part.Items) sb.Append(ItemLine(i, part.Style == "todo", markdown)).Append('\n');
-            sb.Append('\n');
+            foreach (var part in parts.Where(p => p.Items.Count > 0))
+            {
+                sb.Append(nested ? (markdown ? $"#### {part.Title}" : $"  【{part.Title}】") : H(part.Title)).Append('\n');
+                foreach (var i in part.Items)
+                {
+                    if (nested && !markdown) sb.Append("  ");
+                    sb.Append(ItemLine(i, TodoCenter.IsTodoSection(part)));
+                    if (i.T is { } t) sb.Append($"（{At(t)}）");
+                    sb.Append('\n');
+                }
+                sb.Append('\n');
+            }
         }
+        AppendParts(n.Parts());
         if (n.Terms.Count > 0)
         {
             sb.Append(H("人名与术语")).Append('\n');
@@ -112,7 +129,7 @@ public static class CliFormat
         return sb.ToString().TrimEnd('\n') + "\n";
     }
 
-    private static string ItemLine(NoteItem i, bool todo, bool markdown)
+    private static string ItemLine(NoteItem i, bool todo)
     {
         var extra = new[] { i.Owner, i.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
         var tail = extra.Count > 0 ? $"（{string.Join("，", extra)}）" : "";

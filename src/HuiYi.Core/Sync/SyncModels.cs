@@ -54,9 +54,12 @@ public sealed class SyncOrganizationEntry
     public bool Archived { get; set; }
 }
 
+// A missing archive state came from a client that could not express a restore.
+public sealed record SyncOrganizationGroup(string Id, string Name, bool? Archived = null);
+
 public sealed class SyncOrganizationPayload
 {
-    public List<SessionGroup> Groups { get; set; } = [];
+    public List<SyncOrganizationGroup> Groups { get; set; } = [];
     public Dictionary<string, SyncOrganizationEntry> Sessions { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, DateTime> DeletedGroupIds { get; set; } = new(StringComparer.Ordinal);
 }
@@ -87,6 +90,7 @@ public sealed class LocalSyncState
 
     public string? KnownOrgHash { get; set; }
     public HashSet<string> KnownGroupIds { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<string>? KnownArchivedGroupIds { get; set; }
     public Dictionary<string, DateTime> DeletedGroupIds { get; set; } = new(StringComparer.Ordinal);
 
     public string? KnownVoicesHash { get; set; }

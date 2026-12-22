@@ -91,6 +91,42 @@ public sealed partial class SessionStore
         primary.Notes = WithCompletionEdits(primary.Notes, primary.TodoCompletionEdits);
     }
 
+    private void CarryTodoChecks(Session session, MeetingNotes next)
+    {
+        if (session.Notes is not { } previous) return;
+        var columns = next.AllParts().Where(s => TodoCenter.IsTodoSection(s) && s.Owner != null).ToList();
+        if (columns.Count == 0) return; // Legacy regeneration only replays explicit edits for the same key.
+        var old = TodoCenter.Items(previous);
+        var fresh = TodoCenter.Items(next);
+        var done = old.Where(i => i.Done == true).Select(ItemKey).ToHashSet(StringComparer.Ordinal);
+        foreach (var section in columns.Where(s => s.Owner == false || s.Due == false))
+        {
+            string VisibleKey(NoteItem i) => TodoCenter.ItemKey(i.Text, section.Owner == false ? null : i.Owner, section.Due == false ? null : i.Due);
+            foreach (var item in section.Items)
+            {
+                var visible = VisibleKey(item);
+                var candidates = old.Where(i => VisibleKey(i) == visible).Take(2).ToArray();
+                if (candidates.Length != 1 || fresh.Count(i => VisibleKey(i) == visible) != 1) continue;
+                var sourceKey = ItemKey(candidates[0]);
+                var targetKey = ItemKey(item);
+                if (sourceKey == targetKey) continue;
+                // A disabled display field can change the wire identity; transfer only a unique match.
+                if (session.TodoCompletionEdits?.GetValueOrDefault(sourceKey) is { } edit)
+                {
+                    if (session.TodoCompletionEdits.GetValueOrDefault(targetKey) is not { } existing || edit.UtcTicks > existing.UtcTicks)
+                    {
+                        session.TodoCompletionEdits[targetKey] = edit;
+                        EditsFor(session.Id).Completion[targetKey] = Interlocked.Increment(ref meetingEditVersion);
+                    }
+                }
+                else if (done.Contains(sourceKey)) done.Add(targetKey);
+            }
+        }
+        // Older clients may have written only a checkmark, with no completion operation to replay.
+        foreach (var item in TodoCenter.RawItems(next))
+            if (done.Contains(ItemKey(item))) item.Done = true;
+    }
+
     private static MeetingNotes? WithCompletionEdits(MeetingNotes? notes, Dictionary<string, TodoCompletionEdit>? edits)
     {
         // Never copy an obsolete note or invent an item just to carry its checkmark.

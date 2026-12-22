@@ -367,19 +367,33 @@ public sealed partial class Glossary
     /// same way every time. Never "keep this spelling": the model then left 伊丽静 in Chinese in an
     /// English subtitle, and 压测 in Chinese in a Japanese one (2026-11-14, deepseek-chat).
     public List<string> Hints(string text, string target, GlossaryContext? context = null) =>
-        In(text, context is { } c ? c.Template : CurrentTemplate(), context?.Project).Select(t => t.TranslationFor(target) is { } tr ? $"{t.Text} → {tr}"
-            : t.Translations.Values.FirstOrDefault() is { } meaning ? $"{t.Text} (means \"{meaning}\": translate it with that meaning)"
-            : t.Text.Any(Pinyin.IsHan) && !(target.StartsWith("zh") || target.StartsWith("ja"))
-                ? $"{t.Text} (a name or term: never leave Chinese characters in the translation — spell a name in pinyin, translate a term; the same way every time)"
-                : $"{t.Text} (a name or term: write it the same way every time, in the target language's script)").ToList();
+        TranslationMatches(text, context).GroupBy(m => m.Term).OrderByDescending(g => g.Key.Text.Length)
+            .Select(g =>
+            {
+                var t = g.Key;
+                var aliases = g.Select(m => text.Substring(m.Start, m.Length)).Where(s => !SameText(s, t.Text))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var name = aliases.Count == 0 ? t.Text : $"{t.Text} (written as {string.Join(" / ", aliases)} in this subtitle)";
+                return t.TranslationFor(target) is { } tr ? $"{name} → {tr}"
+                    : t.Translations.Values.FirstOrDefault() is { } meaning ? $"{name} (means \"{meaning}\": translate it with that meaning)"
+                    : t.Text.Any(Pinyin.IsHan) && !(target.StartsWith("zh") || target.StartsWith("ja"))
+                        ? $"{name} (a name or term: never leave Chinese characters in the translation — spell a name in pinyin, translate a term; the same way every time)"
+                        : $"{name} (a name or term: write it the same way every time, in the target language's script)";
+            }).ToList();
 
     /// For a translator that takes no instructions (Google): each term with a fixed translation for
     /// the target is put in already translated, so it comes back as written.
     public string Pretranslate(string text, string target, GlossaryContext? context = null)
     {
-        foreach (var t in In(text, context is { } c ? c.Template : CurrentTemplate(), context?.Project))
-            if (t.TranslationFor(target) is { } tr) text = Replace(text, t.Text, tr);
-        return text;
+        var result = new StringBuilder(text.Length);
+        var at = 0;
+        foreach (var (start, length, term) in TranslationMatches(text, context))
+        {
+            if (term.TranslationFor(target) is not { } tr) continue;
+            result.Append(text, at, start - at).Append(tr);
+            at = start + length;
+        }
+        return at == 0 ? text : result.Append(text, at, text.Length - at).ToString();
     }
 
     /// For the notes: every active term the transcript mentions — spelled right, or still the way
@@ -401,12 +415,8 @@ public sealed partial class Glossary
             }).ToList();
     }
 
-    private static string Replace(string text, string from, string to)
-    {
-        if (TermFixer.IsLatin(from))
-            return Regex.Replace(text, @"(?<![A-Za-z0-9])" + Regex.Escape(from) + @"(?![A-Za-z0-9])", to.Replace("$", "$$"), RegexOptions.IgnoreCase);
-        return text.Replace(from, to);
-    }
+    private IEnumerable<(int Start, int Length, GlossaryTerm Term)> TranslationMatches(string text, GlossaryContext? context) =>
+        FixerFor(context is { } c ? c.Template : CurrentTemplate(), context?.Project).ExplicitMatches(text);
 
     // ── import / export: one term per line ──
     //   正确写法<TAB>常被听成（用 | 分隔）<TAB>译法<TAB>说明    (lines starting with # are comments)
@@ -475,16 +485,17 @@ public sealed record TermFix(string From, string To, int At);
 /// speakers and recognizers blur Mandarin (z/zh, c/ch, s/sh, n/l, -n/-ng).
 public sealed class TermFixer
 {
-    private sealed record Rule(string From, string To);
+    private sealed record Rule(string From, GlossaryTerm Term, bool WholeWord);
     private readonly List<Rule> exact;          // longest first
     private readonly List<(string Text, string[][] Sounds, bool Loose)> alike;   // longest first
 
     public TermFixer(IEnumerable<GlossaryTerm> terms)
     {
         var on = terms.Where(t => t.Enabled && t.Text.Trim().Length > 0).ToList();
-        exact = on.SelectMany(t => t.Misheard.Where(m => m.Length > 0 && m != t.Text).Select(m => new Rule(m, t.Text))
-                    // A Latin term in another case ("kubernetes", "KUBERNETES") is still that term.
-                    .Concat(IsLatin(t.Text) ? [new Rule(t.Text, t.Text)] : []))
+        // Protect complete known spellings, including non-phonetic terms, from a shorter alias
+        // inside them. Keep the effective project-first order for equally long matches.
+        exact = on.SelectMany(t => t.Misheard.Where(m => m.Length > 0 && !Glossary.SameText(m, t.Text))
+                .Prepend(t.Text).Select(m => new Rule(m, t, IsLatin(m))))
             .OrderByDescending(r => r.From.Length).ToList();
         alike = on.Where(t => !t.ExactOnly && t.Text.Length >= 2 && t.Text.All(Pinyin.IsHan))
             .Select(t => (t.Text, t.Text.Select(c => Pinyin.Of(c)).ToArray(), t.Text.Length >= 3))
@@ -506,7 +517,8 @@ public sealed class TermFixer
         var i = 0;
         while (i < text.Length)
         {
-            var hit = Exact(text, i) ?? Alike(text, sounds, i);
+            var exactMatch = Exact(text, i);
+            var hit = exactMatch == null ? Alike(text, sounds, i) : (exactMatch.From.Length, exactMatch.Term.Text);
             if (hit is { } h)
             {
                 var from = text.Substring(i, h.Length);
@@ -552,21 +564,32 @@ public sealed class TermFixer
         return found;
     }
 
-    private (int Length, string To)? Exact(string text, int i)
+    internal IEnumerable<(int Start, int Length, GlossaryTerm Term)> ExplicitMatches(string text)
+    {
+        if (exact.Count == 0) yield break;
+        for (var i = 0; i < text.Length;)
+        {
+            if (Exact(text, i) is not { } hit) { i++; continue; }
+            yield return (i, hit.From.Length, hit.Term);
+            i += hit.From.Length;
+        }
+    }
+
+    private Rule? Exact(string text, int i)
     {
         foreach (var r in exact)
         {
             if (i + r.From.Length > text.Length) continue;
-            if (IsLatin(r.From))
+            if (r.WholeWord)
             {
                 if (string.Compare(text, i, r.From, 0, r.From.Length, StringComparison.OrdinalIgnoreCase) != 0) continue;
                 // Whole words only: "API" inside "rapid" or "APIs" is not the term.
                 if (i > 0 && char.IsAsciiLetterOrDigit(text[i - 1])) continue;
                 var end = i + r.From.Length;
                 if (end < text.Length && char.IsAsciiLetterOrDigit(text[end])) continue;
-                return (r.From.Length, r.To);
+                return r;
             }
-            if (string.CompareOrdinal(text, i, r.From, 0, r.From.Length) == 0) return (r.From.Length, r.To);
+            if (string.CompareOrdinal(text, i, r.From, 0, r.From.Length) == 0) return r;
         }
         return null;
     }

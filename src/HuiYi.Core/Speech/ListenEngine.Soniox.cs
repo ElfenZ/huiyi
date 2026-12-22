@@ -138,6 +138,8 @@ public sealed partial class ListenEngine
         public string Text = "";
         public string TranslationText = "";
         public string Language = "";
+        public string CorrectedText = "";
+        public string CorrectedTranslationText = "";
     }
 
     private void RefreshSonioxDraft(Channel c, SonioxDraftState state, bool speaking)
@@ -166,6 +168,11 @@ public sealed partial class ListenEngine
             if (state.Stream != stream || state.Text != draft.Text || state.TranslationText != draft.TranslationText || state.Language != language)
             {
                 (state.Stream, state.Text, state.TranslationText, state.Language) = (stream, draft.Text, draft.TranslationText, language);
+                // Streaming drafts come straight from the token queue, unlike decoded drafts.
+                var vocabulary = draft.Text.Length > 0 ? c.Vocabulary?.Invoke() : null;
+                state.CorrectedText = vocabulary?.Fix(draft.Text).Text ?? draft.Text;
+                state.CorrectedTranslationText = draft.TranslationText == draft.Text ? state.CorrectedText
+                    : vocabulary?.Fix(draft.TranslationText).Text ?? draft.TranslationText;
                 state.LastChangeOrSpeech = now;
                 state.Hidden = false;
             }
@@ -174,7 +181,7 @@ public sealed partial class ListenEngine
             if (!speaking && SonioxDraftClock.GetElapsedTime(state.LastChangeOrSpeech, now) >= SonioxDraftQuietLimit)
                 state.Hidden = true;
             if (state.Hidden) SetSonioxDraft(c, "", "");
-            else SetSonioxDraft(c, draft.Text, language, draft.TranslationText);
+            else SetSonioxDraft(c, state.CorrectedText, language, state.CorrectedTranslationText);
         }
         catch (Exception e) { Log.Debug($"asr: soniox draft [{c.Index}] failed ({e.GetType().Name})"); }
     }

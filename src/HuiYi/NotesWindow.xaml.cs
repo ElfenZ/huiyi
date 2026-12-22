@@ -2,7 +2,10 @@ using HuiYi.Localization;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using HuiYi.Speak;
 using HuiYi.Speech;
@@ -24,13 +27,20 @@ public partial class NotesWindow : Window
     private string speakDraft = "";
     private bool syncingOpacity = true;
     private bool compactHeader;
+    private (bool HasKey, bool LiveNotes, bool BuiltIn, SpeakerDisplayMode Display)? notesPresentation;
 
     public NotesWindow(AppModel model)
     {
         this.model = model;
         InitializeComponent();
         DesktopTheme.Attach(this);
-        DesktopTheme.Attach((FrameworkElement)OpacityPopup.Child);
+        ModelPicker.Style = (Style)FindResource("MeetingPicker");
+        ModelHost.Child = ModelPicker;
+        startPicker = new RealtimeStartPicker(model, ProjectBox, ModelPicker, SelectionHint,
+            (DataTemplate)FindResource("MeetingGroupText"));
+        startDropdowns = [ProtectStartDropdown(ProjectBox), ProtectStartDropdown(ModelPicker)];
+        WireMeetingStart();
+        Native.ProtectOverlayPopup(OpacityPopup, this, () => !model.Settings.HideFromCaptures);
         ApplyOpacity();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
@@ -50,8 +60,19 @@ public partial class NotesWindow : Window
         HeaderRight.SizeChanged += (_, _) => FitHeader();
         OnAirPill.SizeChanged += (_, _) => FitHeader();
         model.LineChanged += OnLine;
-        // Speaker names (the user's or the AI's) change labels on lines already shown.
-        model.Store.Changed += () => Dispatcher.BeginInvoke(() => OnLine(""));
+        void OnStoreChanged() => Dispatcher.BeginInvoke(() =>
+        {
+            // Changes can rename speakers, delete the record being read, or invalidate a draft group.
+            if (sessionId != null && !model.IsListening && model.Store.Get(sessionId) == null)
+            {
+                ResetMeetingView(null);
+                RenderStoppedState();
+            }
+            else OnLine("");
+            if (IsVisible) RefreshMeetingStart();
+        });
+        model.Store.Changed += OnStoreChanged;
+        Closed += (_, _) => model.Store.Changed -= OnStoreChanged;
         model.Subtitle += OnSubtitle;
         model.NotesChanged += RenderNotes;
         model.SpeakChanged += RenderSpeak;
@@ -59,7 +80,7 @@ public partial class NotesWindow : Window
         model.StateChanged += RenderTranslate;
         model.StateChanged += RenderMic;
         model.StateChanged += RenderPauseState;
-        model.StateChanged += RenderNotes;
+        model.StateChanged += () => RenderNotes(onlyWhenPresentationChanges: true);
         clock.Tick += (_, _) => Tick();
         RenderTranslate();
         RenderMic();
@@ -71,12 +92,14 @@ public partial class NotesWindow : Window
         OnLine("");
         RenderNotes();
         RenderSpeak();
+        RefreshMeetingStart();
     }
 
     /// The translation switch follows the setting (it can change from the tray or settings too);
     /// switched off, the transcript shows only what was said.
     private void RenderTranslate()
     {
+        if (TranslateSwitch.IsChecked == model.Settings.TranslationOn) return;
         TranslateSwitch.IsChecked = model.Settings.TranslationOn;
         OnLine("");
     }
@@ -92,9 +115,7 @@ public partial class NotesWindow : Window
         UiText.Set(MicBtn, "ToolTip", () => on
             ? L.T("麦克风开着：点一下闭麦，只听电脑里的声音")
             : L.T("麦克风已关闭：点一下开启，同时收听你和会议室里的声音"));
-        if (ReadyPanel.Visibility == Visibility.Visible) RenderFrom();
     }
-
 
     private void Mic_Click(object sender, RoutedEventArgs e) => model.SetMic(!model.Settings.ListenMic);
 
@@ -102,7 +123,7 @@ public partial class NotesWindow : Window
 
     private void RenderPauseState()
     {
-        if (!model.IsListening) return;
+        if (!model.IsListening || !ReferenceEquals(listeningRun, model.ListeningRun)) return;
         ShowPauseState(model.IsPaused);
         Tick();
     }
@@ -128,6 +149,8 @@ public partial class NotesWindow : Window
     public void ApplyCapturable()
     {
         Native.SetCapturable(this, !model.Settings.HideFromCaptures);
+        Native.SetPopupCapturable(OpacityPopup, !model.Settings.HideFromCaptures);
+        foreach (var (_, popup) in startDropdowns) Native.SetPopupCapturable(popup, !model.Settings.HideFromCaptures);
         Shared.Visibility = model.Settings.HideFromCaptures ? Visibility.Visible : Visibility.Collapsed;
         FitHeader();
     }
@@ -177,25 +200,34 @@ public partial class NotesWindow : Window
             }
             UiText.Set(StopBtn, "Content", () => L.T(compact ? "结束" : "结束会议"));
         }
-        var unconstrained = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        HeaderRight.Measure(unconstrained);
+        HeaderRight.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var room = Header.ActualWidth - HeaderRight.DesiredSize.Width;
-        SharedText.Visibility = Visibility.Visible;
-        ClockText.Visibility = Visibility.Visible;
-        HeaderLeft.Measure(unconstrained);
-        if (HeaderLeft.DesiredSize.Width > room && Shared.Visibility == Visibility.Visible)
-        {
-            SharedText.Visibility = Visibility.Collapsed;
-            HeaderLeft.Measure(unconstrained);
-        }
-        if (HeaderLeft.DesiredSize.Width > room) ClockText.Visibility = Visibility.Collapsed;
-        HeaderLeft.Measure(unconstrained);
-        var twoRows = HeaderLeft.DesiredSize.Width > room;
+        // Measure the optional labels without making them visible. Toggling them during SizeChanged
+        // can continuously invalidate layout when their text doesn't fit.
+        var left = TextWidth(StateText) + Horizontal(OnAirPill.Padding);
+        if (LiveDot.Visibility == Visibility.Visible) left += LiveDot.Width + Horizontal(LiveDot.Margin);
+        var shared = Shared.Visibility == Visibility.Visible;
+        if (shared) left += TextWidth(SharedIcon) + Horizontal(Shared.Padding) + Horizontal(Shared.Margin);
+        var shareLabel = shared ? TextWidth(SharedText) : 0;
+        var clockWidth = sessionId != null ? TextWidth(ClockText) : 0;
+        var showShareLabel = shared && left + shareLabel + clockWidth <= room;
+        if (showShareLabel) left += shareLabel;
+        var showClock = sessionId != null && left + clockWidth <= room;
+        if (showClock) left += clockWidth;
+        SharedText.Visibility = showShareLabel ? Visibility.Visible : Visibility.Collapsed;
+        ClockText.Visibility = showClock ? Visibility.Visible : Visibility.Collapsed;
+        var twoRows = left > room;
         Grid.SetColumnSpan(HeaderLeft, twoRows ? 2 : 1);
         Grid.SetRow(HeaderRight, twoRows ? 1 : 0);
         Grid.SetColumn(HeaderRight, twoRows ? 0 : 1);
         Grid.SetColumnSpan(HeaderRight, twoRows ? 2 : 1);
     }
+
+    private static double Horizontal(Thickness spacing) => spacing.Left + spacing.Right;
+
+    private static double TextWidth(TextBlock label) => new FormattedText(label.Text, label.Language.GetSpecificCulture(),
+        label.FlowDirection, new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch), label.FontSize,
+        label.Foreground, VisualTreeHelper.GetDpi(label).PixelsPerDip).WidthIncludingTrailingWhitespace + Horizontal(label.Margin);
 
     /// Top right of the work area, fully on screen (shorter than the screen when it must be).
     private void PlaceTopRight()
@@ -206,81 +238,96 @@ public partial class NotesWindow : Window
         Top = area.Top + 24;
     }
 
-    /// Opened from the tray with no meeting going: the panel waits, and nothing records until
-    /// 开始会议 (unless the user chose 单击直接开始收听 in settings).
-    public void ShowReady()
+    private void Records_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenRecordsFromPanel(this);
+
+    public void ShowNoFocus(bool offscreen = false)
     {
-        var first = !placed;
-        if (first)
-        {
-            PlaceTopRight();
-            placed = true;
-        }
-        RenderFrom();
-        ReadyPanel.Visibility = Visibility.Visible;
-        // Nothing behind the button: not the last meeting's transcript, not its notes.
-        LinesScroll.Visibility = Visibility.Hidden;
-        NotesScroll.Visibility = Visibility.Hidden;
-        LiveDot.Visibility = Visibility.Collapsed;
-        UiText.Set(StateText, "Text", () => L.T("未开始"));
-        StateText.Foreground = DesktopTheme.Brush("NightMuted");
-        OnAirPill.Background = DesktopTheme.Brush("NightRaised");
-        ClockText.Text = DateTime.Now.ToString("HH:mm");
-        clock.Stop();
-        PauseBtn.Visibility = Visibility.Collapsed;
-        StopBtn.Visibility = Visibility.Collapsed;
-        StartBtn.Visibility = Visibility.Collapsed;
-        ModeBtn.Visibility = Visibility.Collapsed;
-        EndBanner.Visibility = Visibility.Collapsed;
-        Show();
-        if (first) PlaceTopRight();
+        BindListeningRun();
+        ShowPanel(offscreen);
     }
 
-    private void RenderFrom()
+    internal void BindListeningRun()
     {
-        ReadyText.Text = model.Settings.ListenMic
-            ? L.T("点「开始会议」后，会译同时收听电脑里的声音和你的麦克风，实时出字幕、整理纪要。")
-            : L.T("点「开始会议」后，会译开始收听电脑里的声音，实时出字幕、整理纪要。");
-        ReadyModelBadge.Visibility = Visibility.Visible;
-        ReadyModelText.Text = model.LoadedCloudAsrRoute is { } route
-            ? AsrChoicePicker.RouteName(route) : AsrChoicePicker.ModelNameOf(model, model.EffectiveRealtimeChoice);
-    }
-
-    private async void Start_Click(object sender, RoutedEventArgs e) => await ((App)Application.Current).StartListening();
-
-    public void ShowNoFocus()
-    {
-        ReadyPanel.Visibility = Visibility.Collapsed;
-        StartBtn.Visibility = Visibility.Collapsed;
-        LinesScroll.Visibility = TabNotes.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
-        NotesScroll.Visibility = TabNotes.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        var first = !placed;
-        if (first)
-        {
-            PlaceTopRight();
-            placed = true;
-        }
+        if (model.ListeningRun is not { } run || ReferenceEquals(listeningRun, run)) return;
+        showMeetingStart = false;
+        RefreshMeetingStart();
         if (model.LiveSessionId != sessionId)
         {
-            // A new meeting: start from an empty page.
-            sessionId = model.LiveSessionId;
+            ResetMeetingView(model.LiveSessionId);
             startedAt = DateTime.Now;
-            lines.Clear();
-            LivePanel.Visibility = Visibility.Collapsed;
-            EndBanner.Visibility = Visibility.Collapsed;
-            TabLines.IsChecked = true;
+            OnLine("");
         }
-        listeningRun = model.ListeningRun;
+        listeningRun = run;
+        UpdateMeetingControls(hasMeeting: true);
+        UiText.Set(EmptyHint, "Text", () => L.T("电脑里有人说话时，逐字稿会一句句出现在这里。"));
+        UiText.Set(HideBtn, "ToolTip", () => L.T("收起面板，继续在后台收听"));
         StopBtn.Visibility = Visibility.Visible;
         ModeBtn.Visibility = Visibility.Visible;
         RenderPauseState();
         clock.Start();
-        ApplyOpacity();
         RenderNotes();
         RenderSpeak();
+    }
+
+    internal void ShowStandby(string? lastMeetingId, bool offscreen = false)
+    {
+        // The last run may have stayed in subtitles, ended empty, or been deleted since it stopped.
+        var last = lastMeetingId == null ? null : model.Store.Get(lastMeetingId);
+        if (sessionId != last?.Id)
+        {
+            ResetMeetingView(last?.Id);
+            if (last != null)
+            {
+                OnLine("");
+                if (model.Notes.ShownId != last.Id) model.Notes.Show(last.Id);
+                RenderNotes();
+                ClockText.Text = TranscriptExport.Clock(Math.Max(0, ((last.EndedAt ?? last.StartedAt) - last.StartedAt).TotalSeconds));
+            }
+        }
+        // For the same finished meeting, leave its selected tab and reading position alone.
+        RenderStoppedState();
+        ShowPanel(offscreen);
+    }
+
+    private void ResetMeetingView(string? id)
+    {
+        sessionId = id;
+        lines.Clear();
+        LiveSrc.Text = LiveDst.Text = "";
+        LivePanel.Visibility = Visibility.Collapsed;
+        EndBanner.Visibility = Visibility.Collapsed;
+        pending = null;
+        ClockText.Text = "00:00";
+        NotesHost.Content = null;
+        UiText.Set(NotesState, "Text", () => "");
+        notesPresentation = null;
+        TabLines.IsChecked = true;
+        LinesScroll.ScrollToTop();
+        NotesScroll.ScrollToTop();
+        RefreshScratchpadDot();
+    }
+
+    private void UpdateMeetingControls(bool hasMeeting)
+    {
+        var visibility = hasMeeting ? Visibility.Visible : Visibility.Collapsed;
+        ClockText.Visibility = MicBtn.Visibility = ScratchpadBtn.Visibility = SnipBtn.Visibility = TranslateSwitch.Visibility = visibility;
+        IdleHint.Visibility = hasMeeting ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ShowPanel(bool offscreen)
+    {
+        offscreenPanel = offscreen;
+        var first = !placed;
+        if (first)
+        {
+            if (offscreen) Left = Top = -30000;
+            else PlaceTopRight();
+            placed = true;
+        }
+        ApplyOpacity();
         Show();
         // Windows may place a tool window on its own the first time it appears: put it back.
-        if (first) PlaceTopRight();
+        if (first && !offscreen) PlaceTopRight();
     }
 
     /// Developer snapshot: show a stored meeting's lines and notes as the live panel would.
@@ -306,21 +353,43 @@ public partial class NotesWindow : Window
         FitHeader();
     }
 
+    internal void FinishListening()
+    {
+        if (listeningRun != null) OnStopped();
+    }
+
     public void OnStopped()
     {
+        if (sessionId != null && model.Store.Get(sessionId) == null) ResetMeetingView(null);
+        RenderStoppedState();
+        // The notes are being rewritten over the whole meeting: show them.
+        if (sessionId != null && IsVisible && model.Ai.HasKey) TabNotes.IsChecked = true;
+    }
+
+    private void RenderStoppedState()
+    {
+        listeningRun = null;
         clock.Stop();
+        var hasMeeting = sessionId != null;
+        UpdateMeetingControls(hasMeeting);
         LiveDot.Visibility = Visibility.Collapsed;
-        UiText.Set(StateText, "Text", () => model.Ai.HasKey ? L.T("已结束 · 正在整理纪要") : L.T("已结束"));
+        UiText.Set(StateText, "Text", () => !hasMeeting ? L.T("未开始")
+            : model.Ai.HasKey ? L.T("已结束 · 正在整理纪要") : L.T("已结束"));
         StateText.Foreground = DesktopTheme.Brush("NightMuted");
         OnAirPill.Background = DesktopTheme.Brush("NightRaised");
         PauseBtn.Visibility = Visibility.Collapsed;
+        PauseBtn.Tag = null;
         StopBtn.Visibility = Visibility.Collapsed;
         ModeBtn.Visibility = Visibility.Collapsed;
-        StartBtn.Visibility = Visibility.Visible;
         LivePanel.Visibility = Visibility.Collapsed;
         EndBanner.Visibility = Visibility.Collapsed;
-        // The notes are being rewritten over the whole meeting: show them.
-        if (IsVisible && model.Ai.HasKey) TabNotes.IsChecked = true;
+        EmptyHint.Visibility = hasMeeting && lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UiText.Set(EmptyHint, "Text", () => L.T("这场会议还没有逐字稿内容。"));
+        UiText.Set(HideBtn, "ToolTip", () => L.T("收起"));
+        showMeetingStart = true;
+        RefreshMeetingStart();
+        RenderSpeak();
+        FitHeader();
     }
 
     private void Tick()
@@ -401,29 +470,33 @@ public partial class NotesWindow : Window
         ScratchpadDot.Visibility = hasNotes ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // Once the panel is showing a finished record, even a refresh near the bottom must not scroll it.
+    private bool FollowLiveTranscript() => listeningRun != null && ReferenceEquals(listeningRun, model.ListeningRun)
+        && LinesScroll.VerticalOffset >= LinesScroll.ScrollableHeight - 30;
+
     private void OnLine(string id)
     {
         if (sessionId == null) return;
-        var atBottom = LinesScroll.VerticalOffset >= LinesScroll.ScrollableHeight - 30;
+        var follow = FollowLiveTranscript();
         if (model.Store.Snapshot(sessionId) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (atBottom) LinesScroll.ScrollToEnd();
+        if (follow) LinesScroll.ScrollToEnd();
     }
 
     private void OnSubtitle(MeetingController.Subtitle s)
     {
-        if (!IsVisible) return;
+        if (!IsVisible || listeningRun == null) return;
         // Only the line being said shows here; finished lines are in the list.
         if (s.Live)
         {
-            var atBottom = LinesScroll.VerticalOffset >= LinesScroll.ScrollableHeight - 30;
+            var follow = FollowLiveTranscript();
             LivePanel.Visibility = Visibility.Visible;
             EmptyHint.Visibility = Visibility.Collapsed;
             LiveSrc.Text = s.Partial;
             LiveDst.Text = model.Settings.TranslationOn ? s.PartialTranslation : "";
             LiveDst.Visibility = LiveDst.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             UiText.Set(LiveWho, "Text", () => L.T("正在说…"));
-            if (atBottom) LinesScroll.ScrollToEnd();
+            if (follow) LinesScroll.ScrollToEnd();
         }
         else
         {
@@ -431,21 +504,30 @@ public partial class NotesWindow : Window
         }
     }
 
-    private void RenderNotes()
+    private void RenderNotes() => RenderNotes(onlyWhenPresentationChanges: false);
+
+    private void RenderNotes(bool onlyWhenPresentationChanges)
     {
         var n = model.Notes;
+        // A different session may be binding while this panel still displays the last meeting.
+        if (sessionId == null || n.ShownId != sessionId) return;
+        var shown = n.ShownId is { } id ? model.Store.Get(id) : null;
+        var presentation = (HasKey: model.Ai.HasKey, LiveNotes: model.Settings.LiveNotes,
+            BuiltIn: model.TemplateFor(shown).BuiltIn, Display: model.SpeakerDisplayFor(shown));
+        // ASR preparation and other unrelated state updates must not rebuild the open notes view.
+        if (onlyWhenPresentationChanges && notesPresentation == presentation) return;
+        notesPresentation = presentation;
         NotesHost.Content = n.Notes.IsEmpty
             ? new System.Windows.Controls.TextBlock
             {
                 FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("NightMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
-                Text = !model.Ai.HasKey ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
-                    : model.Settings.LiveNotes ? L.T("聊上几句后，AI 会在这里整理纪要，之后大约每 45 秒刷新一次。")
+                Text = !presentation.HasKey ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
+                    : presentation.LiveNotes ? L.T("聊上几句后，AI 会在这里整理纪要，之后大约每 45 秒刷新一次。")
                     : L.T("开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 服务」里打开）。"),
             }
-            : NotesRenderer.Build(n.Notes, (n.ShownId is { } shown ? model.Store.Get(shown)?.StartedAt : null) ?? DateTime.Now,
+            : NotesRenderer.Build(n.Notes, shown?.StartedAt ?? DateTime.Now,
                 names: n.ShownId is { } named && model.Store.Snapshot(named) is { } s ? SpeakerLabels.Names(s) : null,
-                localizeHeadings: model.TemplateFor(n.ShownId is { } templateSession ? model.Store.Get(templateSession) : null).BuiltIn,
-                displayMode: model.SpeakerDisplayFor(n.ShownId is { } ds ? model.Store.Get(ds) : null));
+                localizeHeadings: presentation.BuiltIn, displayMode: presentation.Display);
         UiText.Set(NotesState, "Text", () => n.Status switch
         {
             NotesEngine.State.Updating => L.T("纪要整理中…"),
@@ -473,7 +555,7 @@ public partial class NotesWindow : Window
 
     private void RenderSpeak()
     {
-        var on = model.Settings.SpeakEnabled;
+        var on = sessionId != null && model.Settings.SpeakEnabled;
         SpeakSection.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!on) return;
         var key = model.Settings.SpeakKey == SpeakKey.RightAlt ? L.T("右 Alt") : L.T("右 Ctrl");
@@ -553,8 +635,7 @@ public partial class NotesWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        // Waiting for 开始会议: the tabs don't uncover the last meeting behind the button.
-        if (LinesScroll == null || ReadyPanel.Visibility == Visibility.Visible) return;
+        if (LinesScroll == null) return;
         var notes = TabNotes.IsChecked == true;
         LinesScroll.Visibility = notes ? Visibility.Collapsed : Visibility.Visible;
         NotesScroll.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;

@@ -563,7 +563,7 @@
                             <CheckBox x:Name="TrayStartOn" Style="{StaticResource SwitchRow}" Content="{local:Loc Key='单击通知区域图标时直接开始收听'}" Margin="0,10,0,0"
                                       Checked="Changed" Unchecked="Changed"/>
                             <TextBlock Style="{StaticResource DesktopHelper}" TextWrapping="Wrap"
-                                       Text="{local:Loc Key='关闭时，单击图标只打开实时面板，点面板上的「开始会议」才开始录制，避免误点就录。'}"/>
+                                       Text="{local:Loc Key='关闭时，单击只打开实时面板。有临时分组或模型时，也会先打开面板。'}"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Panel}">

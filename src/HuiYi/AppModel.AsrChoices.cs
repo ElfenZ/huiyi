@@ -137,7 +137,17 @@ public sealed partial class AppModel
     private string BusyReason() =>
         $"listening={IsListening}, redoing={Meeting?.IsRedoing == true}, transcribing={Volatile.Read(ref transcribing) != 0}, applying={applyingWindowsAsr}, live={LiveAsrBusy}";
 
-    private async Task<bool> EnsureRealtimeEngines(string? requested = null)
+    // A failed capture can leave a one-meeting route loaded even though it was never the saved
+    // realtime default. Compare the actual engine's route, including the in-memory credential.
+    private bool LoadedRealtimeRouteIsCurrent()
+    {
+        if (asrEngines?.Route is not { } loaded) return true;
+        var current = CaptureCloudAsrRoute(Settings, loaded.Backend, loaded.PresetId);
+        return (loaded with { ConfirmedKey = null }) == (current with { ConfirmedKey = null })
+            && string.Equals(loaded.ConfirmedKey?.Invoke(), current.ConfirmedKey?.Invoke(), StringComparison.Ordinal);
+    }
+
+    private async Task<bool> EnsureRealtimeEngines(string? requested = null, bool reportLoadFailure = true)
     {
         while (true)
         {
@@ -156,7 +166,8 @@ public sealed partial class AppModel
                 }
                 else
                 {
-                    if (Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy)) return true;
+                    if (Meeting != null && loadedRealtimeChoice == choice && (!refreshRealtime || AsrBusy)
+                        && LoadedRealtimeRouteIsCurrent()) return true;
                     if (AsrBusy || !IsAsrChoiceReady(choice, AsrScene.Realtime) || !Models.IsVadReady)
                     {
                         Log.Debug($"asr: recognizer not loaded for {choice}: busy={AsrBusy} ({BusyReason()}), ready={IsAsrChoiceReady(choice, AsrScene.Realtime)}, vad={Models.IsVadReady}");
@@ -174,7 +185,7 @@ public sealed partial class AppModel
                 Log.Debug($"asr: waiting recognizer load failed ({e.GetType().Name})");
                 if (owner)
                 {
-                    Say(L.T("识别模型加载失败"));
+                    if (reportLoadFailure) Say(L.T("识别模型加载失败"));
                     return false;
                 }
             }

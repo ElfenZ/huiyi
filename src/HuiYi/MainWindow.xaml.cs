@@ -56,15 +56,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         ListenModelHost.Child = ListenModelPicker;
         ListenModelHintHost.Child = listenModelHint;
-        ListenModelPicker.CompactSelection = true;
-        ListenModelPicker.SetAccessibleName("本次模型");
-        UiText.Set(listenModelHint, "Text", () => L.T("到设置的模型库添加模型。"));
-        ListenModelPicker.Picked += choice =>
-        {
-            listenOverride = choice;
-            listenModelHint.Visibility = Visibility.Collapsed;
-            RefreshListenModelToolTip();
-        };
+        listenPicker = new RealtimeStartPicker(model, ListenProjectBox, ListenModelPicker, listenModelHint,
+            (DataTemplate)FindResource("ListenProjectText"));
+        model.RealtimeSelectionChanged += RefreshListeningProject;
+        Closed += (_, _) => model.RealtimeSelectionChanged -= RefreshListeningProject;
         DesktopTheme.Attach(this);
         DesktopTheme.Attach(ExportBtn.ContextMenu);
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
@@ -144,7 +139,6 @@ public partial class MainWindow : Window
         UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
         ListenBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
         RefreshListeningProject();
-        LiveBtn.Visibility = model.IsListening ? Visibility.Visible : Visibility.Collapsed;
         TranslateOn.IsChecked = model.Settings.TranslationOn;
         RequestList();
     }
@@ -164,7 +158,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Live_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowLive();
+    private void Live_Click(object sender, RoutedEventArgs e)
+    {
+        if (model.IsListening) ((App)Application.Current).OpenLivePanel();
+    }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenSettings();
 
@@ -186,24 +183,24 @@ public partial class MainWindow : Window
         listTimer.Interval = TimeSpan.FromSeconds(1);
         listPending = false;
         listShown = DateTime.Now;
-        RefreshListeningProject();
         RefreshTodoBadge();
         todoMs = step.ElapsedMilliseconds; step.Restart();
         var q = SearchBox.Text.Trim();
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var library = model.Store.CaptureLibrary(includeSearchText: q.Length > 0);
         var liveId = library.LiveId;
+        if (liveId == null) revealedLiveId = null;
         // Filtered once: OrderGroups and the fallback below both need it, and full-text matching is
         // not free on a library searched with notes and transcripts.
-        var visible = library.Meetings.Where(m => MatchesLibrary(m, q)).ToArray();
-        var groups = library.OrderGroups(visible).Select(group => (
+        var visible = library.Meetings.Where(m => MatchesLibrary(m, q, liveId)).ToArray();
+        var groups = library.OrderGroups(visible, includeArchivedGroups: archiveScope != 0).Select(group => (
             Group: group.Group ?? new SessionGroup("", L.T("未分组")),
             Rows: (IReadOnlyList<SessionRow>)group.Meetings.Select(meeting =>
             {
                 var s = meeting.Session;
                 return new SessionRow(s.Id, (s.Id == liveId ? "● " : "") + DisplayTitle(s),
                     L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), meeting.LineCount))
-                    { Archived = meeting.Archived };
+                    { Archived = IsArchivedInList(meeting, liveId) };
             }).ToArray(),
             ExportFolder: library.ExportFolders.GetValueOrDefault(group.Group?.Id ?? ""))).ToArray();
         var rowCount = groups.Sum(group => group.Rows.Count);
@@ -253,6 +250,10 @@ public partial class MainWindow : Window
         ShowDetail(row.Id, keepTab: true);
         Report($"{rowCount} rows, rebuilt={rebuilt}, detail {step.ElapsedMilliseconds}");
     }
+
+    // Resuming opens the meeting for the live run without changing its saved archive state.
+    private static bool IsArchivedInList(SessionStore.LibraryMeeting meeting, string? liveId) =>
+        meeting.Archived && meeting.Session.Id != liveId;
 
     private static string Minutes(Session s)
     {
@@ -324,6 +325,9 @@ public partial class MainWindow : Window
         UiText.Set(NotesBtn, "Content", () => generating ? L.T("整理中…") : s.Notes is { IsEmpty: false } ? L.T("重新整理纪要") : L.T("生成纪要"));
         NotesBtn.IsEnabled = !generating && s.Id != model.LiveSessionId;
         ResumeBtn.Visibility = s.Id != model.LiveSessionId && !model.IsListening ? Visibility.Visible : Visibility.Collapsed;
+        var groupArchived = model.Store.IsMeetingGroupArchived(id);
+        ResumeBtn.IsEnabled = !groupArchived;
+        UiText.Set(ResumeBtn, "ToolTip", () => L.T(groupArchived ? AppModel.RestoreMeetingGroupFirst : "继续此会议"));
         InsertLinesBtn.IsEnabled = s.Id != model.LiveSessionId;
         UiText.Set(NotesBtn, "ToolTip", () => generating ? L.T("AI 正在通读整场会议…") : s.Notes?.UpdatedAt is { } at ? L.F("纪要更新于 {0:M月d日 HH:mm}", at.ToLocalTime()) : "");
         var names = SpeakerLabels.NamesForNotes(s);
@@ -626,6 +630,38 @@ public partial class MainWindow : Window
         if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
     }
 
+    // Let open dropdowns and other focused controls handle Escape before dismissing search.
+    private void Records_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (!SearchBar.IsKeyboardFocusWithin && !SearchToggle.IsKeyboardFocused)
+            MeetingSelection_PreviewKeyDown(sender, e);
+        if (e.Handled || e.Key != Key.Escape || SearchToggle.IsChecked != true) return;
+        SearchToggle.IsChecked = false;
+        e.Handled = true;
+    }
+
+    private void Find_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (SearchToggle.IsChecked == true) SearchBox.Focus();
+        else SearchToggle.IsChecked = true;
+        e.Handled = true;
+    }
+
+    private void SearchToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SearchToggle.IsChecked == true)
+        {
+            SearchBar.Visibility = Visibility.Visible;
+            SearchBox.Focus();
+        }
+        else
+        {
+            SearchBox.Clear();
+            SearchBar.Visibility = Visibility.Collapsed;
+            SearchToggle.Focus();
+        }
+    }
+
     private void Search_Changed(object sender, TextChangedEventArgs e)
     {
         ClearMultiSelection();
@@ -755,7 +791,7 @@ public partial class MainWindow : Window
     }
 
     internal AsrChoicePicker ListenModelPicker { get; } = new();
-    private string? listenOverride;
+    private readonly RealtimeStartPicker listenPicker;
     private bool? previousTodoPreference;
     private readonly TextBlock listenModelHint = new()
     {
@@ -764,40 +800,22 @@ public partial class MainWindow : Window
 
     private void RefreshListeningProject()
     {
-        ListenOptions.Visibility = model.IsListening ? Visibility.Collapsed : Visibility.Visible;
+        var listening = model.IsListening;
+        LiveBtn.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
+        ListenOptions.Visibility = listening ? Visibility.Collapsed : Visibility.Visible;
+        ListenBtn.IsEnabled = listening || !model.IsStartingMeeting;
+        ListenTodos.IsEnabled = !model.IsStartingMeeting;
         var todoPreference = model.Settings.IncludeNewMeetingsInTodoCenter;
-        if (previousTodoPreference != todoPreference || model.IsListening)
+        if (previousTodoPreference != todoPreference || listening)
             ListenTodos.IsChecked = previousTodoPreference = todoPreference;
-        if (model.IsListening || listenOverride != null && !model.IsAsrChoiceReady(listenOverride, AsrScene.Realtime)) listenOverride = null;
-        ListenModelPicker.Refresh(model, listenOverride ?? model.RealtimeChoice, AsrScene.Realtime,
-            explicitChoice: listenOverride != null || model.Settings.AsrRealtimeChoice != null);
-        listenModelHint.Visibility = ListenModelPicker.Choice == null ? Visibility.Visible : Visibility.Collapsed;
-        UiText.Set(listenModelHint, "Text", () => ListenModelPicker.Choice == null
-            ? model.RetiredAsrHintMessage(listenOverride ?? model.RealtimeChoice, AsrScene.Realtime) ?? L.T("到设置的模型库添加模型。")
-            : "");
-        RefreshListenModelToolTip();
-        var options = new[] { new SessionGroup("", L.T("未分组")) }.Concat(model.Store.Groups).ToArray();
-        if (ListenProjectBox.ItemsSource is IEnumerable<ComboBoxItem> old &&
-            old.Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options.Select(g => (g.Id, g.Name)))) return;
-        var id = ListenProjectBox.SelectedValue as string;
-        var projectText = (DataTemplate)FindResource("ListenProjectText");
-        ListenProjectBox.ItemsSource = options.Select(g => new ComboBoxItem { Content = g.Name, Tag = g.Id, ContentTemplate = projectText }).ToArray();
-        ListenProjectBox.SelectedValue = options.Any(g => g.Id == id) ? id : "";
+        if (!listening) listenPicker.Refresh();
     }
-
-    private void RefreshListenModelToolTip() => UiText.Set(ListenModelPicker, "ToolTip", () =>
-        $"{L.T("本次模型")}\n{(ListenModelPicker.Choice is { } choice ? AsrChoicePicker.ModelNameOf(model, choice) : AsrChoicePicker.GetEmptySelectionText(ListenModelPicker))}");
 
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
         if (ListenBtn.ListeningRun is { } run) app.RequestEndMeeting(run);
-        else
-        {
-            var project = ListenProjectBox.SelectedValue as string;
-            await app.StartListening(string.IsNullOrEmpty(project) ? null : project, ListenModelPicker.Choice, ListenTodos.IsChecked == true);
-            if (model.IsListening) ListenProjectBox.SelectedValue = "";
-        }
+        else await app.StartSelectedMeeting(ListenTodos.IsChecked == true);
     }
 
     private async void ResumeMeeting_Click(object sender, RoutedEventArgs e)
@@ -809,7 +827,13 @@ public partial class MainWindow : Window
     private async Task ResumeSessionAsync(string sessionId)
     {
         if (model.IsListening) return;
+        if (model.Store.IsMeetingGroupArchived(sessionId))
+        {
+            model.Say(L.T(AppModel.RestoreMeetingGroupFirst));
+            return;
+        }
         await ((App)Application.Current).ResumeMeeting(sessionId);
+        if (archiveScope == 2 && model.LiveSessionId == sessionId) ActiveScope.IsChecked = true;
         Refresh();
     }
 
@@ -929,7 +953,7 @@ public partial class MainWindow : Window
     private string ReviewLabel(string id)
     {
         if (model.Store.Get(id) is not { } session) return L.T("整理术语…");
-        var pending = model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>(), includeComparisons: true).Count;
+        var pending = model.GlossaryReview.Collect([session], s => model.GlossaryFor(s.Id), model.Glossary, new HashSet<string>()).Count;
         return pending > 0 ? L.F("整理术语（{0}）…", pending) : L.T("整理术语…");
     }
 

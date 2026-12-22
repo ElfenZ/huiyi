@@ -42,24 +42,13 @@ public static class NotesRenderer
         var root = new StackPanel();
         if (n.IsEmpty) return root;
 
-        Overview(root, n, k);
-        if (n.Topics.Count > 0) Timeline(root, n, k);
+        if (n.Summary.Length > 0) Overview(root, n, k);
+        if (n.Topics.Count > 0) Timeline(root, n, k, localizeHeadings);
         // The template's parts in its order; each style has its own mark.
         foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
             Section(root, k, localizeHeadings ? L.T(part.Title) : part.Title, part.Items.Count, panel =>
             {
-                for (var i = 0; i < part.Items.Count; i++)
-                {
-                    var it = part.Items[i];
-                    var mark = part.Style switch
-                    {
-                        "check" => Check(k),
-                        "todo" => Box(k),
-                        "warn" => Warn(k),
-                        _ => Dot(k),
-                    };
-                    panel.Children.Add(Item(k, mark, it.Text, it.Owner, it.T, top: i == 0 ? 0 : 7, due: it.Due));
-                }
+                AddItems(panel, k, part);
             });
         if (n.Terms.Count > 0)
             Section(root, k, L.T("人名与术语"), n.Terms.Count, panel =>
@@ -92,9 +81,12 @@ public static class NotesRenderer
         }
         var counts = new List<string>();
         if (n.Topics.Count > 0) counts.Add(L.F("{0} 个议题", n.Topics.Count));
-        if (n.Conclusions.Count > 0) counts.Add(L.F("{0} 项结论", n.Conclusions.Count));
-        if (n.Todos.Count > 0) counts.Add(L.F("{0} 项待办", n.Todos.Count));
-        var dated = n.Todos.Count(t => t.Due != null);
+        // Configurable columns can use the check style for decisions or any other settled item.
+        if (n.Conclusions.Count > 0 && !n.AllParts().Any(s => s.Owner != null))
+            counts.Add(L.F("{0} 项结论", n.Conclusions.Count));
+        var todos = TodoCenter.Items(n);
+        if (todos.Count > 0) counts.Add(L.F("{0} 项待办", todos.Count));
+        var dated = todos.Count(t => t.Due != null);
         if (dated > 0) counts.Add(L.F("{0} 项有截止日期", dated));
         if (counts.Count > 0)
         {
@@ -115,7 +107,7 @@ public static class NotesRenderer
     }
 
     /// Topics in time order: a time pill and a line joining them, the topic beside it.
-    private static void Timeline(StackPanel root, MeetingNotes n, Look k)
+    private static void Timeline(StackPanel root, MeetingNotes n, Look k, bool localizeHeadings)
     {
         var list = new StackPanel();
         for (var i = 0; i < n.Topics.Count; i++)
@@ -152,11 +144,35 @@ public static class NotesRenderer
             for (var p = 0; p < t.Points.Count; p++)
                 body.Children.Add(Item(k, Dot(k), t.Points[p], null, t.PointTime(p), top: p == 0 ? 8 : 4));
             if (t.Fishbone is { } f) body.Children.Add(Causes(k, f));
+            foreach (var part in (t.Sections ?? []).Where(s => s.Items.Count > 0))
+            {
+                var heading = Label(k, localizeHeadings ? L.T(part.Title) : part.Title);
+                heading.TextWrapping = TextWrapping.Wrap;
+                heading.Margin = new Thickness(0, 10, 0, 4);
+                body.Children.Add(heading);
+                AddItems(body, k, part);
+            }
             Grid.SetColumn(body, 1);
             row.Children.Add(body);
             list.Children.Add(row);
         }
         Section(root, k, L.T("议题"), n.Topics.Count, panel => panel.Children.Add(list));
+    }
+
+    private static void AddItems(StackPanel panel, Look k, NoteSection part)
+    {
+        var todo = TodoCenter.IsTodoSection(part);
+        for (var i = 0; i < part.Items.Count; i++)
+        {
+            var it = part.Items[i];
+            var mark = todo ? (it.Done == true ? Check(k) : Box(k)) : part.Style switch
+            {
+                "check" => Check(k),
+                "warn" => Warn(k),
+                _ => Dot(k),
+            };
+            panel.Children.Add(Item(k, mark, it.Text, it.Owner, it.T, top: i == 0 ? 0 : 7, due: it.Due, todo: todo));
+        }
     }
 
     /// "Why": the question, then each cause; weakly supported ones fade.
@@ -186,9 +202,16 @@ public static class NotesRenderer
     private static void Section(StackPanel root, Look k, string title, int count, Action<StackPanel> fill)
     {
         var inner = new StackPanel();
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, k.Cards ? 12 : 8) };
-        head.Children.Add(Label(k, title, bottom: 0));
-        head.Children.Add(new TextBlock { Text = count.ToString(), FontSize = DesktopType.Caption, Foreground = k.Faint, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var head = new Grid { Margin = new Thickness(0, 0, 0, k.Cards ? 12 : 8) };
+        head.ColumnDefinitions.Add(new ColumnDefinition());
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleLabel = Label(k, title, bottom: 0);
+        titleLabel.TextWrapping = TextWrapping.Wrap;
+        head.Children.Add(titleLabel);
+        var countLabel = new TextBlock { Text = count.ToString(), FontSize = DesktopType.Caption, Foreground = k.Faint,
+            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        Grid.SetColumn(countLabel, 1);
+        head.Children.Add(countLabel);
         inner.Children.Add(head);
         fill(inner);
         if (k.Cards)
@@ -204,8 +227,9 @@ public static class NotesRenderer
         }
     }
 
-    /// One line of a list: a mark, the text, owner and deadline chips, and when it was said on the right.
-    private static UIElement Item(Look k, UIElement mark, string text, string? owner, double? t, double top = 6, string? due = null)
+    /// A list entry with its mark and original meeting time in separate columns.
+    private static UIElement Item(Look k, UIElement mark, string text, string? owner, double? t,
+        double top = 6, string? due = null, bool todo = false)
     {
         var g = new Grid { Margin = new Thickness(0, top, 0, 0) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
@@ -217,10 +241,8 @@ public static class NotesRenderer
             fe.Margin = new Thickness(0, (k.Size * 1.6 - fe.Height) / 2, 0, 0);
         }
         g.Children.Add(mark);
-        UIElement body = Para(k, text, k.Size, k.Ink);
-        // Who and by when sit on their own row under the item: set inside the text they rode below
-        // its baseline and, in the narrow live panel, wrapped onto a line of their own.
-        if (owner != null || due != null)
+        UIElement body = todo ? TodoText(k, text, owner, due) : Para(k, text, k.Size, k.Ink);
+        if (!todo && (owner != null || due != null))
         {
             var meta = new WrapPanel { Margin = new Thickness(0, 3, 0, 1) };
             if (owner != null) meta.Children.Add(Tag(k, owner, OwnerBrush(owner, k)));
@@ -243,6 +265,18 @@ public static class NotesRenderer
             g.Children.Add(when);
         }
         return g;
+    }
+
+    private static TextBlock TodoText(Look k, string text, string? owner, string? due)
+    {
+        // One paragraph lets the metadata and body share a baseline, wrap and be selected together.
+        var body = Para(k, "", k.Size, k.Ink);
+        if (!string.IsNullOrWhiteSpace(owner))
+            body.Inlines.Add(new Run(owner + "　") { Foreground = OwnerBrush(owner, k), FontWeight = FontWeights.SemiBold });
+        if (!string.IsNullOrWhiteSpace(due))
+            body.Inlines.Add(new Run(L.T("截止 ") + due + "　") { Foreground = DesktopTheme.Brush("PaperWarning"), FontWeight = FontWeights.SemiBold });
+        body.Inlines.Add(new Run(text));
+        return body;
     }
 
     /// A name or term: bold name, what it is, and how recognition misheard it.

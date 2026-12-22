@@ -36,7 +36,7 @@ public sealed partial class SessionStore
             {
                 if (!assignments.TryGetValue(session.Id, out var groupId)) continue;
                 var entry = next.Sessions.GetValueOrDefault(session.Id) ?? new();
-                if (session.Id == LiveId || entry.GroupId != null)
+                if (session.Id == LiveId || entry.GroupId != null || (!entry.Archived && IsGroupArchived(next, groupId)))
                 {
                     preserved++;
                     continue;

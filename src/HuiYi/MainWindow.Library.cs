@@ -210,7 +210,7 @@ public partial class MainWindow
             // A new search opens what it matched; the same search keeps the folds it was left with.
             ? openedBySearch ? rows > 0 : previous.GetValueOrDefault(id, rows > 0)
             : expandedGroups.GetValueOrDefault(id, false);
-        treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, entry.Group.Name, entry.Rows)
+        treeGroups = groups.Select(entry => new SessionGroupNode(entry.Group.Id, GroupLabel(entry.Group), entry.Rows)
         {
             ExportFolder = entry.ExportFolder,
             IsExpanded = Expanded(entry.Group.Id, entry.Rows.Count)
@@ -231,7 +231,7 @@ public partial class MainWindow
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i].Group;
-            if (treeGroups[i].Id != group.Id || treeGroups[i].Title != group.Name ||
+            if (treeGroups[i].Id != group.Id || treeGroups[i].Title != GroupLabel(group) ||
                 treeGroups[i].ExportFolder != groups[i].ExportFolder) return false;
         }
         for (var i = 0; i < groups.Count; i++)
@@ -287,17 +287,19 @@ public partial class MainWindow
         });
     }
 
-    private bool MatchesLibrary(SessionStore.LibraryMeeting meeting, string query) =>
-        (archiveScope == 1 || (archiveScope == 2 ? meeting.Archived : !meeting.Archived)) &&
+    private bool MatchesLibrary(SessionStore.LibraryMeeting meeting, string query, string? liveId) =>
+        (archiveScope == 1 || (archiveScope == 2) == IsArchivedInList(meeting, liveId)) &&
         (query.Length == 0 || SessionSearch.Matches(meeting.Session, query)
             || DisplayTitle(meeting.Session).Contains(query, StringComparison.OrdinalIgnoreCase));
+
+    private static string GroupLabel(SessionGroup group) => group.Archived ? L.T("已归档") + " · " + group.Name : group.Name;
 
     private void RenderMeetingOrganization(string id)
     {
         var groupId = model.Store.GroupOf(id);
         var group = model.Store.Groups.FirstOrDefault(g => g.Id == groupId);
         var archived = model.Store.IsArchived(id);
-        MeetingGroup.Text = group?.Name ?? "";
+        MeetingGroup.Text = group == null ? "" : GroupLabel(group);
         MeetingGroup.Visibility = group == null ? Visibility.Collapsed : Visibility.Visible;
         MeetingArchive.Visibility = archived ? Visibility.Visible : Visibility.Collapsed;
         MeetingOrganization.Visibility = group != null || archived ? Visibility.Visible : Visibility.Collapsed;
@@ -326,8 +328,9 @@ public partial class MainWindow
     {
         if (selected is not { } id) return;
         var query = SearchBox.Text.Trim();
-        var meeting = model.Store.CaptureLibrary(includeSearchText: query.Length > 0, onlyMeetingId: id).Meetings.FirstOrDefault();
-        if (meeting != null && MatchesLibrary(meeting, query)) ShowDetail(id, keepTab: true);
+        var library = model.Store.CaptureLibrary(includeSearchText: query.Length > 0, onlyMeetingId: id);
+        var meeting = library.Meetings.FirstOrDefault();
+        if (meeting != null && MatchesLibrary(meeting, query, library.LiveId)) ShowDetail(id, keepTab: true);
         else RefreshList();
     }
 
@@ -340,8 +343,13 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            UiText.Set(LibraryError, "Text", () => e is IOException or UnauthorizedAccessException
-                ? L.T("保存失败，请检查数据目录的写入权限后重试。") : L.T("会议或分组已变更，请重新选择。"));
+            UiText.Set(LibraryError, "Text", () => L.T(e switch
+            {
+                IOException or UnauthorizedAccessException => "保存失败，请检查数据目录的写入权限后重试。",
+                GroupArchivedException => "请先恢复分组。",
+                LiveGroupArchiveException => "录音结束后才能归档本场分组。",
+                _ => "会议或分组已变更，请重新选择。",
+            }));
             LibraryError.Visibility = Visibility.Visible;
         }
     }
@@ -418,12 +426,20 @@ public partial class MainWindow
             move.Items.Add(item);
         }
         AddGroup(null, UiText.Bind(new MenuItem(), ("Header", () => L.T("未分组"))));
-        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups))
-            AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = group.Name, FontSize = DesktopType.Label,
-                MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = group.Name, MaxWidth = 300 });
+        var allArchived = ids.All(model.Store.IsArchived);
+        foreach (var group in MoveTargets(allArchived))
+        {
+            var label = GroupLabel(group);
+            AddGroup(group.Id, new MenuItem { Header = new TextBlock { Text = label, FontSize = DesktopType.Label,
+                MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis }, ToolTip = label, MaxWidth = 300 });
+        }
         menu.Items.Add(move);
-        var archive = !ids.All(model.Store.IsArchived);
-        var archiveItem = UiText.Bind(new MenuItem(), ("Header", () => archive ? L.T("归档") : L.T("恢复")));
+        var archive = !allArchived;
+        var restoreBlocked = !archive && ids.Any(model.Store.IsMeetingGroupArchived);
+        var archiveItem = UiText.Bind(new MenuItem { IsEnabled = !restoreBlocked },
+            ("Header", () => archive ? L.T("归档") : L.T("恢复")),
+            ("ToolTip", () => restoreBlocked ? L.T("请先恢复分组。") : ""));
+        ToolTipService.SetShowOnDisabled(archiveItem, true);
         archiveItem.Click += (_, _) => RunBatch(ids, eligible => model.Store.SetArchived(eligible, archive),
             archive ? "已归档 {0} 场会议" : "已恢复 {0} 场会议");
         menu.Items.Add(archiveItem);
@@ -482,6 +498,9 @@ public partial class MainWindow
         LibraryError.Visibility = Visibility.Visible;
     }
 
+    private IReadOnlyList<SessionGroup> MoveTargets(bool allArchived) =>
+        SessionGroupOrder.ByName(model.Store.Groups.Where(g => allArchived || !g.Archived));
+
     private void BatchMove(string[] ids, string? group) =>
         RunBatch(ids, eligible => model.Store.MoveToGroup(eligible, group), "已移动 {0} 场会议");
 
@@ -504,7 +523,33 @@ public partial class MainWindow
             if (group != null) new GroupNameWindow(model.Store, editGroup: group) { Owner = this }.ShowDialog();
         };
         menu.Items.Add(rename);
-        if (group != null) AddGroupExportActions(menu, group);
+        if (group != null)
+        {
+            AddGroupExportActions(menu, group);
+            var live = model.Store.LiveId;
+            var archiveBlocked = !group.Archived && live != null && model.Store.GroupOf(live) == group.Id;
+            var archive = UiText.Bind(new MenuItem { IsEnabled = !archiveBlocked },
+                ("Header", () => L.T(group.Archived ? "恢复分组" : "归档分组")),
+                ("ToolTip", () => archiveBlocked ? L.T("录音结束后才能归档本场分组。") : ""));
+            ToolTipService.SetShowOnDisabled(archive, true);
+            archive.Click += (_, _) =>
+            {
+                menu.IsOpen = false;
+                LibraryAction(() =>
+                {
+                    if (group.Archived) model.Store.SetGroupArchived(group.Id, false);
+                    else
+                    {
+                        var count = model.Store.GroupArchiveMeetingCount(group.Id);
+                        if (!Dialog.Confirm(this, L.T("归档分组"), L.F("归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。",
+                            group.Name, count), L.T("归档"))) return;
+                        model.Store.SetGroupArchived(group.Id, true, expectedMeetingCount: count);
+                    }
+                    RefreshList();
+                });
+            };
+            menu.Items.Add(archive);
+        }
         var occupied = group != null && model.Store.GroupHasMeetings(group.Id);
         var delete = UiText.Bind(new MenuItem { IsEnabled = group != null && !occupied },
             ("Header", () => L.T("删除分组")), ("ToolTip", () => occupied ? L.T("请先移出或删除分组内的会议（含归档）。") : L.T("删除分组")));
@@ -523,6 +568,8 @@ public partial class MainWindow
     {
         var id = session.Id;
         var isLive = id == model.Store.LiveId;
+        var groupArchived = model.Store.IsMeetingGroupArchived(id);
+        var archived = model.Store.IsArchived(id);
         if (!isLive)
         {
             if (mergeMode && mergeCheckedIds.Count >= 2 && mergeCheckedIds.Contains(id))
@@ -550,7 +597,9 @@ public partial class MainWindow
             }
             if (!model.IsListening)
             {
-                var resumeItem = UiText.Bind(new MenuItem(), ("Header", () => L.T("继续此会议")));
+                var resumeItem = UiText.Bind(new MenuItem { IsEnabled = !groupArchived },
+                    ("Header", () => L.T("继续此会议")), ("ToolTip", () => groupArchived ? L.T("请先恢复分组。") : ""));
+                ToolTipService.SetShowOnDisabled(resumeItem, true);
                 resumeItem.Click += (_, _) => { menu.IsOpen = false; _ = ResumeSessionAsync(id); };
                 menu.Items.Add(resumeItem);
             }
@@ -574,12 +623,14 @@ public partial class MainWindow
         move.Items.Add(create);
         move.Items.Add(new Separator());
         AddGroup(null, L.T("未分组"));
-        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups)) AddGroup(group.Id, group.Name);
+        foreach (var group in MoveTargets(archived)) AddGroup(group.Id, GroupLabel(group));
         menu.Items.Add(move);
         menu.Items.Add(new Separator());
-        var archived = model.Store.IsArchived(id);
-        var archive = UiText.Bind(new MenuItem { IsEnabled = id != model.Store.LiveId },
-            ("Header", () => archived ? L.T("恢复") : L.T("归档")));
+        var restoreBlocked = archived && groupArchived;
+        var archive = UiText.Bind(new MenuItem { IsEnabled = !isLive && !restoreBlocked },
+            ("Header", () => archived ? L.T("恢复") : L.T("归档")),
+            ("ToolTip", () => restoreBlocked ? L.T("请先恢复分组。") : ""));
+        ToolTipService.SetShowOnDisabled(archive, true);
         archive.Click += (_, _) => LibraryAction(() => model.Store.SetArchived(id, !archived));
         menu.Items.Add(archive);
         menu.Items.Add(new Separator());

@@ -279,7 +279,7 @@ public partial class SettingsWindow : Window
         model.SetTranslation(TranslateOn.IsChecked == true);
         var s = model.Settings;
         var oldDisplay = s.Display;
-        var oldCapturable = s.HideFromCaptures;
+        var wasHiddenFromCaptures = s.HideFromCaptures;
         s.Target = TagOf(TargetBox);
         s.Display = ModeSubs.IsChecked == true ? DisplayMode.Subtitles : DisplayMode.Notes;
         s.SpeakerVoices = VoicesOn.IsChecked == true;
@@ -318,7 +318,9 @@ public partial class SettingsWindow : Window
             Native.SetLaunchAtLogin(s.LaunchAtLogin);
         }
         model.SaveSettings();
-        if (oldDisplay != s.Display || oldCapturable != s.HideFromCaptures) ((App)Application.Current).SwitchDisplay();
+        var app = (App)Application.Current;
+        if (oldDisplay != s.Display) app.SwitchDisplay();
+        if (wasHiddenFromCaptures != s.HideFromCaptures) app.ApplyOverlayCapturePreference();
         if (sender == SpeakTargetBox) RenderVoices();
     }
 

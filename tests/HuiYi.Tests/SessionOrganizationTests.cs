@@ -16,38 +16,133 @@ public sealed class SessionOrganizationTests : IDisposable
     public void LibraryOrdersGroupsAndMeetingsByNewestVisibleStartTime()
     {
         var store = Open();
-        var olderGroup = store.CreateGroup("Created first");
+        var olderGroup = store.CreateGroup("Alpha");
         var emptyGroup = store.CreateGroup("Empty");
-        var newerGroup = store.CreateGroup("Created last");
+        var newerGroup = store.CreateGroup("Zulu");
         var start = DateTime.UtcNow.Date.AddDays(-7);
-        string Add(int day, string? group = null, bool archived = false)
+        string Add(int day, string? group = null, bool archived = false, string text = "meeting")
         {
             var at = start.AddDays(day);
-            var id = store.Import(new Session { Title = "Meeting", StartedAt = at, EndedAt = at, Lines = [new() { Src = "meeting" }] });
+            var id = store.Import(new Session { Title = "Meeting", StartedAt = at, EndedAt = at, Lines = [new() { Src = text }] });
             if (group != null) store.MoveToGroup(id, group);
             if (archived) store.SetArchived(id, true);
             return id;
         }
-        var older = Add(0, newerGroup.Id);
-        var other = Add(1, olderGroup.Id);
+        var older = Add(0, newerGroup.Id, text: "roadmap");
+        var other = Add(1, olderGroup.Id, text: "roadmap");
         var newer = Add(2, newerGroup.Id);
         var ungrouped = Add(3);
         var archived = Add(4, olderGroup.Id, archived: true);
         var archivedUngrouped = Add(5, archived: true);
         var live = store.Begin(newerGroup.Id);
 
-        var snapshot = store.CaptureLibrary(includeSearchText: false);
-        var active = snapshot.OrderGroups(snapshot.Meetings.Where(m => !m.Archived).Reverse());
+        var snapshot = store.CaptureLibrary(includeSearchText: true);
+        var active = snapshot.OrderGroups(snapshot.Meetings.Where(m => !m.Archived).Reverse(), includeArchivedGroups: false);
         // 未分组 is always first, though the live meeting in `newerGroup` started after its meetings.
         Assert.Equal(new[] { null, newerGroup.Id, olderGroup.Id, emptyGroup.Id }, active.Select(g => g.Group?.Id));
         Assert.Equal(new[] { ungrouped, live.Id, newer, older, other }, active.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
         var all = snapshot.OrderGroups(snapshot.Meetings);
         Assert.Equal(new[] { null, newerGroup.Id, olderGroup.Id, emptyGroup.Id }, all.Select(g => g.Group?.Id));
         Assert.Equal(new[] { archivedUngrouped, ungrouped, live.Id, newer, older, archived, other }, all.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
-        var archive = snapshot.OrderGroups(snapshot.Meetings.Where(m => m.Archived));
+        var filtered = snapshot.OrderGroups(snapshot.Meetings.Where(m => !m.Archived && SessionSearch.Matches(m.Session, "roadmap")),
+            includeArchivedGroups: false);
+        Assert.Equal(new[] { null, olderGroup.Id, newerGroup.Id, emptyGroup.Id }, filtered.Select(g => g.Group?.Id));
+        Assert.Equal(new[] { other, older }, filtered.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
+        var archive = snapshot.OrderGroups(snapshot.Meetings.Where(m => m.Archived), includeArchivedGroups: true);
         Assert.Equal(new[] { null, olderGroup.Id, emptyGroup.Id, newerGroup.Id }, archive.Select(g => g.Group?.Id));
         Assert.Equal(new[] { archivedUngrouped, archived }, archive.SelectMany(g => g.Meetings).Select(m => m.Session.Id));
         Assert.Equal(new[] { olderGroup, emptyGroup, newerGroup }, store.Groups);
+    }
+
+    [Fact]
+    public void GroupArchiveIsDurableAndRestoringItOnlyReopensTheEntry()
+    {
+        var store = Open();
+        var group = store.CreateGroup("周会");
+        var empty = store.CreateGroup("安装包");
+        var active = store.CreateGroup("alpha team");
+        var records = Enumerable.Range(0, 10).Select(_ => Meeting(store)).ToArray();
+        store.MoveToGroup(records, group.Id);
+        store.SetArchived(records.Take(2), true);
+        var notifications = 0;
+        store.Changed += () => notifications++;
+        Assert.Equal(10, store.GroupArchiveMeetingCount(group.Id));
+        store.SetGroupArchived(group.Id, true, expectedMeetingCount: 10);
+        Assert.Equal(1, notifications);
+        store.SetGroupArchived(empty.Id, true);
+
+        store = Open();
+        Assert.True(store.IsMeetingGroupArchived(records[0]));
+        Assert.True(store.HasGroup(group.Id));
+        Assert.False(store.HasActiveGroup(group.Id));
+        Assert.All(records, id => Assert.True(store.IsArchived(id)));
+        var library = store.CaptureLibrary(includeSearchText: false);
+        Assert.Equal(new[] { null, active.Id }, library.OrderGroups(library.Meetings, includeArchivedGroups: false).Select(g => g.Group?.Id));
+        var all = library.OrderGroups(library.Meetings, includeArchivedGroups: true);
+        Assert.Equal(new[] { null, group.Id, empty.Id, active.Id }, all.Select(g => g.Group?.Id));
+        Assert.Empty(all.Single(g => g.Group?.Id == empty.Id).Meetings);
+
+        store.SetGroupArchived(group.Id, false);
+        store = Open();
+        Assert.True(store.HasActiveGroup(group.Id));
+        Assert.All(records, id => Assert.True(store.IsArchived(id)));
+        var newMeeting = store.Begin(group.Id);
+        newMeeting.Lines.Add(new() { Src = "new meeting" });
+        store.End();
+        var reopened = Open();
+        Assert.Equal(newMeeting.Id, Assert.Single(reopened.CaptureLibrary(false).Meetings.Where(m => !m.Archived)).Session.Id);
+        reopened.SetArchived(records[0], false);
+        Assert.False(Open().IsArchived(records[0]));
+    }
+
+    [Fact]
+    public void ArchivedGroupRejectsNewRecordsAndRestoreButAllowsMovingArchivedRecords()
+    {
+        var store = Open();
+        var grouped = Meeting(store);
+        var ungrouped = Meeting(store);
+        var active = Meeting(store);
+        var group = store.CreateGroup("Closed", grouped);
+        store.SetArchived(ungrouped, true);
+        store.SetGroupArchived(group.Id, true);
+        var folderCount = Directory.GetDirectories(root).Length;
+        var at = DateTime.UtcNow;
+        Assert.Throws<GroupArchivedException>(() => store.Begin(group.Id));
+        Assert.Throws<GroupArchivedException>(() => store.Import(new Session
+            { StartedAt = at, EndedAt = at, Lines = [new() { Src = "fixture" }] }, group.Id));
+        Assert.Throws<GroupArchivedException>(() => store.Resume(grouped));
+        Assert.Null(store.LiveId);
+        Assert.Equal(folderCount, Directory.GetDirectories(root).Length);
+        Assert.Throws<GroupArchivedException>(() => store.SetArchived(grouped, false));
+        Assert.Throws<GroupArchivedException>(() => store.SetArchived(new[] { ungrouped, grouped }, false));
+        Assert.Throws<GroupArchivedException>(() => store.MoveToGroup(new[] { ungrouped, active }, group.Id));
+        Assert.True(store.IsArchived(ungrouped));
+        Assert.Null(store.GroupOf(ungrouped));
+        Assert.Null(store.GroupOf(active));
+        store.MoveToGroup(ungrouped, group.Id);
+        var merged = store.MergeSessionsKeepingSources([grouped, active], "Merged", null).Session;
+        // Merge keeps the oldest source's group. Use a stable order even when these fixtures start in one second.
+        Assert.Equal(group.Id, store.GroupOf(merged.Id));
+        Assert.True(Open().IsArchived(merged.Id));
+        Assert.Equal(group.Id, Open().GroupOf(ungrouped));
+    }
+
+    [Fact]
+    public void GroupArchiveRejectsTheLiveGroupAndAStaleConfirmation()
+    {
+        var store = Open();
+        var id = Meeting(store);
+        var group = store.CreateGroup("Work", id);
+        var count = store.GroupArchiveMeetingCount(group.Id);
+        var live = store.Begin(group.Id);
+        Assert.Throws<LiveGroupArchiveException>(() => store.GroupArchiveMeetingCount(group.Id));
+        Assert.Throws<LiveGroupArchiveException>(() => store.SetGroupArchived(group.Id, true));
+        Assert.True(store.HasActiveGroup(group.Id));
+        Assert.False(store.IsArchived(id));
+        live.Lines.Add(new() { Src = "live fixture" });
+        store.End();
+        Assert.Throws<InvalidOperationException>(() => store.SetGroupArchived(group.Id, true, count));
+        Assert.False(Open().IsArchived(live.Id));
     }
 
     [Fact]
@@ -247,6 +342,24 @@ public sealed class SessionOrganizationTests : IDisposable
             Assert.Null(store.GroupOf(id));
             Assert.Single(store.Groups);
         }
+        Assert.Equal(original, File.ReadAllText(path));
+        Assert.Equal(0, changed);
+    }
+
+    [WindowsFact]
+    public void FailedGroupArchiveLeavesGroupAndRecordsUntouched()
+    {
+        var store = Open();
+        var id = Meeting(store);
+        var group = store.CreateGroup("Work", id);
+        var path = Path.Combine(root, "organization.json");
+        var original = File.ReadAllText(path);
+        var changed = 0;
+        store.Changed += () => changed++;
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => store.SetGroupArchived(group.Id, true));
+        Assert.True(store.HasActiveGroup(group.Id));
+        Assert.False(store.IsArchived(id));
         Assert.Equal(original, File.ReadAllText(path));
         Assert.Equal(0, changed);
     }

@@ -339,7 +339,8 @@ public sealed class TemplatesActivity : AppCompatActivity
             fishboneSwitch.CheckedChange += (_, args) =>
             {
                 if (suppressEditorEvents || editingTemplate == null) return;
-                editingTemplate.Fishbone = args.IsChecked;
+                if (editingTemplate.Configurable) editingTemplate.Summary = args.IsChecked;
+                else editingTemplate.Fishbone = args.IsChecked;
             };
         }
         if (termsSwitch != null)
@@ -422,18 +423,26 @@ public sealed class TemplatesActivity : AppCompatActivity
             focusLayout.HelperText = L.T("告诉 AI 这类会议最该抓住什么");
         }
 
-        if (fixedHeader != null) fixedHeader.Text = L.T("固定部分");
-        if (fixedDesc != null) fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        var configurable = editingTemplate?.Configurable == true;
+        if (fixedHeader != null) fixedHeader.Text = L.T(configurable ? "纪要结构" : "固定部分");
+        if (fixedDesc != null)
+        {
+            fixedDesc.Visibility = configurable ? ViewStates.Gone : ViewStates.Visible;
+            fixedDesc.Text = L.T("概要总是会写；以下部分可以选。");
+        }
         if (topicsTitle != null) topicsTitle.Text = L.T("议题时间线");
-        if (topicsSub != null) topicsSub.Text = L.T("按时间列出议题和要点，每条标出在会上的真实时间");
-        if (fishboneTitle != null) fishboneTitle.Text = L.T("原因分析");
-        if (fishboneSub != null) fishboneSub.Text = L.T("讨论原因时整理成问题和几条原因");
+        if (topicsSub != null) topicsSub.Text = L.T(configurable ? "开启后逐议题填写栏目，关闭后按整场填写。" : "按时间列出议题和要点，每条标出在会上的真实时间");
+        if (fishboneTitle != null) fishboneTitle.Text = L.T(configurable ? "概要" : "原因分析");
+        if (fishboneSub != null) fishboneSub.Text = L.T(configurable ? "整场会议只写一次" : "讨论原因时整理成问题和几条原因");
         if (termsTitle != null) termsTitle.Text = L.T("人名与术语");
         if (termsSub != null) termsSub.Text = L.T("纠正识别错的人名，解释陌生术语");
 
         if (addSectionBtn != null) addSectionBtn.Text = L.T("＋ 添加一个部分");
         if (timeRuleText != null)
+        {
+            timeRuleText.Visibility = configurable ? ViewStates.Gone : ViewStates.Visible;
             timeRuleText.Text = L.T("纪要里所有时间都写真实时间：议题和要点标会上的钟点（如 14:05），截止日期、里程碑、下次会议换算成具体日期（如 11月6日（周三））。");
+        }
     }
 
     // MARK: List Mode
@@ -778,9 +787,10 @@ public sealed class TemplatesActivity : AppCompatActivity
         };
         root.AddView(focusText);
 
-        root.AddView(MakeDialogSectionLabel(L.T("固定部分"), dp, topDp: 14));
+        root.AddView(MakeDialogSectionLabel(L.T(template.Configurable ? "纪要结构" : "固定部分"), dp, topDp: 14));
         root.AddView(MakeTogglePreviewRow(L.T("议题时间线"), template.Topics, dp));
-        root.AddView(MakeTogglePreviewRow(L.T("原因分析"), template.Fishbone, dp));
+        root.AddView(template.Configurable ? MakeTogglePreviewRow(L.T("概要"), template.Summary, dp)
+            : MakeTogglePreviewRow(L.T("原因分析"), template.Fishbone, dp));
         root.AddView(MakeTogglePreviewRow(L.T("人名与术语"), template.Terms, dp));
 
         root.AddView(MakeDialogSectionLabel(L.F("纪要包含 · {0} 个部分", template.Sections.Count), dp, topDp: 16));
@@ -956,7 +966,7 @@ public sealed class TemplatesActivity : AppCompatActivity
             if (descInput != null) descInput.Text = editingTemplate.Description;
             if (focusInput != null) focusInput.Text = editingTemplate.Focus;
             if (topicsSwitch != null) topicsSwitch.Checked = editingTemplate.Topics;
-            if (fishboneSwitch != null) fishboneSwitch.Checked = editingTemplate.Fishbone;
+            if (fishboneSwitch != null) fishboneSwitch.Checked = editingTemplate.Configurable ? editingTemplate.Summary : editingTemplate.Fishbone;
             if (termsSwitch != null) termsSwitch.Checked = editingTemplate.Terms;
         }
         finally
@@ -1335,6 +1345,11 @@ public sealed class TemplatesActivity : AppCompatActivity
     private void SaveCurrentTemplate()
     {
         if (editingTemplate == null) return;
+        if (editingTemplate.Configurable && !editingTemplate.Topics && !editingTemplate.Summary && !editingTemplate.Terms && editingTemplate.Sections.Count == 0)
+        {
+            ShowToast(L.T("请至少开启一项或添加一个栏目。"));
+            return;
+        }
 
         var trimmedName = (nameInput?.Text ?? editingTemplate.Name).Trim();
         if (trimmedName.Length == 0)
@@ -1584,19 +1599,7 @@ public sealed class TemplatesActivity : AppCompatActivity
         return $"sec_{n}";
     }
 
-    private static NoteTemplate CloneTemplate(NoteTemplate t) => new()
-    {
-        Id = t.Id,
-        Name = t.Name,
-        Category = t.Category,
-        Description = t.Description,
-        Focus = t.Focus,
-        Topics = t.Topics,
-        Fishbone = t.Fishbone,
-        Terms = t.Terms,
-        BuiltIn = t.BuiltIn,
-        Sections = t.Sections.Select(s => s.Clone()).ToList(),
-    };
+    private static NoteTemplate CloneTemplate(NoteTemplate t) => t.Clone();
 
     private void HideKeyboard()
     {

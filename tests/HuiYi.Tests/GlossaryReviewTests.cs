@@ -48,6 +48,30 @@ public sealed class GlossaryReviewTests : IDisposable
         Assert.Null(global.Project);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OneMeetingCanSaveGloballyAndOnlyNewMishearingsComeBack(bool manual)
+    {
+        var term = new NoteTerm { Name = "航标平台", Heard = ["航标平抬"] };
+        var item = One(alpha.Id, term, session: "one")! with { Manual = manual };
+        Assert.Equal(alpha.Id, item.Project);
+        var saved = GlossaryReviewSave.Apply(glossary, review, item, new(ReviewAction.Create), term.Name, term.Heard,
+            load: _ => (new("weekly", alpha.Id), term));
+        Assert.Equal(ReviewSaveStatus.Saved, saved.Status);
+        Assert.Empty(glossary.TermsIn(alpha.Id));
+
+        var reopened = new Glossary(Path.Combine(root, "glossary.json"), store.HasGroup);
+        var history = new GlossaryReview(Path.Combine(root, "review.json"));
+        Assert.Empty(history.Collect([Meeting("one", term)], _ => new("weekly", alpha.Id), reopened, new HashSet<string>()));
+        Assert.Equal(TermReviewStatus.Known, history.Resolve("one", term, new("weekly", alpha.Id), reopened)!.Status);
+        term.Heard.Add("航保平台");
+        var extra = history.Resolve("one", term, new("weekly", alpha.Id), reopened)!;
+        Assert.Equal(TermReviewStatus.NewMisheard, extra.Status);
+        Assert.Equal(new CandidateTermLink(null, saved.TermId!), extra.Target);
+        Assert.Equal(["航保平台"], extra.Additions);
+    }
+
     [Fact]
     public void AProjectEntryHidesTheGlobalOneAndTheHiddenCopyIsNeverTheTarget()
     {

@@ -202,6 +202,7 @@ public sealed partial class SessionStore
             if (Get(expected.Id) is not { } s || !CurrentNotesInput(s, expected)) return false;
             var firstTitle = s.UsesNotesTitle && string.IsNullOrWhiteSpace(s.Notes?.Title)
                 && !string.IsNullOrWhiteSpace(notes.Title) ? notes.Title : null;
+            CarryTodoChecks(s, notes);
             s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits);
             // Live notes can publish a title before the recording is finalized.
             if (firstTitle != null) s.PendingRecordingTitle ??= new(firstTitle);

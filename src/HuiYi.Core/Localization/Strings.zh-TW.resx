@@ -409,8 +409,8 @@
   <data name="关键的问题和回答" xml:space="preserve">
     <value>關鍵的問題和回答</value>
   </data>
-  <data name="关闭时，单击图标只打开实时面板，点面板上的「开始会议」才开始录制，避免误点就录。" xml:space="preserve">
-    <value>關閉時，單擊圖標只打開實時面板，點面板上的「開始會議」才開始錄制，避免誤點就錄。</value>
+  <data name="关闭时，单击只打开实时面板。有临时分组或模型时，也会先打开面板。" xml:space="preserve">
+    <value>關閉時，單擊只開啟即時面板。有暫選群組或模型時，也會先開啟面板。</value>
   </data>
   <data name="具体、对事不对人；每条改进行动都要对应到它要解决的问题。" xml:space="preserve">
     <value>具體、對事不對人；每條改進行動都要對應到它要解決的問題。</value>
@@ -6367,5 +6367,122 @@
   </data>
   <data name="{0}–{1} 待重试" xml:space="preserve">
     <value>{0}–{1} 待重試</value>
+  </data>
+  <data name="归档分组" xml:space="preserve">
+    <value>封存群組</value>
+  </data>
+  <data name="恢复分组" xml:space="preserve">
+    <value>還原群組</value>
+  </data>
+  <data name="请先恢复分组。" xml:space="preserve">
+    <value>請先還原群組。</value>
+  </data>
+  <data name="录音结束后才能归档本场分组。" xml:space="preserve">
+    <value>錄音結束後才能封存本場群組。</value>
+  </data>
+  <data name="归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。" xml:space="preserve">
+    <value>封存群組「{0}」及其中 {1} 場會議？還原群組後，已有記錄仍會留在已封存。</value>
+  </data>
+  <data name="会议分组已不可用，请重新选择。" xml:space="preserve">
+    <value>會議群組已不可用，請重新選擇。</value>
+  </data>
+  <data name="分组已归档，请重新选择分组后再次开始转录。" xml:space="preserve">
+    <value>分組已封存，請重新選擇分組後再次開始轉錄。</value>
+  </data>
+  <data name="转录期间分组已归档，本条会议已保存到原分组的「已归档」。" xml:space="preserve">
+    <value>轉錄期間分組已封存，本條會議已儲存到原分組的「已封存」。</value>
+  </data>
+  <data name="语音识别配置已更改，请重新开始会议。" xml:space="preserve">
+    <value>語音辨識設定已變更，請重新開始會議。</value>
+  </data>
+  <data name="写法已被其他全局词条使用。请修改冲突写法后再提升。" xml:space="preserve">
+    <value>寫法已被其他全域詞條使用。請修改衝突寫法後再移至全域詞庫。</value>
+  </data>
+  <data name="项目交付" xml:space="preserve">
+    <value>項目交付</value>
+  </data>
+  <data name="按议题整理项目决策、原因、结论和待办。" xml:space="preserve">
+    <value>按議題整理項目決策、原因、結論和待辦。</value>
+  </data>
+  <data name="决策" xml:space="preserve">
+    <value>決策</value>
+  </data>
+  <data name="记录明确拍板的事项；建议和备选方案不算决策" xml:space="preserve">
+    <value>記錄明確拍板的事項；建議和備選方案不算決策</value>
+  </data>
+  <data name="记录会上提出的原因和依据，区分已证实的原因和猜测" xml:space="preserve">
+    <value>記錄會上提出的原因和依據，區分已證實的原因和猜測</value>
+  </data>
+  <data name="结论" xml:space="preserve">
+    <value>結論</value>
+  </data>
+  <data name="记录讨论形成的判断或已确认的结果，不重复决策" xml:space="preserve">
+    <value>記錄討論形成的判斷或已確認的結果，不重複決策</value>
+  </data>
+  <data name="只记录有人明确承接的行动；未承接的要求不算待办" xml:space="preserve">
+    <value>只記錄有人明確承接的行動；未承接的要求不算待辦</value>
+  </data>
+  <data name="纪要结构" xml:space="preserve">
+    <value>紀要結構</value>
+  </data>
+  <data name="整场会议只写一次" xml:space="preserve">
+    <value>整場會議只寫一次</value>
+  </data>
+  <data name="开启后逐议题填写栏目，关闭后按整场填写。" xml:space="preserve">
+    <value>開啟後逐議題填寫欄目，關閉後按整場填寫。</value>
+  </data>
+  <data name="栏目类型" xml:space="preserve">
+    <value>欄目類型</value>
+  </data>
+  <data name="请填写栏目标题。" xml:space="preserve">
+    <value>請填寫欄目標題。</value>
+  </data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve">
+    <value>請至少開啟一項或新增一個欄目。</value>
+  </data>
+  <data name="没有匹配的词条。" xml:space="preserve">
+    <value>沒有符合的詞條。</value>
+  </data>
+  <data name="保存新词条？" xml:space="preserve">
+    <value>儲存新詞條？</value>
+  </data>
+  <data name="保留两处词条并离开？" xml:space="preserve">
+    <value>保留兩處詞條並離開？</value>
+  </data>
+  <data name="离开" xml:space="preserve">
+    <value>離開</value>
+  </data>
+  <data name="目标：{0}" xml:space="preserve">
+    <value>目標：{0}</value>
+  </data>
+  <data name="已写入{0}，原词条未能移除。请重试。" xml:space="preserve">
+    <value>已寫入{0}，未能移除原詞條。請重試。</value>
+  </data>
+  <data name="无法核对已写入{0}的词条或原词条，未移除原词条。" xml:space="preserve">
+    <value>無法核對已寫入{0}的詞條或原詞條，未移除原詞條。</value>
+  </data>
+  <data name="「{0}」已移至{1}" xml:space="preserve">
+    <value>「{0}」已移至{1}</value>
+  </data>
+  <data name="「{0}」已保存到{1}" xml:space="preserve">
+    <value>「{0}」已儲存至{1}</value>
+  </data>
+  <data name="取消移动" xml:space="preserve">
+    <value>取消移動</value>
+  </data>
+  <data name="已取消移动，修改未保存。" xml:space="preserve">
+    <value>已取消移動，修改尚未儲存。</value>
+  </data>
+  <data name="收听电脑声音和麦克风。" xml:space="preserve">
+    <value>收聽電腦聲音和麥克風。</value>
+  </data>
+  <data name="仅收听电脑声音。" xml:space="preserve">
+    <value>僅收聽電腦聲音。</value>
+  </data>
+  <data name="正在开始会议…" xml:space="preserve">
+    <value>正在開始會議…</value>
+  </data>
+  <data name="开始新会议后，这里会显示逐字稿和纪要。" xml:space="preserve">
+    <value>開始新會議後，這裡會顯示逐字稿和紀要。</value>
   </data>
 </root>

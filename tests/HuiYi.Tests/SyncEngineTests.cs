@@ -33,6 +33,7 @@ public sealed class SyncEngineTests
             return JsonSerializer.Deserialize<Session>(body, Json.Options)!;
         }
         public Func<Task>? BeforeNextGlossaryGet { get; set; }
+        public Func<Task>? BeforeNextOrganizationGet { get; set; }
 
         public byte[]? RawFile(string path)
         {
@@ -66,6 +67,11 @@ public sealed class SyncEngineTests
             {
                 BeforeNextGlossaryGet = null;
                 await glossaryHook().WaitAsync(ct);
+            }
+            if (relativePath == "meta/organization.dat" && BeforeNextOrganizationGet is { } organizationHook)
+            {
+                BeforeNextOrganizationGet = null;
+                await organizationHook().WaitAsync(ct);
             }
             lock (gate)
             {
@@ -279,6 +285,115 @@ public sealed class SyncEngineTests
             SyncCodec.Decode(remote.RawFile("meta/glossary.dat")!, null), Json.Options)!;
         Assert.Contains(term.Id, payload.DeletedIds.Keys);
         Assert.Equal("Remote addition", Assert.Single(payload.Terms).Text);
+    }
+
+    [Fact]
+    public async Task LegacyRenameDoesNotRestoreAnArchivedGroupButExplicitFalseDoes()
+    {
+        using var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var second = new DeviceFixture(remote);
+        var group = first.Store.CreateGroup("Original");
+        first.Store.SetGroupArchived(group.Id, true);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+
+        var manifest = remote.ReadManifest();
+        var legacyBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            groups = new[] { new { id = group.Id, name = "Legacy rename" } },
+            sessions = new Dictionary<string, SyncOrganizationEntry>(),
+            deletedGroupIds = new Dictionary<string, DateTime>(),
+        });
+        var organization = manifest.Organization!;
+        organization.Sha256 = SyncCodec.Sha256Hex(legacyBytes);
+        await remote.PutAsync(organization.Path, SyncCodec.Encode(legacyBytes, null));
+        await remote.PutAsync("manifest.dat", SyncCodec.Encode(JsonSerializer.SerializeToUtf8Bytes(manifest, Json.Options), null));
+
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.Equal("Legacy rename", Assert.Single(first.Store.Groups).Name);
+        Assert.True(Assert.Single(first.Store.Groups).Archived);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True(Assert.Single(second.Store.Groups).Archived);
+        second.Store.SetGroupArchived(group.Id, false);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        using var restored = JsonDocument.Parse(SyncCodec.Decode(remote.RawFile(remote.ReadManifest().Organization!.Path)!, null));
+        Assert.False(restored.RootElement.GetProperty("groups")[0].GetProperty("archived").GetBoolean());
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True(first.Store.HasActiveGroup(group.Id));
+    }
+
+    [Fact]
+    public async Task LocalGroupArchiveDuringOrganizationReadSurvivesStaleSyncSnapshot()
+    {
+        using var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var second = new DeviceFixture(remote);
+        var meeting = first.AddCompletedMeeting("Grouped meeting", "sample transcript");
+        var group = first.Store.CreateGroup("Original", meeting.Id);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        second.Store.RenameGroup(group.Id, "Peer rename");
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+
+        var readEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        remote.BeforeNextOrganizationGet = () => { readEntered.SetResult(); return release.Task; };
+        var syncing = first.Engine.SyncNowAsync();
+        try
+        {
+            await readEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            first.Store.SetGroupArchived(group.Id, true);
+        }
+        finally { release.TrySetResult(); }
+        Assert.True((await syncing).Ok);
+        Assert.Equal("Peer rename", Assert.Single(first.Store.Groups).Name);
+        Assert.True(first.Store.IsArchived(meeting.Id));
+        Assert.True(first.Store.IsMeetingGroupArchived(meeting.Id));
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True(second.Store.IsArchived(meeting.Id));
+        Assert.True(second.Store.IsMeetingGroupArchived(meeting.Id));
+    }
+
+    [Fact]
+    public async Task GroupArchiveSyncIncludesEmptyGroupsAndWaitsForTheLocalLiveMeeting()
+    {
+        using var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var second = new DeviceFixture(remote);
+        var record = first.AddCompletedMeeting("Group fixture", "synthetic transcript");
+        var group = first.Store.CreateGroup("Shared group", record.Id);
+        var empty = first.Store.CreateGroup("Empty group");
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+
+        first.Store.SetGroupArchived(group.Id, true);
+        first.Store.SetGroupArchived(empty.Id, true);
+        second.Store.RenameGroup(group.Id, "Renamed remotely");
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        second.Store.Resume(record.Id);
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True(first.Store.IsMeetingGroupArchived(record.Id));
+        Assert.Equal("Renamed remotely", first.Store.Groups.Single(g => g.Id == group.Id).Name);
+        Assert.False((await second.Engine.SyncNowAsync()).Ok);
+        Assert.Equal(record.Id, second.Store.LiveId);
+        Assert.True(second.Store.HasActiveGroup(group.Id));
+        Assert.False(second.Store.IsArchived(record.Id));
+
+        second.Store.End(record.EndedAt);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True(second.Store.IsMeetingGroupArchived(record.Id));
+        Assert.True(second.Store.IsArchived(record.Id));
+        Assert.True(second.Store.Groups.Single(g => g.Id == empty.Id).Archived);
+
+        second.Store.SetGroupArchived(group.Id, false);
+        var unrelated = first.Store.CreateGroup("Unrelated group");
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await second.Engine.SyncNowAsync()).Ok);
+        Assert.True(second.Store.HasGroup(unrelated.Id));
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True(first.Store.HasActiveGroup(group.Id));
+        Assert.True(first.Store.IsArchived(record.Id));
+        Assert.False(first.Store.HasActiveGroup(empty.Id));
     }
 
     [Fact]

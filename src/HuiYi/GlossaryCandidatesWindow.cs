@@ -12,7 +12,6 @@ namespace HuiYi.App;
 public sealed class GlossaryCandidatesWindow : Window
 {
     private readonly AppModel model;
-    private readonly string? meetingId;
     private readonly StackPanel list = new();
     private readonly TextBlock empty;
     private readonly Button add;
@@ -54,8 +53,7 @@ public sealed class GlossaryCandidatesWindow : Window
     internal GlossaryCandidatesWindow(AppModel model, IReadOnlyList<TermReviewItem> candidates, bool fromLibrary = false, string? meetingId = null)
     {
         this.model = model;
-        this.meetingId = meetingId;
-        var titleKey = fromLibrary ? "从会议里找词" : "整理术语";
+        var titleKey = fromLibrary ? "从会议里找词" : meetingId != null && candidates.Any(c => c.Manual) ? "加入词库" : "整理术语";
         UiText.Set(this, "Title", () => L.T(titleKey));
         Width = 700; Height = 700; MinWidth = 520; MinHeight = 440;
         Background = (Brush)Application.Current.FindResource("Ground");
@@ -153,7 +151,7 @@ public sealed class GlossaryCandidatesWindow : Window
             ? new ComboBox { MinHeight = 32, Visibility = Visibility.Collapsed }
             : Field(fields, L.T("保存到"), new ComboBox { MinHeight = 32 });
         GlossaryScopeUi.Fill(scope, model.Store, c.Project, allProjects: false);
-        scope.IsEnabled = c.Status is not (TermReviewStatus.NewMisheard or TermReviewStatus.Conflict) && meetingId == null;
+        scope.IsEnabled = c.Status != TermReviewStatus.NewMisheard && c.Candidate.Project != null;
         var text = new TextBox { Text = c.TargetTerm?.Text ?? c.Candidate.Name };
         var heard = new TextBox { Text = string.Join("，", c.Additions) };
         var note = new TextBox { Text = c.Candidate.Note };

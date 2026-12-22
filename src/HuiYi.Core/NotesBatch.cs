@@ -22,7 +22,10 @@ internal static class NotesBatch
     {
         var skeleton = NotesPrompt.Build(new MeetingNotes(), lines, 0, language, true, names, template, start, "") + Output;
         // Two maximum-size child replies must fit at every reduction level.
-        var capacity = MaxPromptChars - skeleton.Length - Merge.Length;
+        var mergeRules = template.Configurable && template.Topics
+            ? Merge + "Combine later discussion of the same issue under its earliest topic id and evidence. Identical titles do not establish that two issues are the same. Keep the configured columns inside their actual topic; retain original evidence for accepted tasks.\n"
+            : Merge;
+        var capacity = MaxPromptChars - skeleton.Length - mergeRules.Length;
         if (capacity < 2 * MaxResultChars + 2) throw new AiException(AiFailure.Parse);
         var numbers = SpeakerLabels.Numbers(lines);
         var chunks = new List<string>();
@@ -33,7 +36,8 @@ internal static class NotesBatch
             var who = line.Speaker == "me" ? "你" : numbers.TryGetValue(line.Id, out var n)
                 ? names != null && names.TryGetValue(n, out var name) ? name : $"发言人{n}"
                 : numbers.Count == 0 ? "对方" : "未识别";
-            var prefix = $"[L{i + 1} {TranscriptExport.Clock(line.T)} {who}] ";
+            var star = line.Starred == true ? " ★" : "";
+            var prefix = $"[L{i + 1}{star} {TranscriptExport.Clock(line.T)} {who}] ";
             if (prefix.Length + 2 >= capacity) throw new AiException(AiFailure.Parse);
             var offset = 0;
             while (true)
@@ -73,7 +77,7 @@ internal static class NotesBatch
                 try
                 {
                     var raw = await (root ? finalChat ?? chat : chat)(prompt);
-                    var parsed = NotesPrompt.Parse(raw, times, lines[0].T, template);
+                    var parsed = NotesPrompt.Parse(raw, times, lines[0].T, template, allowEmptyPart: !root);
                     if (parsed != null && NotesPrompt.Written(parsed, language))
                     {
                         if (!root && raw.Length > MaxResultChars) Log.Debug($"notes: part reply longer than asked ({raw.Length} chars), used");
@@ -99,7 +103,7 @@ internal static class NotesBatch
                 while (Volatile.Read(ref failed) == 0 && (i = Interlocked.Increment(ref index)) < inputs.Count)
                 {
                     var prompt = NotesPrompt.Build(new MeetingNotes(), lines, 0, language, true, names, template, start,
-                        merge ? Merge + inputs[i] : inputs[i]);
+                        merge ? mergeRules + inputs[i] : inputs[i]);
                     try { results[i] = await Request(root ? prompt : prompt + Output, root, merge); }
                     catch
                     {

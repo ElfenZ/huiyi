@@ -23,6 +23,8 @@ public sealed partial class CloudSpeechTests
         var ai = new AiClient();
         var settings = new AppSettings { SonioxContinuousStream = true, TranslationOn = true, Target = "en", SpeakerVoices = false, KeepAudio = false };
         const string firstTail = "现在开会讨论预算";
+        var glossary = new Glossary(Path.Combine(root.FullName, "test-glossary.json"));
+        glossary.Save(new() { Text = "预算", Misheard = ["预蒜"], ExactOnly = true });
         var firstTailEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstTail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var translator = DraftTranslator(ai, async text =>
@@ -34,7 +36,10 @@ public sealed partial class CloudSpeechTests
             }
             return $"[{text}]";
         });
-        var meeting = new MeetingController(settings, store, translator, new NotesEngine(ai, store), engine, () => ["en"]);
+        var meeting = new MeetingController(settings, store, translator, new NotesEngine(ai, store), engine, () => ["en"])
+        {
+            SpeechVocabularyFor = (_, _) => new(glossary.ActiveTerms(null), glossary.FixWithDetails),
+        };
         var frames = new ConcurrentQueue<MeetingController.Subtitle>();
         var events = new ConcurrentQueue<(string Text, string Language)>();
         meeting.SubtitleChanged += frames.Enqueue;
@@ -53,7 +58,7 @@ public sealed partial class CloudSpeechTests
             const string revisedTail = prefix + corrected;
             Assert.NotEqual(corrected, HeardText.Stitch(first, corrected));
             Assert.Equal(-1, StableDraft.After(prefix, corrected));
-            await SendDraft(wire, first);
+            await SendDraft(wire, prefix + "现在开会讨论预蒜");
             await PumpDraft(() => frames.LastOrDefault()?.Partial == first, source, clock: clock);
             await firstTailEntered.Task.WaitAsync(StreamTestLimit);
             Assert.Empty(store.Snapshot(id)!.Lines);

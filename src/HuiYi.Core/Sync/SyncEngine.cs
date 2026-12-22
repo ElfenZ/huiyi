@@ -240,7 +240,8 @@ public sealed class SyncEngine : IDisposable
             var etagToCheck = attempt == 0 ? StrongManifestTag(state.LastManifestETag) : null;
             var manifestBlob = await transport.GetAsync(ManifestPath, etagToCheck, ct).ConfigureAwait(false);
 
-            if (manifestBlob.Status == SyncBlobStatus.NotModified && !hasLocalDiff && glossary.TryApplySynced(local.GlossaryRevision, null))
+            if (manifestBlob.Status == SyncBlobStatus.NotModified && !hasLocalDiff &&
+                store.OrganizationRevision == local.OrganizationRevision && glossary.TryApplySynced(local.GlossaryRevision, null))
             {
                 state.LastSyncAt = now;
                 SaveState(state);
@@ -406,7 +407,9 @@ public sealed class SyncEngine : IDisposable
             if (tplChanged) { nextManifest.Templates = tplRef; manifestChanged = true; metaUpdated = true; }
             else if (tplRef != null) nextManifest.Templates = tplRef;
 
-            var (orgChanged, orgRef, orgHash, orgGroupIds, orgDeletedGroups) = await SyncOrganizationAsync(transport, key, local, remoteManifest.Organization, state, now, forceReencrypt, ct).ConfigureAwait(false);
+            var organization = await SyncOrganizationAsync(transport, key, local, remoteManifest.Organization, state, now, forceReencrypt, ct).ConfigureAwait(false);
+            if (organization is not { } syncedOrganization) continue;
+            var (orgChanged, orgRef, orgHash, orgGroupIds, orgDeletedGroups, orgArchivedGroups) = syncedOrganization;
             if (orgChanged) { nextManifest.Organization = orgRef; manifestChanged = true; metaUpdated = true; }
             else if (orgRef != null) nextManifest.Organization = orgRef;
 
@@ -470,6 +473,7 @@ public sealed class SyncEngine : IDisposable
 
             state.KnownOrgHash = orgHash;
             state.KnownGroupIds = orgGroupIds;
+            state.KnownArchivedGroupIds = orgArchivedGroups;
             state.DeletedGroupIds = PruneTombstones(orgDeletedGroups, now);
 
             if (voices != null)
@@ -724,7 +728,8 @@ public sealed class SyncEngine : IDisposable
         return new SyncTemplatesPayload { Templates = merged, DeletedIds = deleted };
     }
 
-    private async Task<(bool Changed, SyncBlobRef? Ref, string Hash, HashSet<string> GroupIds, Dictionary<string, DateTime> DeletedGroups)> SyncOrganizationAsync(
+    private async Task<(bool Changed, SyncBlobRef? Ref, string Hash, HashSet<string> GroupIds,
+        Dictionary<string, DateTime> DeletedGroups, HashSet<string> ArchivedGroupIds)?> SyncOrganizationAsync(
         ISyncTransport transport,
         byte[]? key,
         LocalSnapshot local,
@@ -739,7 +744,10 @@ public sealed class SyncEngine : IDisposable
         var remoteModified = remoteExists && !string.Equals(remoteRef!.Sha256, state.KnownOrgHash, StringComparison.Ordinal);
 
         if (!localModified && !remoteModified && remoteExists && !forceReencrypt)
-            return (false, remoteRef, local.OrgHash, local.GroupIds, local.DeletedGroupIds);
+        {
+            if (store.OrganizationRevision != local.OrganizationRevision) return null;
+            return (false, remoteRef, local.OrgHash, local.GroupIds, local.DeletedGroupIds, ArchivedGroupIds(local.Organization.Groups));
+        }
 
         SyncOrganizationPayload? remotePayload = null;
         if (remoteExists)
@@ -749,18 +757,17 @@ public sealed class SyncEngine : IDisposable
                 remotePayload = Deserialize<SyncOrganizationPayload>(SyncCodec.Decode(blob.Data, key));
         }
 
-        var merged = MergeOrganization(local.Organization, remotePayload, localModified, remoteModified);
+        var merged = MergeOrganization(local.Organization, remotePayload, localModified, remoteModified, state);
         var mergedBytes = JsonSerializer.SerializeToUtf8Bytes(merged, Json.Options);
         var mergedHash = SyncCodec.Sha256Hex(mergedBytes);
 
         if (remotePayload != null && !string.Equals(mergedHash, local.OrgHash, StringComparison.Ordinal))
         {
-            var entries = merged.Sessions.ToDictionary(
-                kv => kv.Key,
-                kv => (kv.Value.GroupId, kv.Value.Archived),
-                StringComparer.Ordinal);
-            store.ApplyOrganizationSnapshot(merged.Groups, entries);
+            var groups = merged.Groups.Select(g => new SessionGroup(g.Id, g.Name) { Archived = g.Archived == true });
+            var entries = merged.Sessions.ToDictionary(kv => kv.Key, kv => (kv.Value.GroupId, kv.Value.Archived), StringComparer.Ordinal);
+            if (!store.TryApplyOrganizationSnapshot(groups, entries, local.OrganizationRevision)) return null;
         }
+        else if (store.OrganizationRevision != local.OrganizationRevision) return null;
 
         var needsUpload = forceReencrypt || !remoteExists || !string.Equals(mergedHash, remoteRef!.Sha256, StringComparison.Ordinal);
         SyncBlobRef? finalRef = remoteRef;
@@ -771,14 +778,18 @@ public sealed class SyncEngine : IDisposable
         }
 
         var finalGroupIds = merged.Groups.Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
-        return (needsUpload || remoteModified, finalRef, mergedHash, finalGroupIds, merged.DeletedGroupIds);
+        return (needsUpload || remoteModified, finalRef, mergedHash, finalGroupIds, merged.DeletedGroupIds, ArchivedGroupIds(merged.Groups));
     }
+
+    private static HashSet<string> ArchivedGroupIds(IEnumerable<SyncOrganizationGroup> groups) =>
+        groups.Where(g => g.Archived == true).Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
 
     private static SyncOrganizationPayload MergeOrganization(
         SyncOrganizationPayload local,
         SyncOrganizationPayload? remote,
         bool localModified,
-        bool remoteModified)
+        bool remoteModified,
+        LocalSyncState state)
     {
         if (remote == null) return local;
 
@@ -786,7 +797,7 @@ public sealed class SyncEngine : IDisposable
         foreach (var (id, at) in remote.DeletedGroupIds)
             if (!deletedGroups.TryGetValue(id, out var existing) || at > existing) deletedGroups[id] = at;
 
-        var groups = new List<SessionGroup>();
+        var groups = new List<SyncOrganizationGroup>();
         var idToCanonicalId = new Dictionary<string, string>(StringComparer.Ordinal);
         var nameToId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -794,6 +805,9 @@ public sealed class SyncEngine : IDisposable
             ? local.Groups.Concat(remote.Groups)
             : remote.Groups.Concat(local.Groups);
 
+        var localArchived = local.Groups.ToDictionary(g => g.Id, g => g.Archived, StringComparer.Ordinal);
+        var remoteArchived = remote.Groups.DistinctBy(g => g.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Id, g => g.Archived, StringComparer.Ordinal);
         foreach (var g in orderedSources)
         {
             if (deletedGroups.ContainsKey(g.Id)) continue;
@@ -805,10 +819,17 @@ public sealed class SyncEngine : IDisposable
             }
             idToCanonicalId[g.Id] = g.Id;
             nameToId[g.Name] = g.Id;
-            groups.Add(g);
+            // Missing on the remote means it expressed no change to the group's archive state.
+            var localFlag = localArchived.GetValueOrDefault(g.Id);
+            var remoteFlag = remoteArchived.GetValueOrDefault(g.Id);
+            var archived = g.Archived ?? localFlag ?? (state.KnownArchivedGroupIds?.Contains(g.Id) == true);
+            if (state.KnownArchivedGroupIds is { } knownArchived && state.KnownGroupIds.Contains(g.Id) &&
+                localFlag is bool localValue && remoteFlag is bool remoteValue && localValue != remoteValue)
+                archived = localValue != knownArchived.Contains(g.Id) ? localValue : remoteValue;
+            groups.Add(g with { Archived = archived });
         }
 
-        var validGroupIds = groups.Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+        var archivedGroupIds = ArchivedGroupIds(groups);
         var sessions = new Dictionary<string, SyncOrganizationEntry>(StringComparer.Ordinal);
         var first = localModified && !remoteModified ? remote.Sessions : local.Sessions;
         var second = localModified && !remoteModified ? local.Sessions : remote.Sessions;
@@ -817,15 +838,15 @@ public sealed class SyncEngine : IDisposable
         {
             foreach (var (sid, entry) in src)
             {
-                var mappedGroup = entry.GroupId != null && idToCanonicalId.TryGetValue(entry.GroupId, out var cid) && validGroupIds.Contains(cid)
-                    ? cid
-                    : null;
-                if (mappedGroup == null && !entry.Archived)
+                var mappedGroup = entry.GroupId != null ? idToCanonicalId.GetValueOrDefault(entry.GroupId) : null;
+                // A newer or remapped membership can arrive separately from a group's archive.
+                var archived = entry.Archived || (mappedGroup != null && archivedGroupIds.Contains(mappedGroup));
+                if (mappedGroup == null && !archived)
                 {
                     sessions.Remove(sid);
                     continue;
                 }
-                sessions[sid] = new SyncOrganizationEntry { GroupId = mappedGroup, Archived = entry.Archived };
+                sessions[sid] = new SyncOrganizationEntry { GroupId = mappedGroup, Archived = archived };
             }
         }
 
@@ -1034,6 +1055,7 @@ public sealed class SyncEngine : IDisposable
         public Dictionary<string, DateTime> DeletedTemplateIds { get; init; } = new(StringComparer.Ordinal);
         public SyncOrganizationPayload Organization { get; init; } = new();
         public string OrgHash { get; init; } = "";
+        public long OrganizationRevision { get; init; }
         public HashSet<string> GroupIds { get; init; } = new(StringComparer.Ordinal);
         public Dictionary<string, DateTime> DeletedGroupIds { get; init; } = new(StringComparer.Ordinal);
         public SyncVoicesPayload Voices { get; init; } = new();
@@ -1077,7 +1099,7 @@ public sealed class SyncEngine : IDisposable
         var tplPayload = new SyncTemplatesPayload { Templates = customTemplates, DeletedIds = tplDeleted };
         var tplHash = SyncCodec.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(tplPayload, Json.Options));
 
-        var (groups, orgEntries) = store.ExportOrganizationSnapshot();
+        var (groups, orgEntries) = store.ExportOrganizationSnapshot(out var orgRevision);
         var groupIds = groups.Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
         var groupDeleted = new Dictionary<string, DateTime>(state.DeletedGroupIds, StringComparer.Ordinal);
         foreach (var oldId in state.KnownGroupIds)
@@ -1085,7 +1107,7 @@ public sealed class SyncEngine : IDisposable
         foreach (var id in groupIds) groupDeleted.Remove(id);
         var orgPayload = new SyncOrganizationPayload
         {
-            Groups = groups,
+            Groups = groups.Select(g => new SyncOrganizationGroup(g.Id, g.Name, g.Archived)).ToList(),
             Sessions = orgEntries.ToDictionary(kv => kv.Key, kv => new SyncOrganizationEntry { GroupId = kv.Value.GroupId, Archived = kv.Value.Archived }, StringComparer.Ordinal),
             DeletedGroupIds = groupDeleted,
         };
@@ -1121,6 +1143,7 @@ public sealed class SyncEngine : IDisposable
             DeletedTemplateIds = tplDeleted,
             Organization = orgPayload,
             OrgHash = orgHash,
+            OrganizationRevision = orgRevision,
             GroupIds = groupIds,
             DeletedGroupIds = groupDeleted,
             Voices = voicesPayload,

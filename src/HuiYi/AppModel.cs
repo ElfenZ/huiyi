@@ -49,9 +49,13 @@ public sealed partial class AppModel
     /// The template a meeting's notes follow: its own pick, else the default.
     public NoteTemplate TemplateFor(Session? s) => NoteTemplates.Find(s?.TemplateId ?? Settings.DefaultTemplateId, MyTemplates);
 
-    public void SaveTemplates()
+    public void SaveTemplates() => TrySaveTemplates([.. MyTemplates]);
+
+    public bool TrySaveTemplates(List<NoteTemplate> mine)
     {
-        NoteTemplates.SaveMine(MyTemplates);
+        if (!NoteTemplates.TrySaveMine(mine)) return false;
+        MyTemplates.Clear();
+        MyTemplates.AddRange(mine);
         // A deleted default falls back to the general template.
         if (Templates.All(t => t.Id != Settings.DefaultTemplateId))
         {
@@ -60,6 +64,7 @@ public sealed partial class AppModel
         }
         StateChanged?.Invoke();
         Sync.RequestAutoSync(5000);
+        return true;
     }
 
     private void ApplySyncedTemplates(List<NoteTemplate> synced)
@@ -362,6 +367,32 @@ public sealed partial class AppModel
     /// video as a microphone hears it from the speakers.
     public string? FeedMicFile { get; set; }
 
+    // One draft for new meetings opened from either window; keep it out of the saved ASR defaults.
+    internal const string UnavailableMeetingGroup = "会议分组已不可用，请重新选择。";
+    internal const string RestoreMeetingGroupFirst = "请先恢复分组。";
+    private const string AsrChangedDuringStart = "语音识别配置已更改，请重新开始会议。";
+    internal event Action? RealtimeSelectionChanged;
+    internal string? NextMeetingGroup { get; private set; }
+    internal string? NextMeetingModelOverride { get; private set; }
+    internal string NextMeetingModel => NextMeetingModelOverride ?? RealtimeChoice;
+    internal bool IsStartingMeeting => startingMeeting != null;
+
+    internal void SelectNextMeetingGroup(string? group)
+    {
+        if (IsStartingMeeting || IsListening || NextMeetingGroup == group) return;
+        NextMeetingGroup = group;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    internal void SelectNextMeetingModel(string choice)
+    {
+        if (IsStartingMeeting || IsListening || NextMeetingModelOverride == choice) return;
+        NextMeetingModelOverride = choice;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    internal bool CanStartInGroup(string? group) => string.IsNullOrEmpty(group) || Store.HasActiveGroup(group);
+
     private TaskCompletionSource<bool>? startingMeeting;
     private CancellationTokenSource? cancelMeetingStart;
     private volatile bool shuttingDown;
@@ -369,24 +400,36 @@ public sealed partial class AppModel
     private volatile bool openingMeetingCapture;
 
     public Task<bool> StartListening(string? project = null, string? choice = null,
-        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null)
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null) =>
+        StartListening(CancellationToken.None, project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter);
+
+    internal Task<bool> StartListening(CancellationToken requestCancellation, string? project, string? choice,
+        string? resumeSessionId = null, Func<string, bool>? confirmRefinement = null, bool? includeInTodoCenter = null,
+        Action<string>? onFailure = null)
     {
         TaskCompletionSource<bool> request;
         CancellationTokenSource cancellation;
         lock (transcribeGate)
         {
-            if (shuttingDown) return Task.FromResult(false);
+            if (shuttingDown || requestCancellation.IsCancellationRequested) return Task.FromResult(false);
             if (IsListening) return Task.FromResult(true);
             if (startingMeeting != null) return startingMeeting.Task;
             request = startingMeeting = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            cancellation = cancelMeetingStart = new();
+            // Link only when creating the request. A later caller joining this task cannot cancel it.
+            cancellation = cancelMeetingStart = requestCancellation.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(requestCancellation) : new();
         }
         return StartAndRelease();
 
         async Task<bool> StartAndRelease()
         {
             var success = false;
-            try { return success = await StartMeeting(project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter, cancellation.Token); }
+            try
+            {
+                RealtimeSelectionChanged?.Invoke();
+                return success = await StartMeeting(project, choice, resumeSessionId, confirmRefinement, includeInTodoCenter,
+                    message => { if (!cancellation.IsCancellationRequested) (onFailure ?? Say)(message); }, cancellation.Token);
+            }
             finally
             {
                 lock (transcribeGate)
@@ -396,24 +439,31 @@ public sealed partial class AppModel
                     cancellation.Dispose();
                     request.TrySetResult(success);
                 }
+                if (success)
+                {
+                    NextMeetingGroup = null;
+                    NextMeetingModelOverride = null;
+                }
+                RealtimeSelectionChanged?.Invoke();
             }
         }
     }
 
     private async Task<bool> StartMeeting(string? project, string? choice, string? resumeSessionId,
-        Func<string, bool>? confirmRefinement, bool? includeInTodoCenter, CancellationToken cancellation)
+        Func<string, bool>? confirmRefinement, bool? includeInTodoCenter, Action<string> reportFailure, CancellationToken cancellation)
     {
         Log.Debug($"listen: start requested (model {choice ?? "default"}, {(resumeSessionId == null ? "new" : "resume")})");
+        if (!CheckMeetingGroup(project, resumeSessionId, reportFailure)) return false;
         if (choice != null && !IsAsrChoiceReady(choice, AsrScene.Realtime))
         {
             Log.Debug($"listen: start refused, model {choice} is not ready");
-            Toast?.Invoke(StartBlockedMessage(choice));
+            reportFailure(StartBlockedMessage(choice));
             return false;
         }
-        if (!await EnsureRealtimeEngines(choice))
+        if (!await EnsureRealtimeEngines(choice, reportLoadFailure: false))
         {
             Log.Debug("listen: start refused, the recognizer is not available (see the asr: line above)");
-            Toast?.Invoke(StartBlockedMessage(choice));
+            reportFailure(StartBlockedMessage(choice));
             return false;
         }
         if (cancellation.IsCancellationRequested) return false;
@@ -428,11 +478,12 @@ public sealed partial class AppModel
         var ownsSource = true;
         lock (transcribeGate)
         {
-            if (separateTranscriber || applyingWindowsAsr || loading != null || loadedRealtimeChoice != (choice ?? RealtimeChoice))
+            if (separateTranscriber || applyingWindowsAsr || loading != null)
             {
-                Toast?.Invoke(L.T("请等本机转录完成后再开始会议或同声传译。"));
+                reportFailure(L.T("请等本机转录完成后再开始会议或同声传译。"));
                 return false;
             }
+            if (!CheckRealtimeRoute(choice ?? RealtimeChoice, reportFailure)) return false;
             openingMeetingCapture = true;
         }
         try
@@ -472,24 +523,40 @@ public sealed partial class AppModel
             catch (Exception e)
             {
                 Log.Debug($"listen: capture startup failed ({e.GetType().Name})");
-                Toast?.Invoke(L.T("无法开始收听，请检查音频设备后重试。"));
+                reportFailure(L.T("无法开始收听，请检查音频设备后重试。"));
                 return false;
             }
             lock (transcribeGate)
             {
-                if (cancellation.IsCancellationRequested || micOnly && !Settings.ListenMic) return false;
+                if (cancellation.IsCancellationRequested) return false;
+                if (micOnly && !Settings.ListenMic)
+                {
+                    reportFailure(L.T("无法开始收听，请检查音频设备后重试。"));
+                    return false;
+                }
+                if (!CheckMeetingGroup(project, resumeSessionId, reportFailure)) return false;
+                var selectedChoice = choice ?? RealtimeChoice;
+                if (!CheckRealtimeRoute(selectedChoice, reportFailure)) return false;
+                if (!IsAsrChoiceReady(selectedChoice, AsrScene.Realtime) || !Models.IsVadReady)
+                {
+                    reportFailure(StartBlockedMessage(selectedChoice));
+                    return false;
+                }
                 bool? participation = string.IsNullOrWhiteSpace(resumeSessionId)
                     ? includeInTodoCenter ?? Settings.IncludeNewMeetingsInTodoCenter : null;
                 try
                 {
                     if (nextMic != null) nextMic.On = Settings.ListenMic;
+                    if (cancellation.IsCancellationRequested) return false;
                     ownsSource = false; // TryStart owns the source even if binding the record throws.
                     var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation);
                     if (!started) return IsListening;
                 }
                 catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
                 {
-                    Toast?.Invoke(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
+                    // The store checks under its own lock; a group can change after our preflight.
+                    if (CheckMeetingGroup(project, resumeSessionId, reportFailure))
+                        reportFailure(L.T(resumeSessionId == null ? "无法保存会议分组，未开始收听。" : "无法继续此会议"));
                     return false;
                 }
                 micSwitch = nextMic;
@@ -521,6 +588,28 @@ public sealed partial class AppModel
         }
         StateChanged?.Invoke();
         return true;
+    }
+
+    private bool CheckRealtimeRoute(string choice, Action<string> reportFailure)
+    {
+        if (loadedRealtimeChoice == choice && LoadedRealtimeRouteIsCurrent()) return true;
+        reportFailure(L.T(AsrChangedDuringStart));
+        return false;
+    }
+
+    private bool CheckMeetingGroup(string? project, string? resumeSessionId, Action<string> reportFailure)
+    {
+        if (resumeSessionId != null)
+        {
+            if (!Store.IsMeetingGroupArchived(resumeSessionId)) return true;
+            reportFailure(L.T(RestoreMeetingGroupFirst));
+        }
+        else
+        {
+            if (CanStartInGroup(project)) return true;
+            reportFailure(L.T(UnavailableMeetingGroup));
+        }
+        return false;
     }
 
     internal Func<(IPreparableAudioSource Pc, Func<IPreparableAudioSource>? Microphone)>? WindowsCaptureSources { get; set; }

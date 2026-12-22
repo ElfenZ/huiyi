@@ -379,8 +379,8 @@
   <data name="关键的问题和回答" xml:space="preserve">
     <value>핵심 질문과 답변</value>
   </data>
-  <data name="关闭时，单击图标只打开实时面板，点面板上的「开始会议」才开始录制，避免误点就录。" xml:space="preserve">
-    <value>끄면 아이콘을 클릭해도 실시간 패널만 열립니다. 패널의 ‘회의 시작’을 눌러야 녹음이 시작되어 실수로 녹음하는 것을 방지합니다.</value>
+  <data name="关闭时，单击只打开实时面板。有临时分组或模型时，也会先打开面板。" xml:space="preserve">
+    <value>끄면 클릭할 때 실시간 패널만 열립니다. 이번 회의에 쓸 그룹이나 모델을 따로 선택해도 패널이 먼저 열립니다.</value>
   </data>
   <data name="具体、对事不对人；每条改进行动都要对应到它要解决的问题。" xml:space="preserve">
     <value>사람이 아닌 사안에 집중해 구체적으로 작성하세요. 각 개선 조치를 해결할 문제와 연결하세요.</value>
@@ -6367,5 +6367,122 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   </data>
   <data name="{0}–{1} 待重试" xml:space="preserve">
     <value>{0}–{1} 재시도 대기</value>
+  </data>
+  <data name="归档分组" xml:space="preserve">
+    <value>그룹 보관</value>
+  </data>
+  <data name="恢复分组" xml:space="preserve">
+    <value>그룹 복원</value>
+  </data>
+  <data name="请先恢复分组。" xml:space="preserve">
+    <value>먼저 그룹을 복원하세요.</value>
+  </data>
+  <data name="录音结束后才能归档本场分组。" xml:space="preserve">
+    <value>녹음이 끝난 후 이 회의의 그룹을 보관할 수 있습니다.</value>
+  </data>
+  <data name="归档分组「{0}」及其中 {1} 场会议？恢复分组后，已有记录仍会留在已归档。" xml:space="preserve">
+    <value>“{0}” 그룹과 그 안의 회의 {1}개를 보관할까요? 그룹을 복원해도 기존 기록은 보관된 상태로 남습니다.</value>
+  </data>
+  <data name="会议分组已不可用，请重新选择。" xml:space="preserve">
+    <value>회의 그룹을 더 이상 사용할 수 없습니다. 다시 선택하세요.</value>
+  </data>
+  <data name="分组已归档，请重新选择分组后再次开始转录。" xml:space="preserve">
+    <value>해당 그룹은 보관되었습니다. 그룹을 다시 선택한 뒤 시작하세요.</value>
+  </data>
+  <data name="转录期间分组已归档，本条会议已保存到原分组的「已归档」。" xml:space="preserve">
+    <value>전사 중에 그룹이 보관되었습니다. 이 회의는 원래 그룹의 「보관됨」에 저장되었습니다.</value>
+  </data>
+  <data name="语音识别配置已更改，请重新开始会议。" xml:space="preserve">
+    <value>음성 인식 설정이 변경되었습니다. 회의를 다시 시작하세요.</value>
+  </data>
+  <data name="写法已被其他全局词条使用。请修改冲突写法后再提升。" xml:space="preserve">
+    <value>이 표기는 다른 공용 항목에서 사용 중입니다. 충돌하는 표기를 수정한 후 공용 용어집으로 이동하세요.</value>
+  </data>
+  <data name="项目交付" xml:space="preserve">
+    <value>프로젝트 납품</value>
+  </data>
+  <data name="按议题整理项目决策、原因、结论和待办。" xml:space="preserve">
+    <value>안건별로 프로젝트의 의사결정, 원인, 결론과 할 일을 정리합니다.</value>
+  </data>
+  <data name="决策" xml:space="preserve">
+    <value>의사결정</value>
+  </data>
+  <data name="记录明确拍板的事项；建议和备选方案不算决策" xml:space="preserve">
+    <value>명확히 결정된 사항만 기록하세요. 제안이나 대안은 의사결정으로 보지 않습니다</value>
+  </data>
+  <data name="记录会上提出的原因和依据，区分已证实的原因和猜测" xml:space="preserve">
+    <value>회의에서 제시된 원인과 근거를 기록하고, 확인된 원인과 추측을 구분하세요</value>
+  </data>
+  <data name="结论" xml:space="preserve">
+    <value>결론</value>
+  </data>
+  <data name="记录讨论形成的判断或已确认的结果，不重复决策" xml:space="preserve">
+    <value>논의에서 도출된 판단이나 확인된 결과를 기록하고, 의사결정과 중복하지 않습니다</value>
+  </data>
+  <data name="只记录有人明确承接的行动；未承接的要求不算待办" xml:space="preserve">
+    <value>누군가 명확히 맡은 행동만 기록하세요. 맡지 않은 요구 사항은 할 일로 보지 않습니다</value>
+  </data>
+  <data name="纪要结构" xml:space="preserve">
+    <value>회의록 구성</value>
+  </data>
+  <data name="整场会议只写一次" xml:space="preserve">
+    <value>회의 전체에 한 번만 작성</value>
+  </data>
+  <data name="开启后逐议题填写栏目，关闭后按整场填写。" xml:space="preserve">
+    <value>켜면 안건별로, 끄면 회의 전체에 대해 항목을 작성합니다.</value>
+  </data>
+  <data name="栏目类型" xml:space="preserve">
+    <value>섹션 유형</value>
+  </data>
+  <data name="请填写栏目标题。" xml:space="preserve">
+    <value>섹션 제목을 입력하세요.</value>
+  </data>
+  <data name="请至少开启一项或添加一个栏目。" xml:space="preserve">
+    <value>하나 이상 켜거나 섹션을 추가하세요.</value>
+  </data>
+  <data name="没有匹配的词条。" xml:space="preserve">
+    <value>일치하는 용어가 없습니다.</value>
+  </data>
+  <data name="保存新词条？" xml:space="preserve">
+    <value>새 용어를 저장할까요?</value>
+  </data>
+  <data name="保留两处词条并离开？" xml:space="preserve">
+    <value>두 곳의 용어를 모두 남기고 나갈까요?</value>
+  </data>
+  <data name="离开" xml:space="preserve">
+    <value>나가기</value>
+  </data>
+  <data name="目标：{0}" xml:space="preserve">
+    <value>이동 위치: {0}</value>
+  </data>
+  <data name="已写入{0}，原词条未能移除。请重试。" xml:space="preserve">
+    <value>{0}에 저장했지만 원래 용어를 삭제하지 못했습니다. 다시 시도하세요.</value>
+  </data>
+  <data name="无法核对已写入{0}的词条或原词条，未移除原词条。" xml:space="preserve">
+    <value>{0}에 저장한 용어 또는 원래 용어를 확인하지 못해 원래 용어를 삭제하지 않았습니다.</value>
+  </data>
+  <data name="「{0}」已移至{1}" xml:space="preserve">
+    <value>“{0}” 용어를 {1}(으)로 옮겼습니다.</value>
+  </data>
+  <data name="「{0}」已保存到{1}" xml:space="preserve">
+    <value>“{0}” 용어를 {1}에 저장했습니다.</value>
+  </data>
+  <data name="取消移动" xml:space="preserve">
+    <value>이동 취소</value>
+  </data>
+  <data name="已取消移动，修改未保存。" xml:space="preserve">
+    <value>이동을 취소했습니다. 변경 사항은 아직 저장되지 않았습니다.</value>
+  </data>
+  <data name="收听电脑声音和麦克风。" xml:space="preserve">
+    <value>컴퓨터 소리와 마이크를 듣습니다.</value>
+  </data>
+  <data name="仅收听电脑声音。" xml:space="preserve">
+    <value>컴퓨터 소리만 듣습니다.</value>
+  </data>
+  <data name="正在开始会议…" xml:space="preserve">
+    <value>회의 시작 중…</value>
+  </data>
+  <data name="开始新会议后，这里会显示逐字稿和纪要。" xml:space="preserve">
+    <value>새 회의를 시작하면 여기에 전사문과 회의록이 표시됩니다.</value>
   </data>
 </root>

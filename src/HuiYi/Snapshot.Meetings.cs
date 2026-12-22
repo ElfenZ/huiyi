@@ -135,7 +135,7 @@ public static partial class Snapshot
             Selected();
             main.ApplyMeetingSelection(Row(b), ModifierKeys.Control);
             var escape = new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Escape)
-                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                { RoutedEvent = Keyboard.KeyDownEvent };
             main.RaiseEvent(escape);
             Selected();
             SyncCheck(escape.Handled, "Escape was not handled.");

@@ -24,7 +24,7 @@ public static partial class TodoCenter
 {
     public static bool IsTodoSection(NoteSection section) =>
         string.Equals(section.Style, "todo", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(section.Key, "todos", StringComparison.OrdinalIgnoreCase);
+        || section.Owner == null && string.Equals(section.Key, "todos", StringComparison.OrdinalIgnoreCase);
 
     /// The key two copies of one action item share: trimmed text, owner and due ("" for a missing one). The same rule as
     /// SessionStore.SetTodoDone's match, so an item found here can be marked done by its text.
@@ -32,10 +32,10 @@ public static partial class TodoCenter
         $"{(text ?? "").Trim()}|{owner?.Trim() ?? ""}|{due?.Trim() ?? ""}";
 
     internal static IEnumerable<NoteItem> RawItems(MeetingNotes notes) =>
-        (notes.Sections ?? []).Where(IsTodoSection).SelectMany(sec => sec.Items).Concat(notes.Todos);
+        notes.AllParts().Where(sec => IsTodoSection(sec) && sec.Items != notes.Todos).SelectMany(sec => sec.Items).Concat(notes.Todos);
 
-    /// A meeting's action items without repeats: todo-style sections first, then `Todos`. Notes usually hold every item
-    /// twice (NotesEngine points `Todos` at the todos section, and after a reload they are separate copies), so items with
+    /// A meeting's action items without repeats: todo sections first, then the compatibility list. After reload those
+    /// lists contain separate copies, so items with
     /// the same ItemKey count once; the first copy is kept, and it is done when any copy is. Blank items are left out.
     /// The results are new objects with trimmed text, owner and due (null when blank): changing them changes nothing.
     public static List<NoteItem> Items(MeetingNotes notes)

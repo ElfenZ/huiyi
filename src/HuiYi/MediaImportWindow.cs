@@ -256,7 +256,7 @@ public sealed class MediaImportWindow : Window
         GroupPicker.Margin = new(0, 0, 0, 0);
         GroupPicker.SetBinding(AutomationProperties.NameProperty,
             new System.Windows.Data.Binding(nameof(UiText.Value)) { Source = new UiText(() => L.T("分组")) });
-        GroupPicker.SelectionChanged += (_, _) => RefreshGroupHint();
+        GroupPicker.SelectionChanged += (_, _) => { RefreshGroupHint(); UpdateSource(); };
         groups.Children.Add(GroupPicker);
         groups.Children.Add(groupHint);
         var models = new StackPanel();
@@ -316,16 +316,24 @@ public sealed class MediaImportWindow : Window
 
     private string? GroupId => GroupPicker.SelectedItem is ComboBoxItem { Tag: string id } && id.Length > 0 ? id : null;
 
-    private void RefreshGroups()
+    private void RefreshGroups(bool requireSelection = false)
     {
         var current = GroupPicker.SelectedValue as string;
         GroupPicker.Items.Clear();
         var template = (DataTemplate)FindResource("DesktopPhraseComboText");
         var none = UiText.Bind(new ComboBoxItem { Content = L.T("未分组"), Tag = "", ContentTemplate = template }, ("Content", () => L.T("未分组")));
         GroupPicker.Items.Add(none);
-        foreach (var group in model.Store.Groups)
+        foreach (var group in SessionGroupOrder.ByName(model.Store.Groups.Where(g => !g.Archived)))
             GroupPicker.Items.Add(new ComboBoxItem { Content = group.Name, Tag = group.Id, ContentTemplate = template, ToolTip = group.Name });
-        GroupPicker.SelectedItem = GroupPicker.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, current)) ?? none;
+        GroupPicker.SelectedItem = requireSelection ? null
+            : GroupPicker.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, current)) ?? none;
+    }
+
+    private void RejectGroup(bool archived)
+    {
+        RefreshGroups(requireSelection: true);
+        ShowStatus(() => L.T(archived ? "分组已归档，请重新选择分组后再次开始转录。"
+            : "分组已不存在，请重新选择分组后再次开始转录。"));
     }
 
     /// The words this import will use: the effective terms of the group and the template, or off.
@@ -427,7 +435,7 @@ public sealed class MediaImportWindow : Window
         var hasSource = chosen != null;
         sourceRow.Visibility = hasSource ? Visibility.Visible : Visibility.Collapsed;
         pick.Visibility = hasSource ? Visibility.Collapsed : Visibility.Visible;
-        start.IsEnabled = hasSource && ModelPicker.Choice != null && !Busy && ImportedId == null;
+        start.IsEnabled = hasSource && ModelPicker.Choice != null && GroupPicker.SelectedIndex >= 0 && !Busy && ImportedId == null;
     }
 
     private void ShowStatus(Func<string> text)
@@ -490,19 +498,19 @@ public sealed class MediaImportWindow : Window
         chosen = input;
         chosenRemote = remote;
         UpdateSource();
+        if (GroupPicker.SelectedIndex < 0) return; // After a stale choice, even 未分组 must be explicit.
+        var group = GroupId;
+        if (group != null && !model.Store.HasActiveGroup(group))
+        {
+            RejectGroup(archived: model.Store.HasGroup(group));
+            return;
+        }
         if (ModelPicker.Choice is not { } choice || !model.IsAsrChoiceReady(choice, AsrScene.Transcribe))
         {
             ModelPicker.Refresh(model, model.ImportAsrChoice, AsrScene.Transcribe,
                 explicitChoice: model.Settings.AsrTranscribeChoice != null, includeLegacy: true);
             PreviewRoute();
             ShowStatus(() => L.T("请选择一个已就绪的识别模型。"));
-            return;
-        }
-        var group = GroupId;
-        if (group != null && !model.Store.HasGroup(group))
-        {
-            RefreshGroups();
-            ShowStatus(() => L.T("分组已不存在，请重新选择分组后再次开始转录。"));
             return;
         }
         // Fixed for this import: the model's route and terms, the group, the template and the two choices.
@@ -516,6 +524,11 @@ public sealed class MediaImportWindow : Window
                 : L.F("录音和此服务支持的热词将发送到 {0}。识别模型：{1}。", cloud.Destination, cloud.ModelLabel);
             if (!(confirmation?.Invoke(message) ?? Dialog.Confirm(this, L.T("发送音频进行云识别？"), message, L.T("发送并识别")))) return;
         }
+
+        SessionStore.MediaImportTarget target;
+        try { target = model.Store.BeginMediaImport(group); }
+        catch (ImportGroupMissingException) { RejectGroup(archived: false); return; }
+        catch (GroupArchivedException) { RejectGroup(archived: true); return; }
 
         cancellation = new();
         var token = cancellation.Token;
@@ -594,7 +607,7 @@ public sealed class MediaImportWindow : Window
             UiText.Set(cancel, "Content", () => L.T("关闭"));
             UiText.Set(status, "Text", () => L.T("正在保存会议记录…"));
             progress.IsIndeterminate = true;
-            var id = await Task.Run(() => model.Store.Import(session, group));
+            var (id, archived) = await Task.Run(() => target.Save(session));
             ImportedId = id;
             if (audioWork != null && !copyFailed)
             {
@@ -609,20 +622,21 @@ public sealed class MediaImportWindow : Window
                 includeInTodos.IsChecked = model.Settings.ImportIncludeInTodoCenter;
                 keepAudio.IsChecked = model.Settings.ImportKeepAudio;
             }
-            if (audioFailed || !remembered)
-                ShowStatus(() => L.T(audioFailed
-                    ? remembered ? "会议已保存。本地音频未能保存，不能点句回听。"
-                        : "会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。"
-                    : "会议已保存，下次导入的两项选择未能保存。"));
+            if (archived || audioFailed || !remembered)
+                ShowStatus(() =>
+                {
+                    var warning = audioFailed ? L.T(remembered ? "会议已保存。本地音频未能保存，不能点句回听。"
+                        : "会议已保存。本地音频未能保存，不能点句回听；下次导入的两项选择也未能保存。")
+                        : !remembered ? L.T("会议已保存，下次导入的两项选择未能保存。") : "";
+                    if (!archived) return warning;
+                    var notice = L.T("转录期间分组已归档，本条会议已保存到原分组的「已归档」。");
+                    return warning.Length == 0 ? notice : notice + "\n" + warning;
+                });
             else
                 HideStatus();
         }
         catch (OperationCanceledException) { ShowStatus(() => L.T("已取消导入")); }
-        catch (ImportGroupMissingException)
-        {
-            RefreshGroups();
-            ShowStatus(() => L.T("分组已不存在，请重新选择分组后再次开始转录。"));
-        }
+        catch (ImportGroupMissingException) { RejectGroup(archived: false); }
         catch (SonioxFileException error)
         {
             Log.Debug($"soniox async: import failed ({error.Failure}, status={error.Status})");
