@@ -125,6 +125,7 @@ public static partial class NotesPrompt
 {
     private const int MaxTopicPoints = 4;
     internal const string DiscussionRetry = "\nThe previous response omitted topic discussion. Return a topics array ([] if there are no substantive topics). Give each topic a one-sentence overview and up to four distinct points supported by original L lines. Keep the original topic ids and evidence. Preserve distinct discussion points or cite their original lines in a combined point. When more than four points compete, prioritize the most important ones, including significant new developments. Use [] for points only when there are no supported points.\n";
+    internal sealed record DiscussionIssue(string Code, string Detail, string? RetryHint = null);
     private static readonly string[] Weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
     /// "2026年11月4日（周三）14:05", the meeting's start as the AI should date things from.
@@ -259,12 +260,20 @@ public static partial class NotesPrompt
 
     /// Reads notes and checks evidence ids against the transcript.
     public static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, double startedAt, NoteTemplate? template = null) =>
-        Parse(raw, times, template ?? NoteTemplates.BuiltIn[0], out _);
+        Parse(raw, times, template ?? NoteTemplates.BuiltIn[0], out bool _);
 
     internal static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, NoteTemplate template,
         out bool incompleteDiscussion, bool allowEmptyPart = false, IReadOnlySet<int>? transcriptPart = null)
     {
-        incompleteDiscussion = false;
+        var parsed = Parse(raw, times, template, out DiscussionIssue? issue, allowEmptyPart, transcriptPart);
+        incompleteDiscussion = issue != null;
+        return parsed;
+    }
+
+    internal static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, NoteTemplate template,
+        out DiscussionIssue? discussionIssue, bool allowEmptyPart = false, IReadOnlySet<int>? transcriptPart = null)
+    {
+        discussionIssue = null;
         var a = raw.IndexOf('{');
         var b = raw.LastIndexOf('}');
         if (a < 0 || b <= a) return null;
@@ -274,13 +283,14 @@ public static partial class NotesPrompt
         if (mended != null) Log.Debug($"notes: reply JSON mended ({mended}, {raw.Length} chars)");
 
         static string Str(JsonNode? v) => v is JsonValue jv && jv.TryGetValue<string>(out var s) ? s.Trim() : "";
+        string ChunkRange() => transcriptPart is { Count: > 0 } part ? $"L{part.Min()}-L{part.Max()}" : $"L1-L{times.Count}";
         List<int> LineNumbers(JsonNode? v, bool discussion = false)
         {
             var set = new HashSet<int>();
             if (v is not JsonArray arr) return [];
             foreach (var x in arr)
             {
-                var id = Str(x);
+                var id = Str(x).Trim('[', ']', ' ', '\t');
                 if (template.Configurable && !id.StartsWith("L", StringComparison.OrdinalIgnoreCase)) continue;
                 var digits = template.Configurable ? id.AsSpan(1) : id.AsSpan(id.TakeWhile(c => !char.IsDigit(c)).Count());
                 if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= times.Count
@@ -298,7 +308,7 @@ public static partial class NotesPrompt
         }
         if (template.Topics && root["topics"] is not JsonArray)
         {
-            incompleteDiscussion = true;
+            discussionIssue = new("topics_missing", "field=topics");
             return null;
         }
         var n = new MeetingNotes
@@ -309,12 +319,27 @@ public static partial class NotesPrompt
         };
         var title = Str(root["title"]).Trim('"', '“', '”', '「', '」', '《', '》');
         n.Title = title.Length == 0 ? null : title;
+        var topicIndex = 0;
         foreach (var tn in template.Topics ? root["topics"] as JsonArray ?? [] : [])
         {
-            if (tn is not JsonObject t || Str(t["title"]) is not { Length: > 0 } topicTitle
-                || Str(t["summary"]) is not { Length: > 0 } overview || t["points"] is not JsonArray entries)
+            topicIndex++;
+            if (tn is not JsonObject t)
             {
-                incompleteDiscussion = true;
+                discussionIssue = new("topic_fields_missing", $"topic={topicIndex} missing=object");
+                return null;
+            }
+            var topicTitle = Str(t["title"]);
+            var overview = Str(t["summary"]);
+            var entries = t["points"] as JsonArray;
+            if (topicTitle.Length == 0 || overview.Length == 0 || entries == null)
+            {
+                var missing = new List<string>(3);
+                if (topicTitle.Length == 0) missing.Add("title");
+                if (overview.Length == 0) missing.Add("summary");
+                if (entries == null) missing.Add("points");
+                var missingText = string.Join(",", missing);
+                discussionIssue = new("topic_fields_missing", $"topic={topicIndex} missing={missingText}",
+                    $"Topic #{topicIndex} is missing required field(s): {missingText}. Include a non-empty title, a one-sentence summary, and a points array ([] if none).\n");
                 return null;
             }
             var points = new List<string>();
@@ -327,19 +352,33 @@ public static partial class NotesPrompt
                 points.Add(text);
                 pointEvidence.Add(cited);
             }
+            var rawTopicRefs = (t["evidence"] as JsonArray)?.Count ?? 0;
             var topicEvidence = LineNumbers(t["evidence"], discussion: true);
-            // Some legacy replies cite only the points; those lines can establish the topic too.
-            if (!template.Configurable && topicEvidence.Count == 0)
+            // Fall back to valid point citations when a model only cited individual points.
+            if (topicEvidence.Count == 0)
                 topicEvidence = pointEvidence.SelectMany(ids => ids).Distinct().Order().ToList();
-            if (topicEvidence.Count == 0 || entries.Count > 0 && points.Count == 0)
+            if (topicEvidence.Count == 0)
             {
-                incompleteDiscussion = true;
+                var range = ChunkRange();
+                discussionIssue = new("topic_evidence_missing", $"topic={topicIndex} raw={rawTopicRefs} valid=0 range={range}",
+                    transcriptPart != null
+                        ? $"Topic #{topicIndex} has no valid evidence id in this transcript chunk. Cite only single L line ids within {range} (e.g. [\"L{transcriptPart.Min()}\"]).\n"
+                        : $"Topic #{topicIndex} has no valid evidence id. Cite single L line ids from the transcript within {range}.\n");
+                return null;
+            }
+            if (entries.Count > 0 && points.Count == 0)
+            {
+                var range = ChunkRange();
+                discussionIssue = new("point_evidence_missing", $"topic={topicIndex} raw={entries.Count} valid=0 range={range}",
+                    transcriptPart != null
+                        ? $"Topic #{topicIndex} points have no valid evidence id in this transcript chunk. Cite only single L line ids within {range}, or return [] if no points are supported.\n"
+                        : $"Topic #{topicIndex} points have no valid evidence id. Cite single L line ids from the transcript within {range}, or return [] if no points are supported.\n");
                 return null;
             }
             if (template.Configurable && !SectionShape(t["sections"], topicSections, meetingSections)) return null;
             var first = topicEvidence[0];
             // An explicit id can refer back to an earlier discussion, but a batch fragment only knows its own lines.
-            var id = Str(t["id"]);
+            var id = Str(t["id"]).Trim('[', ']', ' ', '\t');
             if (id.StartsWith("L", StringComparison.OrdinalIgnoreCase) && int.TryParse(id.AsSpan(1), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var origin) && origin >= 1 && origin <= first
                 && (transcriptPart == null || transcriptPart.Contains(origin))) first = origin;
@@ -436,6 +475,9 @@ public sealed class NotesEngine
 
     /// With no token limit a long reply takes longer to write: DeepSeek took 15 s for 3300 tokens.
     private static readonly TimeSpan NotesTimeout = TimeSpan.FromSeconds(180);
+
+    private string? batchCacheKey;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, NotesBatch.CachedReply> batchCache = new();
 
     public MeetingNotes Notes { get; private set; } = new();
     public State Status { get; private set; } = State.Idle;
@@ -688,13 +730,23 @@ public sealed class NotesEngine
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {
+                var currentKey = $"{id}|{template.Id}|{lang}|{ai.Current?.Id}|{ai.Current?.Model}|{lines.Count}|{glossary.GetHashCode()}|{userNotesExtra.GetHashCode()}";
+                if (batchCacheKey != currentKey)
+                {
+                    batchCache.Clear();
+                    batchCacheKey = currentKey;
+                }
                 next = await NotesBatch.Generate(lines, lang, names, template, session.StartedAt,
                     // No token limit: notes are used however long they come. A limit cut long replies off
                     // mid-JSON, and a cut-off reply is no notes at all (issue #4).
                     p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
                         AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
                     finalChat: p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}.",
-                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout), previous: previous);
+                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
+                    previous: previous,
+                    cache: batchCache);
+                batchCache.Clear();
+                batchCacheKey = null;
             }
             else
             {
@@ -705,11 +757,13 @@ public sealed class NotesEngine
                 {
                     var raw = await ai.Chat(prompt + retryHint, $"Update the notes. Write them in {lang}.", AiClient.Priority.Notes,
                         json: true, maxTokens: null, timeout: NotesTimeout);
-                    var parsed = NotesPrompt.Parse(raw, times, template, out var incompleteDiscussion);
-                    if (incompleteDiscussion || parsed != null && !NotesPrompt.KeepsDiscussion(discussion, parsed, previous.Covered))
+                    var parsed = NotesPrompt.Parse(raw, times, template, out NotesPrompt.DiscussionIssue? parseIssue);
+                    var keepIssue = parsed != null ? NotesPrompt.CheckDiscussion(discussion, parsed, previous.Covered) : null;
+                    if (parseIssue != null || keepIssue != null)
                     {
-                        Log.Debug($"notes: reply omitted topic discussion (attempt {attempt}), dropped");
-                        retryHint = NotesPrompt.DiscussionRetry;
+                        var issue = parseIssue ?? keepIssue!;
+                        Log.Debug($"notes: single reply not used ({raw.Length} chars, {issue.Code} ({issue.Detail}), attempt {attempt})");
+                        retryHint = NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "");
                         if (final && discussion.Count > 0)
                             retryHint += "Earlier verified discussion (JSON):\n" + NotesPrompt.DiscussionContext(discussion) + "\n";
                         continue;

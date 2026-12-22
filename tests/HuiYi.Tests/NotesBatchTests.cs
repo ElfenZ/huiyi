@@ -376,6 +376,85 @@ public class NotesBatchTests
     }
 
     [Fact]
+    public void ParseReportsSpecificDiscussionFailureAndValidChunkRange()
+    {
+        var template = NoteTemplates.BuiltIn[0];
+        var times = Enumerable.Range(0, 10).Select(i => (double)(i * 30)).ToArray();
+        var chunk = new HashSet<int> { 5, 6, 7 };
+
+        // Topic missing summary reports topic_fields_missing naming summary.
+        var noSummary = """{"topics":[{"title":"Pilot","evidence":["L5"],"points":[]}]}""";
+        Assert.Null(NotesPrompt.Parse(noSummary, times, template, out NotesPrompt.DiscussionIssue? summaryIssue, allowEmptyPart: true, transcriptPart: chunk));
+        Assert.NotNull(summaryIssue);
+        Assert.Equal("topic_fields_missing", summaryIssue!.Code);
+        Assert.Contains("summary", summaryIssue.Detail);
+        Assert.Contains("summary", summaryIssue.RetryHint!);
+
+        // Out-of-chunk evidence on points reports point_evidence_missing with chunk L range.
+        var outOfChunk = """{"topics":[{"title":"Pilot","summary":"Reviewed rollout.","evidence":["L5"],"points":[{"text":"Check","evidence":["L2"]}]}]}""";
+        Assert.Null(NotesPrompt.Parse(outOfChunk, times, template, out NotesPrompt.DiscussionIssue? rangeIssue, allowEmptyPart: true, transcriptPart: chunk));
+        Assert.NotNull(rangeIssue);
+        Assert.Equal("point_evidence_missing", rangeIssue!.Code);
+        Assert.Contains("L5-L7", rangeIssue.Detail);
+        Assert.Contains("L5-L7", rangeIssue.RetryHint!);
+
+        // Missing topic.evidence falls back to valid in-chunk point citations even for configurable templates.
+        var custom = template.CopyAsMine("Custom");
+        var pointOnlyEv = """{"summary":"Overview","terms":[],"topics":[{"title":"Pilot","summary":"Reviewed rollout.","points":[{"text":"Check","evidence":["[L6]"]}]}],"sections":{}}""";
+        var parsed = NotesPrompt.Parse(pointOnlyEv, times, custom, out NotesPrompt.DiscussionIssue? okIssue, allowEmptyPart: true, transcriptPart: chunk);
+        Assert.NotNull(parsed);
+        Assert.Null(okIssue);
+        Assert.Equal([6], Assert.Single(parsed!.Topics).EvidenceLines);
+    }
+
+    [Fact]
+    public async Task RetryAfterMergeFailureReusesValidatedChunkReplies()
+    {
+        var lines = new List<TranscriptLine>
+        {
+            new() { Id = "a", T = 0, Src = "PART_A " + new string('x', 14000) },
+            new() { Id = "b", T = 60, Src = "PART_B " + new string('y', 14000) },
+        };
+        var template = NoteTemplates.BuiltIn[0];
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string, NotesBatch.CachedReply>();
+        var mapCalls = 0;
+        var mergeCalls = 0;
+        var failMerge = true;
+
+        string Answer(string prompt)
+        {
+            if (prompt.Contains("Ordered partial notes (JSON)"))
+            {
+                Interlocked.Increment(ref mergeCalls);
+                return failMerge
+                    ? "invalid"
+                    : """{"summary":"Merged","topics":[{"id":"L1","title":"Topic","summary":"Overview.","evidence":["L1","L2"],"points":[{"text":"Point L1","evidence":["L1"]},{"text":"Point L2","evidence":["L2"]}]}]}""";
+            }
+            Interlocked.Increment(ref mapCalls);
+            var id = Regex.Matches(prompt, @"\[L(\d+) ").Select(m => "L" + m.Groups[1].Value).First();
+            return $$"""{"summary":"Part","topics":[{"id":"{{id}}","title":"Topic","summary":"Overview.","evidence":["{{id}}"],"points":[{"text":"Point {{id}}","evidence":["{{id}}"]}]}]}""";
+        }
+
+        await Assert.ThrowsAsync<AiException>(() => NotesBatch.Generate(
+            lines, "English", null, template, DateTime.UtcNow,
+            prompt => Task.FromResult(Answer(prompt)),
+            cache: cache));
+        Assert.Equal(2, mapCalls);
+        Assert.Equal(3, mergeCalls);
+        Assert.Equal(2, cache.Count);
+
+        failMerge = false;
+        var merged = await NotesBatch.Generate(
+            lines, "English", null, template, DateTime.UtcNow,
+            prompt => Task.FromResult(Answer(prompt)),
+            cache: cache);
+        Assert.Equal(2, mapCalls);
+        Assert.Equal(4, mergeCalls);
+        Assert.Equal("Merged", merged.Summary);
+        Assert.Single(merged.Topics);
+    }
+
+    [Fact]
     public async Task FailedLeafStopsOtherWorkerIncludingPendingRetries()
     {
         var calls = 0;
