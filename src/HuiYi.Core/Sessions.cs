@@ -15,6 +15,9 @@ public sealed class TranscriptLine
     public string Speaker { get; set; } = "them";
     public string Src { get; set; } = "";
     public string? Dst { get; set; }
+    /// The saved translation predates a user-approved source correction.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? TranslationStale { get; set; }
     public string SrcLang { get; set; } = "auto";
     public string DstLang { get; set; } = "zh-CN";
     public int? Voice { get; set; }
@@ -625,6 +628,7 @@ public sealed partial class SessionStore
                 if (!string.Equals(line.Dst, nextDst, StringComparison.Ordinal))
                 {
                     line.Dst = nextDst;
+                    line.TranslationStale = null;
                     changed = true;
                 }
             }
@@ -685,7 +689,7 @@ public sealed partial class SessionStore
                 Lines = s.Lines.Select(l => new TranscriptLine
                 {
                     Id = l.Id, T = l.T, End = l.End, Speaker = l.Speaker, Src = l.Src, Dst = l.Dst,
-                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred,
+                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred, TranslationStale = l.TranslationStale,
                     Fixes = l.Fixes?.Select(f => new LineFix { From = f.From, To = f.To }).ToList(),
                 }).ToList(),
                 LocalTranscript = s.LocalTranscript, GroupExportDestination = ExportDestination(id),
@@ -1077,7 +1081,11 @@ public static class TranscriptExport
             var who = SpeakerLabels.Who(l, numbers, names, mode);
             var star = l.Starred == true ? "★ " : "";
             sb.AppendLine(markdown ? $"{star}**{At(l.T)} {who}** {l.Src}  " : $"{star}[{At(l.T)}] {who}  {l.Src}");
-            if (!string.IsNullOrEmpty(l.Dst)) AppendQuote(l.Dst, plainPrefix: "  ");
+            if (!string.IsNullOrEmpty(l.Dst))
+            {
+                if (l.TranslationStale == true) AppendQuote(L.T("译文未同步"), plainPrefix: "  ");
+                AppendQuote(l.Dst, plainPrefix: "  ");
+            }
             sb.AppendLine();
         }
         return sb.ToString();
@@ -1115,6 +1123,11 @@ public static class TranscriptExport
 
     private static void AppendCleaned(System.Text.StringBuilder sb, Session s, SpeakerDisplayMode mode, bool markdown, bool manual = false)
     {
+        if (s.LocalTranscript?.CleanedStale == true)
+        {
+            sb.AppendLine((markdown ? "> " : "") + L.T("逐字稿有更新，可重新生成整理稿"));
+            sb.AppendLine();
+        }
         var start = s.StartedAt.ToLocalTime();
         var numbers = SpeakerLabels.Numbers(s);
         var names = SpeakerLabels.Names(s);
@@ -1185,7 +1198,7 @@ public static class TranscriptExport
         {
             var l = lines[i];
             var src = CleanCueLine(l.Src);
-            var dst = CleanCueLine(l.Dst);
+            var dst = l.TranslationStale == true ? "" : CleanCueLine(l.Dst);
 
             var payload = new List<string>(2);
             switch (track)

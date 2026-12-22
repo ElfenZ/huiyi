@@ -16,6 +16,11 @@ public static partial class Snapshot
     public static async Task Run(AppModel model, string folder, bool demo, string? asrModelSource = null)
     {
         Directory.CreateDirectory(folder);
+        if (demo && Environment.GetEnvironmentVariable("HUIYI_SNAPSHOT_GLOSSARY_CORRECTION") == "1")
+        {
+            await VerifyGlossaryCorrection(model, folder);
+            return;
+        }
         // A 0.6B-only fixture is staged at the end, so the normal missing-model snapshots stay intact.
         string? qwenSetupSource = null;
         if (asrModelSource != null)

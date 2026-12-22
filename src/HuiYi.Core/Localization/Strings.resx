@@ -6710,4 +6710,32 @@
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>生成整理稿时发生异常，请重试</value>
   </data>
+  <data name="本次纪要未更新" xml:space="preserve"><value>本次纪要未更新</value></data>
+  <data name="当前显示 {0:g} 版纪要。" xml:space="preserve"><value>当前显示 {0:g} 版纪要。</value></data>
+  <data name="当前仍显示上一次保存的纪要。" xml:space="preserve"><value>当前仍显示上一次保存的纪要。</value></data>
+  <data name="合并时有条目缺失，或负责人、期限、原文依据不一致，请重试。" xml:space="preserve"><value>合并时有条目缺失，或负责人、期限、原文依据不一致，请重试。</value></data>
+  <data name="议题讨论或原文依据不完整，请重试。" xml:space="preserve"><value>议题讨论或原文依据不完整，请重试。</value></data>
+  <data name="纪要引用了不属于当前内容的逐字稿行，请重试。" xml:space="preserve"><value>纪要引用了不属于当前内容的逐字稿行，请重试。</value></data>
+  <data name="纪要生成期间输入已变更，请重新整理。" xml:space="preserve"><value>纪要生成期间输入已变更，请重新整理。</value></data>
+  <data name="纪要未能保存，请检查磁盘空间和文件权限后重试。" xml:space="preserve"><value>纪要未能保存，请检查磁盘空间和文件权限后重试。</value></data>
+  <data name="按词库校正" xml:space="preserve"><value>按词库校正</value></data>
+  <data name="只校正词库中列出的误听写法。勾选后只改本场逐字稿，不调用 AI。" xml:space="preserve"><value>只校正词库中列出的误听写法。勾选后只改本场逐字稿，不调用 AI。</value></data>
+  <data name="应用所选" xml:space="preserve"><value>应用所选</value></data>
+  <data name="查看位置" xml:space="preserve"><value>查看位置</value></data>
+  <data name="收起位置" xml:space="preserve"><value>收起位置</value></data>
+  <data name="已选 {0} / {1} 处" xml:space="preserve"><value>已选 {0} / {1} 处</value></data>
+  <data name="没有可校正的误听写法。" xml:space="preserve"><value>没有可校正的误听写法。</value></data>
+  <data name="词库已关闭，无法校正。" xml:space="preserve"><value>词库已关闭，无法校正。</value></data>
+  <data name="有 {0} 处误听对应多个词条，已跳过。" xml:space="preserve"><value>有 {0} 处误听对应多个词条，已跳过。</value></data>
+  <data name="会议或词库已变化，请关闭后重新预览。" xml:space="preserve"><value>会议或词库已变化，请关闭后重新预览。</value></data>
+  <data name="校正未保存，逐字稿没有改动。请检查会议数据目录后重试。" xml:space="preserve"><value>校正未保存，逐字稿没有改动。请检查会议数据目录后重试。</value></data>
+  <data name="同步已开启或正在运行。为保护本场版本，现在只能预览。" xml:space="preserve"><value>同步已开启或正在运行。为保护本场版本，现在只能预览。</value></data>
+  <data name="录制、转录或整理尚未结束，请稍后重试。" xml:space="preserve"><value>录制、转录或整理尚未结束，请稍后重试。</value></data>
+  <data name="撤销本次校正" xml:space="preserve"><value>撤销本次校正</value></data>
+  <data name="已校正 {0} 处。" xml:space="preserve"><value>已校正 {0} 处。</value></data>
+  <data name="已撤销本次校正。" xml:space="preserve"><value>已撤销本次校正。</value></data>
+  <data name="撤销未保存，逐字稿没有改动。请检查会议数据目录后重试。" xml:space="preserve"><value>撤销未保存，逐字稿没有改动。请检查会议数据目录后重试。</value></data>
+  <data name="逐字稿已有其他改动，无法撤销这批校正。" xml:space="preserve"><value>逐字稿已有其他改动，无法撤销这批校正。</value></data>
+  <data name="译文未同步" xml:space="preserve"><value>译文未同步</value></data>
+  <data name="有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。" xml:space="preserve"><value>有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。</value></data>
 </root>

@@ -208,6 +208,53 @@ public sealed class SyncEngineTests
     }
 
     [Fact]
+    public async Task GlossaryCorrectionHoldsOnlyItsOutdatedMeetingAndNeverReplacesCloudNotesWithNull()
+    {
+        using var remote = new InMemorySyncTransport();
+        using var first = new DeviceFixture(remote);
+        using var peer = new DeviceFixture(remote);
+        var corrected = first.AddCompletedMeeting("Correction fixture", "pinelane finished.");
+        first.Store.SetNotes(corrected.Id, new() { Summary = "Cloud notes remain valid", Final = true });
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+        first.Settings.Enabled = false;
+        first.Glossary.Save(new() { Text = "Pine Lane", Misheard = ["pinelane"] });
+        static SessionStore.GlossaryCorrectionContext Scope(Session _) => new(new("general", null), true);
+        var preview = first.Store.PreviewGlossaryCorrection(corrected.Id, first.Glossary, Scope)!;
+        Assert.Equal(SessionStore.TranscriptChange.Success, first.Engine.ChangeLocalGlossaryCorrection(
+            () => first.Store.ApplyGlossaryCorrection(preview, [0], first.Glossary, Scope, () => false)));
+        Assert.True(first.Store.HasGlossaryCorrectionUndo(corrected.Id));
+        var independent = first.AddCompletedMeeting("Other meeting", "Independent transcript");
+        var withoutDrafts = first.AddCompletedMeeting("No draft fixture", "pinelane replied.");
+        var withoutDraftsPreview = first.Store.PreviewGlossaryCorrection(withoutDrafts.Id, first.Glossary, Scope)!;
+        Assert.Equal(SessionStore.TranscriptChange.Success, first.Engine.ChangeLocalGlossaryCorrection(
+            () => first.Store.ApplyGlossaryCorrection(withoutDraftsPreview, [0], first.Glossary, Scope, () => false)));
+        first.Settings.Enabled = true;
+        Assert.True(first.Engine.BlocksGlossaryCorrection);
+        Assert.Equal(SessionStore.TranscriptChange.SyncEnabled, first.Engine.ChangeLocalGlossaryCorrection(
+            () => throw new InvalidOperationException("Sync must stop the mutation before invoking it.")));
+        var held = await first.Engine.SyncNowAsync();
+        Assert.True(held.Ok);
+        Assert.Equal(1, held.Summary!.HeldGlossaryCorrections);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+        Assert.Equal("pinelane finished.", peer.Store.Get(corrected.Id)!.Lines[0].Src);
+        Assert.Equal("Cloud notes remain valid", peer.Store.Get(corrected.Id)!.Notes!.Summary);
+        Assert.Equal("Independent transcript", peer.Store.Get(independent.Id)!.Lines[0].Src);
+        Assert.Equal("Pine Lane replied.", peer.Store.Get(withoutDrafts.Id)!.Lines[0].Src);
+        Assert.Null(peer.Store.Get(withoutDrafts.Id)!.Notes);
+        Assert.Equal("Pine Lane finished.", first.Store.Get(corrected.Id)!.Lines[0].Src);
+        Assert.True(first.Store.HasGlossaryCorrectionUndo(corrected.Id));
+        Assert.True(first.Store.NotesUseOldTranscript(corrected.Id));
+        Assert.True(first.Store.TrySetGeneratedNotes(first.Store.Snapshot(corrected.Id)!, new() { Summary = "Refreshed notes", Final = true }));
+        var released = await first.Engine.SyncNowAsync();
+        Assert.True(released.Ok);
+        Assert.Equal(0, released.Summary!.HeldGlossaryCorrections);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+        Assert.Equal("Pine Lane finished.", peer.Store.Get(corrected.Id)!.Lines[0].Src);
+        Assert.Equal("Refreshed notes", peer.Store.Get(corrected.Id)!.Notes!.Summary);
+    }
+
+    [Fact]
     public async Task MovingBackToGlobalSurvivesTheOriginalIdsDeletionAcrossSyncs()
     {
         var remote = new InMemorySyncTransport();

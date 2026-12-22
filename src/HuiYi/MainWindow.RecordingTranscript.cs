@@ -10,6 +10,7 @@ public partial class MainWindow
         var notes = TabNotes.IsChecked == true;
         RecordingTranscriptButton.IsEnabled = session.EndedAt != null && model.Store.LiveId != session.Id;
         StaleNotesHint.Visibility = notes && model.Store.NotesUseOldTranscript(session.Id) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshGlossaryCorrection(session);
     }
 
     private void RecordingTranscript_Click(object sender, RoutedEventArgs e)

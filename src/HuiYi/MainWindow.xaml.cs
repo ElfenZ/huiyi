@@ -397,7 +397,7 @@ public partial class MainWindow : Window
             if (!generating && string.IsNullOrEmpty(notesErr)) return rendered;
 
             var wrap = new StackPanel();
-            wrap.Children.Add(BuildNotesStatusBanner(generating, notesErr));
+            wrap.Children.Add(BuildNotesStatusBanner(generating, notesErr, showingPrevious: true, previousAt: n.UpdatedAt));
             wrap.Children.Add(rendered);
             return wrap;
         }
@@ -459,7 +459,7 @@ public partial class MainWindow : Window
         return new Border { Style = (Style)FindResource("Panel"), Child = emptyStack };
     }
 
-    private Border BuildNotesStatusBanner(bool generating, string? notesErr)
+    private Border BuildNotesStatusBanner(bool generating, string? notesErr, bool showingPrevious = false, DateTime? previousAt = null)
     {
         var stack = new StackPanel();
         if (generating)
@@ -494,7 +494,7 @@ public partial class MainWindow : Window
 
         stack.Children.Add(new TextBlock
         {
-            Text = L.T("纪要生成未完成"),
+            Text = L.T(showingPrevious ? "本次纪要未更新" : "纪要生成未完成"),
             FontSize = DesktopType.Label,
             FontWeight = FontWeights.SemiBold,
             Foreground = DesktopTheme.Brush("PaperWarning"),
@@ -507,6 +507,15 @@ public partial class MainWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 10),
         });
+        if (showingPrevious)
+            stack.Children.Add(new TextBlock
+            {
+                Text = previousAt is { } at ? L.F("当前显示 {0:g} 版纪要。", at.ToLocalTime()) : L.T("当前仍显示上一次保存的纪要。"),
+                FontSize = DesktopType.Detail,
+                Foreground = DesktopTheme.Brush("Ink"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10),
+            });
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         var retry = new Button
         {

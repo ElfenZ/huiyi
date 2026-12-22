@@ -6710,4 +6710,32 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="生成整理稿时发生异常，请重试" xml:space="preserve">
     <value>정리본을 만드는 중 오류가 발생했습니다. 다시 시도하세요</value>
   </data>
+  <data name="本次纪要未更新" xml:space="preserve"><value>회의록이 업데이트되지 않았습니다</value></data>
+  <data name="当前显示 {0:g} 版纪要。" xml:space="preserve"><value>{0:g}에 저장된 회의록을 표시합니다.</value></data>
+  <data name="当前仍显示上一次保存的纪要。" xml:space="preserve"><value>이전에 저장된 회의록을 표시합니다.</value></data>
+  <data name="合并时有条目缺失，或负责人、期限、原文依据不一致，请重试。" xml:space="preserve"><value>병합 중 일부 항목이 누락되었거나 담당자, 기한 또는 원문 인용이 일치하지 않습니다. 다시 시도하세요.</value></data>
+  <data name="议题讨论或原文依据不完整，请重试。" xml:space="preserve"><value>안건 토론 또는 원문 인용이 충분하지 않습니다. 다시 시도하세요.</value></data>
+  <data name="纪要引用了不属于当前内容的逐字稿行，请重试。" xml:space="preserve"><value>회의록에 해당 내용과 관련 없는 원문이 인용되었습니다. 다시 시도하세요.</value></data>
+  <data name="纪要生成期间输入已变更，请重新整理。" xml:space="preserve"><value>회의록 생성 중 입력이 변경되었습니다. 다시 생성하세요.</value></data>
+  <data name="纪要未能保存，请检查磁盘空间和文件权限后重试。" xml:space="preserve"><value>회의록을 저장하지 못했습니다. 디스크 공간과 파일 권한을 확인한 후 다시 시도하세요.</value></data>
+  <data name="按词库校正" xml:space="preserve"><value>용어집으로 교정</value></data>
+  <data name="只校正词库中列出的误听写法。勾选后只改本场逐字稿，不调用 AI。" xml:space="preserve"><value>용어집에 등록된 오인식 표기만 표시합니다. 선택한 항목은 이 회의 녹취록에만 적용되며 AI는 사용하지 않습니다.</value></data>
+  <data name="应用所选" xml:space="preserve"><value>선택 항목 적용</value></data>
+  <data name="查看位置" xml:space="preserve"><value>위치 보기</value></data>
+  <data name="收起位置" xml:space="preserve"><value>위치 접기</value></data>
+  <data name="已选 {0} / {1} 处" xml:space="preserve"><value>{1}곳 중 {0}곳 선택</value></data>
+  <data name="没有可校正的误听写法。" xml:space="preserve"><value>교정할 수 있는 오인식 표기가 없습니다.</value></data>
+  <data name="词库已关闭，无法校正。" xml:space="preserve"><value>용어집이 꺼져 있어 교정할 수 없습니다.</value></data>
+  <data name="有 {0} 处误听对应多个词条，已跳过。" xml:space="preserve"><value>여러 용어에 해당하는 오인식 {0}곳을 건너뛰었습니다.</value></data>
+  <data name="会议或词库已变化，请关闭后重新预览。" xml:space="preserve"><value>회의 또는 용어집이 변경되었습니다. 창을 닫고 다시 미리 보세요.</value></data>
+  <data name="校正未保存，逐字稿没有改动。请检查会议数据目录后重试。" xml:space="preserve"><value>교정을 저장하지 못했습니다. 녹취록은 변경되지 않았습니다. 회의 데이터 폴더를 확인한 후 다시 시도하세요.</value></data>
+  <data name="同步已开启或正在运行。为保护本场版本，现在只能预览。" xml:space="preserve"><value>동기화가 켜져 있거나 진행 중입니다. 이 버전을 보호하기 위해 미리 보기만 가능합니다.</value></data>
+  <data name="录制、转录或整理尚未结束，请稍后重试。" xml:space="preserve"><value>녹음, 전사 또는 정리가 아직 진행 중입니다. 완료된 후 다시 시도하세요.</value></data>
+  <data name="撤销本次校正" xml:space="preserve"><value>이번 교정 취소</value></data>
+  <data name="已校正 {0} 处。" xml:space="preserve"><value>{0}곳을 교정했습니다.</value></data>
+  <data name="已撤销本次校正。" xml:space="preserve"><value>이번 교정을 취소했습니다.</value></data>
+  <data name="撤销未保存，逐字稿没有改动。请检查会议数据目录后重试。" xml:space="preserve"><value>교정 취소를 저장하지 못했습니다. 녹취록은 변경되지 않았습니다. 회의 데이터 폴더를 확인한 후 다시 시도하세요.</value></data>
+  <data name="逐字稿已有其他改动，无法撤销这批校正。" xml:space="preserve"><value>녹취록에 다른 편집 내용이 있어 이번 교정을 취소할 수 없습니다.</value></data>
+  <data name="译文未同步" xml:space="preserve"><value>번역이 업데이트되지 않음</value></data>
+  <data name="有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。" xml:space="preserve"><value>업데이트할 이전 초안이 있는 교정된 회의 {0}건을 동기화에서 건너뛰었습니다.</value></data>
 </root>

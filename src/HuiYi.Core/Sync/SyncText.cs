@@ -53,9 +53,12 @@ public static class SyncText
         if (status.LastSyncAt is { } last)
         {
             var local = last.ToLocalTime().ToString("MM-dd HH:mm");
-            if (status.LastSummary is { } sum && sum.AnyChanges)
-                return L.F("上次同步 {0}（上传 {1} 场、下载 {2} 场）", local, sum.UploadedSessions, sum.DownloadedSessions);
-            return L.F("已同步 · 上次检查 {0}", local);
+            var text = status.LastSummary is { AnyChanges: true } sum
+                ? L.F("上次同步 {0}（上传 {1} 场、下载 {2} 场）", local, sum.UploadedSessions, sum.DownloadedSessions)
+                : L.F("已同步 · 上次检查 {0}", local);
+            return status.LastSummary is { HeldGlossaryCorrections: > 0 } held
+                ? text + "\n" + L.F("有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。", held.HeldGlossaryCorrections)
+                : text;
         }
 
         return L.T("已开启，等待首次同步");

@@ -8,7 +8,9 @@ public sealed partial class SessionStore
     /// Local-only edit generation, backup, and the original transcript hash used on the first divergent sync.
     internal sealed record TranscriptState(Guid Revision, Guid? Backup, bool NotesStale,
         Dictionary<int, string>? NotesNames = null, string? OriginalTranscriptHash = null,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CleanedStale = false);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CleanedStale = false,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CorrectionUndo? Correction = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool GlossaryCorrectionDrafts = false);
     private sealed record TranscriptData(List<TranscriptLine> Lines, Dictionary<string, string>? Names,
         Dictionary<string, VoiceGuess>? Guesses, Dictionary<string, float[]>? Vectors);
 
@@ -84,6 +86,8 @@ public sealed partial class SessionStore
         {
             OriginalTranscriptHash = null,
             Revision = transcriptChanged ? Guid.NewGuid() : state.Revision,
+            Correction = transcriptChanged ? null : state.Correction,
+            GlossaryCorrectionDrafts = !transcriptChanged && state.GlossaryCorrectionDrafts,
             NotesStale = !transcriptChanged && !notesChanged && state.NotesStale,
             NotesNames = !transcriptChanged && !notesChanged ? state.NotesNames : null,
             CleanedStale = (state.CleanedStale || transcriptChanged) && destination.Cleaned is { } cleaned
@@ -202,33 +206,51 @@ public sealed partial class SessionStore
     /// Saves notes only if they were generated for the same transcript revision.
     public bool TrySetGeneratedNotes(Session expected, MeetingNotes notes)
     {
+        if (!TrySetGeneratedNotes(expected, notes, null, out var publish)) return false;
+        publish?.Invoke();
+        return true;
+    }
+
+    internal bool TrySetGeneratedNotes(Session expected, MeetingNotes notes, Func<Session, bool>? inputStillSelected, out Action? publish)
+    {
+        publish = null;
         bool todoChanged;
         lock (gate)
         {
             if (Get(expected.Id) is not { } s || !CurrentNotesInput(s, expected)
-                || (notes.Final && (s.EndedAt != expected.EndedAt || pendingTranscriptEndings.ContainsKey(s.Id)
-                    || s.EndedAt != null && !SameTranscriptDraft(s, expected)))) return false;
+                || s.EndedAt != expected.EndedAt || pendingTranscriptEndings.ContainsKey(s.Id)) return false;
+            // Old callers without generated input metadata did not bind highlights or late
+            // speaker guesses. Every engine result, final or live, binds the full prompt input.
+            var bindsPrompt = inputStillSelected != null || notes.InputLineStamps != null || notes.Final;
+            if (bindsPrompt ? !SameNotesDraft(s, expected, allowAppend: !notes.Final) || inputStillSelected?.Invoke(s) == false
+                : !SameTranscriptDraft(s, expected, allowAppend: true)) return false;
             var firstTitle = s.UsesNotesTitle && string.IsNullOrWhiteSpace(s.Notes?.Title)
                 && !string.IsNullOrWhiteSpace(notes.Title) ? notes.Title : null;
             EnsureTodoIds(notes);
-            CarryTodoChecks(s, notes);
             var next = s.ShallowCopy();
-            next.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits);
+            var migrated = CarryTodoChecks(next, notes);
+            next.Notes = WithCompletionEdits(notes, next.TodoCompletionEdits, requireCarriedCompletion: notes.InputLineStamps != null);
             if (!notes.IsEmpty && s.LocalTranscript is { } revision)
                 next.LocalTranscript = revision with { NotesStale = false, NotesNames = null };
             // A final draft cannot replace the visible notes or trigger export until its version is on disk.
             if (notes.Final) WriteSessionLocked(s.Id, next, durable: true);
             s.Notes = next.Notes;
             s.LocalTranscript = next.LocalTranscript;
+            s.TodoCompletionEdits = next.TodoCompletionEdits;
+            foreach (var key in migrated)
+                EditsFor(s.Id).Completion[key] = Interlocked.Increment(ref meetingEditVersion);
             if (firstTitle != null) s.PendingRecordingTitle ??= new(firstTitle);
             todoChanged = s.IncludeInTodoCenter == true;
             if (notes.Final && !notes.IsEmpty) QueueGroupExport(s, MeetingDraft.Notes, expected.GroupExportDestination);
             if (!notes.Final) dirty.Add(s.Id);
         }
-        if (!notes.Final) ScheduleSave();
-        QueueRecordingTitleMove(expected.Id, RecordingTitleStage.New);
-        if (todoChanged) TodoCenterChanged?.Invoke();
-        Changed?.Invoke();
+        publish = () =>
+        {
+            if (!notes.Final) ScheduleSave();
+            QueueRecordingTitleMove(expected.Id, RecordingTitleStage.New);
+            if (todoChanged) TodoCenterChanged?.Invoke();
+            Changed?.Invoke();
+        };
         return true;
     }
 
@@ -238,10 +260,35 @@ public sealed partial class SessionStore
         lock (gate) return Get(expected.Id) is { } current && CurrentNotesInput(current, expected);
     }
 
+    internal bool IsCurrentFinalNotesInput(Session expected, Func<Session, bool> inputStillSelected)
+    {
+        lock (gate) return Get(expected.Id) is { } current && CurrentNotesInput(current, expected)
+            && current.EndedAt == expected.EndedAt && !pendingTranscriptEndings.ContainsKey(expected.Id)
+            && SameNotesDraft(current, expected) && inputStillSelected(current);
+    }
+
     private static bool CurrentNotesInput(Session s, Session expected) => s.StartedAt == expected.StartedAt
         && s.LocalTranscript?.Revision == expected.LocalTranscript?.Revision;
 
-    private static bool SameTranscriptDraft(Session current, Session expected) => current.Lines.Count == expected.Lines.Count
+    private static bool SameNotesDraft(Session current, Session expected, bool allowAppend = false) =>
+        SameTranscriptDraft(current, expected, allowAppend)
+        && current.TemplateId == expected.TemplateId && current.SpeakerDisplay == expected.SpeakerDisplay
+        && current.UserNotes == expected.UserNotes
+        && (current.Snapshots ?? []).Select(x => (x.T, x.Caption)).SequenceEqual((expected.Snapshots ?? []).Select(x => (x.T, x.Caption)))
+        && SameSpeakerLabels(current, expected, allowAppend)
+        && current.Lines.Zip(expected.Lines).All(pair => pair.First.Starred == pair.Second.Starred);
+
+    private static bool SameSpeakerLabels(Session current, Session expected, bool allowAppend)
+    {
+        // A live append can introduce a new speaker; only compare names as used on the captured prefix.
+        var prefix = allowAppend && current.Lines.Count > expected.Lines.Count
+            ? new Session { Lines = current.Lines.Take(expected.Lines.Count).ToList(), VoiceNames = current.VoiceNames, VoiceGuesses = current.VoiceGuesses }
+            : current;
+        return SpeakerLabels.Names(prefix).OrderBy(pair => pair.Key).SequenceEqual(SpeakerLabels.Names(expected).OrderBy(pair => pair.Key));
+    }
+
+    private static bool SameTranscriptDraft(Session current, Session expected, bool allowAppend = false) =>
+        (allowAppend ? current.Lines.Count >= expected.Lines.Count : current.Lines.Count == expected.Lines.Count)
         && current.Lines.Zip(expected.Lines).All(pair => pair.First.Id == pair.Second.Id && pair.First.Src == pair.Second.Src
             && pair.First.T == pair.Second.T && pair.First.Voice == pair.Second.Voice && pair.First.Speaker == pair.Second.Speaker);
 

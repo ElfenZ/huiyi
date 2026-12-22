@@ -644,12 +644,22 @@
                     <Border x:Name="LinesScroll" Style="{StaticResource Panel}" Padding="0" Margin="0" Visibility="Collapsed">
                         <DockPanel x:Name="LinesDock">
                             <Border DockPanel.Dock="Top" Background="{DynamicResource InputBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,8">
-                                <DockPanel>
-                                    <Button x:Name="InsertLinesBtn" DockPanel.Dock="Right" Content="{local:Loc Key='＋ 补录内容'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Padding="8,3"
-                                            Foreground="{DynamicResource Primary}" Click="InsertLines_Click" ToolTip="{local:Loc Key='手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容'}"/>
-                                    <TextBlock x:Name="LinesToolbarHint" VerticalAlignment="Center" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
-                                               Text="{local:Loc Key='点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段'}"/>
-                                </DockPanel>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                            <Button x:Name="GlossaryCorrectionButton" Content="{local:Loc Key='按词库校正'}" Style="{StaticResource Btn}" FontSize="{x:Static local:DesktopType.Label}" Padding="9,3" MinHeight="29" Margin="4,0,4,0" Visibility="Collapsed" Click="GlossaryCorrection_Click"/>
+                                            <Button x:Name="InsertLinesBtn" Content="{local:Loc Key='＋ 补录内容'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Padding="8,3" MinHeight="29"
+                                                    Foreground="{DynamicResource Primary}" Click="InsertLines_Click" ToolTip="{local:Loc Key='手工插入或按「发言人: 内容」样板批量补录遗漏的会议内容'}"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="LinesToolbarHint" VerticalAlignment="Center" FontSize="{x:Static local:DesktopType.Detail}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
+                                                   Text="{local:Loc Key='点击任意一句右侧 ✎ 可编辑，或点右侧「补录内容」插入缺失片段'}"/>
+                                    </DockPanel>
+                                    <WrapPanel>
+                                        <TextBlock x:Name="GlossaryCorrectionFeedback" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" FontSize="{x:Static local:DesktopType.Detail}" TextWrapping="Wrap" Margin="0,5,8,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                        <Button x:Name="UndoGlossaryCorrectionButton" Content="{local:Loc Key='撤销本次校正'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Margin="0,5,6,0" MinHeight="29" Padding="8,3" Visibility="Collapsed" Click="UndoGlossaryCorrection_Click"/>
+                                        <Button x:Name="RegenerateAfterCorrectionButton" Content="{local:Loc Key='重新整理纪要'}" Style="{StaticResource GhostBtn}" FontSize="{x:Static local:DesktopType.Label}" Margin="0,5,0,0" MinHeight="29" Padding="8,3" Visibility="Collapsed" Click="Generate_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
                             </Border>
                             <Border x:Name="AudioReplayBar" DockPanel.Dock="Bottom" Background="{DynamicResource InputBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
                                     Padding="16,10" Visibility="Collapsed" SizeChanged="AudioReplayBar_SizeChanged">
@@ -758,6 +768,7 @@
                                             <StackPanel Grid.Column="1">
                                                 <local:SelectableText Text="{Binding Src}" Marks="{Binding Fixes}" FontSize="{x:Static local:DesktopType.Body}"
                                                                       ContextMenuOpening="Src_ContextMenuOpening" Loaded="LineBox_Loaded"/>
+                                                <TextBlock Text="{local:Loc Key='译文未同步'}" Visibility="{Binding StaleTranslationVisibility}" Foreground="{DynamicResource PaperWarning}" FontSize="{x:Static local:DesktopType.Detail}" Margin="0,4,0,0"/>
                                                 <local:SelectableText Text="{Binding Dst}" Visibility="{Binding DstVisibility}" Foreground="{DynamicResource Muted}" FontSize="{x:Static local:DesktopType.Body}" Margin="0,3,0,0"
                                                                       Loaded="LineBox_Loaded"/>
                                             </StackPanel>

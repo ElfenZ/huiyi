@@ -82,9 +82,12 @@ public sealed class LineVM : INotifyPropertyChanged
         {
             Set(ref dst, value);
             OnPropertyChanged(nameof(DstVisibility));
+            OnPropertyChanged(nameof(StaleTranslationVisibility));
         }
     }
     public Visibility DstVisibility => string.IsNullOrEmpty(dst) ? Visibility.Collapsed : Visibility.Visible;
+    private bool translationStale;
+    public Visibility StaleTranslationVisibility => translationStale ? DstVisibility : Visibility.Collapsed;
 
     private bool canReplay;
     public bool CanReplay
@@ -111,6 +114,7 @@ public sealed class LineVM : INotifyPropertyChanged
         isMe = l.Speaker == "me";
         src = l.Src;
         dst = l.Dst;
+        translationStale = l.TranslationStale == true;
         fixes = l.Fixes?.ToList();
         starred = l.Starred == true;
     }
@@ -122,6 +126,11 @@ public sealed class LineVM : INotifyPropertyChanged
         if (!SameFixes(fixes, l.Fixes)) Fixes = l.Fixes?.ToList();
         Starred = l.Starred == true;
         Dst = showDst ? shownDst ?? l.Dst : null;
+        if (translationStale != (l.TranslationStale == true))
+        {
+            translationStale = l.TranslationStale == true;
+            OnPropertyChanged(nameof(StaleTranslationVisibility));
+        }
         IsMe = l.Speaker == "me";
         // Speaker names and transcript text are user content. Only generated labels follow the UI.
         RawName = !string.IsNullOrWhiteSpace(rawName) ? rawName : null;

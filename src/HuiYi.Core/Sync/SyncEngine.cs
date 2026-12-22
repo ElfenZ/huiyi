@@ -7,7 +7,7 @@ namespace HuiYi.Sync;
 
 /// Coordinates bidirectional incremental cloud sync for completed sessions, organization, glossary, and templates.
 /// UI-free and thread-safe; raises <see cref="Changed"/> on worker threads so AppModel can hop to the UI thread.
-public sealed class SyncEngine : IDisposable
+public sealed partial class SyncEngine : IDisposable
 {
     private const string ManifestPath = "manifest.dat";
     private const string E2eeHeaderPath = "meta/e2ee.json";
@@ -235,6 +235,8 @@ public sealed class SyncEngine : IDisposable
             var local = CaptureLocalSnapshot(state, now, observedGlossaryIds);
             observedGlossaryIds.UnionWith(local.GlossaryIds);
             var hasLocalDiff = HasLocalChanges(local, state);
+            var heldCorrections = local.Sessions.Where(p => HoldsGlossaryCorrection(p.Value.Session)).Select(p => p.Key)
+                .ToHashSet(StringComparer.Ordinal);
 
             // 2. Fetch remote manifest with conditional If-None-Match on first attempt.
             var etagToCheck = attempt == 0 ? StrongManifestTag(state.LastManifestETag) : null;
@@ -245,7 +247,7 @@ public sealed class SyncEngine : IDisposable
             {
                 state.LastSyncAt = now;
                 SaveState(state);
-                return new(true, Summary: new(0, 0, 0, false, true));
+                return new(true, Summary: new SyncSummary(0, 0, 0, false, true) { HeldGlossaryCorrections = heldCorrections.Count });
             }
 
             SyncManifest remoteManifest;
@@ -316,7 +318,9 @@ public sealed class SyncEngine : IDisposable
                 .Concat(remoteManifest.Sessions.Keys).Distinct(StringComparer.Ordinal).ToList();
             foreach (var id in allSessionIds)
             {
-                if (id == store.LiveId) continue;
+                // The wire format has no stale-draft marker. Leave both versions untouched until
+                // the locally corrected meeting no longer carries an old draft.
+                if (id == store.LiveId || heldCorrections.Contains(id)) continue;
                 local.Sessions.TryGetValue(id, out var locItem);
                 remoteManifest.Sessions.TryGetValue(id, out var remEntry);
                 state.KnownSessions.TryGetValue(id, out var known);
@@ -444,10 +448,10 @@ public sealed class SyncEngine : IDisposable
 
             // 6. Persist updated local sync state.
             state.RemoteFingerprint = fingerprint;
-            // Recheck isolated bodies on the next pass even if only their bytes have been repaired.
-            state.LastManifestETag = quarantined.Count == 0 ? finalETag : null;
+            // Recheck held meetings and isolated bodies when their local or remote condition clears.
+            state.LastManifestETag = quarantined.Count == 0 && heldCorrections.Count == 0 ? finalETag : null;
             if (quarantined.Count == 0) state.LastSyncAt = now;
-            var knownSessions = local.Sessions.Where(kv => !quarantined.Contains(kv.Key) && nextManifest.Sessions.ContainsKey(kv.Key))
+            var knownSessions = local.Sessions.Where(kv => !quarantined.Contains(kv.Key) && !heldCorrections.Contains(kv.Key) && nextManifest.Sessions.ContainsKey(kv.Key))
                 .ToDictionary(kv => kv.Key, kv =>
             {
                 var entry = nextManifest.Sessions[kv.Key];
@@ -458,7 +462,7 @@ public sealed class SyncEngine : IDisposable
                     UpdatedAt = entry.UpdatedAt,
                 };
             }, StringComparer.Ordinal);
-            foreach (var id in quarantined)
+            foreach (var id in quarantined.Concat(heldCorrections))
                 if (state.KnownSessions.TryGetValue(id, out var previous)) knownSessions[id] = previous;
             state.KnownSessions = knownSessions;
             state.DeletedSessions = PruneTombstones(local.DeletedSessions, now);
@@ -487,7 +491,8 @@ public sealed class SyncEngine : IDisposable
             var stillReferenced = nextManifest.Sessions.Values.Where(e => !e.Deleted).Select(e => e.Path).ToHashSet(StringComparer.Ordinal);
             var retired = remoteManifest.Sessions.Values.Where(e => !e.Deleted && !stillReferenced.Contains(e.Path)).Select(e => e.Path);
             await DeleteUnreferencedAsync(transport, retired, ct).ConfigureAwait(false);
-            var summary = new SyncSummary(uploadedSessions, downloadedSessions, deletedSessions, metaUpdated, false);
+            var summary = new SyncSummary(uploadedSessions, downloadedSessions, deletedSessions, metaUpdated, false)
+                { HeldGlossaryCorrections = heldCorrections.Count };
             return quarantined.Count == 0 ? new(true, Summary: summary) : new(false, SyncFailure.SessionDataMismatch,
                 "Session bodies did not match the manifest: " + string.Join(", ", quarantined.Order(StringComparer.Ordinal)), summary);
         }

@@ -122,14 +122,43 @@ public sealed partial class SessionStore
         primary.Notes = WithCompletionEdits(primary.Notes, primary.TodoCompletionEdits);
     }
 
-    private void CarryTodoChecks(Session session, MeetingNotes next)
+    private static List<string> CarryTodoChecks(Session session, MeetingNotes next)
     {
-        if (session.Notes is not { } previous) return;
+        var migrated = new List<string>();
+        if (session.Notes is not { } previous) return migrated;
         var columns = next.AllParts().Where(s => TodoCenter.IsTodoSection(s) && s.Owner != null).ToList();
-        if (columns.Count == 0) return; // Legacy regeneration only replays explicit edits for the same key.
+        if (columns.Count == 0 && next.InputLineStamps == null) return migrated;
+        bool SameEvidence(NoteItem source, NoteItem target)
+        {
+            if (next.InputLineStamps is not { } current) return true; // Existing direct callers, including imported notes.
+            if (source.EvidenceLines is not { Count: > 0 } sourceIds || target.EvidenceLines is not { Count: > 0 } targetIds)
+                return false;
+            if (previous.InputLineStamps is not { } oldStamps)
+                // Upgrading an unmarked old draft: only an exact identity and the same complete,
+                // unique citation set qualify. A known-stale draft cannot establish this link.
+                return session.LocalTranscript?.NotesStale != true && ItemKey(source) == ItemKey(target)
+                    && sourceIds.All(id => id > 0 && id <= current.Count) && sourceIds.ToHashSet().SetEquals(targetIds);
+            if (!sourceIds.Any(targetIds.Contains) || !sourceIds.All(id => id > 0
+                && id <= oldStamps.Count && id <= current.Count && oldStamps[id - 1] == current[id - 1])) return false;
+            if (oldStamps.Count <= current.Count && oldStamps.SequenceEqual(current.Take(oldStamps.Count))) return true;
+            // After an edit away from these citations, do not carry an inferred owner, date or
+            // action from the old context. Each original field must still appear in the source.
+            var cited = sourceIds.Where(id => id <= session.Lines.Count).Select(id => NotesPrompt.FactText(session.Lines[id - 1].Src)).ToList();
+            return new[] { source.Text, source.Owner, source.Due }.Where(field => !string.IsNullOrWhiteSpace(field))
+                .All(field => cited.Any(line => NotesInput.ContainsLiteral(line, NotesPrompt.FactText(field))));
+        }
         var old = TodoCenter.Items(previous);
         var fresh = TodoCenter.Items(next);
-        var done = old.Where(i => i.Done == true).Select(ItemKey).ToHashSet(StringComparer.Ordinal);
+        var done = new Dictionary<string, NoteItem>(StringComparer.Ordinal);
+        // Compatibility Todos mirror the primary sections. Count only the latter for ambiguity.
+        var oldPlacements = previous.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToLookup(ItemKey);
+        var newPlacements = next.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToLookup(ItemKey);
+        foreach (var target in fresh)
+        {
+            if (next.InputLineStamps != null && (oldPlacements[ItemKey(target)].Count() > 1 || newPlacements[ItemKey(target)].Count() > 1)) continue;
+            var sources = old.Where(source => ItemKey(target) == ItemKey(source) && SameEvidence(source, target)).Take(2).ToArray();
+            if (sources.Length == 1 && sources[0].Done == true) done[ItemKey(target)] = sources[0];
+        }
         foreach (var section in columns.Where(s => s.Owner == false || s.Due == false))
         {
             string VisibleKey(NoteItem i) => TodoCenter.ItemKey(i.Text, section.Owner == false ? null : i.Owner, section.Due == false ? null : i.Due);
@@ -137,7 +166,8 @@ public sealed partial class SessionStore
             {
                 var visible = VisibleKey(item);
                 var candidates = old.Where(i => VisibleKey(i) == visible).Take(2).ToArray();
-                if (candidates.Length != 1 || fresh.Count(i => VisibleKey(i) == visible) != 1) continue;
+                if (candidates.Length != 1 || fresh.Count(i => VisibleKey(i) == visible) != 1 || !SameEvidence(candidates[0], item)) continue;
+                if (next.InputLineStamps != null && (oldPlacements[ItemKey(candidates[0])].Count() > 1 || newPlacements[ItemKey(item)].Count() > 1)) continue;
                 var sourceKey = ItemKey(candidates[0]);
                 var targetKey = ItemKey(item);
                 if (sourceKey == targetKey) continue;
@@ -146,19 +176,38 @@ public sealed partial class SessionStore
                 {
                     if (session.TodoCompletionEdits.GetValueOrDefault(targetKey) is not { } existing || edit.UtcTicks > existing.UtcTicks)
                     {
+                        if (migrated.Count == 0) session.TodoCompletionEdits = new(session.TodoCompletionEdits, StringComparer.Ordinal);
                         session.TodoCompletionEdits[targetKey] = edit;
-                        EditsFor(session.Id).Completion[targetKey] = Interlocked.Increment(ref meetingEditVersion);
+                        migrated.Add(targetKey);
+                        if (edit.Done) done[targetKey] = candidates[0];
                     }
                 }
-                else if (done.Contains(sourceKey)) done.Add(targetKey);
+                if (candidates[0].Done == true) done[targetKey] = candidates[0];
             }
         }
         // Older clients may have written only a checkmark, with no completion operation to replay.
+        var previousByKey = TodoCenter.RawItems(previous).ToLookup(ItemKey, StringComparer.Ordinal);
         foreach (var item in TodoCenter.RawItems(next))
-            if (done.Contains(ItemKey(item))) item.Done = true;
+        {
+            var key = ItemKey(item);
+            if (done.TryGetValue(key, out var source) && SameEvidence(source, item))
+            {
+                item.Done = true;
+                item.DoneAt = source.DoneAt;
+                continue;
+            }
+            if (next.InputLineStamps == null || !previousByKey[key].Any(oldItem => oldItem.Done == true)) continue;
+            // The wire key can be reused by a different action. Even a known future-dated or
+            // legacy undated old check must not reappear when the same peer later syncs it back.
+            var last = previousByKey[key].Max(oldItem => oldItem.DoneAt?.Ticks ?? 0);
+            last = Math.Max(last, session.TodoCompletionEdits?.GetValueOrDefault(key)?.UtcTicks ?? 0);
+            item.DoneAt = MonotonicUtcSecond(new DateTime(last - last % TimeSpan.TicksPerSecond, DateTimeKind.Utc));
+        }
+        return migrated;
     }
 
-    private static MeetingNotes? WithCompletionEdits(MeetingNotes? notes, Dictionary<string, TodoCompletionEdit>? edits)
+    private static MeetingNotes? WithCompletionEdits(MeetingNotes? notes, Dictionary<string, TodoCompletionEdit>? edits,
+        bool requireCarriedCompletion = false)
     {
         // Never copy an obsolete note or invent an item just to carry its checkmark.
         if (notes == null || edits == null) return notes;
@@ -166,7 +215,7 @@ public sealed partial class SessionStore
             new(edit.UtcTicks - edit.UtcTicks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
         bool NeedsEdit(NoteItem item, out TodoCompletionEdit edit) =>
             edits.TryGetValue(ItemKey(item), out edit!) && (item.DoneAt == null || item.DoneAt.Value.Ticks <= edit.UtcTicks)
-            && (!edit.Done || item.Done == true || notes.UpdatedAt == null || notes.UpdatedAt.Value.Ticks <= edit.UtcTicks)
+            && (!edit.Done || item.Done == true || !requireCarriedCompletion && (notes.UpdatedAt == null || notes.UpdatedAt.Value.Ticks <= edit.UtcTicks))
             && (item.Done != (edit.Done ? true : null) || item.DoneAt != WireStamp(edit));
         if (!TodoCenter.RawItems(notes).Any(item => NeedsEdit(item, out _))) return notes;
         var copy = JsonSerializer.Deserialize<MeetingNotes>(JsonSerializer.Serialize(notes, Json.Options), Json.Options)!;
@@ -179,11 +228,15 @@ public sealed partial class SessionStore
         return copy;
     }
 
+    private static bool HasStaleTodos(Session s) => s.LocalTranscript is { NotesStale: true } state
+        && (state.Correction != null || state.GlossaryCorrectionDrafts);
+
     internal T ReadTodoSessions<T>(bool includeArchived, bool includedOnly, Func<IEnumerable<Session>, T> read)
     {
         lock (gate)
             return read(sessions.Where(s => (!includedOnly || s.IncludeInTodoCenter == true)
-                && (includeArchived || !IsArchived(s.Id)) && s.Notes != null));
+                && (includeArchived || !IsArchived(s.Id)) && s.Notes != null
+                && !HasStaleTodos(s)));
     }
 
     /// Publishes the new participation state only after the meeting file has been replaced.
@@ -192,7 +245,7 @@ public sealed partial class SessionStore
         lock (gate)
         {
             var session = sessions.FirstOrDefault(s => s.Id == id);
-            if (session == null) return false;
+            if (session == null || HasStaleTodos(session)) return false;
             if (session.IncludeInTodoCenter == include) return true;
             var next = session.ShallowCopy();
             next.IncludeInTodoCenter = include;
@@ -219,7 +272,8 @@ public sealed partial class SessionStore
         done = false;
         lock (gate)
         {
-            if (Get(id) is not { Notes: not null } session) return false;
+            if (Get(id) is not { Notes: not null } session || HasStaleTodos(session)
+                || TodoCenter.AmbiguousKeys(session.Notes).Contains(key)) return false;
             var copies = TodoCenter.RawItems(session.Notes).Where(t => ItemKey(t) == key).ToList();
             if (copies.Count == 0) return false;
             done = requested ?? !copies.Any(t => t.Done == true);
@@ -241,14 +295,16 @@ public sealed partial class SessionStore
             lock (gate)
             {
                 var s = sessions.FirstOrDefault(s => s.Id == meeting.Key);
-                if (s is not { IncludeInTodoCenter: true, Notes: not null } || IsArchived(meeting.Key))
+                if (s is not { IncludeInTodoCenter: true, Notes: not null } || IsArchived(meeting.Key)
+                    || HasStaleTodos(s))
                 {
                     skipped += meeting.Count();
                     continue;
                 }
 
                 var items = TodoCenter.RawItems(s.Notes).ToLookup(ItemKey, StringComparer.Ordinal);
-                var applicable = meeting.Where(item => NeedsCompletion(s, item.ItemKey, items[item.ItemKey], done)).ToArray();
+                var ambiguous = TodoCenter.AmbiguousKeys(s.Notes);
+                var applicable = meeting.Where(item => !ambiguous.Contains(item.ItemKey) && NeedsCompletion(s, item.ItemKey, items[item.ItemKey], done)).ToArray();
                 skipped += meeting.Count() - applicable.Length;
                 if (applicable.Length == 0) continue;
                 if (TrySaveCompletion(s, applicable.Select(item => item.ItemKey), done)) updated += applicable.Length;

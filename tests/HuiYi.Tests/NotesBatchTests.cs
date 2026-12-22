@@ -70,7 +70,7 @@ public class NotesBatchTests
                     await Task.Delay(ids[0] % 2 == 0 ? 20 : 1);
                 }
                 return "{\"summary\":\"Meeting order-" + string.Join(",", ids.Distinct()) +
-                    "\",\"topics\":[],\"todos\":[{\"text\":\"Deliver report\",\"owner\":\"Alice\",\"due\":\"11月6日\",\"evidence\":[\"L18\"]}]}";
+                    "\",\"topics\":[]" + (ids.Contains(17) ? ",\"todos\":[{\"text\":\"Deliver report\",\"owner\":\"Alice\",\"due\":\"11月6日\",\"evidence\":[\"L18\"]}]" : "") + "}";
             });
         Assert.True(merges >= 3);
         Assert.Equal("Meeting order-" + string.Join(",", Enumerable.Range(0, 18)), result.Summary);
@@ -198,7 +198,7 @@ public class NotesBatchTests
                 foreach (var id in ids)
                 {
                     var points = new JsonArray(new JsonObject { ["text"] = $"Discuss option {id}", ["evidence"] = new JsonArray($"L{id}") });
-                    if (ids.Count == 1) points.Add(new JsonObject
+                    if (ids.Count == 1 && !prompt.Contains("Remove unrelated citations")) points.Add(new JsonObject
                     {
                         ["text"] = "Outside fragment", ["evidence"] = new JsonArray(id == "1" ? "L2" : "L1"),
                     });
@@ -521,7 +521,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         session.Lines = [new() { Id = "a", Src = new string('中', 80000) }];
         var engine = new NotesEngine(client, store) { Language = () => "English" };
         responseDelay = 600;
-        reply = _ => Good;
+        reply = _ => Good.Replace("L2", "L1");
         await engine.Update(session.Id, true);
         Assert.Equal(NotesEngine.State.Idle, engine.Status);
         Assert.Equal(2, peak);
@@ -600,7 +600,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         session.Notes = old;
         var engine = new NotesEngine(client, store) { Language = () => "English" };
         engine.Show(session.Id);
-        reply = p => p.Contains("FAIL_THIS_CHUNK") ? "invalid" : Good;
+        reply = p => p.Contains("FAIL_THIS_CHUNK") ? "invalid" : "{\"summary\":\"Meeting summary\",\"topics\":[]}";
         await engine.Update(session.Id, final);
         Assert.Equal(NotesEngine.State.Failed, engine.Status);
         Assert.Same(old, engine.Notes);
@@ -634,7 +634,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
                 """;
             reply = p => p.Contains("Ordered partial notes (JSON)") ? withoutActions : withActions;
         }
-        else reply = p => p.Contains("Ordered partial notes (JSON)") ? "invalid" : Good;
+        else reply = p => p.Contains("Ordered partial notes (JSON)") ? "invalid" : Good.Replace("L2", "L1");
         await engine.Update(session.Id, true);
         Assert.Equal(NotesEngine.State.Failed, engine.Status);
         Assert.Same(old, engine.Notes);
@@ -838,6 +838,293 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         await engine.Update(session.Id, final: true);
         Assert.Single(prompts);
         Assert.True(store.Get(session.Id)!.Notes!.Final);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditedSourceWithoutStaleFlagDoesNotForceHistoricalNamesIntoRegeneration(bool historical)
+    {
+        var path = Path.Combine(folder, "sessions");
+        var store = new SessionStore(path);
+        var session = store.Begin();
+        session.Lines = [new() { Id = "a", T = 30, Src = "WrongName will deliver the report on Friday." },
+            new() { Id = "b", T = 60, Src = "Keep the pilot small." }];
+        store.End();
+        var template = NoteTemplates.Find("project-delivery", []).CopyAsMine("Delivery fixture");
+        template.Summary = false;
+        template.Terms = false;
+        const string wrong = """
+            {"id":"L1","title":"Report delivery","summary":"WrongName agreed to deliver.","evidence":["L1"],
+            "points":[{"text":"WrongName sends the Friday report","evidence":["L1"]}],"sections":{"todos":[{"text":"Deliver the report","owner":"WrongName","due":"Friday","accepted":true,"evidence":["L1"]}]}}
+            """;
+        const string pilot = """
+            {"id":"L2","title":"Pilot size","summary":"They reviewed the pilot.","evidence":["L2"],
+            "points":[{"text":"Keep the pilot small","evidence":["L2"]}],"sections":{}}
+            """;
+        var oldOutput = "{\"topics\":[" + wrong + "," + pilot + "]}";
+        if (historical) // A draft written by an earlier build has no line stamps or stale flag.
+        {
+            var notes = NotesPrompt.Parse(oldOutput, [30, 60], 0, template)!;
+            notes.Covered = 2;
+            store.SetNotes(session.Id, notes);
+            store.SaveNow(session.Id);
+        }
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        engine.Show(session.Id);
+        if (!historical)
+        {
+            reply = _ => oldOutput;
+            await engine.Update(session.Id, true);
+            Assert.NotNull(engine.Notes.InputLineStamps);
+        }
+        Assert.True(store.SetTodoDone(session.Id, "Deliver the report", "WrongName", "Friday", true));
+        Assert.True(store.UpdateLineText(session.Id, "a", "Mia will deliver the report on Friday."));
+        Assert.False(store.NotesUseOldTranscript(session.Id));
+        var start = prompts.Count;
+        reply = p => "{\"topics\":[" + wrong.Replace("WrongName", "Mia")
+            + (!historical && p.Contains("Earlier verified discussion") ? "," + pilot : "") + "]}";
+        await engine.Update(session.Id, true);
+        Assert.Equal(NotesEngine.State.Idle, engine.Status);
+        Assert.Null(engine.LastFailedId);
+        Assert.Equal(historical ? 1 : 2, prompts.Count - start);
+        Assert.All(prompts.Skip(start), p => Assert.DoesNotContain("WrongName", p));
+        if (!historical) Assert.Contains("Keep the pilot small", prompts.Last().Split("Earlier verified discussion")[1]);
+        var saved = new SessionStore(path).Get(session.Id)!.Notes!;
+        var task = Assert.Single(saved.Todos);
+        Assert.Equal("Mia", task.Owner);
+        Assert.NotEqual(true, task.Done);
+        Assert.Equal("Friday", task.Due);
+        Assert.Equal([1], task.EvidenceLines);
+        Assert.Equal(historical ? 1 : 2, saved.Topics.Count);
+    }
+
+    [Theory]
+    [InlineData("success")]
+    [InlineData("disk")]
+    [InlineData("changed")]
+    public async Task FinalPublishOnlyAfterDurableSaveForTheSameInput(string mode)
+    {
+        var path = Path.Combine(folder, "sessions");
+        var store = new SessionStore(path);
+        var session = store.Begin();
+        session.Lines = [new() { Id = "a", T = 30, Src = "Mia will deliver the report on Friday." }];
+        store.End();
+        var template = NoteTemplates.Find("project-delivery", []).CopyAsMine("Delivery fixture");
+        template.Summary = false;
+        template.Terms = false;
+        var old = """
+            {"topics":[{"id":"L1","title":"Delivery","summary":"They discussed delivery.","evidence":["L1"],"points":[],
+            "sections":{"todos":[{"text":"Deliver the report","owner":"Mia","due":"Friday","accepted":true,"evidence":["L1"]}]}}]}
+            """;
+        reply = _ => old;
+        var called = 0;
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        engine.Show(session.Id);
+        await engine.Update(session.Id, true);
+        Assert.True(store.SetTodoDone(session.Id, "Deliver the report", "Mia", "Friday", true));
+        var previous = engine.Notes;
+        var file = Path.Combine(store.SessionFolder(session.Id), "session.json");
+        var originalDisk = File.ReadAllText(file);
+        engine.OnFinalNotes = _ =>
+        {
+            called++;
+            Assert.True(Assert.Single(new SessionStore(path).Get(session.Id)!.Notes!.Todos).Done);
+            return Task.CompletedTask;
+        };
+        if (mode == "disk") Directory.CreateDirectory(file + ".tmp");
+        reply = _ =>
+        {
+            if (mode == "changed") store.UpdateLineText(session.Id, "a", "Mia will deliver the revised report on Friday.");
+            return old.Replace("They discussed delivery.", "They agreed on delivery.");
+        };
+        await engine.Update(session.Id, true);
+        Assert.Null(engine.GeneratingId);
+        Assert.False(engine.IsBusy);
+        if (mode == "success")
+        {
+            Assert.Equal(NotesEngine.State.Idle, engine.Status);
+            Assert.Equal("They agreed on delivery.", Assert.Single(engine.Notes.Topics).Summary);
+            Assert.Equal(1, called);
+            Assert.True(Assert.Single(new SessionStore(path).Get(session.Id)!.Notes!.Todos).Done);
+            Assert.True(Assert.Single(engine.Notes.Todos).Done);
+        }
+        else
+        {
+            Assert.Equal(0, called);
+            Assert.Equal(NotesEngine.State.Failed, engine.Status);
+            Assert.Equal(session.Id, engine.LastFailedId);
+            Assert.Equal(HuiYi.Localization.L.T(mode == "disk" ? "纪要未能保存，请检查磁盘空间和文件权限后重试。"
+                : "纪要生成期间输入已变更，请重新整理。"), engine.LastError);
+            Assert.Same(previous, engine.Notes);
+            Assert.Same(previous, store.Get(session.Id)!.Notes);
+            Assert.Equal("They discussed delivery.", Assert.Single(new SessionStore(path).Get(session.Id)!.Notes!.Topics).Summary);
+            if (mode == "disk") Assert.Equal(originalDisk, File.ReadAllText(file));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FinalRewriteDoesNotRequireOldDiscussionAfterAppendingAClarification(bool batch)
+    {
+        var path = Path.Combine(folder, "sessions");
+        var store = new SessionStore(path);
+        var session = store.Begin();
+        session.Lines = [new() { Id = "one", T = 10, Src = "I approve the launch." },
+            new() { Id = "two", T = 30, Src = "I will send the report Friday." }];
+        if (batch) session.Lines.Add(new() { Id = "padding", T = 40, Src = new string('x', 28000) });
+        store.End();
+        var template = NoteTemplates.Find("project-delivery", []).CopyAsMine("Clarifications fixture");
+        template.Summary = false;
+        template.Terms = false;
+        const string old = """
+            {"title":"WrongName rollout","topics":[{"id":"L1","title":"Rollout","summary":"WrongName accepted the rollout request.","evidence":["L1"],
+            "points":[{"text":"I approve the launch.","evidence":["L1"]},{"text":"WrongName will send the report Friday","evidence":["L2"]}],"sections":{}}]}
+            """;
+        var saved = NotesPrompt.Parse(old, session.Lines.Select(line => line.T).ToList(), 0, template)!;
+        saved.Covered = session.Lines.Count;
+        saved.InputLineStamps = NotesInput.LineStamps(session.Lines, new Dictionary<int, string>());
+        store.SetNotes(session.Id, saved);
+        store.Mutate(session.Id, s => s.Lines.Add(new() { Id = "clarification", T = 120,
+            Src = "Clarification: I am Mia. I take back my approval; postpone the launch. I will send the report Friday." }));
+        var fresh = """
+            {"topics":[{"id":"LINE","title":"Rollout","summary":"Mia withdrew approval for the launch.","evidence":["LINE"],
+            "points":[{"text":"Postpone the launch","evidence":["LINE"]},{"text":"Mia will send the report Friday","evidence":["LINE"]}],"sections":{}}]}
+            """.Replace("LINE", $"L{saved.Covered + 1}");
+        reply = prompt => prompt.Contains("Clarification:") || prompt.Contains("Ordered partial notes (JSON)")
+            ? fresh : "{\"topics\":[]}";
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        await engine.Update(session.Id, true);
+        Assert.Equal(NotesEngine.State.Idle, engine.Status);
+        Assert.Equal(batch, prompts.Any(p => p.Contains("Ordered partial notes (JSON)")));
+        Assert.All(prompts, p =>
+        {
+            Assert.DoesNotContain("WrongName", p);
+            Assert.DoesNotContain("Earlier verified discussion", p);
+            Assert.DoesNotContain("The previous response omitted", p);
+        });
+        var final = new SessionStore(path).Get(session.Id)!.Notes!;
+        Assert.True(final.Final);
+        Assert.Null(final.Title);
+        Assert.Equal(["Postpone the launch", "Mia will send the report Friday"], Assert.Single(final.Topics).Points);
+    }
+
+    [Fact]
+    public async Task EarlyNameEditInvalidatesAStampedPointThatOnlyCitesALaterLine()
+    {
+        var path = Path.Combine(folder, "sessions");
+        var store = new SessionStore(path);
+        var session = store.Begin();
+        session.Lines = Enumerable.Range(1, 102).Select(i => new TranscriptLine
+        {
+            Id = $"line-{i}", T = i * 2, Src = i switch
+            {
+                1 => "WrongName introduces the report delivery.",
+                45 => new string('x', 35000),
+                100 => "I will send the report Friday.",
+                _ => "Synthetic background.",
+            },
+        }).ToList();
+        store.End();
+        var template = NoteTemplates.Find("project-delivery", []).CopyAsMine("Delivery fixture");
+        template.Summary = false;
+        template.Terms = false;
+        const string old = """
+            {"topics":[{"id":"L100","title":"Report delivery","summary":"WrongName accepted the request.","evidence":["L100"],
+            "points":[{"text":"WrongName will send the report Friday","evidence":["L100"]}],"sections":{}}]}
+            """;
+        var saved = NotesPrompt.Parse(old, session.Lines.Select(line => line.T).ToList(), 0, template)!;
+        saved.InputLineStamps = NotesInput.LineStamps(session.Lines, new Dictionary<int, string>());
+        saved.Covered = session.Lines.Count;
+        store.SetNotes(session.Id, saved);
+        Assert.True(store.UpdateLineText(session.Id, "line-1", "Mia introduces the report delivery."));
+        Assert.False(store.NotesUseOldTranscript(session.Id));
+        reply = p => p.Contains("[L100 ") || p.Contains("Mia will send the report Friday")
+            ? old.Replace("WrongName", "Mia") : "{\"topics\":[]}";
+        var engine = new NotesEngine(client, store) { Language = () => "English", Template = _ => template };
+        await engine.Update(session.Id, true);
+        Assert.Equal(NotesEngine.State.Idle, engine.Status);
+        Assert.Contains(prompts, p => p.Contains("Ordered partial notes (JSON)"));
+        Assert.All(prompts, p =>
+        {
+            Assert.DoesNotContain("WrongName", p);
+            Assert.DoesNotContain("The previous response omitted", p);
+        });
+        Assert.Equal("Mia will send the report Friday", Assert.Single(Assert.Single(new SessionStore(path).Get(session.Id)!.Notes!.Topics).Points));
+    }
+
+    [Theory]
+    [InlineData("fresh append", true)]
+    [InlineData("anonymous", false)]
+    [InlineData("covered line edit", false)]
+    public async Task LiveIncrementalIgnoresSavedFingerprintsAndRechecksItsCoveredInput(string mode, bool saves)
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var session = store.Begin();
+        session.Lines = Enumerable.Range(1, 820).Select(i => new TranscriptLine { Id = $"line-{i}", T = i * 3, Src = $"Synthetic line {i}" }).ToList();
+        var saved = new MeetingNotes { Summary = "Previous summary", Covered = 820,
+            InputLineStamps = NotesInput.LineStamps(session.Lines, new Dictionary<int, string>()) };
+        store.SetNotes(session.Id, saved);
+        store.Mutate(session.Id, s => s.Lines.Add(new() { Id = "line-821", T = 2463, Src = "Just one incremental line." }));
+        var display = SpeakerDisplayMode.NameWithNumber;
+        var engine = new NotesEngine(client, store) { Language = () => "English", SpeakerDisplay = _ => display };
+        reply = _ =>
+        {
+            if (mode == "anonymous") display = SpeakerDisplayMode.NumberOnly;
+            if (mode == "covered line edit") store.UpdateLineText(session.Id, "line-1", "Changed earlier line.");
+            if (mode == "fresh append") store.Mutate(session.Id, s => s.Lines.Add(new() { Id = "line-822", T = 2466, Src = "Arrived after request." }));
+            return "{\"summary\":\"New summary\",\"topics\":[]}";
+        };
+        await engine.Update(session.Id, false);
+        var prompt = Assert.Single(prompts);
+        Assert.Contains("Previous summary", prompt);
+        Assert.Contains("Just one incremental line.", prompt);
+        Assert.DoesNotContain("[L1 ", prompt);
+        Assert.DoesNotContain("inputLineStamps", prompt);
+        Assert.DoesNotContain("Ordered partial notes", prompt);
+        var notes = store.Get(session.Id)!.Notes!;
+        Assert.Equal(saves ? "New summary" : "Previous summary", notes.Summary);
+        Assert.Equal(saves ? 821 : 820, notes.Covered);
+        Assert.Equal(!saves, ReferenceEquals(saved, notes));
+    }
+
+    [Theory]
+    [InlineData("term changed", false)]
+    [InlineData("switch disabled", false)]
+    [InlineData("unrelated term added", true)]
+    public async Task FinalCommitChecksTheEffectiveGlossaryActuallySent(string mode, bool saves)
+    {
+        var path = Path.Combine(folder, "sessions");
+        var store = new SessionStore(path);
+        var session = store.Begin();
+        session.Lines = [new() { Id = "one", T = 30, Src = "We reviewed FixtureTerm." }];
+        store.End();
+        var saved = new MeetingNotes { Summary = "Previous summary" };
+        store.SetNotes(session.Id, saved);
+        store.SaveNow(session.Id);
+        var glossary = new Glossary(Path.Combine(folder, "glossary.json"), store.HasGroup);
+        var term = new GlossaryTerm { Text = "FixtureTerm", Note = "Original hint" };
+        glossary.Save(term);
+        var enabled = true;
+        var calls = 0;
+        var engine = new NotesEngine(client, store)
+        {
+            Language = () => "English", Terms = glossary, UseGlossary = () => enabled,
+            OnFinalNotes = _ => { calls++; return Task.CompletedTask; },
+        };
+        reply = _ =>
+        {
+            if (mode == "term changed") { term.Note = "Changed hint"; glossary.Save(term); }
+            if (mode == "switch disabled") enabled = false;
+            if (mode == "unrelated term added") glossary.Save(new() { Text = "UnrelatedOtherTerm" });
+            return "{\"summary\":\"New summary\",\"topics\":[]}";
+        };
+        await engine.Update(session.Id, true);
+        Assert.Contains("FixtureTerm (Original hint)", Assert.Single(prompts));
+        Assert.Equal(saves ? NotesEngine.State.Idle : NotesEngine.State.Failed, engine.Status);
+        Assert.Equal(saves ? 1 : 0, calls);
+        Assert.Equal(saves ? "New summary" : "Previous summary", new SessionStore(path).Get(session.Id)!.Notes!.Summary);
     }
 
     [Fact]

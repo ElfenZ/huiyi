@@ -805,8 +805,12 @@
                             <BulletDecorator.Bullet>
                                 <Border x:Name="box" Width="16" Height="16" CornerRadius="3" BorderThickness="1"
                                         BorderBrush="{DynamicResource ControlLine}" Background="{DynamicResource Surface}">
-                                    <Path x:Name="mark" Data="M3.5,8 L6.5,11 L12.5,4.5" Stroke="White" StrokeThickness="1.8"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+                                    <Grid>
+                                        <Path x:Name="mark" Data="M3.5,8 L6.5,11 L12.5,4.5" Stroke="White" StrokeThickness="1.8"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+                                        <Path x:Name="partialMark" Data="M4,7 L10,7" Stroke="White" StrokeThickness="1.8"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                                    </Grid>
                                 </Border>
                             </BulletDecorator.Bullet>
                             <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
@@ -819,6 +823,11 @@
                                 <Setter TargetName="box" Property="Background" Value="{DynamicResource PrimaryFill}"/>
                                 <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource PrimaryFill}"/>
                                 <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="{x:Null}">
+                                <Setter TargetName="box" Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource PrimaryFill}"/>
+                                <Setter TargetName="partialMark" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>

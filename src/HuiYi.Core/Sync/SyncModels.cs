@@ -122,6 +122,7 @@ public sealed record SyncSummary(
     bool SkippedNotModified)
 {
     public bool AnyChanges => UploadedSessions > 0 || DownloadedSessions > 0 || DeletedSessions > 0 || UpdatedMetadata;
+    public int HeldGlossaryCorrections { get; init; }
 }
 
 public sealed record SyncResult(
