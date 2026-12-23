@@ -162,9 +162,9 @@ internal static class NotesBatch
             }
             throw new AiException(AiFailure.Parse);
         }
-        async Task<List<Reply>> Run(IReadOnlyList<Input> inputs, int levelIndex)
+        async Task<List<Reply>> Run(IReadOnlyList<Input> inputs, int levelIndex, bool finalLevel)
         {
-            var root = inputs.Count == 1;
+            var root = finalLevel;
             var results = new Reply[inputs.Count];
             // Fixed workers bound both active requests and task allocation for very long meetings.
             var index = -1;
@@ -189,17 +189,21 @@ internal static class NotesBatch
             }));
             return results.ToList();
         }
-        var level = await Run(chunks, 0);
+        var level = await Run(chunks, 0, finalLevel: chunks.Count == 1);
         var mergeLevel = 1;
         while (level.Count > 1)
         {
             var groups = new List<Input>();
-            for (var i = 0; i < level.Count; i += 2)
+            for (var i = 0; i + 1 < level.Count; i += 2)
             {
                 var pair = level.Skip(i).Take(2).ToArray();
                 groups.Add(new Input(string.Join("\n", pair.Select(reply => reply.Json)), pair.Select(reply => reply.Notes).ToArray()));
             }
-            level = await Run(groups, mergeLevel++);
+            // Carry an unpaired child unchanged. With three children the only pair is still
+            // an intermediate merge: it needs a cache entry and serialized context, not finalChat.
+            var next = await Run(groups, mergeLevel++, finalLevel: level.Count == 2);
+            if (level.Count % 2 != 0) next.Add(level[^1]);
+            level = next;
         }
         return level[0].Notes;
     }
