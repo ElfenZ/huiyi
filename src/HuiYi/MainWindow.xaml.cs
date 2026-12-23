@@ -1012,6 +1012,8 @@ public partial class MainWindow : Window
         {
             ("Word 文档 (.docx)", "docx"),
             ("Markdown (.md)", "md"),
+            ("HTML（不含图片）", "html"),
+            ("HTML（含图片）", "html-images"),
             ("文本 (.txt)", "txt"),
             ("双语字幕 (.srt)", "srt-bilingual"),
             ("原文字幕 (.srt)", "srt-source"),
@@ -1026,13 +1028,13 @@ public partial class MainWindow : Window
                 foreach (var (cleanedLabel, cleanedFmt) in new[] { ("整理稿（Markdown）", "cleaned-md"), ("整理稿（纯文本）", "cleaned-txt") })
                 {
                     var cleanedItem = UiText.Bind(new MenuItem(), ("Header", () => L.T(cleanedLabel)));
-                    cleanedItem.Click += (_, _) => ExportTo(cleanedFmt);
+                    cleanedItem.Click += (_, _) => _ = ExportTo(cleanedFmt);
                     menu.Items.Add(cleanedItem);
                 }
             }
             if (fmt == "srt-bilingual") menu.Items.Add(new Separator());
             var item = UiText.Bind(new MenuItem(), ("Header", () => L.T(label)));
-            item.Click += (_, _) => ExportTo(fmt);
+            item.Click += (_, _) => _ = ExportTo(fmt);
             menu.Items.Add(item);
         }
         AddRecordingExport(menu, selected);
@@ -1040,17 +1042,18 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    private void ExportTo(string format)
+    private async Task ExportTo(string format)
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
         if ((format == "docx" && !WordExport.CanExport(s)) ||
-            (format is "md" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
+            (format is "md" or "html" or "html-images" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
         {
             model.Say(L.T("这场会议还没有对话内容"));
             return;
         }
         var (extension, filter) = format switch
         {
+            "html" or "html-images" => (".html", "HTML (.html)"),
             "docx" => (".docx", L.T("Word 文档 (.docx)")),
             "md" or "cleaned-md" => (".md", "Markdown (.md)"),
             "srt-bilingual" => (".srt", L.T("双语字幕 (.srt)")),
@@ -1071,6 +1074,16 @@ public partial class MainWindow : Window
             var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             switch (format)
             {
+                case "html":
+                case "html-images":
+                    var folder = format == "html-images" ? model.Store.SessionFolder(s.Id) : null;
+                    var display = model.Settings.SpeakerDisplay;
+                    await Task.Run(() =>
+                    {
+                        using var writer = new StreamWriter(temporary);
+                        HtmlExport.Write(writer, s, display, folder);
+                    });
+                    break;
                 case "docx":
                     File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
                     break;

@@ -2023,6 +2023,12 @@
   <data name="Word 文档 (.docx)" xml:space="preserve">
     <value>Word 文档 (.docx)</value>
   </data>
+  <data name="HTML（不含图片）" xml:space="preserve">
+    <value>HTML（不含图片）</value>
+  </data>
+  <data name="HTML（含图片）" xml:space="preserve">
+    <value>HTML（含图片）</value>
+  </data>
   <data name="Markdown (.md)" xml:space="preserve">
     <value>Markdown (.md)</value>
   </data>
