@@ -22,6 +22,8 @@ public sealed class MeetingNotes
     /// The effective layout used to generate these notes, for live updates only.
     public string? TemplateLayout { get; set; }
     public int Covered { get; set; }
+    // Optional for sessions written before line provenance was tracked. Never logged.
+    public string? TranscriptFingerprint { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool Final { get; set; }
 
@@ -681,6 +683,12 @@ public sealed class NotesEngine
         return RunUpdateAsync(id, final);
     }
 
+    private static string Fingerprint(IEnumerable<TranscriptLine> lines)
+    {
+        var source = lines.Select(l => new { l.Id, l.Src, l.T, l.Speaker, l.Voice, l.Starred });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source)));
+    }
+
     private async Task RunUpdateAsync(string id, bool final)
     {
         try
@@ -715,13 +723,29 @@ public sealed class NotesEngine
             }
             Changed?.Invoke();
 
-            var lines = store.LinesOf(id);
+            var lines = store.NotesSnapshot(id);
+            var fingerprint = Fingerprint(lines);
             var template = Template(session);
             var saved = id == ShownId ? Notes : session.Notes;
             // An edited template starts from the transcript, not notes in a different layout.
             var previous = saved is { IsEmpty: false } && (saved.TemplateId ?? NoteTemplates.DefaultId) == template.Id
                 && (template.Configurable ? NotesPrompt.FitsTemplate(saved, template) : saved.TemplateLayout == null)
                 ? saved : new MeetingNotes();
+            // L numbers are positional. A split, reorder or same-length edit can invalidate them.
+            var history = saved is { IsEmpty: false } ? "template_changed" : "none";
+            if (!previous.IsEmpty)
+            {
+                var count = previous.Covered;
+                if (count <= 0 || count > lines.Count) history = "coverage_changed";
+                else if (previous.TranscriptFingerprint == null)
+                    history = final || previous.Final ? "unverified" : "legacy_live";
+                else
+                {
+                    var prefix = count == lines.Count ? fingerprint : Fingerprint(lines.Take(count));
+                    history = previous.TranscriptFingerprint == prefix ? "verified" : "prefix_changed";
+                }
+                if (history is not ("verified" or "legacy_live")) previous = new MeetingNotes();
+            }
             var based = final ? new MeetingNotes() : previous;
             // Before discussion was required, a topic might have only columns or no original citations.
             // Give the model the transcript again when the stored notes cannot supply that context.
@@ -762,7 +786,7 @@ public sealed class NotesEngine
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {
-                var currentKey = $"{id}|{template.Id}|{lang}|{ai.Current?.Id}|{ai.Current?.Model}|{lines.Count}|{glossary.GetHashCode()}|{userNotesExtra.GetHashCode()}";
+                var currentKey = $"{id}|{template.Id}|{lang}|{ai.Current?.Id}|{ai.Current?.Model}|{fingerprint}|{glossary.GetHashCode()}|{userNotesExtra.GetHashCode()}";
                 if (batchCacheKey != currentKey)
                 {
                     batchCache.Clear();
@@ -823,8 +847,12 @@ public sealed class NotesEngine
             next.Covered = lines.Count;
             next.UpdatedAt = DateTime.UtcNow;
             next.Final = final;
+            next.TranscriptFingerprint = fingerprint;
+            if (!store.TrySetNotes(id, next, lines))
+            {
+                throw new AiException(AiFailure.Parse);
+            }
             if (id == ShownId) Notes = next;
-            store.SetNotes(id, next);
             if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
                 await onFinalNotes(id);
             Status = State.Idle;

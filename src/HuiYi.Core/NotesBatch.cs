@@ -87,7 +87,17 @@ internal static class NotesBatch
         }
         if (buffer.Length > 0) FlushPart();
         var times = lines.Select(l => l.T).ToList();
-        var earlierDiscussion = template.Topics ? NotesPrompt.VerifiedDiscussion(previous).ToArray() : [];
+        // Carry only validated discussion, never old template columns, tasks or fishbones.
+        // Ignore malformed legacy references before normalization indexes into the current times.
+        bool InRange(int id) => id > 0 && id <= times.Count;
+        var history = template.Topics ? NotesPrompt.VerifiedDiscussion(previous).ToArray() : [];
+        var earlierDiscussion = history.Where(t => InRange(t.FirstLine!.Value)
+                && t.EvidenceLines!.All(InRange) && (t.PointEvidenceLines ?? []).All(ids => ids.All(InRange)))
+            .Select(t => new NoteTopic
+            {
+                FirstLine = t.FirstLine, Start = times[t.FirstLine!.Value - 1], Title = t.Title, Summary = t.Summary,
+                EvidenceLines = t.EvidenceLines, Points = t.Points, PointEvidenceLines = t.PointEvidenceLines,
+            }).ToArray();
         var failed = 0;
         static string CacheKey(string stage, string prompt)
         {
@@ -138,7 +148,7 @@ internal static class NotesBatch
                             // Keep the model's meeting-level summary and columns, but replace the
                             // lossy timeline as a unit. All checks below still apply, including
                             // previous discussion, language, point provenance and required items.
-                            NotesPrompt.RestoreTimeline(parsed, input.Parts!.SelectMany(p => p.Topics), template, times);
+                            NotesPrompt.RestoreTimeline(parsed, topics, template, times);
                             mergeIssue = CheckTopicDiscussion(topics, parsed);
                             Log.Debug($"notes: {stage} restored source timeline (topics={parsed.Topics.Count}, discussion_ok={mergeIssue == null})");
                         }
