@@ -746,6 +746,7 @@ public sealed class NotesEngine
                 }
                 if (history is not ("verified" or "legacy_live")) previous = new MeetingNotes();
             }
+            Log.Debug($"notes: start final={final} lines={lines.Count} covered={saved?.Covered ?? 0} history={history} prior_topics={previous.Topics.Count}");
             var based = final ? new MeetingNotes() : previous;
             // Before discussion was required, a topic might have only columns or no original citations.
             // Give the model the transcript again when the stored notes cannot supply that context.
@@ -789,6 +790,7 @@ public sealed class NotesEngine
                 var currentKey = $"{id}|{template.Id}|{lang}|{ai.Current?.Id}|{ai.Current?.Model}|{fingerprint}|{glossary.GetHashCode()}|{userNotesExtra.GetHashCode()}";
                 if (batchCacheKey != currentKey)
                 {
+                    if (!batchCache.IsEmpty) Log.Debug($"notes: cache invalidated entries={batchCache.Count} reason=input_or_settings_changed");
                     batchCache.Clear();
                     batchCacheKey = currentKey;
                 }
@@ -850,6 +852,7 @@ public sealed class NotesEngine
             next.TranscriptFingerprint = fingerprint;
             if (!store.TrySetNotes(id, next, lines))
             {
+                Log.Debug($"notes: discarded stale result final={final} input_lines={lines.Count} current_lines={store.Get(id)?.Lines.Count ?? 0}");
                 throw new AiException(AiFailure.Parse);
             }
             if (id == ShownId) Notes = next;
