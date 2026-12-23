@@ -1039,7 +1039,7 @@ public sealed partial class SettingsWindow : Window
     private ComboBox? activeBox, presetBox, templateDefaultBox;
     private TextBlock? keyState, presetHint, keyHint, modelHint;
     private Border? editorCard;
-    private TextBox? nameBox, urlBox, keyBox;
+    private TextBox? nameBox, urlBox, keyBox, headersBox;
     private AutoCompleteBox? modelBox;
     private Button? keyLink, fetchBtn, saveProviderBtn;
 
@@ -1072,6 +1072,7 @@ public sealed partial class SettingsWindow : Window
         fetchBtn = Btn(L.T("获取模型列表"), "ghost", () => _ = FetchModels());
         DockPanel.SetDock(fetchBtn, Dock.Right);
         modelHint = new TextBlock { Classes = { "helper" }, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        headersBox = new TextBox { Width = 280, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56, MaxHeight = 100 };
         saveProviderBtn = Btn(L.T("保存并验证"), "primary", () => _ = SaveProvider());
         DockPanel.SetDock(saveProviderBtn, Dock.Right);
         var delete = Btn(L.T("删除这个服务"), "deleteText", () => _ = DeleteProvider());
@@ -1084,6 +1085,8 @@ public sealed partial class SettingsWindow : Window
             new DockPanel { Margin = new Thickness(0, 4, 0, 4), Children = { keyLink, keyHint } },
             Row(L.T("模型"), modelBox),
             new DockPanel { Margin = new Thickness(0, 2, 0, 0), Children = { fetchBtn, modelHint } },
+            Row(L.T("自定义请求头"), headersBox),
+            Helper(L.T("每行一条，格式为 名称: 值（可选，用于兼容服务）")),
             new DockPanel { Margin = new Thickness(0, 14, 0, 0), Children = { saveProviderBtn, delete } },
             Helper(L.T("key 加密保存在这台电脑上，不会出现在日志和导出文件里。")));
 
@@ -1144,6 +1147,7 @@ public sealed partial class SettingsWindow : Window
         nameBox!.Text = p.Name;
         urlBox!.Text = p.BaseUrl;
         keyBox!.Text = "";
+        headersBox!.Text = p.CustomHeaders ?? "";
         SetModels(p.Info.Models, p.Model);
         loading = was;
         RenderPresetHints(p.Info, p.Id);
@@ -1240,6 +1244,7 @@ public sealed partial class SettingsWindow : Window
         editing.BaseUrl = url.TrimEnd('/');
         urlBox.Text = editing.BaseUrl;
         editing.Model = (modelBox!.Text ?? "").Trim();
+        editing.CustomHeaders = string.IsNullOrWhiteSpace(headersBox!.Text) ? null : headersBox.Text.Trim();
         if ((keyBox!.Text ?? "").Trim() is { Length: > 0 } key) AIKey.Save(editing.Id, key);
         keyBox.Text = "";
         model.SaveSettings(editing.Id);

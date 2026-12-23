@@ -5836,4 +5836,10 @@
   <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
     <value>收聽會議期間防止自動熄屏或休眠，方便持續查看即時字幕和逐字稿；結束會議後恢復系統預設設定。</value>
   </data>
+  <data name="自定义请求头" xml:space="preserve">
+    <value>自訂請求標頭</value>
+  </data>
+  <data name="每行一条，格式为 名称: 值（可选，用于兼容服务）" xml:space="preserve">
+    <value>每行一條，格式為 名稱: 值（選填，用於相容服務）</value>
+  </data>
 </root>

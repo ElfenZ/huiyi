@@ -323,6 +323,12 @@
                                 <Button x:Name="FetchBtn" DockPanel.Dock="Right" Content="{local:Loc Key='获取模型列表'}" Style="{StaticResource GhostBtn}" Click="FetchModels_Click"/>
                                 <TextBlock x:Name="ModelHint" Style="{StaticResource Helper}" VerticalAlignment="Center" Margin="0"/>
                             </DockPanel>
+                            <DockPanel Style="{StaticResource Row}" Margin="0,8,0,0">
+                                <TextBox x:Name="HeadersBox" DockPanel.Dock="Right" Width="280" MinHeight="56" MaxHeight="100"
+                                         AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                                <TextBlock Text="{local:Loc Key='自定义请求头'}" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Helper}" Text="{local:Loc Key='每行一条，格式为 名称: 值（可选，用于兼容服务）'}"/>
                             <DockPanel Margin="0,14,0,0">
                                 <Button DockPanel.Dock="Right" x:Name="SaveBtn" Content="{local:Loc Key='保存并验证'}" Style="{StaticResource PrimaryBtn}" Click="SaveProvider_Click"/>
                                 <Button x:Name="DeleteBtn" Content="{local:Loc Key='删除这个服务'}" Style="{StaticResource DeleteBtn}"

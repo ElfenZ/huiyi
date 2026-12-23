@@ -5836,4 +5836,10 @@ Merge misheard forms and keep the target translations and note if they conflict.
   <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
     <value>Prevents the display from sleeping while a meeting is active so you can follow live captions and transcripts; restores normal sleep when the meeting ends.</value>
   </data>
+  <data name="自定义请求头" xml:space="preserve">
+    <value>Custom headers</value>
+  </data>
+  <data name="每行一条，格式为 名称: 值（可选，用于兼容服务）" xml:space="preserve">
+    <value>One per line as Name: Value (optional, for compatible services)</value>
+  </data>
 </root>

@@ -631,6 +631,7 @@ public partial class SettingsWindow : Window
         NameBox.Text = p.Name;
         UrlBox.Text = p.BaseUrl;
         KeyBox.Clear();
+        HeadersBox.Text = p.CustomHeaders ?? "";
         SetModels(p.Info.Models, p.Model);
         loading = was;
         RenderPresetHints(p.Info, p.Id);
@@ -728,6 +729,7 @@ public partial class SettingsWindow : Window
         editing.BaseUrl = url.TrimEnd('/');
         UrlBox.Text = editing.BaseUrl;
         editing.Model = ModelBox.Text.Trim();
+        editing.CustomHeaders = string.IsNullOrWhiteSpace(HeadersBox.Text) ? null : HeadersBox.Text.Trim();
         if (KeyBox.Password.Trim() is { Length: > 0 } key) AIKey.Save(editing.Id, key);
         KeyBox.Clear();
         model.SaveSettings(editing.Id);

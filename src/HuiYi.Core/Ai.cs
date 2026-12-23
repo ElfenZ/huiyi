@@ -324,6 +324,7 @@ public sealed class AiClient
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(BaseOf(p), "models"));
         if (AIKey.Read(p.Id) is { } key) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        ApplyCustomHeaders(req, p);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var resp = await httpClient.SendAsync(req, cts.Token);
         if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new AiException(AiFailure.InvalidKey, 401);
@@ -343,6 +344,15 @@ public sealed class AiClient
     }
 
     private static Uri BaseOf(AiProvider p) => new(p.Info.NormalizeBaseUrl(p.BaseUrl) + "/");
+
+    private static void ApplyCustomHeaders(HttpRequestMessage req, AiProvider p)
+    {
+        foreach (var (name, value) in AiProvider.ParseHeaders(p.CustomHeaders))
+        {
+            req.Headers.Remove(name);
+            req.Headers.TryAddWithoutValidation(name, value);
+        }
+    }
 
     private static JsonObject Body(AiProvider p, JsonArray messages, bool json = false, double temperature = 0.2)
     {
@@ -498,6 +508,7 @@ public sealed class AiClient
         if (language != null) body["language_id"] = language;
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseOf(p), "audio/speech"));
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        ApplyCustomHeaders(req, p);
         req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(20));
@@ -580,6 +591,7 @@ public sealed class AiClient
         var version = stateVersion ?? Volatile.Read(ref checkVersion);
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseOf(p), path));
         if (AIKey.Read(p.Id) is { } key) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        ApplyCustomHeaders(req, p);
         req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);

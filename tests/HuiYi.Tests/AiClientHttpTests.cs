@@ -215,6 +215,65 @@ public sealed class AiClientHttpTests : IDisposable
     }
 
     [Fact]
+    public void ParseHeaders_ParsesValidLinesAndSkipsInvalidOrFramingHeaders()
+    {
+        var raw = """
+            # comment line
+
+            x-opencode-session: abc:123:def
+            User-Agent: opencode/1.0
+            Bad Name: nope
+            NoColonLine
+            Host: evil.example
+            Content-Length: 999
+            Content-Type: text/plain
+            Transfer-Encoding: chunked
+            Connection: close
+            X-Custom-Title: HuiYi
+            """;
+
+        var parsed = AiProvider.ParseHeaders(raw);
+
+        Assert.Equal(
+        [
+            ("x-opencode-session", "abc:123:def"),
+            ("User-Agent", "opencode/1.0"),
+            ("X-Custom-Title", "HuiYi"),
+        ], parsed);
+    }
+
+    [Fact]
+    public async Task CustomHeaders_SentOnListModelsAndPostAndOverrideUserAgent()
+    {
+        var seen = new List<(string? Ua, string? Session)>();
+        var handler = new StubHandler(req =>
+        {
+            var ua = req.Headers.TryGetValues("User-Agent", out var uas) ? string.Join(" ", uas) : null;
+            var sess = req.Headers.TryGetValues("x-opencode-session", out var ss) ? string.Join(",", ss) : null;
+            seen.Add((ua, sess));
+            return req.Method == HttpMethod.Get
+                ? JsonResponse(HttpStatusCode.OK, """{"data":[{"id":"demo-model"}]}""")
+                : JsonResponse(HttpStatusCode.OK, """{"choices":[{"message":{"content":"ok"}}]}""");
+        });
+        using var http = AiClient.CreateDefaultHttpClient(handler);
+        var provider = MakeCustomProvider("p-custom-headers");
+        provider.CustomHeaders = "User-Agent: CustomClient/2.0\nx-opencode-session: s-42";
+
+        var models = await AiClient.ListModels(provider, http);
+        Assert.Equal(["demo-model"], models);
+
+        var client = new AiClient(http) { Provider = () => provider };
+        await client.Check();
+
+        Assert.Equal(2, seen.Count);
+        Assert.All(seen, item =>
+        {
+            Assert.Equal("CustomClient/2.0", item.Ua);
+            Assert.Equal("s-42", item.Session);
+        });
+    }
+
+    [Fact]
     public void ExtractErrorMessage_CompactsWhitespaceAndTruncatesLongMessages()
     {
         var longMsg = new string('a', 200);

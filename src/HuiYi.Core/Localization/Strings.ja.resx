@@ -5836,4 +5836,10 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="收听会议期间防止自动息屏或休眠，方便持续查看实时字幕和逐字稿；结束会议后恢复系统默认设置。" xml:space="preserve">
     <value>会議の聞き取り中は自動スリープを防ぎ、リアルタイム字幕と文字起こしを見やすく保ちます。会議終了後はシステム設定に戻ります。</value>
   </data>
+  <data name="自定义请求头" xml:space="preserve">
+    <value>カスタムヘッダー</value>
+  </data>
+  <data name="每行一条，格式为 名称: 值（可选，用于兼容服务）" xml:space="preserve">
+    <value>1行に1つ「名前: 値」の形式で入力（任意・互換サービス向け）</value>
+  </data>
 </root>
