@@ -408,6 +408,92 @@ public class NotesBatchTests
     }
 
     [Fact]
+    public void DuplicateNestedKeysAreRejectedWithoutLoggingTheirValues()
+    {
+        const string raw = """{"topics":[{"title":"private","title":"other"}]}""";
+        var parsed = NotesPrompt.Parse(raw, [0d], NoteTemplates.BuiltIn[0], out NotesPrompt.DiscussionIssue? issue);
+        Assert.Null(parsed);
+        Assert.Equal("duplicate_json_key", issue!.Code);
+        Assert.DoesNotContain("private", issue.Detail);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MergeCompletesPartialEvidenceOrRecoversOmittedTimeline(bool omit)
+    {
+        var lines = Enumerable.Range(1, 4).Select(i => new TranscriptLine
+        {
+            Id = i.ToString(), T = i * 60, Src = i == 4 ? new string('x', 30000) : "Planning",
+        }).ToList();
+        const string source = """
+            {"summary":"Planning","topics":[{"id":"L1","title":"Launch","summary":"Schedule agreed.",
+            "evidence":["L1","L2","L3"],"points":[{"text":"Start Friday","evidence":["L2"]}]}]}
+            """;
+        const string empty = """{"summary":"Meeting summary","topics":[]}""";
+        var merges = 0;
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string, NotesBatch.CachedReply>();
+        var result = await NotesBatch.Generate(lines, "English", null, NoteTemplates.BuiltIn[0], DateTime.UtcNow,
+            p => Task.FromResult(p.Contains("[L1 ") ? source : empty),
+            finalChat: p =>
+            {
+                if (++merges > 1) Assert.Contains("L1, L2, L3", p);
+                return Task.FromResult(omit ? empty : source.Replace("[\"L1\",\"L2\",\"L3\"]", "[\"L1\",\"L3\"]"));
+            }, cache: cache);
+
+        Assert.Equal(omit ? 3 : 1, merges);
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal([1, 2, 3], topic.EvidenceLines);
+        Assert.Equal([2], Assert.Single(topic.PointEvidenceLines!));
+        Assert.NotSame(Assert.Single(cache.Values.SelectMany(c => c.Notes.Topics)), topic);
+        if (omit) Assert.Equal("Meeting summary", result.Summary);
+    }
+
+    [Fact]
+    public async Task UnrelatedEvidenceCannotReplaceSourceCitations()
+    {
+        var lines = new TranscriptLine[]
+        {
+            new() { Id = "a", Src = "Launch" },
+            new() { Id = "b", T = 60, Src = new string('x', 30000) },
+        };
+        const string source = """{"summary":"Meeting","topics":[{"id":"L1","title":"Launch","summary":"Plan","points":[],"evidence":["L1"]}]}""";
+        var attempts = 0;
+        await Assert.ThrowsAsync<AiException>(() => NotesBatch.Generate(lines, "English", null,
+            NoteTemplates.BuiltIn[0], DateTime.UtcNow,
+            p => Task.FromResult(p.Contains("[L1 ") ? source : """{"summary":"Other","topics":[]}"""),
+            finalChat: p =>
+            {
+                attempts++;
+                return Task.FromResult(source.Replace("[\"L1\"]", "[\"L1\",\"L2\"]"));
+            }));
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
+    public async Task OnlyPairsAreMergedAndOnlyTheRootUsesFinalChat()
+    {
+        var maps = 0;
+        var pairs = 0;
+        var roots = 0;
+        const string answer = """{"summary":"Meeting summary","topics":[]}""";
+        await NotesBatch.Generate([new() { Id = "a", Src = new string('x', 110000) }],
+            "English", null, NoteTemplates.BuiltIn[0], DateTime.UtcNow, p =>
+            {
+                if (p.Contains("Ordered partial notes (JSON)")) Interlocked.Increment(ref pairs);
+                else Interlocked.Increment(ref maps);
+                return Task.FromResult(answer);
+            }, finalChat: p =>
+            {
+                roots++;
+                return Task.FromResult(answer);
+            });
+        Assert.True(maps >= 5);
+        Assert.Equal(1, roots);
+        Assert.Equal(maps - 1, pairs + roots);
+    }
+
+    [Fact]
     public async Task RetryAfterMergeFailureReusesValidatedChunkReplies()
     {
         var lines = new List<TranscriptLine>
