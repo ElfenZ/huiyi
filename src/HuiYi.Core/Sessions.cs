@@ -25,6 +25,12 @@ public sealed class TranscriptLine
     public List<LineFix>? Fixes { get; set; }
     /// Marked by the user as a highlight during or after the meeting (omitted when false/null).
     public bool? Starred { get; set; }
+
+    // Recognition review can edit an existing line in place while notes are in flight.
+    internal TranscriptLine ForNotes() => (TranscriptLine)MemberwiseClone();
+    internal bool SameNotesInput(TranscriptLine other) =>
+        Id == other.Id && Src == other.Src && T == other.T && Speaker == other.Speaker
+        && Voice == other.Voice && Starred == other.Starred;
 }
 
 /// A word the glossary corrected in a line: recognized as `From`, written `To`.
@@ -337,15 +343,31 @@ public sealed partial class SessionStore
         Changed?.Invoke();
     }
 
-    public void SetNotes(string id, MeetingNotes notes)
+    public void SetNotes(string id, MeetingNotes notes) => TrySetNotes(id, notes, null);
+
+    internal List<TranscriptLine> NotesSnapshot(string id)
+    {
+        lock (gate) return sessions.FirstOrDefault(s => s.Id == id)?.Lines.Select(l => l.ForNotes()).ToList() ?? [];
+    }
+
+    internal bool TrySetNotes(string id, MeetingNotes notes, IReadOnlyList<TranscriptLine>? input)
     {
         EnsureTodoIds(notes);
-        Mutate(id, s =>
+        return MutateIfChanged(id, s =>
         {
+            // Validate and publish under the same lock. Live meetings may append new lines.
+            if (input != null)
+            {
+                if (s.Lines.Count < input.Count || (notes.Final && s.EndedAt != null && s.Lines.Count != input.Count))
+                    return false;
+                for (var i = 0; i < input.Count; i++)
+                    if (!s.Lines[i].SameNotesInput(input[i])) return false;
+            }
             var previousTitle = s.DisplayTitle;
             s.Notes = notes;
             if (notes.Final && s.UsesNotesTitle && s.EndedAt != null)
                 RenameRecording(s, previousTitle);
+            return true;
         });
     }
 

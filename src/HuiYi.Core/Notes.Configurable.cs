@@ -67,7 +67,8 @@ public static partial class NotesPrompt
         ["topics"] = new JsonArray(topics.Select(TopicContext).ToArray()),
     }.ToJsonString(Json.Options);
 
-    internal static string Context(MeetingNotes notes, NoteTemplate template, IReadOnlyList<TranscriptLine> lines)
+    internal static string Context(MeetingNotes notes, NoteTemplate template, IReadOnlyList<TranscriptLine> lines,
+        bool includeTopics = true)
     {
         Dictionary<double, int>? byTime = null;
         string[] Evidence(List<int>? ids, double? time)
@@ -99,7 +100,7 @@ public static partial class NotesPrompt
         }
         var current = new JsonObject { ["title"] = notes.Title };
         if (!template.Configurable || template.Summary) current["summary"] = notes.Summary;
-        if (template.Topics)
+        if (includeTopics && template.Topics)
             current["topics"] = new JsonArray(notes.Topics.Select(t =>
             {
                 var node = TopicContext(t);

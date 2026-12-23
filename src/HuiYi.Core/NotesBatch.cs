@@ -25,13 +25,42 @@ internal static class NotesBatch
     private sealed record Reply(string Json, MeetingNotes Notes);
     private sealed record Entry(NoteTopic? Topic, NoteSection Column, NoteItem Item);
 
+    // A short response contract, not a correction appended to the full timeline schema.
+    // Keep the verified child notes as input so summaries can still use the discussion.
+    private static string CompactMergePrompt(string content, NoteTemplate template, string language, DateTime start)
+    {
+        var columns = template.Configurable ? template.MeetingSections() : template.Sections;
+        var fields = new List<string> { "\"title\": \"short meeting title\"", "\"topics\": []" };
+        if (!template.Configurable || template.Summary)
+            fields.Add("\"summary\": \"two or three short sentences about the whole meeting\"");
+        var items = columns.Select(s => System.Text.Json.JsonSerializer.Serialize(s.Key)
+            + ": [{\"text\": \"original item\", \"evidence\": [\"L7\"]"
+            + (s.Owner ? ", \"owner\": null" : "") + (s.Due ? ", \"due\": null" : "")
+            + (template.Configurable && s.Style == "todo" ? ", \"accepted\": true" : "") + "}]");
+        if (!template.Configurable) fields.AddRange(items);
+        else if (columns.Count > 0) fields.Add("\"sections\": {" + string.Join(", ", items) + "}");
+        if (template.Terms)
+            fields.Add("\"terms\": [{\"name\": \"term\", \"note\": \"brief meaning\", \"heard\": []}]");
+
+        var p = new StringBuilder();
+        p.AppendLine($"Merge only meeting-level fields in {language}. Meeting start: {NotesPrompt.When(start.ToLocalTime())}.");
+        p.AppendLine("The client restores the verified timeline and its columns. Return topics as [] without copying any discussion.");
+        p.AppendLine("Keep all meeting-wide items in their original columns with exact text, owner, due date and original L evidence ids. Use [] for empty lists. Never invent facts or tasks.");
+        if (template.Focus.Length > 0) p.AppendLine($"Focus: {template.Focus}");
+        foreach (var s in columns) p.AppendLine($"- {s.Key} ({s.Title}): {s.Instruction}");
+        p.AppendLine("Return one JSON object with this shape, without markdown:");
+        p.AppendLine("{" + string.Join(", ", fields) + "}");
+        p.AppendLine("Ordered partial notes (JSON), earliest first:");
+        return p.Append(content).ToString();
+    }
+
     internal static async Task<MeetingNotes> Generate(IReadOnlyList<TranscriptLine> lines, string language,
         IReadOnlyDictionary<int, string>? names, NoteTemplate template, DateTime start, Func<string, Task<string>> chat,
         Func<string, Task<string>>? finalChat = null, MeetingNotes? previous = null,
         ConcurrentDictionary<string, CachedReply>? cache = null)
     {
         var skeleton = NotesPrompt.Build(new MeetingNotes(), lines, 0, language, true, names, template, start, "") + Output;
-        // Two maximum-size child replies must fit at every reduction level.
+        // Reserve room for two typical child replies when sizing transcript chunks.
         var mergeRules = Merge;
         if (template.Topics)
             mergeRules += "Keep each topic's one-sentence overview and its discussion separate from its columns. For this merge, preserving sources takes precedence over topic count and length targets. Keep every source topic id and its full topic-level evidence array. When combining returns to the same issue use its earliest id and the union of all source evidence arrays. Identical titles do not establish that two issues are the same. Keep all distinct points if they fit within four; otherwise choose the most important. If you combine distinct points, cite the original lines for each.\n";
@@ -87,18 +116,56 @@ internal static class NotesBatch
         }
         if (buffer.Length > 0) FlushPart();
         var times = lines.Select(l => l.T).ToList();
-        var earlierDiscussion = template.Topics ? NotesPrompt.VerifiedDiscussion(previous).ToArray() : [];
+        // Carry only validated discussion, never old template columns, tasks or fishbones.
+        // Ignore malformed legacy references before normalization indexes into the current times.
+        bool InRange(int id) => id > 0 && id <= times.Count;
+        var history = template.Topics ? NotesPrompt.VerifiedDiscussion(previous).ToArray() : [];
+        var earlierDiscussion = history.Where(t => InRange(t.FirstLine!.Value)
+                && t.EvidenceLines!.All(InRange) && (t.PointEvidenceLines ?? []).All(ids => ids.All(InRange)))
+            .Select(t => new NoteTopic
+            {
+                FirstLine = t.FirstLine, Start = times[t.FirstLine!.Value - 1], Title = t.Title, Summary = t.Summary,
+                EvidenceLines = t.EvidenceLines, Points = t.Points, PointEvidenceLines = t.PointEvidenceLines,
+            }).ToArray();
+        Log.Debug($"notes: batch parts={chunks.Count} history_topics={earlierDiscussion.Length} invalid_history={history.Length - earlierDiscussion.Length}");
         var failed = 0;
         static string CacheKey(string stage, string prompt)
         {
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
             return $"{stage}:{hash}";
         }
-        async Task<Reply> Request(string prompt, bool root, Input input, string stage)
+        async Task<string> Partition(Input input, NoteTopic[] topics, string stage)
+        {
+            // Keep meeting columns intact. Group summaries are context only, never evidence.
+            var content = new StringBuilder();
+            foreach (var part in input.Parts!)
+                content.AppendLine(NotesPrompt.Context(part, template, lines, includeTopics: false));
+            var index = 0;
+            foreach (var group in NotesMergePlanner.Groups(topics))
+            {
+                var prompt = $"Summarize this discussion group in {language} in at most three short sentences. "
+                    + "Use only the supplied facts. Return only a JSON object with a summary string.\n" + group;
+                index++;
+                try
+                {
+                    var digest = await Request(prompt, false, new Input(group), $"{stage} group {index}", digestOnly: true);
+                    content.AppendLine(System.Text.Json.JsonSerializer.Serialize(new { summary = digest.Notes.Summary }, Json.Options));
+                }
+                catch (AiException e) when (e.Failure == AiFailure.Parse && Volatile.Read(ref failed) == 0)
+                {
+                    // A digest is optional. Reuse verified input, never partial model output.
+                    Log.Debug($"notes: {stage} group={index} fallback=verified_context");
+                    content.AppendLine(group);
+                }
+            }
+            Log.Debug($"notes: {stage} groups={index} reduced_chars={content.Length}");
+            return content.ToString();
+        }
+        async Task<Reply> Request(string prompt, bool root, Input input, string stage, bool digestOnly = false)
         {
             // A merge holds two parts' notes, as long as they came.
             if (input.Parts == null && prompt.Length > MaxPromptChars) throw new AiException(AiFailure.Parse);
-            var cacheKey = cache != null && !root ? CacheKey(stage, prompt) : null;
+            var cacheKey = cache != null && !root ? CacheKey(digestOnly ? "discussion digest" : stage, prompt) : null;
             if (cacheKey != null && cache!.TryGetValue(cacheKey, out var cached))
             {
                 Log.Debug($"notes: {stage} reused cached validated reply");
@@ -106,6 +173,7 @@ internal static class NotesBatch
             }
             var required = template.Configurable ? input.Parts?.SelectMany(Entries).ToLookup(entry => NotesPrompt.ItemIdentity(entry.Item)) : null;
             var topics = input.Parts?.SelectMany(part => part.Topics).ToArray();
+            int childCount = topics?.Length ?? 0;
             var earlier = earlierDiscussion.Length > 0 && root
                 ? "\nEarlier verified discussion (JSON): merge it with the partial topics under the same ids and point limit.\n"
                     + NotesPrompt.DiscussionContext(earlierDiscussion) + "\n"
@@ -116,6 +184,20 @@ internal static class NotesBatch
                 topics = [.. topics, .. earlierDiscussion];
                 prompt += earlier;
             }
+            var chars = input.Content.Length + earlier.Length;
+            var mode = NotesMergePlanner.Choose(topics?.Length ?? 0, chars);
+            if (topics != null)
+                Log.Debug($"notes: {stage} plan={mode} topics={topics.Length} context_chars={chars}");
+            var compact = mode != MergeMode.Full;
+            if (compact)
+            {
+                var content = mode == MergeMode.Partitioned
+                    ? await Partition(input, topics!, stage)
+                    : input.Content + (earlier.Length == 0 ? "" : "\n" + NotesPrompt.DiscussionContext(earlierDiscussion));
+                prompt = CompactMergePrompt(content, template, language, start);
+                required ??= input.Parts!.SelectMany(Entries).ToLookup(entry => NotesPrompt.ItemIdentity(entry.Item));
+            }
+            var responseTemplate = digestOnly ? new NoteTemplate { Topics = false, Terms = false } : template;
             var retryHint = "";
             for (var attempt = 0; attempt < Attempts; attempt++)
             {
@@ -125,31 +207,52 @@ internal static class NotesBatch
                 try
                 {
                     var raw = await (root ? finalChat ?? chat : chat)(prompt + retryHint);
-                    var parsed = NotesPrompt.Parse(raw, times, template, out NotesPrompt.DiscussionIssue? parseIssue,
+                    var parsed = NotesPrompt.Parse(raw, times, responseTemplate, out NotesPrompt.DiscussionIssue? parseIssue,
                         allowEmptyPart: !root, transcriptPart: input.TranscriptPart);
                     string reason;
                     NotesPrompt.DiscussionIssue? mergeIssue = null;
+                    if (compact && parsed != null)
+                    {
+                        if (parsed.Topics.Count != 0)
+                            parseIssue = new("compact_unexpected_topics", $"count={parsed.Topics.Count}");
+                        else if ((!template.Configurable || template.Summary) && parsed.Summary.Length == 0)
+                            parseIssue = new("compact_missing_summary", "required=true");
+                        if (parseIssue != null) parsed = null;
+                    }
                     if (parsed != null && topics != null)
                     {
-                        RestorePartialCitations(topics, parsed);
-                        mergeIssue = CheckTopicDiscussion(topics, parsed);
-                        if (last && mergeIssue?.Code == "merge_topic_dropped")
+                        if (!compact)
                         {
-                            // Keep the model's meeting-level summary and columns, but replace the
-                            // lossy timeline as a unit. All checks below still apply, including
-                            // previous discussion, language, point provenance and required items.
-                            NotesPrompt.RestoreTimeline(parsed, input.Parts!.SelectMany(p => p.Topics), template, times);
+                            RestorePartialCitations(topics, parsed);
                             mergeIssue = CheckTopicDiscussion(topics, parsed);
-                            Log.Debug($"notes: {stage} restored source timeline (topics={parsed.Topics.Count}, discussion_ok={mergeIssue == null})");
+                            if (mergeIssue?.Code == "merge_topic_dropped")
+                            {
+                                // Count unmet sources with the same coverage rule as CheckDiscussion.
+                                bool Missing(NoteTopic source) => !parsed.Topics.Any(t =>
+                                    NotesPrompt.SameTopic(source, t) && source.EvidenceLines!.All(t.EvidenceLines!.Contains));
+                                Log.Debug($"notes: {stage} attempt={attempt + 1} unmatched_child={topics.Take(childCount).Count(Missing)} "
+                                    + $"unmatched_history={topics.Skip(childCount).Count(Missing)} returned_topics={parsed.Topics.Count}");
+                            }
+                        }
+                        if (compact || (last && mergeIssue?.Code is "merge_topic_dropped" or "merge_points_dropped"))
+                        {
+                            // Retain meeting-level output and restore exactly the discussion
+                            // sources the validator requires. All provenance checks still apply.
+                            var cause = compact ? "compact" : mergeIssue!.Code;
+                            NotesPrompt.RestoreTimeline(parsed, topics, template, times);
+                            mergeIssue = CheckTopicDiscussion(topics, parsed);
+                            Log.Debug($"notes: {stage} restored source timeline (topics={parsed.Topics.Count}, discussion_ok={mergeIssue == null}, cause={cause}, "
+                                + $"child_topics={childCount}, history_topics={topics.Length - childCount})");
                         }
                     }
                     if (parseIssue != null || mergeIssue != null)
                     {
                         var issue = parseIssue ?? mergeIssue!;
                         reason = $"{issue.Code} ({issue.Detail})";
-                        retryHint = NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "") + (topics == null ? earlier : "");
+                        retryHint = compact ? "\nReturn all required meeting-level fields with an empty topics array.\n"
+                            : NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "") + (topics == null ? earlier : "");
                     }
-                    else if (parsed == null) reason = "not notes JSON";
+                    else if (parsed == null || digestOnly && string.IsNullOrWhiteSpace(parsed.Summary)) reason = "not notes JSON";
                     else if (!NotesPrompt.Written(parsed, language)) reason = "not in " + language;
                     else if (root && topics == null && NotesPrompt.CheckDiscussion(earlierDiscussion, parsed, previous?.Covered) is { } earlierIssue)
                     {
@@ -165,13 +268,28 @@ internal static class NotesBatch
                     {
                         if (!root && raw.Length > MaxResultChars) Log.Debug($"notes: {stage} reply longer than asked ({raw.Length} chars), used");
                         // Both template types pass only validated, selected fields to the next merge.
-                        var reply = new Reply(root ? "" : NotesPrompt.Context(parsed, template, lines), parsed);
+                        var reply = new Reply(root || digestOnly ? "" : NotesPrompt.Context(parsed, template, lines), parsed);
                         if (cacheKey != null) cache![cacheKey] = new CachedReply(reply.Json, reply.Notes);
                         return reply;
                     }
                     Log.Debug($"notes: {stage} reply not used ({raw.Length} chars, {reason}, attempt {attempt + 1})");
                 }
-                catch (AiException e) when (!last && e.Failure is AiFailure.Timeout or AiFailure.Network or AiFailure.Parse) { }
+                catch (AiException e) when (!last && !compact && e.OutputTruncated
+                    && input.Parts != null && input.Parts.Any(part => part.Topics.Count > 0))
+                {
+                    // A retry must fit the original attempt budget. Never parse the truncated response.
+                    compact = true;
+                    prompt = CompactMergePrompt(input.Content, template, language, start);
+                    retryHint = "";
+                    required ??= input.Parts.SelectMany(Entries).ToLookup(entry => NotesPrompt.ItemIdentity(entry.Item));
+                    Log.Debug($"notes: {stage} retrying truncated merge with meeting-level fields only (attempt={attempt + 1}, remaining={Attempts - attempt - 1})");
+                }
+                catch (AiException e)
+                {
+                    Log.Debug($"notes: {stage} request failed reason={e.Failure} truncated={e.OutputTruncated} compact={compact} attempt={attempt + 1}");
+                    if (digestOnly && e.OutputTruncated) throw;
+                    if (last || e.Failure is not (AiFailure.Timeout or AiFailure.Network or AiFailure.Parse)) throw;
+                }
                 if (!last) await Task.Delay(250);
             }
             throw new AiException(AiFailure.Parse);
