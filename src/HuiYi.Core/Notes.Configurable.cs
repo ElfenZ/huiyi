@@ -165,8 +165,13 @@ public static partial class NotesPrompt
             if (candidate == null)
             {
                 var topicId = source.FirstLine is { } fl ? $"L{fl}" : "?";
-                return new("merge_topic_dropped", $"topic={topicId} required_ev={source.EvidenceLines?.Count ?? 0}",
-                    $"Earlier topic {topicId} or its original evidence lines were omitted. Keep topic {topicId} and include all of its original evidence ids.\n");
+                var sameId = result.Topics.FirstOrDefault(t => t.FirstLine == source.FirstLine);
+                var expected = source.EvidenceLines!;
+                var missing = expected.Except(sameId?.EvidenceLines ?? []).ToList();
+                return new("merge_topic_dropped",
+                    $"topic={topicId} required_ev={expected.Count} same_id={sameId != null} missing_ev={missing.Count}",
+                    $"Keep source topic {topicId} with all of these topic-level evidence ids: {string.Join(", ", CitationIds(expected))}. "
+                    + $"Missing under this id: {string.Join(", ", CitationIds(missing))}. Do not move them only to points.\n");
             }
             if (!sourcesByTopic.TryGetValue(candidate, out var sources)) sourcesByTopic[candidate] = sources = [];
             sources.Add(source);

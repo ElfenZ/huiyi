@@ -34,7 +34,7 @@ internal static class NotesBatch
         // Two maximum-size child replies must fit at every reduction level.
         var mergeRules = Merge;
         if (template.Topics)
-            mergeRules += "Keep each topic's one-sentence overview and its discussion separate from its columns. Merge returns to the same issue under its earliest topic id, retaining its evidence. Identical titles do not establish that two issues are the same. Keep all distinct points if they fit within four; otherwise choose the most important. If you combine distinct points, cite the original lines for each.\n";
+            mergeRules += "Keep each topic's one-sentence overview and its discussion separate from its columns. For this merge, preserving sources takes precedence over topic count and length targets. Keep every source topic id and its full topic-level evidence array. When combining returns to the same issue use its earliest id and the union of all source evidence arrays. Identical titles do not establish that two issues are the same. Keep all distinct points if they fit within four; otherwise choose the most important. If you combine distinct points, cite the original lines for each.\n";
         if (template.Configurable)
         {
             mergeRules += "Keep every evidenced item with its original text, owner, deadline and column. Combine duplicates only when those fields match, retaining all cited lines.\n";
@@ -129,7 +129,21 @@ internal static class NotesBatch
                         allowEmptyPart: !root, transcriptPart: input.TranscriptPart);
                     string reason;
                     NotesPrompt.DiscussionIssue? mergeIssue = null;
-                    if (parseIssue != null || (parsed != null && topics != null && (mergeIssue = CheckTopicDiscussion(topics, parsed)) != null))
+                    if (parsed != null && topics != null)
+                    {
+                        RestorePartialCitations(topics, parsed);
+                        mergeIssue = CheckTopicDiscussion(topics, parsed);
+                        if (last && mergeIssue?.Code == "merge_topic_dropped")
+                        {
+                            // Keep the model's meeting-level summary and columns, but replace the
+                            // lossy timeline as a unit. All checks below still apply, including
+                            // previous discussion, language, point provenance and required items.
+                            NotesPrompt.RestoreTimeline(parsed, input.Parts!.SelectMany(p => p.Topics), template, times);
+                            mergeIssue = CheckTopicDiscussion(topics, parsed);
+                            Log.Debug($"notes: {stage} restored source timeline (topics={parsed.Topics.Count}, discussion_ok={mergeIssue == null})");
+                        }
+                    }
+                    if (parseIssue != null || mergeIssue != null)
                     {
                         var issue = parseIssue ?? mergeIssue!;
                         reason = $"{issue.Code} ({issue.Detail})";
@@ -162,9 +176,9 @@ internal static class NotesBatch
             }
             throw new AiException(AiFailure.Parse);
         }
-        async Task<List<Reply>> Run(IReadOnlyList<Input> inputs, int levelIndex)
+        async Task<List<Reply>> Run(IReadOnlyList<Input> inputs, int levelIndex, bool finalLevel)
         {
-            var root = inputs.Count == 1;
+            var root = finalLevel;
             var results = new Reply[inputs.Count];
             // Fixed workers bound both active requests and task allocation for very long meetings.
             var index = -1;
@@ -180,8 +194,14 @@ internal static class NotesBatch
                         merge ? mergeRules + input.Content : input.Content);
                     if (!root) prompt += merge ? MergeOutput : Output;
                     try { results[i] = await Request(prompt, root, input, stage); }
-                    catch
+                    catch (Exception error)
                     {
+                        if (error is ArgumentException)
+                        {
+                            // Exception messages and parameter names may contain raw model text.
+                            var site = error.TargetSite;
+                            Log.Debug($"notes: {stage} {error.GetType().Name} at {site?.DeclaringType?.Name}.{site?.Name}");
+                        }
                         Volatile.Write(ref failed, 1);
                         throw;
                     }
@@ -189,17 +209,21 @@ internal static class NotesBatch
             }));
             return results.ToList();
         }
-        var level = await Run(chunks, 0);
+        var level = await Run(chunks, 0, finalLevel: chunks.Count == 1);
         var mergeLevel = 1;
         while (level.Count > 1)
         {
             var groups = new List<Input>();
-            for (var i = 0; i < level.Count; i += 2)
+            for (var i = 0; i + 1 < level.Count; i += 2)
             {
                 var pair = level.Skip(i).Take(2).ToArray();
                 groups.Add(new Input(string.Join("\n", pair.Select(reply => reply.Json)), pair.Select(reply => reply.Notes).ToArray()));
             }
-            level = await Run(groups, mergeLevel++);
+            // Carry an unpaired child unchanged. With three children the only pair is still
+            // an intermediate merge: it needs a cache entry and serialized context, not finalChat.
+            var next = await Run(groups, mergeLevel++, finalLevel: level.Count == 2);
+            if (level.Count % 2 != 0) next.Add(level[^1]);
+            level = next;
         }
         return level[0].Notes;
     }
@@ -238,6 +262,20 @@ internal static class NotesBatch
 
         static bool SameColumn(Entry source, Entry candidate) => source.Column.Key == candidate.Column.Key
             && (source.Topic == null ? candidate.Topic == null : candidate.Topic != null && NotesPrompt.SameTopic(source.Topic, candidate.Topic));
+    }
+
+    private static void RestorePartialCitations(NoteTopic[] sources, MeetingNotes result)
+    {
+        // Never infer identity from a title, attach citations to rewritten points or
+        // remove unknown ids. Only complete a subset for the same verified topic.
+        foreach (var topic in result.Topics)
+        {
+            var cited = topic.EvidenceLines!;
+            var known = sources.Where(s => s.FirstLine == topic.FirstLine)
+                .SelectMany(s => s.EvidenceLines!).ToHashSet();
+            if (cited.Count > 0 && cited.Count < known.Count && cited.All(known.Contains))
+                topic.EvidenceLines = known.Order().ToList();
+        }
     }
 
     private static NotesPrompt.DiscussionIssue? CheckTopicDiscussion(NoteTopic[] sources, MeetingNotes result)

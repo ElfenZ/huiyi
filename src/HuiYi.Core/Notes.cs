@@ -280,6 +280,23 @@ public static partial class NotesPrompt
         // A bracket out of place is put right here rather than asking again (issue #4).
         var root = JsonMend.Object(raw[a..(b + 1)], out var mended);
         if (root == null) return null;
+        // JsonNode parses lazily. A duplicate key can throw ArgumentException only when
+        // the first property is read. Reject that reply before consuming any of its fields.
+        try { Materialize(root); }
+        catch (ArgumentException)
+        {
+            discussionIssue = new("duplicate_json_key", "ambiguous object",
+                "Return each JSON property only once per object. Combine repeated arrays under one key.\n");
+            return null;
+        }
+
+        static void Materialize(JsonNode? node)
+        {
+            if (node is JsonObject obj)
+                foreach (var pair in obj) Materialize(pair.Value);
+            else if (node is JsonArray array)
+                foreach (var child in array) Materialize(child);
+        }
         if (mended != null) Log.Debug($"notes: reply JSON mended ({mended}, {raw.Length} chars)");
 
         static string Str(JsonNode? v) => v is JsonValue jv && jv.TryGetValue<string>(out var s) ? s.Trim() : "";
@@ -435,11 +452,7 @@ public static partial class NotesPrompt
         }).Where(s => !template.Configurable || s.Items.Count > 0).ToList();
 
         n.Sections = template.Configurable ? ReadSections(root["sections"] as JsonObject, meetingSections) : ReadSections(root, template.Sections);
-        NormalizeTopics(n, topicSections, times, template.Configurable);
-        n.Conclusions = template.Configurable ? n.AllParts().Where(s => s.Style == "check").SelectMany(s => s.Items).ToList()
-            : n.Sections.FirstOrDefault(s => s.Key == "conclusions")?.Items ?? [];
-        n.Todos = template.Configurable ? n.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToList()
-            : n.Sections.FirstOrDefault(s => s.Key == "todos")?.Items ?? [];
+        FinishTopics(n, template, times);
         foreach (var x in template.Terms || !template.Configurable ? root["terms"] as JsonArray ?? [] : [])
         {
             if (x is not JsonObject t) continue;
@@ -452,6 +465,25 @@ public static partial class NotesPrompt
         if (n.Terms.Count > 20) n.Terms = NoteTerm.Ordered(n.Terms).Take(20).ToList();
         // An explicit empty timeline is valid. Callers still protect any previous notes.
         return !n.IsEmpty || template.Topics || allowEmptyPart && template.Configurable ? n : null;
+    }
+
+    // Normalization combines points and column items in place. Never mutate a cached child
+    // or import older meeting-wide actions when recovering a rejected merge.
+    internal static void RestoreTimeline(MeetingNotes result, IEnumerable<NoteTopic> children,
+        NoteTemplate template, IReadOnlyList<double> times)
+    {
+        var copy = JsonSerializer.SerializeToUtf8Bytes(children.ToArray());
+        result.Topics = JsonSerializer.Deserialize<List<NoteTopic>>(copy)!;
+        FinishTopics(result, template, times);
+    }
+
+    private static void FinishTopics(MeetingNotes n, NoteTemplate template, IReadOnlyList<double> times)
+    {
+        NormalizeTopics(n, template.TopicSections(), times, template.Configurable);
+        n.Conclusions = template.Configurable ? n.AllParts().Where(s => s.Style == "check").SelectMany(s => s.Items).ToList()
+            : n.Sections!.FirstOrDefault(s => s.Key == "conclusions")?.Items ?? [];
+        n.Todos = template.Configurable ? n.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToList()
+            : n.Sections!.FirstOrDefault(s => s.Key == "todos")?.Items ?? [];
     }
 
     /// A legacy column can echo an item without evidence. Topic times always come from citations.
