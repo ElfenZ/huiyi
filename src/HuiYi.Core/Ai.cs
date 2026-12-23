@@ -101,6 +101,7 @@ public sealed class AiException(AiFailure failure, int code = 0, string? detail 
     : Exception($"ai: {failure}{(code > 0 ? $" {code}" : "")}")
 {
     public AiFailure Failure { get; } = failure;
+    internal bool OutputTruncated { get; init; }
     public int StatusCode { get; } = code;
     /// Short error message extracted from the provider's JSON error payload (for UI display; never logged).
     public string? Detail { get; } = detail;
@@ -406,7 +407,7 @@ public sealed class AiClient
                 if (json && finish == "length")
                 {
                     Log.Debug($"ai: {priority} JSON reply cut off at {(maxTokens is { } m ? m + " tokens" : "the platform's limit")} ({trimmed.Length} chars)");
-                    throw new AiException(AiFailure.Parse);
+                    throw new AiException(AiFailure.Parse) { OutputTruncated = true };
                 }
                 if (p.Info.ChecksHijack && (finish == null || HijackPrefixes.Any(trimmed.StartsWith)))
                 {

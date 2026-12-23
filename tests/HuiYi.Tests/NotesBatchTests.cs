@@ -277,6 +277,42 @@ public class NotesBatchTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoreUsesTheSameVerifiedDiscussionAsFinalValidation(bool compact)
+    {
+        var lines = Enumerable.Range(1, 12).Select(i => new TranscriptLine
+        {
+            Id = i.ToString(), T = i * 30, Src = i == 12 ? new string('x', 30000) : "Plan",
+        }).ToList();
+        var template = NoteTemplates.BuiltIn[0];
+        const string leaf = """
+            {"summary":"Planning","topics":[{"id":"L10","title":"Launch","summary":"Schedule",
+            "points":[],"evidence":["L10"]}]}
+            """;
+        const string empty = """{"summary":"Meeting summary","topics":[]}""";
+        var saved = NotesPrompt.Parse(leaf.Replace("[\"L10\"]", "[\"L10\",\"L11\"]"),
+            lines.Select(l => l.T).ToArray(), 0, template)!;
+        saved.Covered = lines.Count;
+        saved.Topics[0].Sections = [new() { Key = "old", Items = [new() { Text = "Obsolete" }] }];
+        var attempts = 0;
+        var result = await NotesBatch.Generate(lines, "English", null, template, DateTime.UtcNow,
+            p => Task.FromResult(p.Contains("[L10 ") ? leaf : empty),
+            finalChat: p =>
+            {
+                attempts++;
+                if (compact && attempts == 1) throw new AiException(AiFailure.Parse) { OutputTruncated = true };
+                return Task.FromResult(empty);
+            }, previous: saved);
+        Assert.Equal(compact ? 2 : 3, attempts);
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal([10, 11], topic.EvidenceLines);
+        Assert.Null(topic.Sections);
+        Assert.Single(saved.Topics[0].Sections!);
+        Assert.NotSame(saved.Topics[0].EvidenceLines, topic.EvidenceLines);
+    }
+
     [Fact]
     public async Task FinalMergeUsesPreviouslyVerifiedDiscussionEvenWhenAMapPartMissesIt()
     {
@@ -610,6 +646,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
     private int active;
     private int peak;
     private int responseDelay;
+    private Func<string, string> finishReason = _ => "stop";
     private const string Good = "{\"summary\":\"Meeting summary\",\"topics\":[],\"todos\":[{\"text\":\"Deliver report\",\"evidence\":[\"L2\"]}]}";
 
     public NotesBatchIntegrationTests()
@@ -649,7 +686,7 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         var content = reply(prompt);
         var response = System.Text.Json.JsonSerializer.Serialize(new
         {
-            choices = new[] { new { message = new { content }, finish_reason = "stop" } }
+            choices = new[] { new { message = new { content }, finish_reason = finishReason(content) } }
         });
         var bytes = System.Text.Encoding.UTF8.GetBytes(response);
         context.Response.ContentType = "application/json";
@@ -663,6 +700,87 @@ public sealed class NotesBatchIntegrationTests : IDisposable
         listener.Stop();
         Paths.Roaming = roaming;
         // SessionStore's delayed writer may still be draining, keep its temporary folder isolated.
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TruncatedMergeRequestsOnlyMeetingFieldsAndRestoresDiscussion(bool custom)
+    {
+        var template = NoteTemplates.BuiltIn[0].Clone();
+        template.Terms = false;
+        if (custom)
+        {
+            template = template.CopyAsMine("Review");
+            template.Sections.Add(new TemplateSection { Key = "risks", Title = "Risks", Placement = NoteSectionPlacement.Topic });
+        }
+        const string action = """[{"text":"Send report","owner":"Sam","due":"Friday","evidence":["L1"],"accepted":true}]""";
+        string Answer(bool leaf)
+        {
+            var row = new JsonObject
+            {
+                ["id"] = "L1", ["title"] = "Review", ["summary"] = "Reviewed the launch.",
+                ["evidence"] = new JsonArray("L1"), ["points"] = new JsonArray(),
+            };
+            if (custom) row["sections"] = JsonNode.Parse("""{"risks":[{"text":"Weather","evidence":["L1"]}]}""");
+            var body = new JsonObject { ["summary"] = "Launch summary", ["topics"] = leaf ? new JsonArray(row) : new JsonArray() };
+            if (custom) body["sections"] = new JsonObject { ["todos"] = JsonNode.Parse(action) };
+            else body["todos"] = JsonNode.Parse(action);
+            return body.ToJsonString();
+        }
+        var calls = 0;
+        reply = _ => ++calls == 1 ? "truncated" : Answer(false);
+        finishReason = text => text == "truncated" ? "length" : "stop";
+        var result = await NotesBatch.Generate([new() { Id = "a", Src = new string('x', 30000) }],
+            "English", null, template, DateTime.UtcNow, _ => Task.FromResult(Answer(true)),
+            finalChat: p => client.Chat(p, "Merge", AiClient.Priority.Notes, json: true));
+        Assert.Equal(2, calls);
+        var rules = prompts[1].Split("Ordered partial notes (JSON)")[0];
+        Assert.StartsWith("Merge only meeting-level fields", rules);
+        Assert.Contains("\"topics\": []", rules);
+        Assert.Contains("\"todos\"", rules);
+        Assert.DoesNotContain("\"points\"", rules);
+        Assert.DoesNotContain("\"risks\"", rules);
+        Assert.DoesNotContain("\"terms\"", rules);
+        Assert.DoesNotContain("Rewrite them from the whole transcript", rules);
+        Assert.All(tokenLimits, limit => Assert.Null(limit));
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal([1], topic.EvidenceLines);
+        if (custom) Assert.Equal("Weather", Assert.Single(Assert.Single(topic.Sections!).Items).Text);
+        var task = Assert.Single(result.Todos);
+        Assert.Equal("Sam", task.Owner);
+        Assert.Equal("Friday", task.Due);
+        Assert.Equal([1], task.EvidenceLines);
+    }
+
+    [Theory]
+    [InlineData("length")]
+    [InlineData("missing-action")]
+    [InlineData("missing-summary")]
+    public async Task FailedCompactMergePreservesStoredNotes(string failure)
+    {
+        var store = new SessionStore(Path.Combine(folder, "sessions"));
+        var session = store.Begin();
+        session.Lines = [new() { Id = "a", Src = new string('x', 30000) }];
+        var old = new MeetingNotes { Summary = "Original summary" };
+        session.Notes = old;
+        var engine = new NotesEngine(client, store) { Language = () => "English" };
+        engine.Show(session.Id);
+        const string part = """
+            {"summary":"Review","topics":[{"id":"L1","title":"Plan","summary":"Plan","points":[],"evidence":["L1"]}],
+             "todos":[{"text":"Send report","evidence":["L1"]}]}
+            """;
+        reply = p => !p.Contains("Ordered partial notes (JSON)") ? part
+            : !p.StartsWith("Merge only meeting-level fields") || failure == "length" ? "truncated"
+            : failure == "missing-action" ? """{"summary":"Merged","topics":[]}"""
+            : """{"topics":[],"todos":[{"text":"Send report","evidence":["L1"]}]}""";
+        finishReason = text => text == "truncated" ? "length" : "stop";
+        await engine.Update(session.Id, true);
+        Assert.Equal(NotesEngine.State.Failed, engine.Status);
+        Assert.Same(old, engine.Notes);
+        Assert.Same(old, store.Get(session.Id)!.Notes);
+        Assert.Equal(3, prompts.Count(p => p.Contains("Ordered partial notes (JSON)")));
+        Assert.Equal(2, prompts.Count(p => p.StartsWith("Merge only meeting-level fields")));
     }
 
     [Theory]

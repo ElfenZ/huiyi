@@ -25,6 +25,35 @@ internal static class NotesBatch
     private sealed record Reply(string Json, MeetingNotes Notes);
     private sealed record Entry(NoteTopic? Topic, NoteSection Column, NoteItem Item);
 
+    // A short response contract, not a correction appended to the full timeline schema.
+    // Keep the verified child notes as input so summaries can still use the discussion.
+    private static string CompactMergePrompt(string content, NoteTemplate template, string language, DateTime start)
+    {
+        var columns = template.Configurable ? template.MeetingSections() : template.Sections;
+        var fields = new List<string> { "\"title\": \"short meeting title\"", "\"topics\": []" };
+        if (!template.Configurable || template.Summary)
+            fields.Add("\"summary\": \"two or three short sentences about the whole meeting\"");
+        var items = columns.Select(s => System.Text.Json.JsonSerializer.Serialize(s.Key)
+            + ": [{\"text\": \"original item\", \"evidence\": [\"L7\"]"
+            + (s.Owner ? ", \"owner\": null" : "") + (s.Due ? ", \"due\": null" : "")
+            + (template.Configurable && s.Style == "todo" ? ", \"accepted\": true" : "") + "}]");
+        if (!template.Configurable) fields.AddRange(items);
+        else if (columns.Count > 0) fields.Add("\"sections\": {" + string.Join(", ", items) + "}");
+        if (template.Terms)
+            fields.Add("\"terms\": [{\"name\": \"term\", \"note\": \"brief meaning\", \"heard\": []}]");
+
+        var p = new StringBuilder();
+        p.AppendLine($"Merge only meeting-level fields in {language}. Meeting start: {NotesPrompt.When(start.ToLocalTime())}.");
+        p.AppendLine("The client restores the verified timeline and its columns. Return topics as [] without copying any discussion.");
+        p.AppendLine("Keep all meeting-wide items in their original columns with exact text, owner, due date and original L evidence ids. Use [] for empty lists. Never invent facts or tasks.");
+        if (template.Focus.Length > 0) p.AppendLine($"Focus: {template.Focus}");
+        foreach (var s in columns) p.AppendLine($"- {s.Key} ({s.Title}): {s.Instruction}");
+        p.AppendLine("Return one JSON object with this shape, without markdown:");
+        p.AppendLine("{" + string.Join(", ", fields) + "}");
+        p.AppendLine("Ordered partial notes (JSON), earliest first:");
+        return p.Append(content).ToString();
+    }
+
     internal static async Task<MeetingNotes> Generate(IReadOnlyList<TranscriptLine> lines, string language,
         IReadOnlyDictionary<int, string>? names, NoteTemplate template, DateTime start, Func<string, Task<string>> chat,
         Func<string, Task<string>>? finalChat = null, MeetingNotes? previous = null,
@@ -126,6 +155,7 @@ internal static class NotesBatch
                 topics = [.. topics, .. earlierDiscussion];
                 prompt += earlier;
             }
+            var compact = false;
             var retryHint = "";
             for (var attempt = 0; attempt < Attempts; attempt++)
             {
@@ -139,15 +169,25 @@ internal static class NotesBatch
                         allowEmptyPart: !root, transcriptPart: input.TranscriptPart);
                     string reason;
                     NotesPrompt.DiscussionIssue? mergeIssue = null;
+                    if (compact && parsed != null)
+                    {
+                        if (parsed.Topics.Count != 0)
+                            parseIssue = new("compact_unexpected_topics", $"count={parsed.Topics.Count}");
+                        else if ((!template.Configurable || template.Summary) && parsed.Summary.Length == 0)
+                            parseIssue = new("compact_missing_summary", "required=true");
+                        if (parseIssue != null) parsed = null;
+                    }
                     if (parsed != null && topics != null)
                     {
-                        RestorePartialCitations(topics, parsed);
-                        mergeIssue = CheckTopicDiscussion(topics, parsed);
-                        if (last && mergeIssue?.Code is "merge_topic_dropped" or "merge_points_dropped")
+                        if (!compact)
                         {
-                            // Keep the model's meeting-level summary and columns, but replace the
-                            // lossy timeline as a unit. All checks below still apply, including
-                            // previous discussion, language, point provenance and required items.
+                            RestorePartialCitations(topics, parsed);
+                            mergeIssue = CheckTopicDiscussion(topics, parsed);
+                        }
+                        if (compact || (last && mergeIssue?.Code is "merge_topic_dropped" or "merge_points_dropped"))
+                        {
+                            // Retain meeting-level output and restore exactly the discussion
+                            // sources the validator requires. All provenance checks still apply.
                             NotesPrompt.RestoreTimeline(parsed, topics, template, times);
                             mergeIssue = CheckTopicDiscussion(topics, parsed);
                             Log.Debug($"notes: {stage} restored source timeline (topics={parsed.Topics.Count}, discussion_ok={mergeIssue == null})");
@@ -157,7 +197,8 @@ internal static class NotesBatch
                     {
                         var issue = parseIssue ?? mergeIssue!;
                         reason = $"{issue.Code} ({issue.Detail})";
-                        retryHint = NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "") + (topics == null ? earlier : "");
+                        retryHint = compact ? "\nReturn all required meeting-level fields with an empty topics array.\n"
+                            : NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "") + (topics == null ? earlier : "");
                     }
                     else if (parsed == null) reason = "not notes JSON";
                     else if (!NotesPrompt.Written(parsed, language)) reason = "not in " + language;
@@ -181,7 +222,19 @@ internal static class NotesBatch
                     }
                     Log.Debug($"notes: {stage} reply not used ({raw.Length} chars, {reason}, attempt {attempt + 1})");
                 }
-                catch (AiException e) when (!last && e.Failure is AiFailure.Timeout or AiFailure.Network or AiFailure.Parse) { }
+                catch (AiException e) when (!last && !compact && e.OutputTruncated
+                    && input.Parts != null && input.Parts.Any(part => part.Topics.Count > 0))
+                {
+                    // A retry must fit the original attempt budget. Never parse the truncated response.
+                    compact = true;
+                    prompt = CompactMergePrompt(input.Content, template, language, start);
+                    retryHint = "";
+                    required ??= input.Parts.SelectMany(Entries).ToLookup(entry => NotesPrompt.ItemIdentity(entry.Item));
+                }
+                catch (AiException e)
+                {
+                    if (last || e.Failure is not (AiFailure.Timeout or AiFailure.Network or AiFailure.Parse)) throw;
+                }
                 if (!last) await Task.Delay(250);
             }
             throw new AiException(AiFailure.Parse);
