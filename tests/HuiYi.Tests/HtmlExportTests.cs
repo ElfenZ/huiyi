@@ -14,7 +14,7 @@ public sealed class HtmlExportTests
             Lines = [new() { Src = "1 < 2", Dst = "二 > 一", Starred = true }],
         };
 
-        var html = HtmlExport.Create(meeting);
+        var html = Render(meeting);
         Assert.StartsWith("<!doctype html>", html);
         Assert.Contains("&lt;/title&gt;&lt;script&gt;", html);
         Assert.DoesNotContain("<script", html);
@@ -45,7 +45,7 @@ public sealed class HtmlExportTests
             },
         };
 
-        var html = HtmlExport.Create(meeting);
+        var html = Render(meeting);
         Assert.DoesNotContain("王敏", html);
         Assert.DoesNotContain("隐藏负责人", html);
         Assert.DoesNotContain("校对专用", html);
@@ -53,13 +53,61 @@ public sealed class HtmlExportTests
         Assert.Contains("☑ 写报告", html);
         Assert.Contains("周五", html);
         meeting.SpeakerDisplay = null;
-        Assert.Contains("王敏", HtmlExport.Create(meeting));
+        Assert.Contains("王敏", Render(meeting));
     }
 
     [Fact]
     public void SkipsProofreadingOnlyMeeting()
     {
         var meeting = new Session { Notes = new() { Terms = [new() { Name = "校对专用" }] } };
-        Assert.Empty(HtmlExport.Create(meeting));
+        Assert.Empty(Render(meeting));
+    }
+
+    private static string Render(Session meeting, string? folder = null) =>
+        System.Text.Encoding.UTF8.GetString(HtmlExport.Create(meeting, sessionFolder: folder));
+
+    [Fact]
+    public void ImagesAreOptInAndOnlyLocalCapturesAreEmbedded()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var shots = folder.CreateSubdirectory("snapshots");
+            byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            byte[] jpeg = [0xff, 0xd8, 0xff, 0xd9];
+            File.WriteAllBytes(Path.Combine(shots.FullName, "screen.png"), png);
+            File.WriteAllBytes(Path.Combine(shots.FullName, "photo.jpg"), jpeg);
+            File.WriteAllBytes(Path.Combine(folder.FullName, "private.png"), png);
+            File.WriteAllText(Path.Combine(shots.FullName, "fake.png"), "<svg/>");
+            var meeting = new Session
+            {
+                Id = folder.Name, StartedAt = DateTime.UtcNow,
+                Snapshots = [
+                    new() { FileName = "screen.png", T = 2 },
+                    new() { FileName = "photo.jpg", T = 1 },
+                    new() { FileName = "../private.png" },
+                    new() { FileName = "missing.png", Caption = "保留说明" },
+                    new() { FileName = "fake.png" },
+                ],
+            };
+
+            var plain = Render(meeting);
+            Assert.DoesNotContain("<img", plain);
+            Assert.DoesNotContain("data:image", plain);
+            Assert.Contains("screen.png", plain);
+            Assert.Contains("保留说明", plain);
+
+            var html = Render(meeting, folder.FullName);
+            Assert.Contains("img-src data:", html);
+            Assert.Contains("data:image/png;base64," + Convert.ToBase64String(png), html);
+            Assert.Contains("data:image/jpeg;base64," + Convert.ToBase64String(jpeg), html);
+            Assert.Equal(2, html.Split("<img ").Length - 1);
+            Assert.True(html.IndexOf("image/jpeg", StringComparison.Ordinal) < html.IndexOf("image/png", StringComparison.Ordinal));
+            Assert.Contains("保留说明", html);
+            Assert.DoesNotContain(folder.FullName, html);
+            meeting.Id = "../other";
+            Assert.DoesNotContain("<img", Render(meeting, folder.FullName));
+        }
+        finally { folder.Delete(true); }
     }
 }

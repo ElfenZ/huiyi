@@ -2023,6 +2023,12 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="Word 文档 (.docx)" xml:space="preserve">
     <value>Word 文書 (.docx)</value>
   </data>
+  <data name="HTML（不含图片）" xml:space="preserve">
+    <value>HTML（画像なし）</value>
+  </data>
+  <data name="HTML（含图片）" xml:space="preserve">
+    <value>HTML（画像あり）</value>
+  </data>
   <data name="Markdown (.md)" xml:space="preserve">
     <value>Markdown (.md)</value>
   </data>

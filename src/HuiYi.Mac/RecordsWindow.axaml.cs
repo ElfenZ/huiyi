@@ -938,7 +938,8 @@ public partial class RecordsWindow : Window
         (string Label, string Format)[] items =
         [
             ("Word 文档 (.docx)", "docx"), ("Markdown (.md)", "md"),
-            ("HTML (.html)", "html"), ("文本 (.txt)", "txt"),
+            ("HTML（不含图片）", "html"),
+            ("HTML（含图片）", "html-images"), ("文本 (.txt)", "txt"),
             ("双语字幕 (.srt)", "srt-bilingual"), ("原文字幕 (.srt)", "srt-source"), ("双语字幕 (.vtt)", "vtt-bilingual"),
         ];
         foreach (var (label, fmt) in items)
@@ -962,14 +963,14 @@ public partial class RecordsWindow : Window
         // The store's Snapshot doesn't copy the 整理稿; the exports that carry it need it.
         s.Cleaned ??= model.Store.Get(selected)?.Cleaned;
         if ((format == "docx" && !WordExport.CanExport(s)) ||
-            (format is "md" or "html" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
+            (format is "md" or "html" or "html-images" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
         {
             model.Say(L.T("这场会议还没有对话内容"));
             return;
         }
         var (extension, label) = format switch
         {
-            "html" => ("html", "HTML (.html)"),
+            "html" or "html-images" => ("html", "HTML (.html)"),
             "docx" => ("docx", L.T("Word 文档 (.docx)")),
             "md" => ("md", "Markdown (.md)"),
             "srt-bilingual" => ("srt", L.T("双语字幕 (.srt)")),
@@ -993,7 +994,15 @@ public partial class RecordsWindow : Window
             var display = model.Settings.SpeakerDisplay;
             switch (format)
             {
-                case "html": await File.WriteAllTextAsync(temporary, HtmlExport.Create(s, display)); break;
+                case "html":
+                case "html-images":
+                    var folder = format == "html-images" ? model.Store.SessionFolder(s.Id) : null;
+                    await Task.Run(() =>
+                    {
+                        using var writer = new StreamWriter(temporary);
+                        HtmlExport.Write(writer, s, display, folder);
+                    });
+                    break;
                 case "docx": await File.WriteAllBytesAsync(temporary, WordExport.Create(s, display)); break;
                 case "srt-bilingual": await File.WriteAllTextAsync(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, display), utf8); break;
                 case "srt-source": await File.WriteAllTextAsync(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.SourceOnly, includeSpeaker: false, display), utf8); break;
