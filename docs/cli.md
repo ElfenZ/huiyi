@@ -45,7 +45,7 @@ Windows PowerShell 5.1 里中文显示成乱码时，先运行 `[Console]::Outpu
 | `search TEXT [--limit N]` | 在所有会议里搜匹配的句子 |
 | `todos [ID] [--all]` | 待办，默认只列未完成的 |
 | `groups` / `templates` | 分组 / 纪要模板 |
-| `export ID --format md\|docx\|txt\|srt\|vtt\|json -o PATH` | 导出成文件 |
+| `export ID --format md\|docx\|html\|txt\|srt\|vtt\|json -o PATH` | 导出成文件 |
 | `audio ID` | 本机录音的路径 |
 
 交给 App：
@@ -113,6 +113,7 @@ $ huiyi todos
 …
 
 $ huiyi export latest --format md -o ~/Desktop/weekly.md
+$ huiyi export latest --format html -o ~/Desktop/weekly.html
 /Users/me/Desktop/weekly.md
 
 $ huiyi translate "你好，今天的会议几点开始？" --to en

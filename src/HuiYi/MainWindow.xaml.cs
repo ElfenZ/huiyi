@@ -1012,6 +1012,7 @@ public partial class MainWindow : Window
         {
             ("Word 文档 (.docx)", "docx"),
             ("Markdown (.md)", "md"),
+            ("HTML (.html)", "html"),
             ("文本 (.txt)", "txt"),
             ("双语字幕 (.srt)", "srt-bilingual"),
             ("原文字幕 (.srt)", "srt-source"),
@@ -1044,13 +1045,14 @@ public partial class MainWindow : Window
     {
         if (selected == null || model.Store.Snapshot(selected) is not { } s) return;
         if ((format == "docx" && !WordExport.CanExport(s)) ||
-            (format is "md" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
+            (format is "md" or "html" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
         {
             model.Say(L.T("这场会议还没有对话内容"));
             return;
         }
         var (extension, filter) = format switch
         {
+            "html" => (".html", "HTML (.html)"),
             "docx" => (".docx", L.T("Word 文档 (.docx)")),
             "md" or "cleaned-md" => (".md", "Markdown (.md)"),
             "srt-bilingual" => (".srt", L.T("双语字幕 (.srt)")),
@@ -1071,6 +1073,9 @@ public partial class MainWindow : Window
             var utf8NoBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             switch (format)
             {
+                case "html":
+                    File.WriteAllText(temporary, HtmlExport.Create(s, model.Settings.SpeakerDisplay));
+                    break;
                 case "docx":
                     File.WriteAllBytes(temporary, WordExport.Create(s, model.Settings.SpeakerDisplay));
                     break;

@@ -2499,21 +2499,22 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         var menu = new PopupMenu(this, exportBtn);
         menu.Menu.Add(0, 1, 0, L.T("Word 文档 (.docx)"));
         menu.Menu.Add(0, 2, 1, L.T("Markdown (.md)"));
-        menu.Menu.Add(0, 3, 2, L.T("纯文本 (.txt)"));
-        menu.Menu.Add(0, 5, 3, L.T("双语字幕 (.srt)"));
-        menu.Menu.Add(0, 6, 4, L.T("原文字幕 (.srt)"));
-        menu.Menu.Add(0, 7, 5, L.T("双语字幕 (.vtt)"));
-        menu.Menu.Add(0, 4, 6, L.T("会话包 (.zip)"));
+        menu.Menu.Add(0, 11, 2, "HTML (.html)");
+        menu.Menu.Add(0, 3, 3, L.T("纯文本 (.txt)"));
+        menu.Menu.Add(0, 5, 4, L.T("双语字幕 (.srt)"));
+        menu.Menu.Add(0, 6, 5, L.T("原文字幕 (.srt)"));
+        menu.Menu.Add(0, 7, 6, L.T("双语字幕 (.vtt)"));
+        menu.Menu.Add(0, 4, 7, L.T("会话包 (.zip)"));
         // As on the desktop: a finished meeting with a local recording can save a copy of it.
         var recording = sessionId == (Model.Store.LiveId ?? Model.LiveSessionId)
             ? null
             : AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
         if (CleanedOf(sessionId) is { Paragraphs.Count: > 0 })
         {
-            menu.Menu.Add(0, 9, 7, L.T("整理稿（Markdown）"));
-            menu.Menu.Add(0, 10, 8, L.T("整理稿（纯文本）"));
+            menu.Menu.Add(0, 9, 8, L.T("整理稿（Markdown）"));
+            menu.Menu.Add(0, 10, 9, L.T("整理稿（纯文本）"));
         }
-        if (recording != null) menu.Menu.Add(1, 8, 9, L.T("另存录音…"));
+        if (recording != null) menu.Menu.Add(1, 8, 10, L.T("另存录音…"));
         menu.MenuItemClick += (_, args) =>
         {
             if (args.Item?.ItemId == 8 && recording != null)
@@ -2526,6 +2527,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
                 1 => ExportFormat.Docx,
                 2 => ExportFormat.Markdown,
                 3 => ExportFormat.Text,
+                11 => ExportFormat.Html,
                 4 => ExportFormat.Zip,
                 5 => ExportFormat.SrtBilingual,
                 6 => ExportFormat.SrtSource,
@@ -2565,7 +2567,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         snapshot.Cleaned ??= CleanedOf(sessionId);
         if ((format == ExportFormat.Docx && !WordExport.CanExport(snapshot)) ||
-            (format is ExportFormat.Markdown or ExportFormat.Text && !TranscriptExport.CanExportMarkdown(snapshot)))
+            (format is ExportFormat.Markdown or ExportFormat.Html or ExportFormat.Text && !TranscriptExport.CanExportMarkdown(snapshot)))
         {
             ShowToast(L.T("这场会议还没有对话内容"));
             return;
@@ -2580,6 +2582,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             {
                 ExportFormat.Docx => ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", WordExport.Create(snapshot, defaultDisplay)),
                 ExportFormat.Markdown => ("md", "text/markdown", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
+                ExportFormat.Html => ("html", "text/html", Encoding.UTF8.GetBytes(HtmlExport.Create(snapshot, defaultDisplay))),
                 ExportFormat.Text => ("txt", "text/plain", Encoding.UTF8.GetBytes(TranscriptExport.Markdown(snapshot, defaultDisplay))),
                 ExportFormat.SrtBilingual => ("srt", "application/x-subrip", Encoding.UTF8.GetBytes(TranscriptExport.Srt(snapshot, TranscriptExport.SubtitleTrack.Bilingual, false, defaultDisplay))),
                 ExportFormat.SrtSource => ("srt", "application/x-subrip", Encoding.UTF8.GetBytes(TranscriptExport.Srt(snapshot, TranscriptExport.SubtitleTrack.SourceOnly, false, defaultDisplay))),
@@ -3101,6 +3104,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
     {
         None,
         Docx,
+        Html,
         Markdown,
         Text,
         Zip,
