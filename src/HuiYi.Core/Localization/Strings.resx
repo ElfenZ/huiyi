@@ -5842,4 +5842,10 @@
   <data name="每行一条，格式为 名称: 值（可选，用于兼容服务）" xml:space="preserve">
     <value>每行一条，格式为 名称: 值（可选，用于兼容服务）</value>
   </data>
+  <data name="阿里云百炼（Qwen3-ASR）" xml:space="preserve">
+    <value>阿里云百炼（Qwen3-ASR）</value>
+  </data>
+  <data name="qwen3-asr-flash（默认 · 极速多语）" xml:space="preserve">
+    <value>qwen3-asr-flash（默认 · 极速多语）</value>
+  </data>
 </root>

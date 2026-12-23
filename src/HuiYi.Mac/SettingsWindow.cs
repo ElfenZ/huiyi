@@ -620,7 +620,7 @@ public sealed partial class SettingsWindow : Window
     }
 
     private static (string, string)[] Protocols() =>
-        [(RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"), (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)")];
+        [(RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"), (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"), (RemoteAsrProtocols.Bailian, "百炼 (/chat/completions)")];
 
     private void RenderModels()
     {

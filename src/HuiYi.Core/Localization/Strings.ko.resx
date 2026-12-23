@@ -5842,4 +5842,10 @@ D:\Apps\HuiYi 등 다른 위치를 선택하세요.</value>
   <data name="每行一条，格式为 名称: 值（可选，用于兼容服务）" xml:space="preserve">
     <value>한 줄에 하나씩 이름: 값 형식으로 입력 (선택 사항, 호환 서비스용)</value>
   </data>
+  <data name="阿里云百炼（Qwen3-ASR）" xml:space="preserve">
+    <value>알리바바 Bailian (Qwen3-ASR)</value>
+  </data>
+  <data name="qwen3-asr-flash（默认 · 极速多语）" xml:space="preserve">
+    <value>qwen3-asr-flash (기본 · 고속 다국어)</value>
+  </data>
 </root>

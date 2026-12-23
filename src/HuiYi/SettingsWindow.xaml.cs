@@ -1781,6 +1781,7 @@ public partial class SettingsWindow : Window
         Fill(RemoteAsrProtocolBox, [
             (RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"),
             (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
+            (RemoteAsrProtocols.Bailian, "百炼 (/chat/completions)"),
         ], RemoteAsrProtocols.Normalize(cfg.Protocol));
         RemoteAsrUrlBox.Text = cfg.BaseUrl;
         FillRemoteAsrModels(cfg.Provider, cfg.Model);
@@ -1957,6 +1958,7 @@ public partial class SettingsWindow : Window
         Fill(RemoteAsrProtocolBox, [
             (RemoteAsrProtocols.DeepSeek, "DeepSeek (/v1/tools/asr)"),
             (RemoteAsrProtocols.OpenAi, "OpenAI (/audio/transcriptions)"),
+            (RemoteAsrProtocols.Bailian, "百炼 (/chat/completions)"),
         ], preset.Protocol);
         RemoteAsrUrlBox.Text = preset.DefaultBaseUrl;
         FillRemoteAsrModels(preset.Id, preset.DefaultModel);
