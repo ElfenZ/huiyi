@@ -63,6 +63,42 @@ public sealed class HtmlExportTests
         Assert.Empty(Render(meeting));
     }
 
+    [Fact]
+    public void TranscriptAloneOpensWithoutAnEmptyNotesTab()
+    {
+        var html = Render(new Session { StartedAt = DateTime.UtcNow, Lines = [new() { Src = "原文" }] });
+        Assert.Contains("aria-controls=panel-lines checked", html);
+        Assert.DoesNotContain("<label for=notes>", html);
+        Assert.DoesNotContain("<label for=clean>", html);
+        Assert.DoesNotContain("<script", html);
+    }
+
+    [Fact]
+    public void AllViewsHaveOneDefaultAndTemplateStylesCannotInjectMarkup()
+    {
+        var meeting = new Session
+        {
+            StartedAt = DateTime.UtcNow,
+            Notes = new()
+            {
+                Sections = [
+                    new() { Title = "结论", Style = "check", Items = [new() { Text = "通过", T = 60 }] },
+                    new() { Title = "<自定义>", Style = "dot onclick=bad", Items = [new() { Text = "内容" }] },
+                ],
+            },
+            Cleaned = new() { Paragraphs = [new() { Text = "整理" }] },
+            Lines = [new() { Src = "原话" }],
+        };
+        var html = Render(meeting);
+        Assert.Contains("aria-controls=panel-notes checked", html);
+        Assert.Equal(1, html.Split(" checked>").Length - 1);
+        Assert.Equal(3, html.Split("<label for=").Length - 1);
+        Assert.Contains("<ul class=check>", html);
+        Assert.Contains("通过</span><time>", html);
+        Assert.Contains("&lt;自定义&gt;", html);
+        Assert.DoesNotContain("onclick", html);
+    }
+
     private static string Render(Session meeting, string? folder = null) =>
         System.Text.Encoding.UTF8.GetString(HtmlExport.Create(meeting, sessionFolder: folder));
 
