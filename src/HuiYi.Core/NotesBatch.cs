@@ -133,7 +133,7 @@ internal static class NotesBatch
                     {
                         RestorePartialCitations(topics, parsed);
                         mergeIssue = CheckTopicDiscussion(topics, parsed);
-                        if (last && mergeIssue?.Code == "merge_topic_dropped")
+                        if (last && mergeIssue?.Code is "merge_topic_dropped" or "merge_points_dropped")
                         {
                             // Keep the model's meeting-level summary and columns, but replace the
                             // lossy timeline as a unit. All checks below still apply, including

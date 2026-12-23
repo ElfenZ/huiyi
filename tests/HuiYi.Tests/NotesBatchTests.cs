@@ -494,6 +494,36 @@ public class NotesBatchTests
     }
 
     [Fact]
+    public async Task ExhaustedPointRetriesRestoreAllFourOriginalCitations()
+    {
+        var lines = Enumerable.Range(1, 5).Select(i => new TranscriptLine
+        {
+            Id = i.ToString(), T = i * 60, Src = i == 5 ? new string('x', 30000) : "Planning",
+        }).ToList();
+        static string Answer(int count) => JsonSerializer.Serialize(new
+        {
+            summary = "Launch plan", topics = new[] { new
+            {
+                id = "L1", title = "Launch", summary = "Reviewed the schedule.", evidence = new[] { "L1" },
+                points = Enumerable.Range(1, count).Select(i => new { text = $"Step {i}", evidence = new[] { $"L{i}" } }),
+            } },
+        });
+        var attempts = 0;
+        var result = await NotesBatch.Generate(lines, "English", null, NoteTemplates.BuiltIn[0], DateTime.UtcNow,
+            p => Task.FromResult(p.Contains("[L1 ") ? Answer(4) : """{"summary":"Other","topics":[]}"""),
+            finalChat: p =>
+            {
+                attempts++;
+                if (attempts > 1) Assert.Contains("3/4 preserved", p);
+                return Task.FromResult(Answer(3));
+            });
+        Assert.Equal(3, attempts);
+        var topic = Assert.Single(result.Topics);
+        Assert.Equal(4, topic.Points.Count);
+        Assert.Equal([1, 2, 3, 4], topic.PointEvidenceLines!.SelectMany(ids => ids));
+    }
+
+    [Fact]
     public async Task RetryAfterMergeFailureReusesValidatedChunkReplies()
     {
         var lines = new List<TranscriptLine>
