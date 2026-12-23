@@ -435,8 +435,9 @@ public class NotesBatchTests
             return $$"""{"summary":"Part","topics":[{"id":"{{id}}","title":"Topic","summary":"Overview.","evidence":["{{id}}"],"points":[{"text":"Point {{id}}","evidence":["{{id}}"]}]}]}""";
         }
 
+        var start = new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Utc);
         await Assert.ThrowsAsync<AiException>(() => NotesBatch.Generate(
-            lines, "English", null, template, DateTime.UtcNow,
+            lines, "English", null, template, start,
             prompt => Task.FromResult(Answer(prompt)),
             cache: cache));
         Assert.Equal(2, mapCalls);
@@ -445,7 +446,7 @@ public class NotesBatchTests
 
         failMerge = false;
         var merged = await NotesBatch.Generate(
-            lines, "English", null, template, DateTime.UtcNow,
+            lines, "English", null, template, start,
             prompt => Task.FromResult(Answer(prompt)),
             cache: cache);
         Assert.Equal(2, mapCalls);
@@ -470,7 +471,7 @@ public class NotesBatchTests
                     await Task.Delay(50);
                     return "invalid";
                 }
-                if (Interlocked.Increment(ref firstCalls) == 2) release.TrySetResult();
+                if (Interlocked.Increment(ref firstCalls) == 3) release.TrySetResult();
                 return "invalid";
             }));
         // The failing part's three tries and the other part's one: its retry is never sent.
