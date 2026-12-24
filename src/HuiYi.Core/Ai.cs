@@ -258,9 +258,16 @@ public sealed class AiClient
         catch (AiException e) when (e.Failure == AiFailure.RateLimited) { SetState(KeyState.Ok, version); }
         catch (AiException e) when (e.Failure == AiFailure.Http)
         {
-            // Often a wrong model name (404/400): say so rather than "unreachable".
-            SetState(KeyState.Unreachable, version, e.Message.Contains("404") || e.Message.Contains("400")
-                ? "模型名可能不对，请检查或获取模型列表" : $"服务返回错误（{e.Message[4..]}）");
+            // Often a wrong model name (404/400): keep the hint and append the server message when present.
+            var status = e.StatusCode > 0 ? e.StatusCode.ToString() : e.Message[4..];
+            var msg = e.Message.Contains("404") || e.Message.Contains("400")
+                ? string.IsNullOrWhiteSpace(e.Detail)
+                    ? "模型名可能不对，请检查或获取模型列表"
+                    : $"模型名可能不对，请检查或获取模型列表（{status}：{e.Detail}）"
+                : string.IsNullOrWhiteSpace(e.Detail)
+                    ? $"服务返回错误（{status}）"
+                    : $"服务返回错误（{status}）：{e.Detail}";
+            SetState(KeyState.Unreachable, version, msg);
         }
         catch
         {
@@ -346,6 +353,18 @@ public sealed class AiClient
 
     private static Uri BaseOf(AiProvider p) => new(p.Info.NormalizeBaseUrl(p.BaseUrl) + "/");
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> ModelsWithoutTemperature = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string ModelKey(AiProvider p) => $"{p.BaseUrl.Trim().TrimEnd('/')}|{p.Model.Trim()}";
+
+    private static bool IsUnsupportedTemperatureError(AiException e) =>
+        e.Failure == AiFailure.Http && e.StatusCode == 400 && !string.IsNullOrWhiteSpace(e.Detail)
+        && e.Detail.Contains("temperature", StringComparison.OrdinalIgnoreCase)
+        && (e.Detail.Contains("unsupported", StringComparison.OrdinalIgnoreCase)
+            || e.Detail.Contains("not support", StringComparison.OrdinalIgnoreCase)
+            || e.Detail.Contains("does not support", StringComparison.OrdinalIgnoreCase)
+            || e.Detail.Contains("only the default", StringComparison.OrdinalIgnoreCase));
+
     private static void ApplyCustomHeaders(HttpRequestMessage req, AiProvider p)
     {
         foreach (var (name, value) in AiProvider.ParseHeaders(p.CustomHeaders))
@@ -363,9 +382,10 @@ public sealed class AiClient
         {
             ["model"] = p.Model,
             ["messages"] = messages,
-            ["temperature"] = temperature,
             ["stream"] = false,
         };
+        if (!ModelsWithoutTemperature.ContainsKey(ModelKey(p)))
+            body["temperature"] = temperature;
         // Only the parameters this platform knows: others reject what they don't.
         if (p.Info.Extras?.Invoke() is { } extras)
             foreach (var (k, v) in extras) body[k] = v?.DeepClone();
@@ -589,6 +609,22 @@ public sealed class AiClient
 
     private async Task<JsonNode> Post(AiProvider p, string path, JsonObject body, TimeSpan timeout, CancellationToken ct = default, int? stateVersion = null)
     {
+        try
+        {
+            return await PostOnce(p, path, body, timeout, ct, stateVersion);
+        }
+        catch (AiException e) when (body.ContainsKey("temperature") && IsUnsupportedTemperatureError(e))
+        {
+            ModelsWithoutTemperature.TryAdd(ModelKey(p), 0);
+            var retryBody = body.DeepClone().AsObject();
+            retryBody.Remove("temperature");
+            Log.Debug($"ai: {p.Preset} retrying without temperature");
+            return await PostOnce(p, path, retryBody, timeout, ct, stateVersion);
+        }
+    }
+
+    private async Task<JsonNode> PostOnce(AiProvider p, string path, JsonObject body, TimeSpan timeout, CancellationToken ct = default, int? stateVersion = null)
+    {
         var version = stateVersion ?? Volatile.Read(ref checkVersion);
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseOf(p), path));
         if (AIKey.Read(p.Id) is { } key) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
@@ -625,7 +661,7 @@ public sealed class AiClient
                     throw new AiException(AiFailure.RateLimited);
                 default:
                     Log.Debug($"ai: HTTP {(int)resp.StatusCode}");
-                    throw new AiException(AiFailure.Http, (int)resp.StatusCode);
+                    throw new AiException(AiFailure.Http, (int)resp.StatusCode, await TryReadErrorDetailAsync(resp, cts.Token));
             }
             var text = await resp.Content.ReadAsStringAsync(ct);
             try { return JsonNode.Parse(text) ?? throw new AiException(AiFailure.Parse); }
