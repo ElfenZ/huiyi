@@ -242,11 +242,12 @@ public sealed class MeetingController
     /// Binds a confirmed capture to a meeting. The caller must finish opening the primary source
     /// before calling: a failed open must never touch the stored record, especially on resume.
     public bool TryStart(IAudioSource source, string? project, string? resumeSessionId,
-        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter) =>
-        StartCore(source, project, resumeSessionId, refinement, includeInTodoCenter, disposeIfBusy: true);
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter, string? realtimeChoice = null) =>
+        StartCore(source, project, resumeSessionId, refinement, includeInTodoCenter, disposeIfBusy: true, realtimeChoice);
 
     private bool StartCore(IAudioSource source, string? project, string? resumeSessionId,
-        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter, bool disposeIfBusy)
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter, bool disposeIfBusy,
+        string? realtimeChoice = null)
     {
         lock (lifecycleGate)
         {
@@ -262,6 +263,10 @@ public sealed class MeetingController
             double offsetSec = 0;
             try
             {
+                var liveProfile = realtimeChoice == null ? null : settings.GetRealtimeAsrProfile(realtimeChoice);
+                if (realtimeChoice != null && (AppSettings.AsrChoiceLocalModel(realtimeChoice) == null &&
+                    AppSettings.AsrChoiceRemoteBackend(realtimeChoice) == null || liveProfile?.IsReady() != true))
+                    throw new InvalidOperationException(Localization.L.T("识别引擎没能启动，请检查设置里的语音识别配置。"));
                 double priorSec = 0;
                 if (resuming)
                 {
@@ -317,7 +322,8 @@ public sealed class MeetingController
                 handedToListen = true;
                 listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null,
                     recording?.Queue, run, settings.SonioxContinuousStream,
-                    () => store.LinesOf(sessionId).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray());
+                    () => store.LinesOf(sessionId).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray(),
+                    liveProfile, settings.AsrTimeout(AsrBackends.Soniox));
                 var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
                 endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
             }
@@ -378,13 +384,15 @@ public sealed class MeetingController
         var stopSentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sentinelTask = stopSentinel.Task;
         bool continuous;
+        TimeSpan tailBudget;
         lock (lifecycleGate)
         {
             if (stopping || SessionId == null || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stopping = true;
             stoppingRun = (RunState)ListeningRun!;
             lock (postProcessGate) postProcessTasks.Add(sentinelTask);
-            continuous = listen.UsesSonioxContinuousStream;
+            continuous = listen.UsesContinuousStream;
+            tailBudget = listen.StopTailBudget;
             // Shutdown waits for the store, including a resumed run without a recording sink.
             if (recording != null || continuous) store.TrackRecordingSave(sentinelTask);
             endTimer?.Dispose();
@@ -401,7 +409,7 @@ public sealed class MeetingController
             {
                 // Give the stream and its cancellation-aware clip fallback a short opportunity,
                 // but always end and persist the meeting even if a decoder or device hangs.
-                await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
+                await Task.WhenAny(cleanup, Task.Delay(tailBudget + TimeSpan.FromMilliseconds(500))).ConfigureAwait(false);
                 FinishStop(endedAt, stoppingRun, stopSentinel);
             });
         }
@@ -772,7 +780,7 @@ public sealed class MeetingController
         string? id;
         lock (lifecycleGate)
         {
-            if (!IsListening || IsPaused == paused || stopping && listen.UsesSonioxContinuousStream) return;
+            if (!IsListening || IsPaused == paused || stopping && listen.UsesContinuousStream) return;
             id = SessionId;
             if (paused)
             {

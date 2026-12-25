@@ -43,7 +43,7 @@ public static class WordExport
             {
                 var notes = SpeakerLabels.FormatNotes(written, SpeakerLabels.NamesForNotes(session), mode, n => L.F("发言人 {0}", n));
                 body.Append(Paragraph(L.T("纪要"), "Heading1"));
-                if (session.LocalTranscript?.NotesStale == true)
+                if (session.NotesAreStale)
                     body.Append(Paragraph(L.T("这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。")));
                 if (notes.Summary.Length > 0) body.Append(Paragraph(notes.Summary));
                 foreach (var topic in notes.Topics)

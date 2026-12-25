@@ -9,7 +9,7 @@ public partial class MainWindow
         if (RecordingTranscriptButton == null || StaleNotesHint == null) return;
         var notes = TabNotes.IsChecked == true;
         RecordingTranscriptButton.IsEnabled = session.EndedAt != null && model.Store.LiveId != session.Id;
-        StaleNotesHint.Visibility = notes && model.Store.NotesUseOldTranscript(session.Id) ? Visibility.Visible : Visibility.Collapsed;
+        StaleNotesHint.Visibility = notes && model.Store.NotesNeedRefresh(session.Id) ? Visibility.Visible : Visibility.Collapsed;
         RefreshGlossaryCorrection(session);
     }
 

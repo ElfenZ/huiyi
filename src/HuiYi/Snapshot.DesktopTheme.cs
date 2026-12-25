@@ -44,7 +44,7 @@ public static partial class Snapshot
         var subtitle = new MeetingController.Subtitle("超时的问题定位到了，是网关的配置不对。",
             "We found the timeout: the gateway was misconfigured.", true);
         subs.Show(subtitle);
-        settings.Pages.SelectedIndex = 5;
+        settings.Pages.SelectedItem = settings.GeneralPage;
         var noteTree = main.NotesHost.Content;
         Check(noteTree != null, "Main notes contain a rendered document");
         Check(subs.Opacity == 1 && panel.Opacity == 1, "Initial 100% opacity on both overlays");
@@ -236,7 +236,7 @@ public static partial class Snapshot
         Prepare(coldPanel);
         coldPanel.Preview(session.Id, notesTab: false);
         Save(coldMain, folder, "04-night-200-narrow-records");
-        coldSettings.Pages.SelectedIndex = 5;
+        coldSettings.Pages.SelectedItem = coldSettings.GeneralPage;
         Save(coldSettings, folder, "04-night-200-narrow-settings");
         Save(coldPanel, folder, "04-night-60-narrow-panel", showWindowOpacity: true);
         Prepare(coldSubs);

@@ -4,6 +4,7 @@ namespace HuiYi;
 
 public enum DesktopThemeMode { System, Light, Dark }
 public enum DisplayMode { Notes, Subtitles }
+public enum TrayClickAction { RealtimePanel, QuickStart, MeetingRecords }
 /// App appearance across normal windows and dialogs; live overlays stay dark.
 public enum AppTheme { System, Light, Dark }
 /// The hold-to-talk key. `RightCommand` is the Mac's (where `RightCtrl`, the default, means 右 Option).
@@ -53,6 +54,22 @@ public sealed class AppSettings
     public bool ListenMic { get; set; } = true;
     /// The last successful new Windows meeting’s Todo Center choice.
     public bool IncludeNewMeetingsInTodoCenter { get; set; }
+    public sealed record NewMeetingChoices(string? Project, string AsrChoice, bool IncludeInTodoCenter);
+    public NewMeetingChoices? LastNewMeeting { get; set; }
+
+    /// Call only after a new meeting has started; cancel, failure and resume keep the prior snapshot.
+    public bool TryRememberNewMeeting(NewMeetingChoices choices)
+    {
+        lock (SettingsGate)
+        {
+            if (LastNewMeeting == choices && IncludeNewMeetingsInTodoCenter == choices.IncludeInTodoCenter) return true;
+            var previous = (LastNewMeeting, IncludeNewMeetingsInTodoCenter);
+            (LastNewMeeting, IncludeNewMeetingsInTodoCenter) = (choices, choices.IncludeInTodoCenter);
+            if (TrySaveCore()) return true;
+            (LastNewMeeting, IncludeNewMeetingsInTodoCenter) = previous;
+            return false;
+        }
+    }
     /// The last successful 导入音视频 加入待办中心 choice, kept apart from the live meeting's. Off until
     /// the first import that turns it on.
     public bool ImportIncludeInTodoCenter { get; set; }
@@ -185,8 +202,102 @@ public sealed class AppSettings
         AsrChoiceLocalModel(TranscribeAsrChoice()) ?? currentLocal ?? Speech.AsrModels.Parse(AsrModel);
     public string? AsrRealtimeChoice { get; set; }
     public string? AsrTranscribeChoice { get; set; }
-    /// Use one continuous Soniox connection for each active channel of the next meeting.
+    /// Legacy Windows migration; non-Windows clients still use this setting directly.
     public bool SonioxContinuousStream { get; set; }
+    public Dictionary<string, Speech.RealtimeAsrProfile>? RealtimeAsrProfiles { get; set; }
+    public Dictionary<string, Speech.RealtimeAsrMode>? RealtimeAsrModes { get; set; }
+
+    private Speech.RealtimeAsrProfile DefaultRealtimeAsrProfile(string choice)
+    {
+        if (AsrChoiceRemoteBackend(choice) != Speech.AsrBackends.Soniox)
+            return new(Speech.RealtimeAsrProtocol.FileOrLocal);
+        var address = Speech.SonioxRecognizer.Endpoint.AbsoluteUri;
+        var binding = WindowsAsrCredentials?.GetValueOrDefault(Speech.AsrBackends.Soniox)
+            ?? new(Speech.SonioxRecognizer.KeyId, address);
+        var model = SonioxAsrModel?.Trim();
+        // Older Windows settings occasionally held a file-only model in this built-in slot.
+        // Apply its existing migration rule here; explicit protocol profiles keep their exact ID.
+        if (string.IsNullOrEmpty(model) || model.StartsWith("stt-async-", StringComparison.Ordinal))
+            model = Speech.SonioxRecognizer.DefaultModel;
+        return new(Speech.RealtimeAsrProtocol.Soniox, address, model, SonioxAsrLanguage, binding)
+            { LegacySonioxCredential = binding };
+    }
+
+    public Speech.RealtimeAsrProfile GetRealtimeAsrProfile(string choice)
+    {
+        choice = ResolveAsrChoice(choice);
+        var baseline = DefaultRealtimeAsrProfile(choice);
+        var profile = RealtimeAsrProfiles?.GetValueOrDefault(choice) ?? baseline;
+        return profile with { Mode = GetRealtimeAsrMode(choice, profile), LegacySonioxCredential = baseline.LegacySonioxCredential };
+    }
+
+    /// Looks up the proposed identity rather than inheriting the previous model or address's mode.
+    public Speech.RealtimeAsrMode GetRealtimeAsrMode(string choice, Speech.RealtimeAsrProfile profile)
+    {
+        choice = ResolveAsrChoice(choice);
+        if (RealtimeAsrModes?.TryGetValue(profile.ModeKey(choice), out var saved) == true)
+            return saved;
+        return profile.Protocol == Speech.RealtimeAsrProtocol.OpenAiRealtime ||
+            RealtimeAsrModes == null && SonioxContinuousStream && profile.Protocol == Speech.RealtimeAsrProtocol.Soniox &&
+            profile.ModeKey(choice) == DefaultRealtimeAsrProfile(choice).ModeKey(choice)
+            ? Speech.RealtimeAsrMode.ContinuousLocal : Speech.RealtimeAsrMode.LocalSegmentation;
+    }
+
+    /// Changes the edit copy only. Save it through TrySave before publishing it to a running app.
+    public bool SetRealtimeAsrProfile(string choice, Speech.RealtimeAsrProfile profile)
+    {
+        if (AsrChoiceLocalModel(choice) == null && AsrChoiceRemoteBackend(choice) == null) return false;
+        choice = ResolveAsrChoice(choice);
+        var backend = AsrChoiceRemoteBackend(choice);
+        var baseline = DefaultRealtimeAsrProfile(choice);
+        profile = profile with { LegacySonioxCredential = baseline.LegacySonioxCredential };
+        if (!profile.CanSave() || profile.Protocol != Speech.RealtimeAsrProtocol.FileOrLocal &&
+            backend != Speech.AsrBackends.Soniox && AsrChoiceOpenAiPreset(choice) == null ||
+            backend == Speech.AsrBackends.Soniox && profile.Protocol != Speech.RealtimeAsrProtocol.Soniox) return false;
+        // Copy-on-write: an ASR settings draft must not mutate the running settings before saving.
+        RealtimeAsrProfiles = RealtimeAsrProfiles == null ? new() : new(RealtimeAsrProfiles);
+        RealtimeAsrModes = RealtimeAsrModes == null ? LegacyRealtimeAsrModes() : new(RealtimeAsrModes);
+        RealtimeAsrModes[profile.ModeKey(choice)] = profile.Mode;
+        if (profile.Protocol == Speech.RealtimeAsrProtocol.FileOrLocal ||
+            backend == Speech.AsrBackends.Soniox && (profile with { Mode = baseline.Mode }) == baseline)
+            RealtimeAsrProfiles.Remove(choice);
+        else RealtimeAsrProfiles[choice] = profile with { Address = profile.Destination!, Model = profile.Model.Trim() };
+        return true;
+    }
+
+    /// Clears one option's live overrides and modes on the edit copy. Remove the returned AIKey
+    /// only after saving that copy. File and shared bindings remain owned by their configurations.
+    public string? RemoveRealtimeAsrProfile(string choice)
+    {
+        if (AsrChoiceLocalModel(choice) == null && AsrChoiceRemoteBackend(choice) == null) return null;
+        choice = ResolveAsrChoice(choice);
+        Speech.RealtimeAsrProfile? removed = null;
+        if (RealtimeAsrProfiles?.ContainsKey(choice) == true)
+        {
+            RealtimeAsrProfiles = new(RealtimeAsrProfiles);
+            RealtimeAsrProfiles.Remove(choice, out removed);
+        }
+        var modes = RealtimeAsrModes == null ? LegacyRealtimeAsrModes() : new(RealtimeAsrModes);
+        foreach (var key in modes.Keys.Where(key => key.StartsWith(choice + "\n", StringComparison.Ordinal)).ToArray())
+            modes.Remove(key);
+        RealtimeAsrModes = modes;
+        if (removed?.DedicatedKeyId is not { } keyId ||
+            RealtimeAsrProfiles?.Values.Any(p => p.Credential?.KeyId == keyId) == true ||
+            WindowsAsrCredentials?.Values.Any(binding => binding.KeyId == keyId) == true ||
+            WindowsOpenAiSlots?.Values.Any(slot => slot.Credential?.KeyId == keyId) == true) return null;
+        return keyId;
+    }
+
+    private Dictionary<string, Speech.RealtimeAsrMode> LegacyRealtimeAsrModes()
+    {
+        var modes = new Dictionary<string, Speech.RealtimeAsrMode>();
+        if (SonioxContinuousStream)
+        {
+            var choice = RemoteAsrChoice(Speech.AsrBackends.Soniox);
+            modes[DefaultRealtimeAsrProfile(choice).ModeKey(choice)] = Speech.RealtimeAsrMode.ContinuousLocal;
+        }
+        return modes;
+    }
 
     public static string LocalAsrChoice(Speech.AsrModel model) => "local:" + Speech.AsrModels.IdOf(model);
     public static string RemoteAsrChoice(string backend, string? preset = null) => "remote:" + backend + (preset == null ? "" : ":" + preset);
@@ -389,9 +500,26 @@ public sealed class AppSettings
     /// CPU threads the on-device recognizer uses (1–8). Fewer: quieter and lighter beside other apps.
     public int AsrThreads { get; set; } = 4;
     public static int ClampAsrThreads(int value) => Math.Clamp(value, 1, 8);
-    /// A click on the tray icon starts recording at once. Off by default: the click opens the live
-    /// panel, and recording starts with its 开始会议 button, so nothing is recorded by accident.
-    public bool TrayClickStarts { get; set; }
+    private TrayClickAction trayAction;
+    private bool hasTrayAction;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TrayClickStarts
+    {
+        get => trayAction == TrayClickAction.QuickStart;
+        set => TrayAction = value ? TrayClickAction.QuickStart : TrayClickAction.RealtimePanel;
+    }
+    // Keep the old wire value readable in either field order and useful to a downgraded app.
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("trayClickStarts")]
+    private bool LegacyTrayClickStarts
+    {
+        get => TrayClickStarts;
+        set { if (!hasTrayAction) trayAction = value ? TrayClickAction.QuickStart : TrayClickAction.RealtimePanel; }
+    }
+    public TrayClickAction TrayAction
+    {
+        get => trayAction;
+        set { hasTrayAction = true; trayAction = Enum.IsDefined(value) ? value : TrayClickAction.RealtimePanel; }
+    }
     /// Automatically run AI vision description on captured meeting screenshots when an AI service is configured.
     public bool SnapshotVisionOn { get; set; } = true;
     /// Optional local compressed audio retention for click-to-replay transcript verification (off by default, never synced).
@@ -439,6 +567,13 @@ public sealed class AppSettings
                 {
                     var root = source.RootElement;
                     var changed = settings.MigrateWindowsAsr(root);
+                    if (!root.TryGetProperty("trayAction", out _) && root.TryGetProperty("trayClickStarts", out _))
+                        changed = true;
+                    if (settings.RealtimeAsrModes == null && settings.SonioxContinuousStream)
+                    {
+                        settings.RealtimeAsrModes = settings.LegacyRealtimeAsrModes();
+                        changed = true;
+                    }
                     if (!root.TryGetProperty("theme", out _) && root.TryGetProperty("desktopTheme", out var legacyTheme))
                     {
                         if (Enum.TryParse<DesktopThemeMode>(legacyTheme.ToString(), ignoreCase: true, out var mode) && Enum.IsDefined(mode))

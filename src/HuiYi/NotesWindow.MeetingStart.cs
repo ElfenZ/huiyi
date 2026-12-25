@@ -73,7 +73,7 @@ public partial class NotesWindow
         meetingSelection = selection;
         var busy = startRequest != null || model.IsStartingMeeting;
         startPicker.Refresh();
-        if (busy) ProjectBox.IsEnabled = ModelPicker.IsEnabled = false;
+        if (busy) ProjectBox.IsEnabled = ModelPicker.IsEnabled = TodosSwitch.IsEnabled = RefineSwitch.IsEnabled = false;
         var hasError = StartError.Visibility == Visibility.Visible;
         if (busy || hasError) SelectionHint.Visibility = Visibility.Collapsed;
         // Keep the source line's height when status replaces it, so the previous meeting's
@@ -106,18 +106,24 @@ public partial class NotesWindow
         RefreshMeetingStart();
         try
         {
-            await ((App)Application.Current).StartSelectedMeeting(cancellation: request.Token, showPanel: true, onFailure: message =>
-            {
-                if (!IsVisible) return;
-                StartErrorText.Text = message;
-                StartError.Visibility = Visibility.Visible;
-            });
+            await ((App)Application.Current).StartSelectedMeeting(cancellation: request.Token, showPanel: true,
+                onFailure: ShowStartError);
         }
         finally
         {
             startRequest = null;
             RefreshMeetingStart();
         }
+    }
+
+    /// Why the last start was refused, beside the choices that fix it (tray and prompt starts too).
+    internal void ShowStartError(string message)
+    {
+        if (!IsVisible) return;
+        StartErrorText.Text = message;
+        StartError.Visibility = Visibility.Visible;
+        meetingSelection = (model.NextMeetingGroup, model.NextMeetingModel);
+        RefreshMeetingStart();
     }
 
     private bool CloseStartDropdowns()

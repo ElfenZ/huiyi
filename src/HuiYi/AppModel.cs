@@ -195,7 +195,7 @@ public sealed partial class AppModel
             var who = MachineTranslators.ById(id) is { } e ? L.T(e.Name) : L.T("免费翻译");
             Toast?.Invoke(translationAi.Usable
                 ? L.F("{0}暂时连不上，正在说的话先不翻译，整句译文由 {1} 提供", who, translationAi.Current?.Name)
-                : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 字幕」换一个翻译源", who));
+                : L.F("{0}暂时连不上，字幕先只显示原文。可以在「设置 › 翻译与字幕」换一个翻译源", who));
         });
         if (!preview)
         {
@@ -261,7 +261,8 @@ public sealed partial class AppModel
             var cloud = LoadCloudRecognizer(route, fallback, LiveCloudFailed);
             rec = cloud;
             // Soniox may already have billed these samples; echo checks use an available local model only.
-            echo = cloud is SonioxRecognizer ? echoLocal : new WindowsEchoAsr(cloud, echoLocal);
+            // A live protocol setup names its own destination: echo checks must not send audio to the file address instead.
+            echo = cloud is SonioxRecognizer || LiveProfile(choice) != null ? echoLocal : new WindowsEchoAsr(cloud, echoLocal);
         }
         // Whisper decodes autoregressively over a 30 s window: use 12 s max segments (cut at acoustic
         // energy valleys) so full sentences stay intact without mid-word chops or cut-boundary ellipses,
@@ -398,24 +399,67 @@ public sealed partial class AppModel
     internal const string RestoreMeetingGroupFirst = "请先恢复分组。";
     private const string AsrChangedDuringStart = "语音识别配置已更改，请重新开始会议。";
     internal event Action? RealtimeSelectionChanged;
-    internal string? NextMeetingGroup { get; private set; }
-    internal string? NextMeetingModelOverride { get; private set; }
-    internal string NextMeetingModel => NextMeetingModelOverride ?? RealtimeChoice;
+    // Shared by the records window, the live panel and the tray. An explicit pick wins over the last
+    // meeting that actually started, which wins over the saved defaults.
+    private bool pickedGroup;
+    private string? nextGroup, nextModel;
+    private bool? nextTodos;
+    internal string? NextMeetingGroup => pickedGroup ? nextGroup : Settings.LastNewMeeting?.Project;
+    internal string? NextMeetingModelOverride => nextModel;
+    internal string NextMeetingModel => nextModel ?? Settings.LastNewMeeting?.AsrChoice ?? RealtimeChoice;
+    internal bool NextMeetingTodos => nextTodos ?? Settings.LastNewMeeting?.IncludeInTodoCenter ?? Settings.IncludeNewMeetingsInTodoCenter;
     internal bool IsStartingMeeting => startingMeeting != null;
 
     internal void SelectNextMeetingGroup(string? group)
     {
         if (IsStartingMeeting || IsListening || NextMeetingGroup == group) return;
-        NextMeetingGroup = group;
+        (pickedGroup, nextGroup) = (true, group);
         RealtimeSelectionChanged?.Invoke();
     }
 
     internal void SelectNextMeetingModel(string choice)
     {
-        if (IsStartingMeeting || IsListening || NextMeetingModelOverride == choice) return;
-        NextMeetingModelOverride = choice;
+        if (IsStartingMeeting || IsListening || NextMeetingModel == choice) return;
+        nextModel = choice;
         RealtimeSelectionChanged?.Invoke();
     }
+
+    internal void SelectNextMeetingTodos(bool include)
+    {
+        if (IsStartingMeeting || IsListening || NextMeetingTodos == include) return;
+        nextTodos = include;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    /// Cloud refinement of a locally recognised meeting is allowed once, for the shown destination and model.
+    private RefinementOffer? refinementGrant;
+    internal sealed record RefinementOffer(string Destination, string Model);
+
+    /// What refinement would send where for the next meeting, or null when it cannot happen.
+    internal RefinementOffer? OfferRefinement()
+    {
+        if (!Settings.RefineWithRemoteAsr || AppSettings.AsrChoiceLocalModel(NextMeetingModel) == null
+            || AppSettings.AsrChoiceRemoteBackend(TranscribeChoice) is not { } backend) return null;
+        var route = DescribeCloudAsrRoute(Settings, backend, AppSettings.AsrChoiceOpenAiPreset(TranscribeChoice));
+        var key = route.CredentialDestination == null ? null : ReadBoundKey(Settings, route);
+        return CanRefineWith(route, key) ? new(route.Destination, route.ModelLabel) : null;
+    }
+
+    internal bool RefinementGranted => refinementGrant != null && refinementGrant == OfferRefinement();
+
+    internal void GrantRefinement(bool on)
+    {
+        if (IsStartingMeeting || IsListening) return;
+        refinementGrant = on ? OfferRefinement() : null;
+        RealtimeSelectionChanged?.Invoke();
+    }
+
+    internal static string RefinementMessage(RefinementOffer offer) =>
+        L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。", offer.Destination, offer.Model);
+
+    /// Answers the engine's question without a dialog: yes only for exactly what was authorised.
+    internal bool ConfirmGrantedRefinement(string message) =>
+        RefinementGranted && message == RefinementMessage(refinementGrant!);
 
     internal bool CanStartInGroup(string? group) => string.IsNullOrEmpty(group) || Store.HasActiveGroup(group);
 
@@ -467,8 +511,9 @@ public sealed partial class AppModel
                 }
                 if (success)
                 {
-                    NextMeetingGroup = null;
-                    NextMeetingModelOverride = null;
+                    // The meeting that just started is now what the next one begins from.
+                    (pickedGroup, nextGroup, nextModel, nextTodos) = (false, null, null, null);
+                    refinementGrant = null;
                 }
                 RealtimeSelectionChanged?.Invoke();
             }
@@ -494,6 +539,7 @@ public sealed partial class AppModel
         }
         if (cancellation.IsCancellationRequested) return false;
         if (IsListening) return true;
+        var liveRoute = LiveRouteOf(choice ?? RealtimeChoice);
         var refinement = CaptureMeetingRefinement(loadedRealtimeChoice, resumeSessionId, project, confirmRefinement);
         if (cancellation.IsCancellationRequested) return false;
         if (IsListening) return true;
@@ -563,6 +609,11 @@ public sealed partial class AppModel
                 if (!CheckMeetingGroup(project, resumeSessionId, reportFailure)) return false;
                 var selectedChoice = choice ?? RealtimeChoice;
                 if (!CheckRealtimeRoute(selectedChoice, reportFailure)) return false;
+                if (LiveRouteOf(selectedChoice) != liveRoute)
+                {
+                    reportFailure(L.T(AsrChangedDuringStart));
+                    return false;
+                }
                 if (!IsAsrChoiceReady(selectedChoice, AsrScene.Realtime) || !Models.IsVadReady)
                 {
                     reportFailure(StartBlockedMessage(selectedChoice));
@@ -575,7 +626,7 @@ public sealed partial class AppModel
                     if (nextMic != null) nextMic.On = Settings.ListenMic;
                     if (cancellation.IsCancellationRequested) return false;
                     ownsSource = false; // TryStart owns the source even if binding the record throws.
-                    var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation);
+                    var started = Meeting!.TryStart(source, project, resumeSessionId, refinement, participation, selectedChoice);
                     if (!started) return IsListening;
                 }
                 catch (Exception e) when (Meeting?.SessionId == null && e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -586,17 +637,10 @@ public sealed partial class AppModel
                     return false;
                 }
                 micSwitch = nextMic;
-                // This is the only request that opened a new, confirmed meeting.
-                if (participation is { } included && Settings.IncludeNewMeetingsInTodoCenter != included)
-                {
-                    var previous = Settings.IncludeNewMeetingsInTodoCenter;
-                    Settings.IncludeNewMeetingsInTodoCenter = included;
-                    if (!Settings.TrySave())
-                    {
-                        Settings.IncludeNewMeetingsInTodoCenter = previous;
-                        Toast?.Invoke(L.T("无法保存下次会议的待办偏好。"));
-                    }
-                }
+                // Only a new meeting that really started is remembered: cancel, failure and resume keep the last one.
+                if (participation is { } included && !Settings.TryRememberNewMeeting(
+                        new(string.IsNullOrEmpty(project) ? null : project, selectedChoice, included)))
+                    Toast?.Invoke(L.T("无法保存下次会议的选择。"));
             }
         }
         finally
@@ -614,6 +658,14 @@ public sealed partial class AppModel
         }
         StateChanged?.Invoke();
         return true;
+    }
+
+    /// Everything that decides where this meeting's audio goes, key binding included.
+    private string LiveRouteOf(string choice)
+    {
+        if (LiveProfile(choice) is not { } live) return choice;
+        return string.Join("\n", choice, live.Protocol, live.Destination, live.Model, live.Language, live.Mode,
+            live.Credential?.KeyId, live.Credential?.Destination);
     }
 
     private bool CheckRealtimeRoute(string choice, Action<string> reportFailure)
@@ -657,8 +709,10 @@ public sealed partial class AppModel
         var selected = choice ?? RealtimeChoice;
         if (RetiredAsrHintMessage(selected, AsrScene.Realtime) is { } retired)
             return retired;
-        return IsAsrChoiceReady(selected, AsrScene.Realtime) && Models.IsVadReady
-            ? L.T("识别引擎没能启动，请检查设置里的语音识别配置。")
+        if (IsAsrChoiceReady(selected, AsrScene.Realtime) && Models.IsVadReady)
+            return L.T("识别引擎没能启动，请检查设置里的语音识别配置。");
+        return LiveProfile(selected) != null && Models.IsVadReady
+            ? L.T("请在设置里检查这个模型的实时转写地址和密钥。")
             : L.T("请先完成识别模型下载");
     }
 
@@ -782,35 +836,13 @@ public sealed partial class AppModel
     /// A short message at the corner of the screen.
     public void Say(string message) => Ui(() => Toast?.Invoke(message));
 
-    /// A misheard word written right everywhere in one meeting: each line holding it is corrected
-    /// (and marked, as glossary corrections are), and lines that had a translation are translated
-    /// again. Returns how many places changed.
+    /// A misheard word written right everywhere in one meeting, saved as one durable edit: each line holding
+    /// it is corrected and marked, and its translation is shown as out of date rather than redone.
+    /// Returns how many places changed.
     public int CorrectMeeting(string sessionId, string heard, string right)
     {
-        if (heard.Length == 0 || heard == right) return 0;
-        var changed = new List<TranscriptLine>();
-        var count = 0;
-        Store.Mutate(sessionId, s =>
-        {
-            foreach (var l in s.Lines)
-            {
-                if (!l.Src.Contains(heard)) continue;
-                count += Glossary.CountOf(l.Src, heard);
-                l.Src = l.Src.Replace(heard, right);
-                l.Fixes = LineFix.Merge(l.Fixes, [new LineFix { From = heard, To = right }]);
-                changed.Add(l);
-            }
-        });
-        foreach (var l in changed.Where(l => l.Dst != null && Settings.TranslationOn))
-        {
-            var line = l;
-            _ = Task.Run(async () =>
-            {
-                var dst = await Translator.Translate(line.Src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence,
-                    context: GlossaryFor(sessionId), names: NotesEngine.GlossaryFrom(Store.Get(sessionId)?.Notes));
-                if (dst != null) Store.Mutate(sessionId, _ => line.Dst = dst);
-            });
-        }
+        var count = Store.CorrectMeeting(sessionId, heard, right);
+        if (count > 0) Sync.RequestAutoSync(3000);
         return count;
     }
 
@@ -883,18 +915,13 @@ public sealed partial class AppModel
     }
 
     /// Names a voice in a meeting; every view of its notes redraws with the name.
+    /// Renames a speaker in this meeting only. A name another voice already has never merges them:
+    /// merging is its own, explicit action.
     public void RenameVoice(string sessionId, int voice, string name)
     {
         UiWatch.Time("rename voice", () =>
         {
-            // The name another speaker already goes by: the same person heard as two voices (issue #5).
-            var twin = Store.Snapshot(sessionId) is { } s ? SpeakerLabels.NamedAlike(s, voice, name) : null;
             Store.SetVoiceName(sessionId, voice, name);
-            if (twin is { } into)
-            {
-                if (Meeting != null) Meeting.MergeVoices(sessionId, voice, into);
-                else Store.Mutate(sessionId, x => SpeakerLabels.MergeVoice(x, voice, into));
-            }
             NotesChanged?.Invoke();
         });
     }

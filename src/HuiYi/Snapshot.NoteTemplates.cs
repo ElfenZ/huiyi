@@ -247,19 +247,19 @@ public static partial class Snapshot
                 var navigated = false;
                 main.NotesScroll.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
                     new RequestBringIntoViewEventHandler((_, e) => navigated |= ReferenceEquals(e.TargetObject, mainTask)), true);
-                main.SearchToggle.IsChecked = true;
                 foreach (var query in new[] { "林晓", "本周五前", "补一轮接口回归测试" })
                 {
                     navigated = false;
-                    main.ShowTab(notes: false);
-                    main.SearchBox.Text = query;
+                    main.ShowTab(notes: true);
+                    main.OpenFind();
+                    main.FindBox.Text = query;
                     WaitFor(() => navigated);
                     SyncCheck(navigated && main.NotesScroll.IsVisible && main.SearchCount.Text == "1 / 1",
                         $"{kind}: search did not navigate to '{query}' in the note.");
                     CheckHighlight(query);
                 }
                 Save(main, folder, $"records-todos-{kind}-search", keepOpen: true);
-                main.SearchToggle.IsChecked = false;
+                main.CloseFind();
                 WaitFor(() => !main.SearchNavigation.IsVisible);
                 CheckOriginalStyles();
 

@@ -94,16 +94,35 @@ public sealed class RecordsGroupTests
             main.SearchBox.Text = "唯一搜索词";
             var enter = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main.SearchBox), 0, Key.Enter)
                 { RoutedEvent = Keyboard.KeyDownEvent };
+            // The library search runs on a worker and resumes on the window's dispatcher, as it does in the app.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(main.Dispatcher));
             main.SearchBox.RaiseEvent(enter);
+            var waiting = System.Diagnostics.Stopwatch.StartNew();
+            while (!main.SearchState.IsVisible || main.SearchSummary.Text == L.T("正在搜索…"))
+            {
+                Assert.True(waiting.Elapsed < TimeSpan.FromSeconds(10), "The library search did not finish.");
+                Layout();
+                Thread.Sleep(20);
+            }
             Layout();
             Assert.Equal(chongqing.Id, Assert.Single(Groups(), group => Container(group).IsExpanded).Id);
             Assert.Equal(review, Assert.Single(Group(chongqing.Id).Children).Id);
 
+            // The list follows store changes at most once a second: wait for it.
+            void Until(Func<bool> met)
+            {
+                var since = System.Diagnostics.Stopwatch.StartNew();
+                while (!met())
+                {
+                    Assert.True(since.Elapsed < TimeSpan.FromSeconds(10), "The meeting list did not follow the change.");
+                    Layout();
+                    Thread.Sleep(20);
+                }
+                Layout();
+            }
             main.SearchBox.Clear();
             var newGroup = store.CreateGroup("空分组");
-            // Whitespace has the same empty query and forces a refresh as soon as the text changes.
-            main.SearchBox.Text = " ";
-            Layout();
+            Until(() => Groups().Any(group => group.Id == newGroup.Id));
             Assert.Equal(alpha.Id, Assert.Single(Groups(), group => Container(group).IsExpanded).Id);
             Assert.False(Group(newGroup.Id).IsExpanded);
 
@@ -113,15 +132,12 @@ public sealed class RecordsGroupTests
             Assert.True(Group(alpha.Id).IsExpanded);
 
             var live = store.Begin(chongqing.Id);
-            main.SearchBox.Clear();
-            Layout();
+            Until(() => Groups().Single(group => group.Id == chongqing.Id).Children.Any(row => row.Id == live.Id && row.IsSelected));
             Assert.True(Container(Group(chongqing.Id)).IsExpanded);
             Assert.True(Assert.Single(Group(chongqing.Id).Children, row => row.Id == live.Id).IsSelected);
             store.End();
-            main.SearchBox.Text = " ";
             store.DeleteGroup(newGroup.Id);
-            main.SearchBox.Clear();
-            Layout();
+            Until(() => Groups().All(group => group.Id != newGroup.Id));
 
             var expected = new[] { L.T("未分组"), "alpha", "重庆", "Zulu" };
             Assert.Equal(expected, main.ListenProjectBox.Items.OfType<ComboBoxItem>().Select(item => (string)item.Content));

@@ -110,7 +110,7 @@ public sealed partial class ListenEngine : IDisposable
     internal int InputEpoch => (Volatile.Read(ref inputPhase) + 1) >> 1;
     private const int QueueCapacity = 2000;
     // Null samples mark a pause. An offset jump marks recognition loss, not synthetic audio.
-    private readonly record struct InputBlock(float[]? Samples, long StartSample);
+    private readonly record struct InputBlock(float[]? Samples, long StartSample, bool SourceGap = false);
     /// Completes after queued audio and the trailing sentence have been decoded.
     public Task Completion => completion.Task;
     /// File EOF closes input without dropping queued speech.
@@ -136,7 +136,13 @@ public sealed partial class ListenEngine : IDisposable
         {
             if (!IsRunning) return;
             _ = cancellation.CancelAsync();
-            foreach (var c in channels) c.Soniox?.Stream?.Abort();
+            foreach (var c in channels)
+            {
+                c.Soniox?.Stream?.Abort();
+                if (c.Soniox is { } legacy)
+                    foreach (var paused in legacy.PausedStreams.Values) paused.Abort();
+                c.LiveStream?.Session?.Abort();
+            }
             CloseInput();
         }
     }
@@ -152,13 +158,17 @@ public sealed partial class ListenEngine : IDisposable
             Interlocked.Increment(ref inputPhase);
             if (!paused)
             {
-                if (UsesSonioxContinuousStream)
-                    foreach (var c in channels) OpenSoniox(c);
+                foreach (var c in channels) OpenSoniox(c);
                 return;
             }
             foreach (var c in channels)
             {
-                c.Soniox?.Stream?.Close();
+                if (c.Soniox is { Stream: { } stream } path)
+                {
+                    path.PausedStreams.Add(InputEpoch - 1, stream);
+                    path.Stream = null;
+                    stream.Close();
+                }
                 // A full audio backlog must not swallow the pause boundary.
                 try { c.Queue.TryAdd(new InputBlock(null, c.CapturedSamples)); }
                 catch (InvalidOperationException) { }
@@ -175,6 +185,9 @@ public sealed partial class ListenEngine : IDisposable
         public bool InputEnded;
         public long CapturedSamples;
         public SonioxPath? Soniox;
+        public SonioxRecognizer? RealtimeSoniox;
+        public bool OwnsRealtimeSoniox;
+        public LiveStreamPath? LiveStream;
         public Task? StreamWork;
         public readonly Func<SpeechVocabulary>? Vocabulary = vocabulary;
         public readonly IAudioSource Source = source;
@@ -250,7 +263,8 @@ public sealed partial class ListenEngine : IDisposable
     public void Start(IAudioSource audio, Func<SpeechVocabulary>? vocabulary = null) => Start(audio, vocabulary, null);
 
     internal void Start(IAudioSource audio, Func<SpeechVocabulary>? vocabulary, LiveRecordingQueue? recording = null,
-        object? listeningRun = null, bool continuousSoniox = false, Func<IReadOnlyList<string>>? recentTranscript = null)
+        object? listeningRun = null, bool continuousSoniox = false, Func<IReadOnlyList<string>>? recentTranscript = null,
+        RealtimeAsrProfile? realtimeProfile = null, int sonioxTimeoutSeconds = 0)
     {
         var installed = false;
         var sourcesReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -263,12 +277,18 @@ public sealed partial class ListenEngine : IDisposable
             var list = new List<Channel>();
             if (pc != null) list.Add(new Channel(0, pc, vocabulary, listeningRun, historySamples));
             if (both?.Mic != null) list.Add(new Channel(1, both.Mic, vocabulary, listeningRun, historySamples));
+            if (realtimeProfile is { Protocol: not RealtimeAsrProtocol.FileOrLocal } && !realtimeProfile.CanSave())
+                throw new ArgumentException("Invalid realtime ASR profile.", nameof(realtimeProfile));
+            var key = realtimeProfile is { Protocol: not RealtimeAsrProtocol.FileOrLocal }
+                ? realtimeProfile.ReadKey() ?? throw new InvalidOperationException("Missing realtime ASR credential.") : null;
+            if (realtimeProfile is { Mode: not RealtimeAsrMode.LocalSegmentation } && list.Any(c => c.Source.CanWait))
+                throw new InvalidOperationException("Continuous realtime ASR requires a live audio source.");
             var running = list.Count;
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (list.Count == 0) done.TrySetResult();
             var cancel = new CancellationTokenSource();
             var token = cancel.Token;
-            var soniox = continuousSoniox ? recognizer as SonioxRecognizer : null;
+            var legacySoniox = realtimeProfile == null && continuousSoniox ? recognizer as SonioxRecognizer : null;
             lock (inputGate)
             {
                 if (IsRunning || IsStopping)
@@ -288,16 +308,16 @@ public sealed partial class ListenEngine : IDisposable
                 cancellation = cancel;
                 sourcesStarted = sourcesReady;
                 this.recording = recording;
-                UsesSonioxContinuousStream = soniox != null && list.Any(c => !c.Source.CanWait);
                 sonioxWarned = false;
                 isRunning = true;
                 installed = true;
                 foreach (var c in list)
                 {
                     c.WorkerEpoch = epoch;
-                    if (soniox != null && !c.Source.CanWait)
-                        c.Soniox = new(soniox, recentTranscript) { VadIsQuiet = true };
+                    ConfigureRealtimeChannel(c, realtimeProfile, key, legacySoniox, recentTranscript, sonioxTimeoutSeconds);
                 }
+                UsesSonioxContinuousStream = list.Any(c => c.Soniox != null || c.LiveStream?.ModelEndpointing == true);
+                UsesContinuousStream = UsesSonioxContinuousStream || list.Any(c => c.LiveStream != null);
             }
 
             var workersStarted = 0;
@@ -307,7 +327,11 @@ public sealed partial class ListenEngine : IDisposable
                 {
                     c.Worker = new Thread(() =>
                     {
-                        try { Run(c, token, c.Source.CanWait); }
+                        try
+                        {
+                            if (c.LiveStream?.ModelEndpointing == true) RunModelStream(c, token);
+                            else Run(c, token, c.Source.CanWait);
+                        }
                         finally
                         {
                             lock (inputGate)
@@ -358,6 +382,8 @@ public sealed partial class ListenEngine : IDisposable
                             path.SourceUnavailable = true;
                             path.Stream?.Close();
                         }
+                        if (c.LiveStream != null && !c.Queue.IsAddingCompleted)
+                            c.Queue.Add(new InputBlock(null, c.CapturedSamples, SourceGap: true));
                     }
                     if (optional)
                     {
@@ -374,10 +400,10 @@ public sealed partial class ListenEngine : IDisposable
                     if (IsRunning && !Volatile.Read(ref c.InputEnded) && !token.IsCancellationRequested) OnFailed(message);
                 };
                 c.Source.Failed += c.SourceFailed;
+                lock (inputGate) OpenSoniox(c);
                 try { c.Source.Start(); }
                 finally { lock (startGate) starting = false; }
                 if (startError != null) throw new IOException(startError);
-                lock (inputGate) OpenSoniox(c);
             }
         }
         catch
@@ -457,7 +483,7 @@ public sealed partial class ListenEngine : IDisposable
             var old = channels;
             var done = Completion;
             var cancel = cancellation;
-            var continuous = UsesSonioxContinuousStream;
+            var tailBudget = StopTailBudget;
             var started = sourcesStarted!.Task;
             Volatile.Write(ref stopCleanup, Task.Run(async () =>
             {
@@ -475,19 +501,23 @@ public sealed partial class ListenEngine : IDisposable
                 {
                     // Leave time for stream close and a short ordinary fallback; never keep a
                     // network request alive for its full per-clip timeout during meeting shutdown.
-                    var tailBudget = continuous ? StreamTailWait + TimeSpan.FromSeconds(1) : TimeSpan.FromMilliseconds(250);
                     if (await Task.WhenAny(done, Task.Delay(tailBudget)).ConfigureAwait(false) != done)
+                    {
                         await cancel.CancelAsync().ConfigureAwait(false);
+                        foreach (var c in old.Where(c => c.LiveStream != null && c.Worker?.IsAlive == true))
+                            RealtimeGap(c, "tail_budget");
+                    }
                 }
                 finally
                 {
                     await Task.WhenAll(done, closeSources).ConfigureAwait(false);
                     await Task.WhenAll(old.Select(c => c.StreamWork).OfType<Task>()).ConfigureAwait(false);
-                    if (continuous)
+                    if (old.Any(c => c.Soniox != null))
                     {
                         var unassigned = old.Sum(c => (c.Soniox?.UnassignedTokens ?? 0) + (c.Soniox?.Stream?.UnassignedTokens ?? 0));
                         Log.Debug($"asr: soniox continuous ended with {unassigned} unassigned token(s)");
                     }
+                    foreach (var c in old) if (c.OwnsRealtimeSoniox) c.RealtimeSoniox?.Dispose();
                     cancel.Dispose();
                 }
             }));
@@ -704,7 +734,7 @@ public sealed partial class ListenEngine : IDisposable
                 var shownText = showing?.Partial ?? "";
                 var shownLang = showing?.PartialLang ?? "";
                 // Only streaming drafts are full snapshots; the chosen channel owns that snapshot.
-                PartialWithEpoch?.Invoke(shownText, shownLang, epoch, UsesSonioxContinuousStream ? showing?.Index : null,
+                PartialWithEpoch?.Invoke(shownText, shownLang, epoch, UsesContinuousStream ? showing?.Index : null,
                     showing?.PartialTranslationSource);
                 if (!IsPaused && epoch == InputEpoch) Partial?.Invoke(shownText, shownLang);
             }
@@ -768,6 +798,7 @@ public sealed partial class ListenEngine : IDisposable
         var lastPartial = Stopwatch.StartNew();
         var partialShown = false;
         var streamDraft = c.Soniox != null && !offline ? new SonioxDraftState() : null;
+        var realtimeCommit = c.LiveStream != null;
         string lastPartialText = "";
         // The live line of a long stretch of talk: only its last PartialSeconds are decoded again each
         // time. Sliding that window anywhere cut a word in two and the line read differently every
@@ -794,6 +825,11 @@ public sealed partial class ListenEngine : IDisposable
                 Finish(c, samples, start, cut: false, token);
                 consumed = start + samples.Length;
             }
+            if (realtimeCommit)
+            {
+                CommitRealtimeTail(c, fed);
+                CloseRealtime(c, token);
+            }
             vad.Reset();
             if (nextSample > fed)
             {
@@ -801,7 +837,8 @@ public sealed partial class ListenEngine : IDisposable
                 // never read stale ring contents or join speech from opposite sides of the loss.
                 c.StartsAfterGap = true;
                 if (partialShown) SetPartial(c, "", "");
-                if (UsesSonioxContinuousStream) SetSonioxDraft(c, "", "");
+                if (UsesContinuousStream) SetStreamingDraft(c, "", "");
+                if (realtimeCommit) RealtimeGap(c, "capture_gap");
             }
             intervalStart = consumed = fed = nextSample;
             speechStart = runStart = -1;
@@ -813,11 +850,24 @@ public sealed partial class ListenEngine : IDisposable
 
         try
         {
-            foreach (var block in c.Queue.GetConsumingEnumerable(token))
+            var input = realtimeCommit ? RealtimeInput(c, token) : c.Queue.GetConsumingEnumerable(token);
+            foreach (var block in input)
             {
                 if (block.Samples is not { } chunk)
                 {
                     StartInterval(block.StartSample);
+                    if (block.SourceGap)
+                    {
+                        c.StartsAfterGap = true;
+                        RealtimeGap(c, "capture_gap");
+                        continue;
+                    }
+                    if (c.Soniox is { } paused)
+                    {
+                        SonioxStreamClient? retired;
+                        lock (inputGate) paused.PausedStreams.Remove(c.WorkerEpoch, out retired);
+                        if (retired != null) FinishSonioxTail(c, retired, block.StartSample, token);
+                    }
                     c.WorkerEpoch++;
                     c.StartsAfterPause = true;
                     lock (partialGate)
@@ -840,6 +890,7 @@ public sealed partial class ListenEngine : IDisposable
                 history.Append(fed, chunk);
                 fed += chunk.Length;
                 Interlocked.Exchange(ref c.Fed, fed);
+                if (realtimeCommit) FeedRealtime(c, block.StartSample, chunk);
                 vad.AcceptWaveform(chunk);
 
                 while (!vad.IsEmpty())
@@ -878,7 +929,14 @@ public sealed partial class ListenEngine : IDisposable
                     {
                         var full = history.Read(runStart, fed)!;
                         long cutAt;
-                        if (CollectArchiveSegment == null && CanRedecodeWithTimestamps)
+                        if (realtimeCommit)
+                        {
+                            // A commit closes the current server buffer; the already appended suffix
+                            // cannot be moved into the next item or billed again as a separate clip.
+                            Finish(c, full, runStart, cut: true, token);
+                            cutAt = fed;
+                        }
+                        else if (c.RealtimeSoniox == null && CollectArchiveSegment == null && CanRedecodeWithTimestamps)
                         {
                             var whole = Decode(full, token, c.Vocabulary?.Invoke());
                             if (FindSmartCut(whole, full.Length, rate) is { } smart)
@@ -919,7 +977,7 @@ public sealed partial class ListenEngine : IDisposable
 
                 if (streamDraft != null) RefreshSonioxDraft(c, streamDraft, speaking);
 
-                if (!offline && PartialEvery > TimeSpan.Zero && !IsPaused && c.WorkerEpoch == InputEpoch && vad.IsSpeechDetected())
+                if (!realtimeCommit && c.RealtimeSoniox == null && !offline && PartialEvery > TimeSpan.Zero && !IsPaused && c.WorkerEpoch == InputEpoch && vad.IsSpeechDetected())
                 {
                     // Silero needs ~0.3 s of speech to say so: start the live line a little earlier.
                     if (speechStart < 0) speechStart = Math.Max(intervalStart, fed - (long)(0.6 * rate));
@@ -1018,6 +1076,18 @@ public sealed partial class ListenEngine : IDisposable
                 Finish(c, samples, start, false, token);
                 consumed = Math.Max(consumed, start + samples.Length);
             }
+            if (realtimeCommit)
+            {
+                CommitRealtimeTail(c, fed);
+                CloseRealtime(c, token);
+                if (c.CapturedSamples > fed) RealtimeGap(c, "capture_gap");
+            }
+            else
+            {
+                SonioxStreamClient? tail;
+                lock (inputGate) tail = c.InputEnded ? c.Soniox?.Stream : null;
+                if (tail != null) FinishSonioxTail(c, tail, fed, token);
+            }
         }
         catch (OperationCanceledException) { }
         catch (MediaImportException e) when (IsMediaImport && e.Failure == MediaFailure.QwenAlignerUnreachable)
@@ -1027,11 +1097,16 @@ public sealed partial class ListenEngine : IDisposable
         }
         catch (Exception e)
         {
-            Log.Debug($"listen: worker {c.Index} failed {e}");
-            Failed?.Invoke(L.T("识别出错：") + e.Message);
+            if (realtimeCommit) RealtimeGap(c, e.GetType().Name);
+            else
+            {
+                Log.Debug($"listen: worker {c.Index} failed {e}");
+                Failed?.Invoke(L.T("识别出错：") + e.Message);
+            }
         }
         finally
         {
+            if (realtimeCommit) CloseRealtime(c, token, abort: true);
             vad.Dispose();
         }
     }
@@ -1059,7 +1134,8 @@ public sealed partial class ListenEngine : IDisposable
     /// the far side again, not someone in the room.
     private bool IsEcho(Channel c, long start, int length, string heard, CancellationToken token)
     {
-        if (c.Index == 0 || channels.Count < 2 || EchoRecognizer is SonioxRecognizer) return false;
+        if (c.Index == 0 || channels.Count < 2 || EchoRecognizer is SonioxRecognizer ||
+            c.RealtimeSoniox != null && !ReferenceEquals(c.RealtimeSoniox, recognizer)) return false;
         var pc = channels[0];
         var rate = Recognizer.SampleRate;
         var from = Math.Max(0, start - (long)(EchoCheck.MaxLag * rate));
@@ -1088,6 +1164,7 @@ public sealed partial class ListenEngine : IDisposable
             collect(start, samples);
             return false;
         }
+        if (c.LiveStream != null) return CommitRealtime(c, start, samples);
         var rate = Recognizer.SampleRate;
         var watch = Stopwatch.StartNew();
         var vocabulary = c.Vocabulary?.Invoke();
@@ -1100,24 +1177,32 @@ public sealed partial class ListenEngine : IDisposable
             whole = RecognizeSoniox(c, start, start + samples.Length, nextStart, cut, vocabulary, token, out var useLocal);
             if (whole == null)
             {
-                SetSonioxDraft(c, "", "");
-                if (useLocal) whole = c.Soniox.Recognizer.RecognizeLocally(samples, token, vocabulary);
+                SetStreamingDraft(c, "", "");
+                if (useLocal)
+                {
+                    whole = c.Soniox.Recognizer.TryRecognizeLocally(samples, token, vocabulary, notifyUnavailable: false);
+                    if (whole == null)
+                    {
+                        RealtimeGap(c, "soniox_unconfirmed");
+                        whole = new("", ""); // Reached the socket, so never retry this audio as a paid clip.
+                    }
+                }
             }
         }
-        whole ??= Decode(samples, token, vocabulary);
+        whole ??= c.RealtimeSoniox is { } realtimeClip ? realtimeClip.Recognize(samples, token, vocabulary) : Decode(samples, token, vocabulary);
         token.ThrowIfCancellationRequested();
         IReadOnlyList<int> points = [];
         // Sub-splits need timestamps and another decode per piece. With Whisper or a paid
         // recognizer, tag the whole utterance and let the after-meeting check refine it. A
         // timed-segment decoder is exempt: its change moves a line start inside the answer it has.
-        if (Turns != null && FindsTurns && samples.Length >= 2 * TurnFinder.MinSentence * rate)
+        if (c.RealtimeSoniox == null && Turns != null && FindsTurns && samples.Length >= 2 * TurnFinder.MinSentence * rate)
         {
             try { points = Turns(samples, whole); }
             catch (Exception e) { Log.Debug($"listen: turn split failed {e.Message}"); }
         }
         // Everything this answer holds, timed: one decode, several lines, no extra request. The
         // local speaker changes (if any) only decide where inside that layout a line starts.
-        if (SplitsTimedLines)
+        if (c.RealtimeSoniox == null && SplitsTimedLines)
         {
             var timed = TimedLines.Split(whole, samples.Length, rate, vocabulary, points)
                 ?? [TimedLines.WholeClip(whole, samples.Length, rate, vocabulary)];
@@ -1152,7 +1237,7 @@ public sealed partial class ListenEngine : IDisposable
                 { StartsAfterPause = startsAfterPause, InputEpoch = workerEpoch, KeepSeparate = startsAfterGap, ListeningRun = c.ListeningRun });
             c.StartsAfterPause = c.StartsAfterGap = startsAfterPause = startsAfterGap = false;
         }
-        if (c.Soniox != null) SetSonioxDraft(c, "", "");
+        if (c.Soniox != null) SetStreamingDraft(c, "", "");
         return said;
     }
 

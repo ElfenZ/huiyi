@@ -74,7 +74,9 @@ public sealed class SpeakersWindow : Window
             IsEnabled = model.Store.LiveId != sessionId }, (nameof(ContentControl.Content), () => L.T("本场声纹")));
         meetingVoices.Click += (_, _) =>
         {
-            new MeetingVoiceWindow(new(model.Store, model.Voices), model.Models, SessionId, this).ShowDialog();
+            var voicesWindow = new MeetingVoiceWindow(new(model.Store, model.Voices), model.Models, SessionId, this);
+            Protect(voicesWindow);
+            voicesWindow.ShowDialog();
             RefreshSpeakers();
         };
         tools.Children.Add(meetingVoices);
@@ -104,6 +106,14 @@ public sealed class SpeakersWindow : Window
         Closing += (_, _) => { foreach (var row in rows.Values.ToList()) Save(row); };
         Closed += (_, _) => { closed = true; model.Store.Changed -= StoreChanged; model.Voices.Changed -= StoreChanged; };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    /// Set when opened from the live panel: this window and its dialogs follow the capture setting.
+    internal Func<bool>? Capturable { get; set; }
+
+    private void Protect(Window dialog)
+    {
+        if (Capturable is { } capturable) Native.ProtectDialog(dialog, capturable);
     }
 
     private void StoreChanged() => Dispatcher.BeginInvoke(new Action(() => { if (!closed) RefreshSpeakers(); }));
@@ -227,7 +237,9 @@ public sealed class SpeakersWindow : Window
 
     private void ShowVoiceLibraryDialog()
     {
-        new VoiceLibraryWindow(model) { Owner = this }.ShowDialog();
+        var library = new VoiceLibraryWindow(model) { Owner = this };
+        Protect(library);
+        library.ShowDialog();
         RefreshSpeakers();
     }
 

@@ -18,16 +18,18 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
     private readonly string service;
     private readonly TimeSpan timeout;
     private readonly ISpeechRecognizer? fallback;
+    private readonly bool ownsFallback;
     private readonly Action<bool>? failed;
     private readonly CancellationTokenSource lifetime = new();
     private readonly CancellationToken stopping;
     private int warned;
     private int disposed;
 
-    protected CloudSpeechRecognizer(string service, ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
+    protected CloudSpeechRecognizer(string service, ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout, bool ownsFallback = true)
     {
         this.service = service;
         this.fallback = fallback;
+        this.ownsFallback = ownsFallback;
         this.failed = failed;
         this.timeout = timeout ?? TimeSpan.FromSeconds(DefaultTimeoutSeconds);
         stopping = lifetime.Token;
@@ -95,23 +97,28 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         }
         token.ThrowIfCancellationRequested();
         if (stopping.IsCancellationRequested || !allowFallback) return new("", "");
-        return RecognizeLocally(samples, token, vocabulary);
+        return TryRecognizeFallback(fallback, samples, token, vocabulary, notifyUnavailable: true) ?? new("", "");
     }
 
-    internal Recognized RecognizeLocally(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary)
+    internal ISpeechRecognizer? LocalFallback => fallback is { IsRemote: false } ? fallback : null;
+
+    // A live socket may already have uploaded the samples. Only this path narrows the
+    // configured fallback to a local decoder; ordinary clips and imports keep their contract.
+    internal Recognized? TryRecognizeLocally(float[] samples, CancellationToken token, SpeechVocabulary? vocabulary,
+        bool notifyUnavailable = true) => TryRecognizeFallback(LocalFallback, samples, token, vocabulary, notifyUnavailable);
+
+    private Recognized? TryRecognizeFallback(ISpeechRecognizer? decoder, float[] samples, CancellationToken token,
+        SpeechVocabulary? vocabulary, bool notifyUnavailable)
     {
-        if (fallback is IDeferredSpeechFallback deferred)
-        {
-            var result = deferred.TryRecognize(samples, token, vocabulary);
-            token.ThrowIfCancellationRequested();
-            if (stopping.IsCancellationRequested) return new("", "");
-            // Report a load failure even if an earlier clip successfully fell back (or vice versa).
-            var flag = result != null ? 1 : 2;
-            if ((Interlocked.Or(ref warned, flag) & flag) == 0) failed?.Invoke(result != null);
-            return result ?? new("", "");
-        }
-        if (Interlocked.Exchange(ref warned, 1) == 0) failed?.Invoke(fallback != null);
-        return fallback?.Recognize(samples, token, vocabulary) ?? new("", "");
+        var result = decoder is IDeferredSpeechFallback deferred ? deferred.TryRecognize(samples, token, vocabulary)
+            : decoder?.Recognize(samples, token, vocabulary);
+        token.ThrowIfCancellationRequested();
+        if (stopping.IsCancellationRequested) return null;
+        // Report a load failure even if an earlier clip successfully fell back (or vice versa).
+        var flag = result != null ? 1 : 2;
+        if ((result != null || notifyUnavailable) && (Interlocked.Or(ref warned, flag) & flag) == 0)
+            failed?.Invoke(result != null);
+        return result;
     }
 
     // The archive scheduler owns retries. Never turn a failed request into an empty success or use live fallback.
@@ -219,7 +226,7 @@ public abstract class CloudSpeechRecognizer : ISpeechRecognizer
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         lifetime.Cancel();
         lifetime.Dispose();
-        fallback?.Dispose();
+        if (ownsFallback) fallback?.Dispose();
     }
 }
 

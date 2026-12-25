@@ -136,7 +136,7 @@ public sealed partial class SessionStore
             if (previous.InputLineStamps is not { } oldStamps)
                 // Upgrading an unmarked old draft: only an exact identity and the same complete,
                 // unique citation set qualify. A known-stale draft cannot establish this link.
-                return session.LocalTranscript?.NotesStale != true && ItemKey(source) == ItemKey(target)
+                return !session.NotesAreStale && ItemKey(source) == ItemKey(target)
                     && sourceIds.All(id => id > 0 && id <= current.Count) && sourceIds.ToHashSet().SetEquals(targetIds);
             if (!sourceIds.Any(targetIds.Contains) || !sourceIds.All(id => id > 0
                 && id <= oldStamps.Count && id <= current.Count && oldStamps[id - 1] == current[id - 1])) return false;

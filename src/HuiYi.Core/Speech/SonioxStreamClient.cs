@@ -7,7 +7,7 @@ using System.Threading.Channels;
 namespace HuiYi.Speech;
 
 /// One channel, one socket, one uninterrupted sample interval. A replacement never replays audio.
-internal sealed class SonioxStreamClient
+internal sealed class SonioxStreamClient : IRealtimeStreamSession
 {
     private const int Rate = Recognizer.SampleRate;
     internal const int GapSamples = 300 * Rate / 1000;
@@ -28,7 +28,10 @@ internal sealed class SonioxStreamClient
     private readonly Queue<Fence> awaiting = new();
     private readonly List<Word> words = [];
     private readonly List<Word> provisional = [];
-    private DraftSnapshot draft = new("", "", null, 0);
+    private readonly Queue<RealtimeSentence> sentences = new();
+    private readonly List<RealtimeSentence> terminalRemainder = [];
+    private readonly bool modelEndpointing;
+    private RealtimeDraft draft = new("", "", null, 0);
     private long draftRevision;
     private readonly TaskCompletionSource<bool> finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TimeSpan pingEvery;
@@ -39,7 +42,7 @@ internal sealed class SonioxStreamClient
     private Fence? pendingFence, lastSentFence;
 
     internal long StartSample { get; }
-    internal Task<Exit> Completion { get; }
+    public Task<RealtimeStreamExit> Completion { get; }
     internal TimeSpan Age => age.Elapsed;
     internal bool SawReply => Volatile.Read(ref replyTimestamp) != 0;
     internal long SubmittedThrough { get { lock (gate) return submittedThrough; } }
@@ -53,9 +56,7 @@ internal sealed class SonioxStreamClient
     internal long UnassignedTokens { get { lock (gate) return discarded + words.Count; } }
     internal long DiscardedTokens { get { lock (gate) return discarded; } }
     internal (int Final, int Total) Watermarks { get { lock (gate) return (finalMs, totalMs); } }
-    internal sealed record Exit(CloudRequestException? Failure);
     internal readonly record struct Segment(Recognized? Result, bool TimedOut = false);
-    internal readonly record struct DraftSnapshot(string Text, string TranslationText, string? Language, long Revision);
     private sealed record Write(float[]? Samples = null, Fence? Fence = null, bool Close = false);
     private sealed class Fence
     {
@@ -66,8 +67,9 @@ internal sealed class SonioxStreamClient
     }
 
     internal SonioxStreamClient(SonioxRecognizer recognizer, long startSample, Func<SpeechVocabulary>? vocabulary,
-        Func<IReadOnlyList<string>>? recent, TimeSpan? keepAlive = null)
+        Func<IReadOnlyList<string>>? recent, TimeSpan? keepAlive = null, bool modelEndpointing = false)
     {
+        this.modelEndpointing = modelEndpointing;
         StartSample = enqueuedThrough = sentThrough = submittedThrough = retiredThrough = startSample;
         pingEvery = keepAlive ?? TimeSpan.FromSeconds(5);
         abort = lifetime.Token;
@@ -75,7 +77,7 @@ internal sealed class SonioxStreamClient
     }
 
     /// Do no conversion, wait on no network operation, and never drop a block inside a socket's clock.
-    internal void Feed(long start, float[] samples)
+    public void Feed(long start, float[] samples)
     {
         lock (gate)
         {
@@ -129,16 +131,35 @@ internal sealed class SonioxStreamClient
                 if (fence.Delayed && budget < CoalescedWait) budget = CoalescedWait;
             }
         }
+        var timedOut = false;
         bool ok;
         try { ok = response.WaitAsync(budget, token).GetAwaiter().GetResult(); }
-        catch (TimeoutException) { return new(null, TimedOut: true); }
-        if (!ok) return default;
+        catch (TimeoutException) { ok = false; timedOut = true; }
+        if (!ok && fence != null)
+        {
+            // Pause can close the socket after this read started. A terminal confirmation also
+            // settles that in-flight segment, even if its earlier live fence went unanswered.
+            lock (gate) if (closing) fence = null;
+            if (fence == null)
+            {
+                try { ok = finished.Task.WaitAsync(CloseWithin, token).GetAwaiter().GetResult(); }
+                catch (TimeoutException) { timedOut = true; }
+            }
+        }
+        if (!ok) return new(null, timedOut);
         lock (gate)
         {
             if ((fence?.SentThrough ?? sentThrough) < span.End) return default;
             var from = Math.Max(span.From, retiredThrough);
             var owned = words.Where(w => Sample(w.StartMs!.Value) >= from && Sample(w.StartMs.Value) < span.Until).ToArray();
-            RetireThrough(span.Until, owned.Length);
+            var kept = owned.Length;
+            if (closing)
+            {
+                var outsideVad = words.Where(w => Sample(w.StartMs!.Value) < Math.Min(from, span.Until)).ToArray();
+                if (WordSentence(outsideVad, Math.Min(from, sentThrough)) is { } tail) terminalRemainder.Add(tail);
+                kept += outsideVad.Length;
+            }
+            RetireThrough(span.Until, kept);
             var text = string.Concat(owned.Select(w => w.Text)).Trim();
             var language = owned.Where(w => w.Language != null).GroupBy(w => w.Language)
                 .OrderByDescending(g => g.Sum(w => w.Text!.Count(char.IsLetter))).FirstOrDefault()?.Key;
@@ -148,8 +169,26 @@ internal sealed class SonioxStreamClient
         }
     }
 
+    // At EOF Silero may not have made a segment for a short phrase. The finished response confirms
+    // remaining timed words, but does not give ownership back to words already assigned to a segment.
+    internal bool TryTakeRemainingTail(long through, out IReadOnlyList<RealtimeSentence> tail)
+    {
+        lock (gate)
+        {
+            tail = [];
+            if (!finished.Task.IsCompletedSuccessfully || !finished.Task.Result) return false;
+            var limit = Math.Min(through, sentThrough);
+            var remaining = words.Where(word => Sample(word.StartMs!.Value) < limit).ToArray();
+            if (WordSentence(remaining, limit) is { } last) terminalRemainder.Add(last);
+            RetireThrough(limit, remaining.Length);
+            tail = terminalRemainder.ToArray();
+            terminalRemainder.Clear();
+            return true;
+        }
+    }
+
     /// Materialize only the latest reply when the listener polls, not every intermediate reply.
-    internal DraftSnapshot Draft()
+    public RealtimeDraft Draft()
     {
         lock (gate)
         {
@@ -267,7 +306,7 @@ internal sealed class SonioxStreamClient
 
     private long Sample(int milliseconds) => StartSample + milliseconds * (long)Rate / 1000;
 
-    internal void Close()
+    public void Close()
     {
         lock (gate)
         {
@@ -279,13 +318,13 @@ internal sealed class SonioxStreamClient
         }
     }
 
-    internal void Abort()
+    public void Abort()
     {
         lock (gate)
             if (!ended) _ = lifetime.CancelAsync();
     }
 
-    private async Task<Exit> Run(SonioxRecognizer recognizer, Func<SpeechVocabulary>? vocabulary,
+    private async Task<RealtimeStreamExit> Run(SonioxRecognizer recognizer, Func<SpeechVocabulary>? vocabulary,
         Func<IReadOnlyList<string>>? recent)
     {
         ClientWebSocket? socket = null;
@@ -295,7 +334,7 @@ internal sealed class SonioxStreamClient
         {
             using var opening = CancellationTokenSource.CreateLinkedTokenSource(abort);
             opening.CancelAfter(TimeSpan.FromSeconds(5));
-            socket = await recognizer.OpenStream(vocabulary, recent, opening.Token).ConfigureAwait(false);
+            socket = await recognizer.OpenStream(vocabulary, recent, opening.Token, modelEndpointing).ConfigureAwait(false);
             reading = Read(socket);
             sending = Send(socket);
             var first = await Task.WhenAny(reading, sending).ConfigureAwait(false);
@@ -308,8 +347,9 @@ internal sealed class SonioxStreamClient
             if (e is JsonException) failure = new("invalid_response");
             else if (e is OperationCanceledException or WebSocketException or HttpRequestException or IOException or InvalidOperationException)
             {
-                if (!abort.IsCancellationRequested || !closing)
-                    failure = new(e is OperationCanceledException && socket == null ? "connect_timeout" : "disconnected");
+                if (!abort.IsCancellationRequested || !closing || modelEndpointing)
+                    failure = new(e is OperationCanceledException && socket == null ? "connect_timeout" :
+                        closing ? "tail_timeout" : "disconnected");
             }
             else failure = new(e.GetType().Name);
         }
@@ -437,7 +477,12 @@ internal sealed class SonioxStreamClient
                 }
                 foreach (var word in response.Tokens ?? [])
                 {
-                    if (word.TranslationStatus == "translation" || word.Text is null or "" or "<end>") continue;
+                    if (word.TranslationStatus == "translation" || word.Text is null or "") continue;
+                    if (word.Text == "<end>")
+                    {
+                        if (modelEndpointing && word.IsFinal) FinalizeModelSentence();
+                        continue;
+                    }
                     if (!word.IsFinal)
                     {
                         if (word.Text != "<fin>" && (word.StartMs is not >= 0 || Sample(word.StartMs.Value) >= retiredThrough))
@@ -456,10 +501,17 @@ internal sealed class SonioxStreamClient
                             acknowledgedMs = Math.Max(acknowledgedMs, mark);
                             acknowledgedThrough = fence.SentThrough;
                             (acknowledged ??= []).Add(fence);
+                            if (modelEndpointing && closing) FinalizeModelSentence();
                         }
                         continue;
                     }
-                    if (word.StartMs is not >= 0) { discarded++; untimed = true; continue; }
+                    if (word.StartMs is not >= 0)
+                    {
+                        discarded++;
+                        if (modelEndpointing) throw new CloudRequestException("untimed_token", retryable: false);
+                        untimed = true;
+                        continue;
+                    }
                     if (Sample(word.StartMs.Value) >= retiredThrough) words.Add(word);
                     else discarded++;
                     if (words.Count > 16384) throw new CloudRequestException("token_backlog");
@@ -470,11 +522,44 @@ internal sealed class SonioxStreamClient
                 if (response.Finished)
                 {
                     if (!closing) throw new CloudRequestException("finished_before_close");
+                    if (modelEndpointing) FinalizeModelSentence();
                     finished.TrySetResult(true);
                     return;
                 }
             }
         }
+    }
+
+    public bool TryTakeSentence(out RealtimeSentence sentence)
+    {
+        lock (gate) return sentences.TryDequeue(out sentence!);
+    }
+
+    // Only the model's endpoint, or a confirmed terminal flush, turns stable words into a sentence.
+    private void FinalizeModelSentence()
+    {
+        if (words.Count == 0) return;
+        if (WordSentence(words, submittedThrough) is { } sentence)
+        {
+            if (sentences.Count >= 64) throw new CloudRequestException("sentence_backlog");
+            sentences.Enqueue(sentence);
+            retiredThrough = sentence.End;
+        }
+        words.Clear();
+        provisional.Clear();
+        draftRevision++;
+    }
+
+    private RealtimeSentence? WordSentence(IEnumerable<Word> remaining, long through)
+    {
+        var owned = remaining.Distinct().OrderBy(word => word.StartMs).ToArray();
+        if (owned.Length == 0) return null;
+        var start = Sample(owned[0].StartMs!.Value);
+        var end = Math.Min(through, owned.Max(word => Math.Max(Sample(word.EndMs ?? 0), Sample(word.StartMs!.Value) + Rate / 1000)));
+        if (end <= start) throw new CloudRequestException("invalid_token_clock", retryable: false);
+        var text = string.Concat(owned.Select(word => word.Text)).Trim();
+        var lang = owned.GroupBy(word => word.Language).OrderByDescending(g => g.Sum(word => word.Text!.Count(char.IsLetter))).First().Key;
+        return text.Length == 0 ? null : new(start, end, new(text, CloudSpeechRecognizer.RecognizedLanguage(lang, text)));
     }
 
     private sealed record Reply(

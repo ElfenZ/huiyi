@@ -435,7 +435,7 @@ public sealed class AskMeetingWindow : Window
     private void OpenAiSettings()
     {
         if (Application.Current is App app)
-            app.OpenSettingsTab(1);
+            app.OpenAiSettings();
     }
 
     private void RefreshMeta()

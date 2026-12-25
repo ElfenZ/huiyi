@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using H.NotifyIcon;
+using HuiYi.Speech;
 
 namespace HuiYi.App;
 
@@ -293,10 +294,11 @@ public partial class App : Application
         var run = Model.ListeningRun;
         var listening = run != null;
         if (run != null) Item(L.T("结束本场会议"), () => RequestEndMeeting(run));
-        else Item(L.T("开始收听"), () => _ = StartListeningFromTray());
+        else Item(L.T("开始新会议"), () => _ = StartListening(), !Model.IsStartingMeeting);
         if (listening)
             Item(Model.IsPaused ? L.T("继续会议") : L.T("暂停会议"), () => Model.TogglePaused());
-        Item(Model.Settings.Display == DisplayMode.Notes ? L.T("打开实时面板") : L.T("打开悬浮字幕"), ShowLive, listening);
+        Item(L.T("打开实时面板"), OpenPanel);
+        if (Model.Settings.Display == DisplayMode.Subtitles) Item(L.T("打开悬浮字幕"), ShowLive, listening);
         var translate = Item(L.T("翻译字幕"), () => Model.SetTranslation(!Model.Settings.TranslationOn));
         translate.IsCheckable = false;
         translate.IsChecked = Model.Settings.TranslationOn;
@@ -314,29 +316,33 @@ public partial class App : Application
 
     private DateTime lastTrayClick = DateTime.MinValue;
 
-    /// While listening the tray only returns to the current meeting. A rapid double click cannot
-    /// end a meeting or issue a second start.
+    /// Left click does what 设置 › 通用 says. Only 快速开始 may open the microphone, and a meeting that is
+    /// starting, running or paused is only shown: never started twice, never resumed behind the user's back.
     internal async Task TrayClick()
     {
         if (DateTime.Now - lastTrayClick < TimeSpan.FromSeconds(1)) return;
         lastTrayClick = DateTime.Now;
-        if (Model.IsListening)
+        switch (Model.Settings.TrayAction)
         {
-            ShowLive();
-            return;
+            case TrayClickAction.MeetingRecords:
+                OpenMain();
+                break;
+            case TrayClickAction.RealtimePanel:
+                OpenPanel();
+                break;
+            default:
+                if (Model.IsListening) ShowLive();
+                else if (Model.IsStartingMeeting) OpenStandbyPanel();
+                else await StartListening();
+                break;
         }
-        if (TrayClickCanStart && !Model.IsStartingMeeting) await StartListening();
-        else OpenStandbyPanel();
     }
 
-    private static bool HasMeetingDraft => Model.NextMeetingGroup != null || Model.NextMeetingModelOverride != null;
-    private static bool TrayClickCanStart => Model.Settings.TrayClickStarts && !HasMeetingDraft;
-
-    private Task StartListeningFromTray()
+    /// The live panel in whatever state it is in; opening it never starts capture.
+    internal void OpenPanel()
     {
-        if (!HasMeetingDraft && !Model.IsStartingMeeting) return StartListening();
-        OpenStandbyPanel();
-        return Task.CompletedTask;
+        if (Model.IsListening) OpenLivePanel();
+        else OpenStandbyPanel();
     }
 
     private NotesWindow CreateLivePanel()
@@ -346,7 +352,7 @@ public partial class App : Application
         return panel;
     }
 
-    private void OpenStandbyPanel()
+    internal void OpenStandbyPanel()
     {
         if (Model.IsListening) return;
         notesWindow ??= CreateLivePanel();
@@ -370,25 +376,29 @@ public partial class App : Application
         OpenMain();
     }
 
-    public Task StartListening() => StartMeeting(null, Model.RealtimeChoice, explicitModel: false, includeInTodoCenter: null);
-
-    internal Task StartSelectedMeeting(bool? includeInTodoCenter = null, Action<string>? onFailure = null,
-        CancellationToken cancellation = default, bool showPanel = false) =>
-        StartMeeting(Model.NextMeetingGroup, Model.NextMeetingModel, Model.NextMeetingModelOverride != null, includeInTodoCenter,
-            onFailure, cancellation, showPanel);
-
-    private async Task StartMeeting(string? project, string choice, bool explicitModel, bool? includeInTodoCenter,
-        Action<string>? onFailure = null, CancellationToken cancellation = default, bool showPanel = false)
+    /// Tray, meeting prompt and --listen: the same selection as the records window and the panel. A
+    /// refused start shows the panel, which says why next to the choices.
+    public async Task StartListening()
     {
-        if (Model.IsListening || Model.IsStartingMeeting) return;
-        // The panel can explain missing models inline without taking the user away from their record.
-        if (onFailure == null && Model.CanStartInGroup(project) && !explicitModel && !Model.ModelsReady)
+        if (!Model.Settings.OnboardingDone && !Model.IsAsrChoiceReady(Model.NextMeetingModel, AsrScene.Realtime))
         {
             OpenSetup();
             return;
         }
-        if (!await Model.StartListening(cancellation, project, choice, confirmRefinement: ConfirmMeetingRefinement,
-            includeInTodoCenter: includeInTodoCenter, onFailure: onFailure) || !Model.IsListening) return;
+        string? failure = null;
+        await StartSelectedMeeting(onFailure: message => failure = message);
+        if (failure == null || Model.IsListening) return;
+        OpenStandbyPanel();
+        notesWindow?.ShowStartError(failure);
+    }
+
+    internal async Task StartSelectedMeeting(Action<string>? onFailure = null, CancellationToken cancellation = default, bool showPanel = false)
+    {
+        if (Model.IsListening || Model.IsStartingMeeting) return;
+        // No question on the way in: refinement runs only when this meeting's permission was given beside the choices.
+        if (!await Model.StartListening(cancellation, Model.NextMeetingGroup, Model.NextMeetingModel,
+                confirmRefinement: Model.ConfirmGrantedRefinement, includeInTodoCenter: Model.NextMeetingTodos,
+                onFailure: onFailure) || !Model.IsListening) return;
         if (showPanel) OpenLivePanel();
         else ShowLive();
     }
@@ -593,9 +603,17 @@ public partial class App : Application
     private void UpdateTrayText()
     {
         if (tray == null) return;
+        var records = Model.Settings.TrayAction == TrayClickAction.MeetingRecords;
         tray.ToolTipText = Model.IsListening
-            ? (Model.IsPaused ? L.F("{0} · 已暂停（单击打开面板，右键继续或结束）", Brand.Name) : L.F("{0} · 收听中（单击打开面板，右键结束会议）", Brand.Name))
-            : TrayClickCanStart ? L.F("{0} · 单击开始收听", Brand.Name) : L.F("{0} · 单击打开面板", Brand.Name);
+            ? L.F(Model.IsPaused
+                ? records ? "{0} · 已暂停（单击打开会议记录，右键继续或结束）" : "{0} · 已暂停（单击打开面板，右键继续或结束）"
+                : records ? "{0} · 收听中（单击打开会议记录，右键结束会议）" : "{0} · 收听中（单击打开面板，右键结束会议）", Brand.Name)
+            : L.F(Model.Settings.TrayAction switch
+            {
+                TrayClickAction.QuickStart => "{0} · 单击开始收听",
+                TrayClickAction.MeetingRecords => "{0} · 单击打开会议记录",
+                _ => "{0} · 单击打开面板",
+            }, Brand.Name);
     }
 
     public void OpenMain()
@@ -644,6 +662,12 @@ public partial class App : Application
     }
 
     public void OpenSettings() => OpenSettingsTab(0);
+
+    public void OpenAiSettings()
+    {
+        OpenSettingsTab(0);
+        if (settingsWindow != null) settingsWindow.Pages.SelectedItem = settingsWindow.AiPage;
+    }
 
     public void OpenSettingsTab(int tabIndex)
     {

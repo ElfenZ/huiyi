@@ -4,10 +4,14 @@ public sealed partial class SyncEngine
 {
     public bool BlocksGlossaryCorrection => getSettings().Enabled || syncGate.CurrentCount == 0;
 
-    internal static bool HoldsGlossaryCorrection(Session s) => s.LocalTranscript is { } state
-        && (state.Correction != null || state.GlossaryCorrectionDrafts)
-        && ((state.NotesStale && s.Notes is { IsEmpty: false } notes && (state.Correction != null || notes.SyncTranscriptSource == null))
-            || (state.CleanedStale && s.Cleaned is { Paragraphs.Count: > 0 } clean && (state.Correction != null || clean.SyncTranscriptSource == null)));
+    internal static bool HoldsGlossaryCorrection(Session s)
+    {
+        if (s.LocalTranscript is not { } state) return false;
+        var pending = state.Correction?.Revision == state.Revision;
+        return (pending || state.GlossaryCorrectionDrafts)
+            && ((state.NotesStale && s.Notes is { IsEmpty: false } notes && (pending || notes.SyncTranscriptSource == null))
+                || (state.CleanedStale && s.Cleaned is { Paragraphs.Count: > 0 } clean && (pending || clean.SyncTranscriptSource == null)));
+    }
 
     public SessionStore.TranscriptChange ChangeLocalGlossaryCorrection(Func<SessionStore.TranscriptChange> change)
     {

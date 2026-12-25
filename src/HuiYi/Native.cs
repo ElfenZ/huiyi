@@ -84,6 +84,17 @@ internal static class Native
             noSize | noZOrder | noActivate);
     }
 
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    public static IntPtr Foreground() => GetForegroundWindow();
+
+    /// Gives focus back to the window that had it before an editor was opened.
+    public static void Activate(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
+    }
+
     /// A panel that never takes focus from the meeting app and stays off the taskbar and Alt-Tab.
     public static void MakeNonActivating(Window w) => MakeNonActivating(HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle()));
 
@@ -110,6 +121,10 @@ internal static class Native
         if (capturable) { SetWindowDisplayAffinity(hwnd, WDA_NONE); return; }
         if (!SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)) SetWindowDisplayAffinity(hwnd, WDA_MONITOR);
     }
+
+    /// A dialog opened over a capture-proof surface follows the same setting from its first frame.
+    internal static void ProtectDialog(Window dialog, Func<bool> capturable) =>
+        dialog.SourceInitialized += (_, _) => SetCapturable(dialog, capturable());
 
     // MARK: Placing a window in device pixels
 

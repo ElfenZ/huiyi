@@ -8,6 +8,8 @@ namespace HuiYi;
 /// with every fact as said. Between 逐字稿 (everything, raw) and 纪要 (compressed). Not in Cicada's format.
 public sealed class CleanTranscript
 {
+    internal CleanTranscript ShallowCopy() => (CleanTranscript)MemberwiseClone();
+
     public List<CleanParagraph> Paragraphs { get; set; } = [];
     /// How many transcript lines it was written from: fewer than the meeting has now means it is behind.
     public int Covered { get; set; }
@@ -29,7 +31,15 @@ public sealed class CleanParagraph
     public bool? Kept { get; set; }
     /// Words that look misheard but the glossary didn't cover: shown for the user to check, never fixed silently.
     public List<CleanFlag>? Flags { get; set; }
+    /// Exact raw inputs and explicit replacements used when this paragraph was generated.
+    public List<CleanSourceLine>? SourceLines { get; set; }
+    public bool? Reviewed { get; set; }
+    public bool? SourceUnverified { get; set; }
+    public string? OriginalText { get; set; }
 }
+
+public sealed record CleanSourceLine(string Id, string OriginalText, string CurrentText, List<CleanReplacement>? Replacements);
+public sealed record CleanReplacement(int Start, string From, string To);
 
 public sealed class CleanFlag
 {
@@ -37,6 +47,9 @@ public sealed class CleanFlag
     public string Text { get; set; } = "";
     /// Why it looks wrong / what it might be.
     public string Note { get; set; } = "";
+    /// UTF-16 offset in the displayed paragraph, when the occurrence can be identified.
+    public int? Start { get; set; }
+    public List<string>? Suggestions { get; set; }
 }
 
 /// Splitting the transcript into paragraphs, the request, and the checks on the reply.
@@ -103,14 +116,17 @@ public static class CleanupPrompt
     }
 
     /// Lines of a paragraph as one text: CJK lines run on, Latin ones get a space.
-    public static string Join(IEnumerable<string> parts)
+    public static string Join(IEnumerable<string> parts) => Join(parts, null);
+
+    private static string Join(IEnumerable<string> parts, Action<int, int, int>? placeLine)
     {
         var sb = new StringBuilder();
-        foreach (var raw in parts)
+        foreach (var (raw, index) in parts.Select((text, index) => (text, index)))
         {
             var p = raw.Trim();
             if (p.Length == 0) continue;
             if (sb.Length > 0 && IsLatinEdge(sb[^1]) && IsLatinEdge(p[0])) sb.Append(' ');
+            placeLine?.Invoke(index, sb.Length, raw.Length - raw.TrimStart().Length);
             sb.Append(p);
         }
         return sb.ToString();
@@ -134,7 +150,7 @@ public static class CleanupPrompt
         if (glossary.Count > 0)
         {
             sb.AppendLine();
-            sb.AppendLine("The user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", glossary));
+            sb.AppendLine("These glossary spellings are already written in the transcript below. Preserve them exactly where used. Never substitute terms based on sound: " + string.Join("; ", glossary));
         }
         sb.AppendLine();
         sb.AppendLine("Reply with JSON only: {\"paragraphs\":[{\"id\":<number>,\"text\":\"<cleaned text>\",\"flags\":[{\"text\":\"<words>\",\"note\":\"<why>\"}]}]} — one entry for every paragraph below, same ids, flags omitted when none.");
@@ -165,43 +181,131 @@ public static class CleanupPrompt
             var flags = new List<CleanFlag>();
             if (item["flags"] is JsonArray fs)
                 foreach (var f in fs.OfType<JsonObject>())
-                    if (f["text"]?.GetValue<string>() is { Length: > 0 } ft)
-                        flags.Add(new CleanFlag { Text = ft.Trim(), Note = (f["note"]?.GetValue<string>() ?? "").Trim() });
+                    if (f["text"] is JsonValue fv && fv.TryGetValue<string>(out var ft) && !string.IsNullOrWhiteSpace(ft))
+                        flags.Add(new CleanFlag { Text = ft.Trim(), Note = f["note"] is JsonValue nv
+                            && nv.TryGetValue<string>(out var note) ? note.Trim() : "" });
             outp[id] = (text.Trim(), flags);
         }
         return outp;
     }
 
-    private static readonly Regex Digits = new(@"\d+(?:[.,:：/]\d+)*", RegexOptions.Compiled);
+    private const string HanNumber = "[零〇一二三四五六七八九十百千万萬亿億两兩]+";
+    private static readonly Regex Digits = new(
+        @"[-−+]?\d+(?:[.,:：/．]\d+)*[%％]?"
+        + $"|(?:百分之|千分之){HanNumber}(?:[点點]{HanNumber})?|[负負正]?{HanNumber}[点點]{HanNumber}"
+        + "|(?:(?<=星期)|(?<=周))[一二三四五六日天]"
+        + $"|{HanNumber}(?=[年月日号元角分秒点點项倍台件次个名位岁层期届套%％])", RegexOptions.Compiled);
+
+    private static IEnumerable<string> Numbers(string text) => Digits.Matches(text).Select(m => m.Value);
+    internal static bool SameNumbers(string original, string edited) => Numbers(original).SequenceEqual(Numbers(edited));
 
     /// The cleaned text may be used for this original: it keeps every number exactly (none dropped,
     /// changed or made up) and was not cut down to a summary.
     public static bool Faithful(string original, string cleaned)
     {
-        static List<string> Numbers(string s) => Digits.Matches(s).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
-        if (!Numbers(original).SequenceEqual(Numbers(cleaned))) return false;
+        if (!SameNumbers(original, cleaned)) return false;
         // Fillers and repeats rarely make more than half a paragraph; less than that left is a summary.
         return original.Length < 24 || cleaned.Length >= original.Length * 0.4;
     }
 
     /// One paragraph from a reply's entry, or the original text kept when the entry is missing or unfaithful.
-    public static CleanParagraph Paragraph(Group g, (string Text, List<CleanFlag> Flags)? reply)
+    public static CleanParagraph Paragraph(Group g, (string Text, List<CleanFlag> Flags)? reply) =>
+        Paragraph(g, reply, null, null);
+
+    internal static CleanParagraph Paragraph(Group g, (string Text, List<CleanFlag> Flags)? reply,
+        IReadOnlyList<SessionStore.PreparedDraftLine>? input, TermFixer? localNames)
     {
         var original = g.Text;
-        var p = new CleanParagraph { Lines = g.Lines.Select(l => l.Id).ToList(), T = g.Lines[0].T };
-        if (reply is { } r && Faithful(original, r.Text))
+        var pending = new List<CleanFlag>();
+        var prepared = input == null ? original : JoinPending(input, usePrepared: true, pending);
+        var protectedWords = input == null ? [] : (input.FirstOrDefault()?.CanonicalTerms ?? [])
+            .Concat(input.SelectMany(entry => entry.Confirmed)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var required = input?.SelectMany(entry => entry.Confirmed.Concat(entry.Pending.Select(flag => flag.Text)))
+            .Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        var p = new CleanParagraph
+        {
+            Lines = g.Lines.Select(l => l.Id).ToList(), T = g.Lines[0].T,
+            SourceLines = input?.Select(entry => entry.Source).ToList(),
+        };
+        var suggestions = new List<CleanFlag>();
+        List<CleanFlag> flags;
+        if (reply is { } r && Faithful(original, r.Text) && required.All(word =>
+            SessionStore.DraftOccurrences(r.Text, word).Count() >= SessionStore.DraftOccurrences(prepared, word).Count())
+            && MapPending(prepared, r.Text, pending, protectedWords) is { } mapped)
         {
             p.Text = r.Text;
-            var flags = r.Flags.Where(f => r.Text.Contains(f.Text, StringComparison.Ordinal)).Take(5).ToList();
-            p.Flags = flags.Count > 0 ? flags : null;
+            flags = mapped;
+            suggestions.AddRange(r.Flags.Where(flag => r.Text.Contains(flag.Text, StringComparison.Ordinal)).Take(5));
         }
         else
         {
-            p.Text = original;
+            flags = pending;
+            p.Text = prepared;
+            if (input != null && !SameNumbers(original, prepared))
+            {
+                flags.Clear();
+                p.Text = JoinPending(input, usePrepared: false, flags);
+            }
             p.Kept = true;
         }
+        if (localNames != null)
+            suggestions.AddRange(localNames.Suspects(p.Text).Take(5).Select(pair =>
+                new CleanFlag { Text = pair.Heard, Note = pair.Term, Suggestions = [pair.Term] }));
+        if (suggestions.Count > 0)
+        {
+            var markedTerms = flags.Select(flag => flag.Text).ToHashSet(StringComparer.Ordinal);
+            var occurrences = ReviewableOccurrences(p.Text, protectedWords);
+            flags.AddRange(suggestions.Where(flag => !markedTerms.Contains(flag.Text)).DistinctBy(flag => (flag.Text, flag.Note))
+                .SelectMany(flag => occurrences(flag.Text).Select(start => At(flag, start))));
+        }
+        p.Flags = flags.Count == 0 ? null : flags.OrderBy(flag => flag.Start).ToList();
         return p;
     }
+
+    private static string JoinPending(IReadOnlyList<SessionStore.PreparedDraftLine> input, bool usePrepared, List<CleanFlag> pending) =>
+        Join(input.Select(entry => (usePrepared ? entry.ForPrompt : entry.Original).Src), (index, paragraphOffset, leadingSpace) =>
+        {
+            var entry = input[index];
+            foreach (var flag in entry.Pending)
+            {
+                var offset = flag.Start!.Value;
+                if (usePrepared && entry.Source.Replacements is { } edits)
+                    offset += edits.Where(edit => edit.Start < offset).Sum(edit => edit.To.Length - edit.From.Length);
+                pending.Add(At(flag, paragraphOffset + offset - leadingSpace));
+            }
+        });
+
+    private static List<CleanFlag>? MapPending(string prepared, string edited, List<CleanFlag> pending, string[] protectedWords)
+    {
+        if (pending.Count == 0) return [];
+        var beforeOccurrences = ReviewableOccurrences(prepared, protectedWords);
+        var afterOccurrences = ReviewableOccurrences(edited, protectedWords);
+        var mapped = new List<CleanFlag>(pending.Count);
+        foreach (var word in pending.GroupBy(flag => flag.Text))
+        {
+            var before = beforeOccurrences(word.Key).ToArray();
+            var after = afterOccurrences(word.Key).ToArray();
+            if (before.Length != after.Length) return null;
+            foreach (var flag in word)
+            {
+                var position = Array.IndexOf(before, flag.Start!.Value);
+                if (position < 0) return null;
+                mapped.Add(At(flag, after[position]));
+            }
+        }
+        return mapped;
+    }
+
+    private static Func<string, IEnumerable<int>> ReviewableOccurrences(string text, string[] protectedWords)
+    {
+        var protectedSpans = protectedWords.SelectMany(known => SessionStore.DraftOccurrences(text, known, StringComparison.OrdinalIgnoreCase)
+            .Select(start => (Start: start, End: start + known.Length))).ToArray();
+        return word => SessionStore.DraftOccurrences(text, word).Where(start =>
+            !protectedSpans.Any(span => span.Start < start + word.Length && span.End > start));
+    }
+
+    private static CleanFlag At(CleanFlag flag, int start) =>
+        new() { Text = flag.Text, Note = flag.Note, Start = start, Suggestions = flag.Suggestions };
 }
 
 /// Writes a meeting's 整理稿 with the AI, one meeting at a time.
@@ -299,7 +403,14 @@ public sealed class CleanupEngine
                 return;
             }
             var lines = session.Lines;
-            var groups = CleanupPrompt.Paragraphs(lines);
+            var glossaryOn = UseGlossary();
+            var glossarySource = Terms;
+            var scope = new GlossaryContext(Template(session), GlossaryProject(session));
+            var input = SessionStore.PrepareDraftGlossary(lines, glossaryOn
+                ? glossarySource?.ActiveTerms(scope.Template, scope.Project) ?? [] : []);
+            var prepared = input.Entries.ToDictionary(entry => entry.Original);
+            var originalGroups = CleanupPrompt.Paragraphs(lines);
+            var groups = originalGroups.Select(group => new CleanupPrompt.Group(group.Lines.Select(line => prepared[line].ForPrompt).ToList())).ToList();
             var chunks = CleanupPrompt.Chunks(groups);
             Status = State.Working;
             Done = 0;
@@ -309,38 +420,62 @@ public sealed class CleanupEngine
             // Speakers go to the AI as numbers only: names add nothing to cleaning and stay on this computer.
             var numbers = SpeakerLabels.Numbers(lines, session.VoiceNames);
             string Who(TranscriptLine l) => l.Speaker == "me" ? "我" : numbers.TryGetValue(l.Id, out var n) ? $"发言人{n}" : "发言人";
-            var glossary = UseGlossary()
-                ? Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), Template(session), GlossaryProject(session)) ?? []
-                : [];
+            // Confirmed names are considered only after the reply; they are not extra cloud vocabulary.
+            var localNames = new TermFixer((session.VoiceNames?.Values ?? Enumerable.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal)
+                .Select(name => new GlossaryTerm { Text = name }));
             var replies = new Dictionary<int, (string, List<CleanFlag>)>();
+            AiException? failedRequest = null;
             foreach (var chunk in chunks)
             {
-                var prompt = CleanupPrompt.Build(groups, chunk, Who, glossary);
+                var prompt = CleanupPrompt.Build(groups, chunk, Who, input.Hints);
                 Dictionary<int, (string, List<CleanFlag>)>? parsed = null;
-                for (var attempt = 1; attempt <= Attempts && parsed == null; attempt++)
+                try
                 {
-                    var raw = await ai.Chat(prompt, "Clean up these paragraphs. Reply with the JSON only.", AiClient.Priority.Notes,
-                        json: true, maxTokens: null, timeout: Timeout);
-                    parsed = CleanupPrompt.Parse(raw);
-                    if (parsed == null) Log.Debug($"cleanup: reply not readable (attempt {attempt})");
+                    for (var attempt = 1; attempt <= Attempts && parsed == null; attempt++)
+                    {
+                        var raw = await ai.Chat(prompt, "Clean up these paragraphs. Reply with the JSON only.", AiClient.Priority.Notes,
+                            json: true, maxTokens: null, timeout: Timeout);
+                        parsed = CleanupPrompt.Parse(raw);
+                        if (parsed == null) Log.Debug($"cleanup: reply not readable (attempt {attempt})");
+                    }
                 }
-                if (parsed == null) throw new AiException(AiFailure.Parse);
-                foreach (var i in chunk)
-                    if (parsed.TryGetValue(i + 1, out var r)) replies[i] = r;
+                catch (AiException e) when (e.Failure is AiFailure.Timeout or AiFailure.Network or AiFailure.RateLimited)
+                {
+                    failedRequest = e;
+                    // Keep completed chunks and fall back to the source for this and later chunks.
+                    break;
+                }
+                if (parsed != null)
+                    foreach (var i in chunk)
+                        if (parsed.TryGetValue(i + 1, out var r)) replies[i] = r;
                 Done++;
                 Changed?.Invoke();
             }
             var clean = new CleanTranscript
             {
-                Paragraphs = groups.Select((g, i) => CleanupPrompt.Paragraph(g, replies.TryGetValue(i, out var r) ? r : null)).ToList(),
+                Paragraphs = originalGroups.Select((group, i) => CleanupPrompt.Paragraph(group,
+                    replies.TryGetValue(i, out var reply) ? reply : null, group.Lines.Select(line => prepared[line]).ToList(), localNames)).ToList(),
                 Covered = lines.Count,
                 UpdatedAt = DateTime.UtcNow,
             };
-            if (!store.TrySetGeneratedCleanup(session, clean))
+            if (clean.Paragraphs.All(paragraph => paragraph.Kept == true))
+                throw failedRequest ?? new AiException(AiFailure.Parse);
+
+            bool StillSelected(Session current) => UseGlossary() == glossaryOn && ReferenceEquals(Terms, glossarySource)
+                && new GlossaryContext(Template(current), GlossaryProject(current)) == scope;
+            Action? publish = null;
+            var result = glossaryOn && glossarySource != null
+                ? glossarySource.WithCorrectionTerms(new(scope, true), terms =>
+                    SessionStore.PrepareDraftGlossary(lines, terms).Stamp == input.Stamp
+                    && store.TrySetGeneratedCleanup(session, clean, StillSelected, out publish))
+                : store.TrySetGeneratedCleanup(session, clean, StillSelected, out publish);
+            if (!result)
             {
-                Fail(id, HuiYi.Localization.L.T("逐字稿有更新，可重新生成整理稿"));
+                Fail(id, HuiYi.Localization.L.T("整理稿或逐字稿已修改，已保留现有稿件。请核对后重新生成。"));
                 return;
             }
+            publish?.Invoke();
             Status = State.Idle;
             Log.Debug($"cleanup: {lines.Count} lines → {clean.Paragraphs.Count} paragraphs ({clean.Paragraphs.Count(p => p.Kept == true)} kept as said) in {(int)(DateTime.Now - started).TotalSeconds} s");
         }

@@ -24,7 +24,7 @@ public sealed partial class SessionStore
 
     internal sealed record CorrectionLine(int Index, string Id, string Source, List<LineFix>? Fixes, bool? TranslationStale);
     internal sealed record CorrectionUndo(Guid Revision, string Applied, List<CorrectionLine> Lines,
-        string? Notes, string? Cleaned, bool NotesStale, bool CleanedStale, Dictionary<int, string>? NotesNames);
+        string? Notes, string? Cleaned, bool NotesStale, bool CleanedStale, Dictionary<int, string>? NotesNames, bool? NotesTextStale = null);
 
     public GlossaryCorrectionPreview? PreviewGlossaryCorrection(string id, Glossary glossary, Func<Session, GlossaryCorrectionContext> resolve)
     {
@@ -44,7 +44,26 @@ public sealed partial class SessionStore
     private static GlossaryCorrectionPreview ScanGlossaryCorrection(TranscriptPreview preview, GlossaryCorrectionContext context,
         List<GlossaryTerm> terms)
     {
-        // Ordinal matching only; a rule's targets are collected before scanning so iteration order never decides an ambiguous alias.
+        List<GlossaryHit> hits = [];
+        var ambiguous = 0;
+        ScanExplicitCorrections(preview.Meeting.Lines, terms, (lineIndex, start, alias, target) =>
+        {
+            var line = preview.Meeting.Lines[lineIndex];
+            var end = start + alias.Length;
+            var left = Math.Max(0, start - 38);
+            var right = Math.Min(line.Src.Length, end + 38);
+            if (left > 0 && char.IsLowSurrogate(line.Src[left])) left--;
+            if (right < line.Src.Length && char.IsLowSurrogate(line.Src[right])) right++;
+            var snippet = (left > 0 ? "…" : "") + line.Src[left..right] + (right < line.Src.Length ? "…" : "");
+            hits.Add(new(hits.Count, lineIndex, start, line.Src[start..end], alias, target, line.T, snippet, start - left + (left > 0 ? 1 : 0)));
+        }, (_, _, _, _) => ambiguous++);
+        return new(preview, context, RuleStamp(terms), hits, ambiguous);
+    }
+
+    private static void ScanExplicitCorrections(IReadOnlyList<TranscriptLine> lines, IReadOnlyList<GlossaryTerm> terms,
+        Action<int, int, string, string> found, Action<int, int, string, string[]> uncertain)
+    {
+        // Collect all claims before scanning: rule order cannot decide an ambiguous alias.
         var claims = terms.Where(t => t.Text.Length > 0).SelectMany(t => t.Misheard.Where(a => a.Length > 0)
             .Select(a => (Alias: a, Target: t.Text)))
             .GroupBy(x => x.Alias, StringComparer.OrdinalIgnoreCase)
@@ -52,11 +71,10 @@ public sealed partial class SessionStore
             .OrderByDescending(x => x.Alias.Length).ToLookup(x => char.ToUpperInvariant(x.Alias[0]));
         var canonical = terms.Select(t => t.Text).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
             .ToLookup(x => char.ToUpperInvariant(x[0]));
-        List<GlossaryHit> hits = [];
-        var ambiguous = 0;
-        for (var n = 0; n < preview.Meeting.Lines.Count; n++)
+        if (claims.Count == 0) return;
+        for (var n = 0; n < lines.Count; n++)
         {
-            var line = preview.Meeting.Lines[n];
+            var line = lines[n];
             var text = line.Src;
             var fixedWords = (line.Fixes ?? []).Select(f => f.To).Where(x => x.Length > 0)
                 .ToLookup(x => char.ToUpperInvariant(x[0]));
@@ -75,20 +93,12 @@ public sealed partial class SessionStore
                 if (best.Alias == null) { i++; continue; }
                 var end = i + best.Alias.Length;
                 if (Enumerable.Range(i, best.Alias.Length).Any(k => masks[k] > k)) { i++; continue; }
-                if (best.Targets.Length != 1) ambiguous++;
-                else
-                {
-                    var left = Math.Max(0, i - 38);
-                    var right = Math.Min(text.Length, end + 38);
-                    if (left > 0 && char.IsLowSurrogate(text[left])) left--;
-                    if (right < text.Length && char.IsLowSurrogate(text[right])) right++;
-                    var snippet = (left > 0 ? "…" : "") + text[left..right] + (right < text.Length ? "…" : "");
-                    hits.Add(new(hits.Count, n, i, text[i..end], best.Alias, best.Targets[0], line.T, snippet, i - left + (left > 0 ? 1 : 0)));
-                }
+                if (best.Targets.Length != 1 || !CleanupPrompt.SameNumbers(text, ReplaceSpan(text, i, best.Alias.Length, best.Targets[0])))
+                    uncertain(n, i, text[i..end], best.Targets);
+                else found(n, i, best.Alias, best.Targets[0]);
                 i = end;
             }
         }
-        return new(preview, context, RuleStamp(terms), hits, ambiguous);
     }
 
     private static bool Matches(string text, int index, string word)
@@ -116,7 +126,7 @@ public sealed partial class SessionStore
                     return TranscriptChange.Conflict;
                 var next = Snapshot(s.Id)!;
                 var state = s.LocalTranscript;
-                var revision = Guid.NewGuid();
+                var revision = s.DraftReview == null ? Guid.NewGuid() : AdvanceDraftReview(next, s);
                 List<CorrectionLine> original = [];
                 foreach (var group in preview.Hits.Where(h => ids.Contains(h.Id)).GroupBy(h => h.Line))
                 {
@@ -137,7 +147,8 @@ public sealed partial class SessionStore
                     if (!string.IsNullOrWhiteSpace(line.Dst)) line.TranslationStale = true;
                 }
                 var undo = new CorrectionUndo(revision, Stamp(TranscriptOf(next))!, original, Stamp(s.Notes), Stamp(s.Cleaned),
-                    state?.NotesStale == true, state?.CleanedStale == true, state?.NotesNames);
+                    state?.NotesStale == true, state?.CleanedStale == true, state?.NotesNames, s.NotesTextStale);
+                next.NotesTextStale = null;
                 next.LocalTranscript = new(revision, state?.Backup, s.Notes is { IsEmpty: false },
                     state?.NotesStale == true ? state.NotesNames : SpeakerLabels.Names(s),
                     state?.OriginalTranscriptHash ?? TranscriptHash(s), s.Cleaned is { Paragraphs.Count: > 0 }, undo,
@@ -170,17 +181,20 @@ public sealed partial class SessionStore
                 line.Fixes = saved.Fixes;
                 line.TranslationStale = saved.TranslationStale;
             }
+            var sameNotes = Stamp(s.Notes) == undo.Notes;
+            if (sameNotes) next.NotesTextStale = undo.NotesTextStale;
             var notesMatch = !undo.NotesStale && (s.Notes?.InputLineStamps is { } stamps
                 ? stamps.SequenceEqual(NotesInput.LineStamps(next.Lines, SpeakerLabels.Names(next)))
-                : Stamp(s.Notes) == undo.Notes);
+                : sameNotes);
+            var historicalNotes = s.Notes is { IsEmpty: false } && !notesMatch && next.NotesTextStale != true;
             next.LocalTranscript = state with
             {
-                Revision = Guid.NewGuid(), Correction = null,
+                Revision = s.DraftReview == null ? Guid.NewGuid() : AdvanceDraftReview(next, s), Correction = null, DraftUndo = null,
                 // The correction may already be on the server. Keep its fingerprint separately
                 // from the pre-correction or pre-retranscription draft until this undo is synced.
                 UndoneGlossaryTranscriptHash = TranscriptHash(s),
-                NotesStale = s.Notes is { IsEmpty: false } && !notesMatch,
-                NotesNames = notesMatch ? null : Stamp(s.Notes) == undo.Notes ? undo.NotesNames : state.NotesNames ?? SpeakerLabels.Names(s),
+                NotesStale = historicalNotes,
+                NotesNames = !historicalNotes ? null : sameNotes ? undo.NotesNames : state.NotesNames ?? SpeakerLabels.Names(s),
                 CleanedStale = s.Cleaned is { Paragraphs.Count: > 0 } && (undo.CleanedStale || Stamp(s.Cleaned) != undo.Cleaned),
                 GlossaryCorrectionDrafts = true,
             };
@@ -218,7 +232,9 @@ public sealed partial class SessionStore
             return TranscriptChange.SaveFailed;
         }
         owner.Lines = next.Lines;
+        owner.NotesTextStale = next.NotesTextStale;
         owner.LocalTranscript = next.LocalTranscript;
+        owner.DraftReview = next.DraftReview;
         QueueGroupExport(owner, MeetingDraft.Transcript, next.GroupExportDestination);
         return TranscriptChange.Success;
     }

@@ -6868,4 +6868,331 @@ D:\Apps\HuiYi など、別の場所を選んでください。</value>
   <data name="逐字稿已有其他改动，无法撤销这批校正。" xml:space="preserve"><value>文字起こしに別の変更があるため、今回の修正を元に戻せません。</value></data>
   <data name="译文未同步" xml:space="preserve"><value>翻訳は未更新</value></data>
   <data name="有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。" xml:space="preserve"><value>更新待ちの下書きがある修正済み会議 {0} 件は同期をスキップしました。</value></data>
+  <data name="{0} · 已暂停（单击打开会议记录，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 一時停止中（クリックで会議記録、右クリックで再開・終了）</value>
+  </data>
+  <data name="{0} · 收听中（单击打开会议记录，右键结束会议）" xml:space="preserve">
+    <value>{0} · 聞き取り中（クリックで会議記録、右クリックで終了）</value>
+  </data>
+  <data name="{0} · 单击打开会议记录" xml:space="preserve">
+    <value>{0} · クリックで会議記録を開く</value>
+  </data>
+  <data name="（其中 {split} 句拆成了两个人）" xml:space="preserve">
+    <value>（うち {split} 文は2人に分割）</value>
+  </data>
+  <data name="无法保存下次会议的选择。" xml:space="preserve">
+    <value>次の会議の選択を保存できませんでした。</value>
+  </data>
+  <data name="请在设置里检查这个模型的实时转写地址和密钥。" xml:space="preserve">
+    <value>設定でこのモデルのリアルタイム文字起こしのアドレスとキーを確認してください。</value>
+  </data>
+  <data name="回听、改正或保留原词" xml:space="preserve">
+    <value>聞き返す・直す・そのままにする</value>
+  </data>
+  <data name="更新整理稿" xml:space="preserve">
+    <value>整理版を更新</value>
+  </data>
+  <data name="待确认 {0}" xml:space="preserve">
+    <value>要確認 {0}</value>
+  </data>
+  <data name="加入待办" xml:space="preserve">
+    <value>ToDoに追加</value>
+  </data>
+  <data name="本场启用云精修" xml:space="preserve">
+    <value>この会議でクラウド精修を使う</value>
+  </data>
+  <data name="搜索全部会议" xml:space="preserve">
+    <value>すべての会議を検索</value>
+  </data>
+  <data name="搜索全部会议，回车开始" xml:space="preserve">
+    <value>全会議を検索（Enterで開始）</value>
+  </data>
+  <data name="搜索" xml:space="preserve">
+    <value>検索</value>
+  </data>
+  <data name="搜索范围" xml:space="preserve">
+    <value>検索範囲</value>
+  </data>
+  <data name="声纹库" xml:space="preserve">
+    <value>声紋</value>
+  </data>
+  <data name="点左上角「开始新会议」即可开始。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>左上の「新しい会議を開始」を押すと始まります。聞き取った内容はここにまとまります。</value>
+  </data>
+  <data name="另一台设备改过这场稿件，原版本已保留。" xml:space="preserve">
+    <value>別の端末でこの会議が編集されました。別の版は保存されています。</value>
+  </data>
+  <data name="查看保留版本" xml:space="preserve">
+    <value>保存した版を表示</value>
+  </data>
+  <data name="关闭查找（Esc）" xml:space="preserve">
+    <value>検索を閉じる（Esc）</value>
+  </data>
+  <data name="全库搜索" xml:space="preserve">
+    <value>全体を検索</value>
+  </data>
+  <data name="在当前稿中查找" xml:space="preserve">
+    <value>この原稿内を検索</value>
+  </data>
+  <data name="撤销改正" xml:space="preserve">
+    <value>修正を元に戻す</value>
+  </data>
+  <data name="重试存入词库" xml:space="preserve">
+    <value>用語集への保存を再試行</value>
+  </data>
+  <data name="录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>録音が変わりました。削除をもう一度確認してください。</value>
+  </data>
+  <data name="发言人：改名、合并、存声纹" xml:space="preserve">
+    <value>話者：名前の変更・統合・声紋の保存</value>
+  </data>
+  <data name="音频和热词将发送至 {0}（{1}），仅本场有效。" xml:space="preserve">
+    <value>音声とホットワードは {0}（{1}）に送信します。この会議のみ有効です。</value>
+  </data>
+  <data name="本场未启用云精修" xml:space="preserve">
+    <value>この会議ではクラウド精修はオフです</value>
+  </data>
+  <data name="{0}。音频发送到 {1}。" xml:space="preserve">
+    <value>{0}。音声の送信先：{1}。</value>
+  </data>
+  <data name="单击通知区域图标" xml:space="preserve">
+    <value>通知領域アイコンのクリック</value>
+  </data>
+  <data name="快速开始用上次的分组、模型和待办直接开会；会议进行或暂停时只显示面板。另外两项从不开始录音。" xml:space="preserve">
+    <value>クイック開始は前回のグループ・モデル・ToDo設定ですぐ始めます。会議中や一時停止中は表示するだけです。ほかの2つは録音を開始しません。</value>
+  </data>
+  <data name="翻译与字幕" xml:space="preserve">
+    <value>翻訳と字幕</value>
+  </data>
+  <data name="默认只显示原文。记录窗、实时面板底部和托盘菜单可随时开关。" xml:space="preserve">
+    <value>初期設定は原文のみです。会議記録、ライブパネル下部、トレイメニューでいつでも切り替えられます。</value>
+  </data>
+  <data name="AI 与内容整理" xml:space="preserve">
+    <value>AIとまとめ</value>
+  </data>
+  <data name="数据与同步" xml:space="preserve">
+    <value>データと同期</value>
+  </data>
+  <data name="快速开始会议" xml:space="preserve">
+    <value>会議をすぐ開始</value>
+  </data>
+  <data name="打开会议记录" xml:space="preserve">
+    <value>会議記録を開く</value>
+  </data>
+  <data name="连续发送 · 本地断句" xml:space="preserve">
+    <value>連続送信・端末側で区切る</value>
+  </data>
+  <data name="连续发送 · 模型断句" xml:space="preserve">
+    <value>連続送信・モデルで区切る</value>
+  </data>
+  <data name="按句发送" xml:space="preserve">
+    <value>文ごとに送信</value>
+  </data>
+  <data name="实时会议转写" xml:space="preserve">
+    <value>会議のリアルタイム文字起こし</value>
+  </data>
+  <data name="按句发送（本地切分后逐句识别）" xml:space="preserve">
+    <value>文ごとに送信（端末で区切ってから認識）</value>
+  </data>
+  <data name="连续发送音频" xml:space="preserve">
+    <value>音声を連続送信</value>
+  </data>
+  <data name="音频发送方式" xml:space="preserve">
+    <value>音声の送り方</value>
+  </data>
+  <data name="本地断句（本机决定一句到哪里结束）" xml:space="preserve">
+    <value>端末で区切る（文の終わりを端末が判断）</value>
+  </data>
+  <data name="模型断句（由识别服务判断句末）" xml:space="preserve">
+    <value>モデルで区切る（サービスが文末を判断）</value>
+  </data>
+  <data name="断句" xml:space="preserve">
+    <value>文の区切り</value>
+  </data>
+  <data name="实时接口地址" xml:space="preserve">
+    <value>リアルタイム接続先</value>
+  </data>
+  <data name="实时模型" xml:space="preserve">
+    <value>リアルタイムモデル</value>
+  </data>
+  <data name="实时 API Key" xml:space="preserve">
+    <value>リアルタイムAPIキー</value>
+  </data>
+  <data name="保存实时设置" xml:space="preserve">
+    <value>リアルタイム設定を保存</value>
+  </data>
+  <data name="文件转写接口（只能按句发送）" xml:space="preserve">
+    <value>ファイル文字起こしAPI（文ごとのみ）</value>
+  </data>
+  <data name="OpenAI Realtime 兼容（连续发送）" xml:space="preserve">
+    <value>OpenAI Realtime互換（連続送信）</value>
+  </data>
+  <data name="每句说完后整句识别。此接口不能连续发送。" xml:space="preserve">
+    <value>文を言い終えてから認識します。このAPIは連続送信できません。</value>
+  </data>
+  <data name="会议期间持续发送所选声源的音频（含静音），服务商可能按连接时长计费。" xml:space="preserve">
+    <value>会議中は選んだ音源（無音を含む）を送り続けます。接続時間で課金される場合があります。</value>
+  </data>
+  <data name="本机切好一句再发送；使用云端模型时，音频仍会发送到下面的地址。" xml:space="preserve">
+    <value>端末で文を区切ってから送ります。クラウドモデルでは音声は下のアドレスに送信されます。</value>
+  </data>
+  <data name="请填写 wss:// 地址（仅本机可用 ws://）。" xml:space="preserve">
+    <value>wss:// のアドレスを入力してください（ws:// はこの端末のみ）。</value>
+  </data>
+  <data name="发送到 {0}。密钥已保存，留空保持不变。" xml:space="preserve">
+    <value>送信先：{0}。キーは保存済みです。空欄ならそのままです。</value>
+  </data>
+  <data name="发送到 {0}。这个地址需要单独填写密钥。" xml:space="preserve">
+    <value>送信先：{0}。このアドレス用のキーが必要です。</value>
+  </data>
+  <data name="已保存，下一场会议生效。" xml:space="preserve">
+    <value>保存しました。次の会議から有効です。</value>
+  </data>
+  <data name="确认「{0}」" xml:space="preserve">
+    <value>「{0}」を確認</value>
+  </data>
+  <data name="改正「{0}」" xml:space="preserve">
+    <value>「{0}」を修正</value>
+  </data>
+  <data name="本场人名：" xml:space="preserve">
+    <value>この会議の名前：</value>
+  </data>
+  <data name="常被听成（可选）" xml:space="preserve">
+    <value>よく誤認される表記（任意）</value>
+  </data>
+  <data name="同时改正{0}里的对应位置" xml:space="preserve">
+    <value>{0}の対応箇所も修正</value>
+  </data>
+  <data name="{0}里无法唯一对应，请选要一起改的位置：" xml:space="preserve">
+    <value>{0}で対応箇所を一つに特定できません。一緒に直す箇所を選んでください：</value>
+  </data>
+  <data name="仅改{0}" xml:space="preserve">
+    <value>{0}のみ修正</value>
+  </data>
+  <data name="{0}里找不到对应位置，只改{1}。" xml:space="preserve">
+    <value>{0}に対応箇所がないため、{1}のみ修正します。</value>
+  </data>
+  <data name="查看原句" xml:space="preserve">
+    <value>元の文を表示</value>
+  </data>
+  <data name="回听" xml:space="preserve">
+    <value>聞き返す</value>
+  </data>
+  <data name="同时加入词库" xml:space="preserve">
+    <value>用語集にも追加</value>
+  </data>
+  <data name="保留原词" xml:space="preserve">
+    <value>このままにする</value>
+  </data>
+  <data name="改正" xml:space="preserve">
+    <value>修正</value>
+  </data>
+  <data name="「{0}」已在{1}的词条「{2}」里，保存后两条会冲突。" xml:space="preserve">
+    <value>「{0}」は{1}の項目「{2}」で使われています。保存すると2件が競合します。</value>
+  </data>
+  <data name="改正「{0}」…" xml:space="preserve">
+    <value>「{0}」を修正…</value>
+  </data>
+  <data name="先选中认错的字，再改正" xml:space="preserve">
+    <value>先に誤認された語を選択してください</value>
+  </data>
+  <data name="把「{0}」加入词库…" xml:space="preserve">
+    <value>「{0}」を用語集に追加…</value>
+  </data>
+  <data name="整场改正「{0}」…" xml:space="preserve">
+    <value>会議全体の「{0}」を修正…</value>
+  </data>
+  <data name="这个待确认词在本段出现多次。请在文中划选要改的那一处，右键改正。" xml:space="preserve">
+    <value>この段落に同じ語が複数あります。本文で直す箇所を選択して右クリックしてください。</value>
+  </data>
+  <data name="这段已经改过，找不到这个待确认词。" xml:space="preserve">
+    <value>この段落は変更されたため、確認対象の語が見つかりません。</value>
+  </data>
+  <data name="内容已变化或会议还在进行，请重新选择。" xml:space="preserve">
+    <value>内容が変わったか、会議が続いています。もう一度選択してください。</value>
+  </data>
+  <data name="内容已变化，没有改动。请重新选择。" xml:space="preserve">
+    <value>内容が変わったため、何も変更していません。もう一度選択してください。</value>
+  </data>
+  <data name="保存失败，没有改动。请检查数据目录后重试。" xml:space="preserve">
+    <value>保存できず、変更していません。データフォルダーを確認して再試行してください。</value>
+  </data>
+  <data name="已保留「{0}」" xml:space="preserve">
+    <value>「{0}」のままにしました</value>
+  </data>
+  <data name="已改正「{0}」→「{1}」，只改了本稿" xml:space="preserve">
+    <value>「{0}」→「{1}」に修正（この原稿のみ）</value>
+  </data>
+  <data name="已改正「{0}」→「{1}」，两份稿一起改了" xml:space="preserve">
+    <value>「{0}」→「{1}」に修正（両方の原稿）</value>
+  </data>
+  <data name="已加入词库" xml:space="preserve">
+    <value>用語集に追加しました</value>
+  </data>
+  <data name="词库保存失败，正文改动已保留" xml:space="preserve">
+    <value>用語集を保存できませんでした。本文の修正は残っています</value>
+  </data>
+  <data name="已把「{0}」加入{1}" xml:space="preserve">
+    <value>「{0}」を{1}に追加しました</value>
+  </data>
+  <data name="已撤销改正，词库里的词条保留" xml:space="preserve">
+    <value>修正を元に戻しました。用語集の項目は残ります</value>
+  </data>
+  <data name="已撤销改正" xml:space="preserve">
+    <value>修正を元に戻しました</value>
+  </data>
+  <data name="之后又有改动，无法撤销。" xml:space="preserve">
+    <value>その後に変更があるため、元に戻せません。</value>
+  </data>
+  <data name="待核对的另一版本" xml:space="preserve">
+    <value>確認が必要な別の版</value>
+  </data>
+  <data name="标题" xml:space="preserve">
+    <value>タイトル</value>
+  </data>
+  <data name="正在搜索…" xml:space="preserve">
+    <value>検索中…</value>
+  </data>
+  <data name="搜索失败，请按回车重试。" xml:space="preserve">
+    <value>検索に失敗しました。Enterで再試行してください。</value>
+  </data>
+  <data name="「{0}」：{1} 场" xml:space="preserve">
+    <value>「{0}」：{1}件</value>
+  </data>
+  <data name="命中：{0}" xml:space="preserve">
+    <value>一致：{0}</value>
+  </data>
+  <data name="整理稿或逐字稿已修改，已保留现有稿件。请核对后重新生成。" xml:space="preserve">
+    <value>整理版か文字起こしが編集されたため、現在の原稿を保持しました。確認してから再生成してください。</value>
+  </data>
+  <data name="这段音频可能未转写。" xml:space="preserve">
+    <value>この区間の音声は文字起こしされていない可能性があります。</value>
+  </data>
+  <data name="第 {0} 处（共 {1} 处）" xml:space="preserve">
+    <value>{1}件中{0}件目</value>
+  </data>
+  <data name="{0}暂时连不上，字幕先只显示原文。可以在「设置 › 翻译与字幕」换一个翻译源" xml:space="preserve">
+    <value>{0} に一時的に接続できないため、字幕は原文のみ表示します。「設定 › 翻訳と字幕」で別の翻訳エンジンを選べます</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成整理稿。" xml:space="preserve">
+    <value>「設定 › AIとまとめ」でモデルを接続すると整理稿を作成できます。</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。" xml:space="preserve">
+    <value>「設定 › AIとまとめ」で大規模言語モデルを接続すると議事録を作成できます。二言語の全文は「文字起こし」で確認できます。</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。" xml:space="preserve">
+    <value>「設定 › AIとまとめ」で AI モデルを設定すると議事録を作成できます。</value>
+  </data>
+  <data name="截图、录屏和屏幕共享里看不到这个窗口（设置 › 翻译与字幕里可以改）" xml:space="preserve">
+    <value>このウィンドウはスクリーンショット・画面録画・画面共有に映りません（設定 › 翻訳と字幕で変更可）</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型，开会时就会自动整理纪要。" xml:space="preserve">
+    <value>「設定 › AIとまとめ」で大規模言語モデルを接続すると、会議中に議事録を自動作成します。</value>
+  </data>
+  <data name="开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 与内容整理」里打开）。" xml:space="preserve">
+    <value>会議中は議事録をまとめず、終了後に一度まとめます（「設定 › AIとまとめ」でオンにできます）。</value>
+  </data>
+  <data name="同声传译：需要先安装虚拟麦克风（设置 › 翻译与字幕）" xml:space="preserve">
+    <value>同時通訳：先に仮想マイクをインストールしてください（設定 › 翻訳と字幕）</value>
+  </data>
 </root>

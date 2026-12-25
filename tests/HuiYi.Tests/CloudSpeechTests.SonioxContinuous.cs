@@ -173,6 +173,37 @@ public sealed partial class CloudSpeechTests
     }
 
     [Fact]
+    public async Task TerminalReplySettlesAnUnansweredLiveFenceAndKeepsBothUnassignedShortPhrases()
+    {
+        using var listener = Listen(out var endpoint);
+        using var recognizer = Soniox(endpoint);
+        var session = new SonioxStreamClient(recognizer, 0, null, null);
+        try
+        {
+            using var wire = await LiveWire.Accept(listener);
+            session.Feed(0, new float[2 * StreamRate]);
+            var owned = Task.Run(() => session.ReadSegment(new(12800, 24000), StreamReplyBudget, default));
+            Assert.Equal("finalize", await wire.Control()); // The worker was already waiting on the live fence.
+            session.Close();
+            Assert.Equal("finalize", await wire.Control());
+            Assert.Equal("", await wire.Control());
+            await Send(wire.Socket, """
+                {"finished":true,"final_audio_proc_ms":2000,"tokens":[
+                  {"text":"short before","is_final":true,"start_ms":250,"end_ms":300},
+                  {"text":"local VAD span","is_final":true,"start_ms":900,"end_ms":1200},
+                  {"text":"short after","is_final":true,"start_ms":1900,"end_ms":1950}]}
+                """);
+            Assert.Equal("local VAD span", (await owned).Result?.Text);
+            Assert.Null((await session.Completion.WaitAsync(StreamTestLimit)).Failure);
+            Assert.True(session.TryTakeRemainingTail(2 * StreamRate, out var unassigned));
+            Assert.Equal(new[] { "short before", "short after" }, unassigned.Select(line => line.Result.Text));
+            Assert.True(session.TryTakeRemainingTail(2 * StreamRate, out var taken));
+            Assert.Empty(taken);
+        }
+        finally { session.Abort(); await session.Completion.WaitAsync(StreamTestLimit); }
+    }
+
+    [Fact]
     public async Task SilenceOnTheWireTriggersKeepaliveTimeoutAndUntimedFinalExitsImmediately()
     {
         using var listener = Listen(out var endpoint);
@@ -272,33 +303,43 @@ public sealed partial class CloudSpeechTests
         using var listener = Listen(out var endpoint);
         using var fallback = new Local();
         using var recognizer = Soniox(endpoint, fallback);
+        var cooldown = TimeSpan.FromSeconds(5);
         using var engine = new ListenEngine(recognizer, new ModelStore(Environment.GetEnvironmentVariable("HUIYI_LOCAL_MODELS")))
-            { SonioxCooldown = TimeSpan.FromSeconds(3) };
+            { SonioxCooldown = cooldown };
         var finals = new ConcurrentQueue<HeardSegment>();
         engine.Final += finals.Enqueue;
         var source = new StreamSource();
         engine.Start(source, null, recording: null, continuousSoniox: true);
         using var live = await LiveWire.Accept(listener);
-        for (var i = 0; i < 4; i++)
+        var incoming = listener.GetContextAsync();
+        for (var i = 0; i < 3; i++)
         {
             source.Speech();
-            if (i < 3)
-            {
-                Assert.Equal("finalize", await live.Control());
-                if (i > 0) await live.Marker(live.ReceivedMs - 4000); // Late marker belongs to the preceding request.
-                if (i == 2) await live.Finish();
-            }
-            using var clip = await LiveWire.Accept(listener);
-            Assert.Equal("", await clip.Control());
-            await Send(clip.Socket, """{"error_code":401,"error_type":"unauthenticated"}""");
+            Assert.Equal("finalize", await live.Control(answerPing: true));
+            if (i > 0) await live.Marker(live.ReceivedMs - 4000); // Late marker belongs to the previous request.
             var count = i + 1;
             await Until(() => finals.Count == count);
+            Assert.False(incoming.IsCompleted); // The original socket already received these samples.
         }
-        Assert.Equal(4, fallback.Count);
+        Assert.Equal(3, fallback.Count);
         Assert.All(finals, line => Assert.Equal("local", line.Text));
+        var terminal = live.Finish();
+        // Place the entire new VAD window, including its lookback, outside the old socket's clock.
+        source.Silence(60);
+        source.Speech(); // Brand-new audio captured while no continuous socket was accepting it.
+        using (var clip = await LiveWire.Accept(await incoming.WaitAsync(StreamTestLimit)))
+        {
+            Assert.Equal("", await clip.Control());
+            Assert.InRange(clip.ReceivedMs, 1000, 3000);
+            await Send(clip.Socket, """{"error_code":401,"error_type":"unauthenticated"}""");
+        }
+        await Until(() => finals.Count == 4);
+        Assert.Equal(4, fallback.Count);
+        Assert.Equal("local", finals.Last().Text);
+        await terminal;
         engine.SetPaused(true);
         var opening = listener.GetContextAsync();
-        await Task.Delay(TimeSpan.FromMilliseconds(3200)); // Cooldown ends while paused, without connecting.
+        await Task.Delay(cooldown + TimeSpan.FromMilliseconds(200)); // Cooldown ends while paused, without connecting.
         Assert.False(opening.IsCompleted);
         engine.SetPaused(false);
         using var recovered = await LiveWire.Accept(await opening.WaitAsync(StreamTestLimit));
@@ -395,7 +436,7 @@ public sealed partial class CloudSpeechTests
     }
 
     [VadFact]
-    public async Task DisconnectedSpanFallsBackAndReplacementUsesItsOwnSampleOrigin()
+    public async Task DisconnectedSpanReportsTheGapWithoutResendingAndReplacementUsesItsOwnSampleOrigin()
     {
         using var listener = Listen(out var endpoint);
         using var recognizer = Soniox(endpoint);
@@ -404,7 +445,9 @@ public sealed partial class CloudSpeechTests
         var finals = new ConcurrentQueue<HeardSegment>();
         engine.Final += finals.Enqueue;
         var partials = new ConcurrentQueue<string>();
+        var notices = new ConcurrentQueue<string>();
         engine.Partial += (text, _) => partials.Enqueue(text);
+        engine.Failed += notices.Enqueue;
         engine.Start(source, null, recording: null, continuousSoniox: true, recentTranscript: () => finals.Select(f => f.Text).ToArray());
         using (var dead = await LiveWire.Accept(listener))
         {
@@ -415,24 +458,21 @@ public sealed partial class CloudSpeechTests
             Assert.Equal("finalize", await dead.Control());
             dead.Socket.Abort();
         }
-        using (var clip = await LiveWire.Accept(listener))
-        {
-            Assert.Equal("", await clip.Control());
-            Assert.Equal("", partials.Last()); // The continuous draft is gone before the clip even replies.
-            await clip.SegmentedResult("segment fallback");
-            await Until(() => finals.Count == 1);
-        }
+        await Until(() => notices.Count == 1 && partials.LastOrDefault() == "");
+        Assert.Contains(HuiYi.Localization.L.T("这段音频可能未转写。"), Assert.Single(notices));
         Assert.Equal(new[] { "断线前的草稿", "" }, partials);
+        Assert.Empty(finals);
+        // The next connection must be the replacement stream, never a clip retry of the missing span.
         using (var replacement = await LiveWire.Accept(listener))
         {
-            Assert.Equal("segment fallback", replacement.Start.GetProperty("context").GetProperty("text").GetString());
+            Assert.False(replacement.Start.TryGetProperty("context", out _));
             source.Silence(60); // Keep Silero's speech lookback wholly inside the replacement interval.
             source.Speech();
             Assert.Equal("finalize", await replacement.Control());
             Assert.InRange(replacement.ReceivedMs, 2500, 4600); // No audio from the dead socket was replayed.
             await replacement.Marker(replacement.ReceivedMs, "new stream", 1400);
-            await Until(() => finals.Count == 2);
-            Assert.Equal("new stream", finals.Last().Text);
+            await Until(() => finals.Count == 1);
+            Assert.Equal("new stream", Assert.Single(finals).Text);
             Assert.True(finals.Last().Start >= 4);
             engine.Stop();
             await replacement.Finish();
@@ -441,7 +481,7 @@ public sealed partial class CloudSpeechTests
     }
 
     [VadFact]
-    public async Task MeetingPauseFallsBackForUnflushedTailResumeReseedsAndStopCommitsItsTail()
+    public async Task MeetingPauseKeepsShortConfirmedTailWithoutResendingAndResumeReseeds()
     {
         using var listener = Listen(out var endpoint);
         using var recognizer = Soniox(endpoint);
@@ -468,22 +508,34 @@ public sealed partial class CloudSpeechTests
             {
                 using var live = await LiveWire.Accept(listener);
                 Assert.Equal("first term", live.Start.GetProperty("context").GetProperty("terms")[0].GetString());
-                source.Speech(silence: false);
-                controller.SetPaused(true);
-                await live.Finish();
-                source.Speech(); // Capture callbacks that arrive while paused do not advance the clock.
-                using (var tail = await LiveWire.Accept(listener))
-                {
-                    Assert.Equal("", await tail.Control());
-                    await tail.SegmentedResult("pause tail.");
-                }
+                source.Speech();
+                Assert.Equal("finalize", await live.Control());
+                await live.Marker(live.ReceivedMs, "first complete.", 800);
                 await Until(() => finals.Count == 1);
+                source.Push(Enumerable.Repeat(.25f, StreamRate / 10).ToArray()); // Shorter than Silero's minimum utterance.
+                var next = listener.GetContextAsync();
+                controller.SetPaused(true);
+                Assert.Equal("finalize", await live.Control());
+                Assert.Equal("", await live.Control());
+                Assert.Equal(4100, live.ReceivedMs);
+                await Send(live.Socket, """
+                    {"finished":true,"final_audio_proc_ms":4100,"tokens":[
+                    {"text":"first complete.","is_final":true,"start_ms":800,"end_ms":850},
+                    {"text":"pause tail.","is_final":true,"start_ms":4010,"end_ms":4060},
+                    {"text":"<fin>","is_final":true}]}
+                    """);
+                source.Speech(); // Capture callbacks that arrive while paused do not advance the clock.
+                await Until(() => finals.Count == 2);
+                Assert.False(next.IsCompleted);
+                Assert.Equal("pause tail.", finals.Last().Text);
+                Assert.Equal(4.01, finals.Last().Start, precision: 2);
+                Assert.NotEmpty(finals.Last().Samples!);
                 term = "new glossary term";
                 controller.SetPaused(false);
-                using var resumed = await LiveWire.Accept(listener);
+                using var resumed = await LiveWire.Accept(await next.WaitAsync(StreamTestLimit));
                 var seed = resumed.Start.GetProperty("context");
                 Assert.Equal("new glossary term", seed.GetProperty("terms")[0].GetString());
-                Assert.Equal("pause tail.", seed.GetProperty("text").GetString());
+                Assert.Equal("first complete.\npause tail.", seed.GetProperty("text").GetString());
                 source.Speech();
                 Assert.Equal("finalize", await resumed.Control());
                 await resumed.Marker(resumed.ReceivedMs, "resumed speech.", 800);
@@ -497,11 +549,11 @@ public sealed partial class CloudSpeechTests
                 await resumed.Marker(resumed.ReceivedMs, "done.", 4800, finished: true);
                 await meetingEnded.Task.WaitAsync(StreamTestLimit);
                 await engine.StopCompletion.WaitAsync(StreamTestLimit);
-                Assert.Equal(new[] { "pause tail.", "resumed speech.", "done." }, store.Snapshot(id)!.Lines.Select(line => line.Src));
-                Assert.Equal(3, finals.Count);
-                var afterPause = finals.ElementAt(1);
+                Assert.Equal(new[] { "first complete.", "pause tail.", "resumed speech.", "done." }, store.Snapshot(id)!.Lines.Select(line => line.Src));
+                Assert.Equal(4, finals.Count);
+                var afterPause = finals.ElementAt(2);
                 Assert.True(afterPause.StartsAfterPause);
-                Assert.InRange(afterPause.Start, 2.0, 2.6);
+                Assert.InRange(afterPause.Start, 4.1, 4.7);
                 Assert.True(afterPause.InputEpoch > finals.First().InputEpoch);
             }
             finally { controller.Stop(); await engine.StopCompletion.WaitAsync(StreamTestLimit); await controller.WaitPostProcessAsync(); }
@@ -510,7 +562,7 @@ public sealed partial class CloudSpeechTests
     }
 
     [VadFact]
-    public async Task StalledClipFallbackCancelsAndResumedMeetingEndIsVisibleToShutdown()
+    public async Task UnconfirmedStopTailNeverResendsAndResumedMeetingEndIsVisibleToShutdown()
     {
         using var listener = Listen(out var endpoint);
         using var recognizer = Soniox(endpoint, timeout: TimeSpan.FromSeconds(30));
@@ -527,27 +579,32 @@ public sealed partial class CloudSpeechTests
             var meeting = new MeetingController(settings, store, new TranslationService(ai), new NotesEngine(ai, store), engine, () => ["en"]);
             var source = new StreamSource();
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var errors = new ConcurrentQueue<string>();
             meeting.MeetingEnded += _ => stopped.TrySetResult();
+            meeting.Error += errors.Enqueue;
             meeting.Start(source, resumeSessionId: prior.Id); // A resumed meeting has no recording sink.
             using var live = await LiveWire.Accept(listener);
             source.Speech(silence: false);
             var watch = Stopwatch.StartNew();
+            var nextConnection = listener.GetContextAsync();
             meeting.Stop();
             var persisted = store.WaitRecordingSavesAsync();
             Assert.False(persisted.IsCompleted);
             Assert.Equal("finalize", await live.Control());
             Assert.Equal("", await live.Control());
-            live.Socket.Abort();
-            using var slow = await LiveWire.Accept(listener);
-            Assert.Equal("", await slow.Control()); // The fallback connected, but never answers.
+            // Leave the server unresponsive after EOF. Already submitted audio must never open a new clip.
             await stopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.False(nextConnection.IsCompleted);
+            Assert.Contains(HuiYi.Localization.L.T("这段音频可能未转写。"), Assert.Single(errors));
             await persisted.WaitAsync(StreamTestLimit);
             Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
             Assert.False(meeting.IsListening || meeting.IsStopping);
             store.Flush();
-            Assert.NotNull(new SessionStore(root.FullName).Snapshot(prior.Id)?.EndedAt);
+            var ended = new SessionStore(root.FullName).Snapshot(prior.Id)!;
+            Assert.NotNull(ended.EndedAt);
+            Assert.Equal("Before resuming", Assert.Single(ended.Lines).Src);
             meeting.Start(new StreamSource());
-            using var next = await LiveWire.Accept(listener);
+            using var next = await LiveWire.Accept(await nextConnection.WaitAsync(StreamTestLimit));
             meeting.Stop();
             await next.Finish();
             await store.WaitRecordingSavesAsync().WaitAsync(StreamTestLimit);
@@ -718,6 +775,13 @@ public sealed partial class CloudSpeechTests
             var socket = (await request.AcceptWebSocketAsync(null)).WebSocket;
             using var config = JsonDocument.Parse(await ReadMessage(socket, WebSocketMessageType.Text));
             return new(socket, config.RootElement.Clone());
+        }
+
+        internal async Task<int> ReadAudio()
+        {
+            var amount = (await ReadMessage(Socket, WebSocketMessageType.Binary)).Length;
+            AudioBytes += amount;
+            return amount;
         }
 
         internal async Task<string> Control(bool answerPing = false)

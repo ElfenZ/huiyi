@@ -992,7 +992,8 @@ public sealed partial class SyncEngine : IDisposable
         copy.SpeakerDisplay ??= secondary.SpeakerDisplay;
         if (string.IsNullOrWhiteSpace(copy.UserNotes) && !string.IsNullOrWhiteSpace(secondary.UserNotes))
             copy.UserNotes = secondary.UserNotes;
-        var protectedTranscript = SessionStore.ProtectedSyncTranscript(local, remote);
+        var reviewedOwner = ReviewedDraftOwner(local, remote);
+        var protectedTranscript = reviewedOwner ?? SessionStore.ProtectedSyncTranscript(local, remote);
         if (protectedTranscript != null)
         {
             if (protectedTranscript != primary) SessionStore.CopySyncTranscript(copy, protectedTranscript);
@@ -1006,12 +1007,15 @@ public sealed partial class SyncEngine : IDisposable
         // independent draft from either device remains available to review, even when it is stale.
         var draftPrimary = protectedTranscript ?? primary;
         var draftSecondary = draftPrimary == local ? remote : local;
-        var cleanedSource = draftSecondary.Cleaned is { } alternateClean
+        var cleanedSource = reviewedOwner == null && draftSecondary.Cleaned is { } alternateClean
             && (draftPrimary.Cleaned == null || alternateClean.UpdatedAt > draftPrimary.Cleaned.UpdatedAt)
             ? draftSecondary : draftPrimary;
         if (cleanedSource != primary)
             copy.Cleaned = cleanedSource.Cleaned is { } clean
                 ? Deserialize<CleanTranscript>(JsonSerializer.SerializeToUtf8Bytes(clean, Json.Options)) : null;
+
+        copy.DraftReview = reviewedOwner?.DraftReview;
+        copy.DraftConflicts = MergeDraftConflicts(local, remote, reviewedOwner);
 
         var notesSource = draftPrimary;
         var legacyStaleNotes = local.LocalTranscript?.NotesStale == true && local.Notes?.SyncTranscriptSource == null;
@@ -1053,8 +1057,9 @@ public sealed partial class SyncEngine : IDisposable
                     copy.VoiceVectors.TryAdd(k, (float[])v.Clone());
             }
         }
+        if (reviewedOwner != null) MergeReviewedTranslations(copy, draftSecondary);
         SessionStore.ReconcileSyncDrafts(copy, local, notesSource, cleanedSource, protectedTranscript);
-        var staleNotes = copy.LocalTranscript?.NotesStale == true;
+        var staleNotes = copy.NotesAreStale;
         if (!staleNotes && copy.Notes != null && otherNotes != null)
             MergeTodoStates(copy.Notes, otherNotes);
 
@@ -1171,9 +1176,9 @@ public sealed partial class SyncEngine : IDisposable
         var sessions = new Dictionary<string, SerializedSession>(StringComparer.Ordinal);
         foreach (var s in store.All)
         {
-            if (s.Id == liveId || s.EndedAt == null || s.Lines.Count == 0) continue;
+            if (s.Id == liveId || !s.HasSyncableDrafts) continue;
             var snap = store.Snapshot(s.Id);
-            if (snap == null || snap.EndedAt == null || snap.Lines.Count == 0) continue;
+            if (snap?.HasSyncableDrafts != true) continue;
             var item = SerializeSession(snap, now);
             if (state.KnownSessions.TryGetValue(s.Id, out var known) && string.Equals(known.Sha256, item.Sha256, StringComparison.Ordinal))
                 item = item with { UpdatedAt = known.UpdatedAt };
@@ -1309,7 +1314,7 @@ public sealed partial class SyncEngine : IDisposable
         var plain = SyncCodec.Decode(blob.Data, key);
         if (SyncCodec.Sha256Hex(plain) != entry.Sha256) return null;
         var session = Deserialize<Session>(plain);
-        return session.Id != entry.Id || session.EndedAt == null || session.Lines.Count == 0 ? null : session;
+        return session.Id != entry.Id || !session.HasSyncableDrafts ? null : session;
     }
 
     private static string? StrongManifestTag(string? tag)

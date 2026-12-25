@@ -12,6 +12,158 @@ public class AsrTranscribeSettingsTests : IDisposable
 
     public AsrTranscribeSettingsTests() => Paths.Local = Paths.Roaming = fixture;
 
+    [Theory]
+    [InlineData("{\"trayClickStarts\":true}", TrayClickAction.QuickStart)]
+    [InlineData("{\"trayClickStarts\":false}", TrayClickAction.RealtimePanel)]
+    [InlineData("{\"trayClickStarts\":true,\"trayAction\":\"MeetingRecords\"}", TrayClickAction.MeetingRecords)]
+    [InlineData("{\"trayAction\":\"MeetingRecords\",\"trayClickStarts\":true}", TrayClickAction.MeetingRecords)]
+    public void TrayActionMigratesOldValuesAndRetainsTheExplicitChoice(string json, TrayClickAction expected)
+    {
+        File.WriteAllText(FilePath, json);
+        var loaded = AppSettings.Load();
+        Assert.Equal(expected, loaded.TrayAction);
+        Assert.True(loaded.TrySave());
+        Assert.Equal(expected, AppSettings.Load().TrayAction);
+    }
+
+    [Fact]
+    public void OnlySuccessfulPreferenceSaveChangesNewMeetingSnapshotAndTranslationIsIndependent()
+    {
+        File.WriteAllText(FilePath, """{"includeNewMeetingsInTodoCenter":true,"translationOn":false}""");
+        var settings = AppSettings.Load();
+        Assert.True(settings.IncludeNewMeetingsInTodoCenter);
+        Assert.Null(settings.LastNewMeeting);
+        var last = new AppSettings.NewMeetingChoices("fixture-project", "local:whisper-small", false);
+        Assert.True(settings.TryRememberNewMeeting(last));
+        settings.TranslationOn = true;
+        Assert.True(settings.TrySave());
+        var reloaded = AppSettings.Load();
+        Assert.Equal(last, reloaded.LastNewMeeting);
+        Assert.True(reloaded.TranslationOn);
+        Assert.False(reloaded.IncludeNewMeetingsInTodoCenter);
+
+        Paths.Roaming = FilePath; // Disallow the atomic write without touching the saved settings.
+        try
+        {
+            Assert.False(reloaded.TryRememberNewMeeting(last with { Project = "failed", IncludeInTodoCenter = true }));
+            Assert.Equal(last, reloaded.LastNewMeeting);
+            Assert.False(reloaded.IncludeNewMeetingsInTodoCenter);
+        }
+        finally { Paths.Roaming = fixture; }
+        Assert.Equal(last, AppSettings.Load().LastNewMeeting);
+    }
+
+    [Fact]
+    public void ModesAreIsolatedByConfigurationProtocolDestinationAndModel()
+    {
+        File.WriteAllText(FilePath, """{"sonioxContinuousStream":true,"sonioxAsrModel":"legacy-model"}""");
+        var settings = AppSettings.Load();
+        var legacy = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
+        Assert.Equal(RealtimeAsrMode.ContinuousLocal, settings.GetRealtimeAsrProfile(legacy).Mode);
+        settings.SonioxAsrModel = "new-soniox-model";
+        Assert.Equal(RealtimeAsrMode.LocalSegmentation, settings.GetRealtimeAsrProfile(legacy).Mode);
+
+        var choice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
+        var anotherSlot = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Groq);
+        var first = new RealtimeAsrProfile(RealtimeAsrProtocol.Soniox, "wss://one.example.test/stream", "model-A",
+            Mode: RealtimeAsrMode.ContinuousModel);
+        var anotherModel = first with { Model = "model-B", Mode = RealtimeAsrMode.ContinuousLocal };
+        var anotherAddress = first with { Address = "wss://two.example.test/stream", Mode = RealtimeAsrMode.LocalSegmentation };
+        var draft = settings.CopyForAsrEdit();
+        Assert.True(draft.SetRealtimeAsrProfile(choice, first));
+        Assert.True(draft.SetRealtimeAsrProfile(choice, anotherModel));
+        Assert.True(draft.SetRealtimeAsrProfile(choice, anotherAddress));
+        Assert.True(draft.SetRealtimeAsrProfile(anotherSlot, first with { Mode = RealtimeAsrMode.ContinuousLocal }));
+        Assert.Equal(RealtimeAsrProtocol.FileOrLocal, settings.GetRealtimeAsrProfile(choice).Protocol);
+        Assert.True(draft.TrySave());
+
+        var saved = AppSettings.Load();
+        Assert.Equal(anotherAddress, saved.GetRealtimeAsrProfile(choice));
+        Assert.Equal(first.Mode, saved.GetRealtimeAsrMode(choice, first));
+        Assert.Equal(anotherModel.Mode, saved.GetRealtimeAsrMode(choice, anotherModel));
+        Assert.Equal(anotherAddress.Mode, saved.GetRealtimeAsrMode(choice, anotherAddress));
+        Assert.Equal(RealtimeAsrMode.ContinuousLocal, saved.GetRealtimeAsrMode(anotherSlot, first));
+        var openAi = first with { Protocol = RealtimeAsrProtocol.OpenAiRealtime };
+        Assert.Equal(new[] { RealtimeAsrMode.ContinuousLocal }, openAi.SupportedModes);
+        Assert.False(saved.SetRealtimeAsrProfile(choice, openAi));
+        Assert.False(saved.SetRealtimeAsrProfile("local:sensevoice", first));
+        Assert.Equal(RealtimeAsrMode.LocalSegmentation, saved.GetRealtimeAsrProfile("local:sensevoice").Mode);
+    }
+
+    [Fact]
+    public void CredentialBindsToTheExactDestinationAndLegacySonioxReference()
+    {
+        var settings = new AppSettings();
+        var soniox = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
+        var official = SonioxRecognizer.Endpoint.AbsoluteUri;
+        var binding = new AppSettings.AsrCredentialBinding("asr-soniox-" + Guid.NewGuid().ToString("N"), official);
+        var otherReference = binding with { KeyId = "asr-soniox-" + Guid.NewGuid().ToString("N") };
+        settings.WindowsAsrCredentials = new() { [AsrBackends.Soniox] = binding };
+        const string testKey = "synthetic-transcription-credential";
+        Assert.True(AIKey.Save(binding.KeyId, testKey));
+        Assert.True(AIKey.Save(otherReference.KeyId, testKey));
+        var loaded = settings.GetRealtimeAsrProfile(soniox);
+        Assert.True(loaded.IsReady());
+        Assert.False((loaded with { Address = "wss://other.example.test/transcribe" }).IsReady());
+        Assert.False((loaded with { Credential = otherReference }).IsReady());
+        Assert.False(settings.SetRealtimeAsrProfile(soniox, loaded with { Credential = otherReference }));
+        Assert.False((loaded with { Protocol = RealtimeAsrProtocol.OpenAiRealtime, Mode = RealtimeAsrMode.ContinuousLocal }).IsReady());
+
+        var choice = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
+        settings.WindowsOpenAiSlots = new() { [RemoteAsrPresets.Custom] = new("https://files.example.test", "file-model", "en", otherReference) };
+        var realtime = new RealtimeAsrProfile(RealtimeAsrProtocol.OpenAiRealtime, "wss://stream.example.test/v1/realtime", "unlisted-model",
+            Mode: RealtimeAsrMode.ContinuousLocal);
+        Assert.False(realtime.IsReady());
+        var fresh = realtime.CreateCredentialBinding()!;
+        Assert.True(AIKey.Save(fresh.KeyId, testKey));
+        Assert.True(settings.SetRealtimeAsrProfile(choice, realtime with { Credential = fresh }));
+        Assert.True(settings.TrySave());
+        var saved = AppSettings.Load();
+        Assert.True(saved.GetRealtimeAsrProfile(choice).IsReady());
+        Assert.False((saved.GetRealtimeAsrProfile(choice) with { Address = "wss://stream.example.test/another" }).IsReady());
+        Assert.Equal("file-model", saved.WindowsOpenAiSlots![RemoteAsrPresets.Custom].Model);
+        Assert.DoesNotContain(testKey, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void LegacySonioxAsyncModelKeepsTheWindowsRealtimeDefaultAndItsMigratedMode()
+    {
+        File.WriteAllText(FilePath, """{"sonioxContinuousStream":true,"sonioxAsrModel":"stt-async-old"}""");
+        var choice = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
+        var profile = AppSettings.Load().GetRealtimeAsrProfile(choice);
+        Assert.Equal(SonioxRecognizer.DefaultModel, profile.Model);
+        Assert.Equal(RealtimeAsrMode.ContinuousLocal, profile.Mode);
+        Assert.Equal(profile, AppSettings.Load().GetRealtimeAsrProfile(choice));
+    }
+
+    [Fact]
+    public void RemovingRealtimeProfileClearsEveryModeForThatOptionWithoutDeletingSharedKeys()
+    {
+        var first = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Custom);
+        var second = AppSettings.RemoteAsrChoice(AsrBackends.OpenAi, RemoteAsrPresets.Groq);
+        var settings = new AppSettings { SonioxContinuousStream = true };
+        var config = new RealtimeAsrProfile(RealtimeAsrProtocol.Soniox, "wss://stream.example.test/asr", "one",
+            Mode: RealtimeAsrMode.ContinuousModel);
+        config = config with { Credential = config.CreateCredentialBinding() };
+        Assert.True(settings.SetRealtimeAsrProfile(first, config));
+        Assert.True(settings.SetRealtimeAsrProfile(first, config with { Model = "two", Mode = RealtimeAsrMode.ContinuousLocal }));
+        Assert.True(settings.SetRealtimeAsrProfile(second, config));
+        var copy = settings.CopyForAsrEdit();
+
+        Assert.Null(copy.RemoveRealtimeAsrProfile(first)); // The second live option still holds that key.
+        Assert.Equal(RealtimeAsrProtocol.FileOrLocal, copy.GetRealtimeAsrProfile(first).Protocol);
+        Assert.Equal(RealtimeAsrMode.LocalSegmentation, copy.GetRealtimeAsrMode(first, config));
+        Assert.Equal(RealtimeAsrMode.LocalSegmentation, copy.GetRealtimeAsrMode(first, config with { Model = "two" }));
+        Assert.Equal(RealtimeAsrMode.ContinuousModel, copy.GetRealtimeAsrMode(second, config));
+        Assert.Equal(RealtimeAsrMode.ContinuousLocal, settings.GetRealtimeAsrProfile(first).Mode);
+        Assert.Equal(config.Credential!.KeyId, copy.RemoveRealtimeAsrProfile(second));
+
+        var legacy = AppSettings.RemoteAsrChoice(AsrBackends.Soniox);
+        Assert.Null(copy.RemoveRealtimeAsrProfile(legacy)); // Legacy service key belongs to the default provider.
+        Assert.True(copy.TrySave());
+        Assert.Equal(RealtimeAsrMode.LocalSegmentation, AppSettings.Load().GetRealtimeAsrProfile(legacy).Mode);
+    }
+
     [Fact]
     public void ExistingProviderParametersSurviveMigrationWithoutPopulatingUnrelatedServices()
     {

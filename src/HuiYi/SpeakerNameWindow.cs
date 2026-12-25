@@ -102,6 +102,10 @@ public sealed class SpeakerNameWindow : Window
         Left = Math.Max(area.Left, Math.Min(at.X - 8, area.Right - 320));
         Top = Math.Max(area.Top, Math.Min(at.Y - 4, area.Bottom - 200));
 
+        SourceInitialized += (_, _) =>
+        {
+            if (App.Model is { } app) Native.SetCapturable(this, !app.Settings.HideFromCaptures);
+        };
         Loaded += (_, _) =>
         {
             Activate();
@@ -128,9 +132,9 @@ public sealed class SpeakerNameWindow : Window
 /// from either the meeting records window or the live panel (Issue #20).
 public static class LineSpeakerMenu
 {
-    public static void Open(FrameworkElement anchor, Window owner, AppModel model, string sessionId, LineVM vm, Action onChanged)
+    public static ContextMenu? Open(FrameworkElement anchor, Window owner, AppModel model, string sessionId, LineVM vm, Action onChanged)
     {
-        if (model.Store.Snapshot(sessionId) is not { } session) return;
+        if (model.Store.Snapshot(sessionId) is not { } session) return null;
         var voices = SpeakerLabels.VoiceNumbers(session);
         var names = SpeakerLabels.Names(session);
         var mode = model.SpeakerDisplayFor(session);
@@ -236,6 +240,7 @@ public static class LineSpeakerMenu
                 {
                     Owner = owner,
                 };
+                if (owner is NotesWindow) Native.ProtectDialog(dialog, () => !model.Settings.HideFromCaptures);
                 if (dialog.ShowDialog() != true || dialog.SelectedVoice is not { } into) return;
                 if (!model.MergeVoice(sessionId, from.Voice, into))
                 {
@@ -264,7 +269,15 @@ public static class LineSpeakerMenu
             menu.Items.Add(undoItem);
         }
 
+        // Over the capture-proof panel, the menu and the name box follow the same setting.
+        if (owner is NotesWindow)
+            menu.Opened += (_, _) =>
+            {
+                if (PresentationSource.FromVisual(menu) is System.Windows.Interop.HwndSource source)
+                    Native.SetCapturable(source.Handle, !model.Settings.HideFromCaptures);
+            };
         menu.IsOpen = true;
+        return menu;
     }
 
     private static Point ScreenPointUnder(FrameworkElement anchor, Window owner)

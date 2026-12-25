@@ -6868,4 +6868,331 @@
   <data name="逐字稿已有其他改动，无法撤销这批校正。" xml:space="preserve"><value>逐字稿已有其他改动，无法撤销这批校正。</value></data>
   <data name="译文未同步" xml:space="preserve"><value>译文未同步</value></data>
   <data name="有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。" xml:space="preserve"><value>有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。</value></data>
+  <data name="{0} · 已暂停（单击打开会议记录，右键继续或结束）" xml:space="preserve">
+    <value>{0} · 已暂停（单击打开会议记录，右键继续或结束）</value>
+  </data>
+  <data name="{0} · 收听中（单击打开会议记录，右键结束会议）" xml:space="preserve">
+    <value>{0} · 收听中（单击打开会议记录，右键结束会议）</value>
+  </data>
+  <data name="{0} · 单击打开会议记录" xml:space="preserve">
+    <value>{0} · 单击打开会议记录</value>
+  </data>
+  <data name="（其中 {split} 句拆成了两个人）" xml:space="preserve">
+    <value>（其中 {split} 句拆成了两个人）</value>
+  </data>
+  <data name="无法保存下次会议的选择。" xml:space="preserve">
+    <value>无法保存下次会议的选择。</value>
+  </data>
+  <data name="请在设置里检查这个模型的实时转写地址和密钥。" xml:space="preserve">
+    <value>请在设置里检查这个模型的实时转写地址和密钥。</value>
+  </data>
+  <data name="回听、改正或保留原词" xml:space="preserve">
+    <value>回听、改正或保留原词</value>
+  </data>
+  <data name="更新整理稿" xml:space="preserve">
+    <value>更新整理稿</value>
+  </data>
+  <data name="待确认 {0}" xml:space="preserve">
+    <value>待确认 {0}</value>
+  </data>
+  <data name="加入待办" xml:space="preserve">
+    <value>加入待办</value>
+  </data>
+  <data name="本场启用云精修" xml:space="preserve">
+    <value>本场启用云精修</value>
+  </data>
+  <data name="搜索全部会议" xml:space="preserve">
+    <value>搜索全部会议</value>
+  </data>
+  <data name="搜索全部会议，回车开始" xml:space="preserve">
+    <value>搜索全部会议，回车开始</value>
+  </data>
+  <data name="搜索" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="搜索范围" xml:space="preserve">
+    <value>搜索范围</value>
+  </data>
+  <data name="声纹库" xml:space="preserve">
+    <value>声纹库</value>
+  </data>
+  <data name="点左上角「开始新会议」即可开始。会议里听到的内容会整理在这里。" xml:space="preserve">
+    <value>点左上角「开始新会议」即可开始。会议里听到的内容会整理在这里。</value>
+  </data>
+  <data name="另一台设备改过这场稿件，原版本已保留。" xml:space="preserve">
+    <value>另一台设备改过这场稿件，原版本已保留。</value>
+  </data>
+  <data name="查看保留版本" xml:space="preserve">
+    <value>查看保留版本</value>
+  </data>
+  <data name="关闭查找（Esc）" xml:space="preserve">
+    <value>关闭查找（Esc）</value>
+  </data>
+  <data name="全库搜索" xml:space="preserve">
+    <value>全库搜索</value>
+  </data>
+  <data name="在当前稿中查找" xml:space="preserve">
+    <value>在当前稿中查找</value>
+  </data>
+  <data name="撤销改正" xml:space="preserve">
+    <value>撤销改正</value>
+  </data>
+  <data name="重试存入词库" xml:space="preserve">
+    <value>重试存入词库</value>
+  </data>
+  <data name="录音已变化，请重新确认删除。" xml:space="preserve">
+    <value>录音已变化，请重新确认删除。</value>
+  </data>
+  <data name="发言人：改名、合并、存声纹" xml:space="preserve">
+    <value>发言人：改名、合并、存声纹</value>
+  </data>
+  <data name="音频和热词将发送至 {0}（{1}），仅本场有效。" xml:space="preserve">
+    <value>音频和热词将发送至 {0}（{1}），仅本场有效。</value>
+  </data>
+  <data name="本场未启用云精修" xml:space="preserve">
+    <value>本场未启用云精修</value>
+  </data>
+  <data name="{0}。音频发送到 {1}。" xml:space="preserve">
+    <value>{0}。音频发送到 {1}。</value>
+  </data>
+  <data name="单击通知区域图标" xml:space="preserve">
+    <value>单击通知区域图标</value>
+  </data>
+  <data name="快速开始用上次的分组、模型和待办直接开会；会议进行或暂停时只显示面板。另外两项从不开始录音。" xml:space="preserve">
+    <value>快速开始用上次的分组、模型和待办直接开会；会议进行或暂停时只显示面板。另外两项从不开始录音。</value>
+  </data>
+  <data name="翻译与字幕" xml:space="preserve">
+    <value>翻译与字幕</value>
+  </data>
+  <data name="默认只显示原文。记录窗、实时面板底部和托盘菜单可随时开关。" xml:space="preserve">
+    <value>默认只显示原文。记录窗、实时面板底部和托盘菜单可随时开关。</value>
+  </data>
+  <data name="AI 与内容整理" xml:space="preserve">
+    <value>AI 与内容整理</value>
+  </data>
+  <data name="数据与同步" xml:space="preserve">
+    <value>数据与同步</value>
+  </data>
+  <data name="快速开始会议" xml:space="preserve">
+    <value>快速开始会议</value>
+  </data>
+  <data name="打开会议记录" xml:space="preserve">
+    <value>打开会议记录</value>
+  </data>
+  <data name="连续发送 · 本地断句" xml:space="preserve">
+    <value>连续发送 · 本地断句</value>
+  </data>
+  <data name="连续发送 · 模型断句" xml:space="preserve">
+    <value>连续发送 · 模型断句</value>
+  </data>
+  <data name="按句发送" xml:space="preserve">
+    <value>按句发送</value>
+  </data>
+  <data name="实时会议转写" xml:space="preserve">
+    <value>实时会议转写</value>
+  </data>
+  <data name="按句发送（本地切分后逐句识别）" xml:space="preserve">
+    <value>按句发送（本地切分后逐句识别）</value>
+  </data>
+  <data name="连续发送音频" xml:space="preserve">
+    <value>连续发送音频</value>
+  </data>
+  <data name="音频发送方式" xml:space="preserve">
+    <value>音频发送方式</value>
+  </data>
+  <data name="本地断句（本机决定一句到哪里结束）" xml:space="preserve">
+    <value>本地断句（本机决定一句到哪里结束）</value>
+  </data>
+  <data name="模型断句（由识别服务判断句末）" xml:space="preserve">
+    <value>模型断句（由识别服务判断句末）</value>
+  </data>
+  <data name="断句" xml:space="preserve">
+    <value>断句</value>
+  </data>
+  <data name="实时接口地址" xml:space="preserve">
+    <value>实时接口地址</value>
+  </data>
+  <data name="实时模型" xml:space="preserve">
+    <value>实时模型</value>
+  </data>
+  <data name="实时 API Key" xml:space="preserve">
+    <value>实时 API Key</value>
+  </data>
+  <data name="保存实时设置" xml:space="preserve">
+    <value>保存实时设置</value>
+  </data>
+  <data name="文件转写接口（只能按句发送）" xml:space="preserve">
+    <value>文件转写接口（只能按句发送）</value>
+  </data>
+  <data name="OpenAI Realtime 兼容（连续发送）" xml:space="preserve">
+    <value>OpenAI Realtime 兼容（连续发送）</value>
+  </data>
+  <data name="每句说完后整句识别。此接口不能连续发送。" xml:space="preserve">
+    <value>每句说完后整句识别。此接口不能连续发送。</value>
+  </data>
+  <data name="会议期间持续发送所选声源的音频（含静音），服务商可能按连接时长计费。" xml:space="preserve">
+    <value>会议期间持续发送所选声源的音频（含静音），服务商可能按连接时长计费。</value>
+  </data>
+  <data name="本机切好一句再发送；使用云端模型时，音频仍会发送到下面的地址。" xml:space="preserve">
+    <value>本机切好一句再发送；使用云端模型时，音频仍会发送到下面的地址。</value>
+  </data>
+  <data name="请填写 wss:// 地址（仅本机可用 ws://）。" xml:space="preserve">
+    <value>请填写 wss:// 地址（仅本机可用 ws://）。</value>
+  </data>
+  <data name="发送到 {0}。密钥已保存，留空保持不变。" xml:space="preserve">
+    <value>发送到 {0}。密钥已保存，留空保持不变。</value>
+  </data>
+  <data name="发送到 {0}。这个地址需要单独填写密钥。" xml:space="preserve">
+    <value>发送到 {0}。这个地址需要单独填写密钥。</value>
+  </data>
+  <data name="已保存，下一场会议生效。" xml:space="preserve">
+    <value>已保存，下一场会议生效。</value>
+  </data>
+  <data name="确认「{0}」" xml:space="preserve">
+    <value>确认「{0}」</value>
+  </data>
+  <data name="改正「{0}」" xml:space="preserve">
+    <value>改正「{0}」</value>
+  </data>
+  <data name="本场人名：" xml:space="preserve">
+    <value>本场人名：</value>
+  </data>
+  <data name="常被听成（可选）" xml:space="preserve">
+    <value>常被听成（可选）</value>
+  </data>
+  <data name="同时改正{0}里的对应位置" xml:space="preserve">
+    <value>同时改正{0}里的对应位置</value>
+  </data>
+  <data name="{0}里无法唯一对应，请选要一起改的位置：" xml:space="preserve">
+    <value>{0}里无法唯一对应，请选要一起改的位置：</value>
+  </data>
+  <data name="仅改{0}" xml:space="preserve">
+    <value>仅改{0}</value>
+  </data>
+  <data name="{0}里找不到对应位置，只改{1}。" xml:space="preserve">
+    <value>{0}里找不到对应位置，只改{1}。</value>
+  </data>
+  <data name="查看原句" xml:space="preserve">
+    <value>查看原句</value>
+  </data>
+  <data name="回听" xml:space="preserve">
+    <value>回听</value>
+  </data>
+  <data name="同时加入词库" xml:space="preserve">
+    <value>同时加入词库</value>
+  </data>
+  <data name="保留原词" xml:space="preserve">
+    <value>保留原词</value>
+  </data>
+  <data name="改正" xml:space="preserve">
+    <value>改正</value>
+  </data>
+  <data name="「{0}」已在{1}的词条「{2}」里，保存后两条会冲突。" xml:space="preserve">
+    <value>「{0}」已在{1}的词条「{2}」里，保存后两条会冲突。</value>
+  </data>
+  <data name="改正「{0}」…" xml:space="preserve">
+    <value>改正「{0}」…</value>
+  </data>
+  <data name="先选中认错的字，再改正" xml:space="preserve">
+    <value>先选中认错的字，再改正</value>
+  </data>
+  <data name="把「{0}」加入词库…" xml:space="preserve">
+    <value>把「{0}」加入词库…</value>
+  </data>
+  <data name="整场改正「{0}」…" xml:space="preserve">
+    <value>整场改正「{0}」…</value>
+  </data>
+  <data name="这个待确认词在本段出现多次。请在文中划选要改的那一处，右键改正。" xml:space="preserve">
+    <value>这个待确认词在本段出现多次。请在文中划选要改的那一处，右键改正。</value>
+  </data>
+  <data name="这段已经改过，找不到这个待确认词。" xml:space="preserve">
+    <value>这段已经改过，找不到这个待确认词。</value>
+  </data>
+  <data name="内容已变化或会议还在进行，请重新选择。" xml:space="preserve">
+    <value>内容已变化或会议还在进行，请重新选择。</value>
+  </data>
+  <data name="内容已变化，没有改动。请重新选择。" xml:space="preserve">
+    <value>内容已变化，没有改动。请重新选择。</value>
+  </data>
+  <data name="保存失败，没有改动。请检查数据目录后重试。" xml:space="preserve">
+    <value>保存失败，没有改动。请检查数据目录后重试。</value>
+  </data>
+  <data name="已保留「{0}」" xml:space="preserve">
+    <value>已保留「{0}」</value>
+  </data>
+  <data name="已改正「{0}」→「{1}」，只改了本稿" xml:space="preserve">
+    <value>已改正「{0}」→「{1}」，只改了本稿</value>
+  </data>
+  <data name="已改正「{0}」→「{1}」，两份稿一起改了" xml:space="preserve">
+    <value>已改正「{0}」→「{1}」，两份稿一起改了</value>
+  </data>
+  <data name="已加入词库" xml:space="preserve">
+    <value>已加入词库</value>
+  </data>
+  <data name="词库保存失败，正文改动已保留" xml:space="preserve">
+    <value>词库保存失败，正文改动已保留</value>
+  </data>
+  <data name="已把「{0}」加入{1}" xml:space="preserve">
+    <value>已把「{0}」加入{1}</value>
+  </data>
+  <data name="已撤销改正，词库里的词条保留" xml:space="preserve">
+    <value>已撤销改正，词库里的词条保留</value>
+  </data>
+  <data name="已撤销改正" xml:space="preserve">
+    <value>已撤销改正</value>
+  </data>
+  <data name="之后又有改动，无法撤销。" xml:space="preserve">
+    <value>之后又有改动，无法撤销。</value>
+  </data>
+  <data name="待核对的另一版本" xml:space="preserve">
+    <value>待核对的另一版本</value>
+  </data>
+  <data name="标题" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="正在搜索…" xml:space="preserve">
+    <value>正在搜索…</value>
+  </data>
+  <data name="搜索失败，请按回车重试。" xml:space="preserve">
+    <value>搜索失败，请按回车重试。</value>
+  </data>
+  <data name="「{0}」：{1} 场" xml:space="preserve">
+    <value>「{0}」：{1} 场</value>
+  </data>
+  <data name="命中：{0}" xml:space="preserve">
+    <value>命中：{0}</value>
+  </data>
+  <data name="整理稿或逐字稿已修改，已保留现有稿件。请核对后重新生成。" xml:space="preserve">
+    <value>整理稿或逐字稿已修改，已保留现有稿件。请核对后重新生成。</value>
+  </data>
+  <data name="这段音频可能未转写。" xml:space="preserve">
+    <value>这段音频可能未转写。</value>
+  </data>
+  <data name="第 {0} 处（共 {1} 处）" xml:space="preserve">
+    <value>第 {0} 处（共 {1} 处）</value>
+  </data>
+  <data name="{0}暂时连不上，字幕先只显示原文。可以在「设置 › 翻译与字幕」换一个翻译源" xml:space="preserve">
+    <value>{0}暂时连不上，字幕先只显示原文。可以在「设置 › 翻译与字幕」换一个翻译源</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成整理稿。" xml:space="preserve">
+    <value>在「设置 › AI 与内容整理」里接入一个大模型后可以生成整理稿。</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。" xml:space="preserve">
+    <value>在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。" xml:space="preserve">
+    <value>在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。</value>
+  </data>
+  <data name="截图、录屏和屏幕共享里看不到这个窗口（设置 › 翻译与字幕里可以改）" xml:space="preserve">
+    <value>截图、录屏和屏幕共享里看不到这个窗口（设置 › 翻译与字幕里可以改）</value>
+  </data>
+  <data name="在「设置 › AI 与内容整理」里接入一个大模型，开会时就会自动整理纪要。" xml:space="preserve">
+    <value>在「设置 › AI 与内容整理」里接入一个大模型，开会时就会自动整理纪要。</value>
+  </data>
+  <data name="开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 与内容整理」里打开）。" xml:space="preserve">
+    <value>开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 与内容整理」里打开）。</value>
+  </data>
+  <data name="同声传译：需要先安装虚拟麦克风（设置 › 翻译与字幕）" xml:space="preserve">
+    <value>同声传译：需要先安装虚拟麦克风（设置 › 翻译与字幕）</value>
+  </data>
 </root>

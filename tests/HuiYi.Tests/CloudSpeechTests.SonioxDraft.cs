@@ -361,7 +361,7 @@ public sealed partial class CloudSpeechTests
             Assert.Equal("Next clause starts", draft.TranslationText);
             Assert.Equal("", (await Reply("""{"tokens":[]}""")).Text);
 
-            async Task<SonioxStreamClient.DraftSnapshot> Reply(string json)
+            async Task<RealtimeDraft> Reply(string json)
             {
                 var before = stream.Draft().Revision;
                 await Send(wire.Socket, json);

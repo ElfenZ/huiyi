@@ -279,7 +279,7 @@ public sealed partial class AppModel
 
     internal bool TryDeleteAsrProvider(string backend, string? preset)
     {
-        if (AsrBusy || loading is { IsCompleted: false }) return false;
+        if (IsStartingMeeting || AsrBusy || loading is { IsCompleted: false }) return false;
         var next = Settings.CopyForAsrEdit();
         var keys = new HashSet<string>();
         if (LegacyWindowsAsrKeyId(backend) is { } legacy &&
@@ -291,6 +291,13 @@ public sealed partial class AppModel
 
         void ClearProvider(AppSettings target)
         {
+            // The live setup of this very service goes with it; its own key only when nothing else uses it.
+            var live = backend == AsrBackends.OpenAi ? preset == null ? null : AppSettings.RemoteAsrChoice(backend, preset)
+                : AppSettings.RemoteAsrChoice(backend);
+            if (live != null && target.RemoveRealtimeAsrProfile(live) is { } liveKey) keys.Add(liveKey);
+            // A remembered model that no longer exists falls back with the defaults; group and todo stay.
+            if (target.LastNewMeeting is { } last && AsrProviderMatches(last.AsrChoice, backend, preset))
+                target.LastNewMeeting = last with { AsrChoice = fallback };
             if (resetLive) target.AsrRealtimeChoice = fallback;
             if (resetFile) target.AsrTranscribeChoice = fallback;
             if (resetLive) target.SyncLegacyWindowsAsr();
@@ -320,12 +327,15 @@ public sealed partial class AppModel
         ClearProvider(next);
         if (!next.TrySave()) return false;
         ClearProvider(Settings);
+        if (nextModel != null && AsrProviderMatches(nextModel, backend, preset)) nextModel = null;
         foreach (var key in keys)
             if (!Settings.WindowsAsrCredentials!.Values.Any(b => b.KeyId == key) &&
-                Settings.WindowsOpenAiSlots?.Values.Any(s => s.Credential?.KeyId == key) != true) AIKey.Remove(key);
+                Settings.WindowsOpenAiSlots?.Values.Any(s => s.Credential?.KeyId == key) != true &&
+                Settings.RealtimeAsrProfiles?.Values.Any(p => p.Credential?.KeyId == key) != true) AIKey.Remove(key);
         if (resetLoaded) UnloadEngines();
         if (resetLive || resetLoaded) RefreshRealtimeWhenIdle();
         NotifyAsrConfigurationState();
+        RealtimeSelectionChanged?.Invoke();
         return true;
     }
 

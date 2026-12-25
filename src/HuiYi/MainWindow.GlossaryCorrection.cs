@@ -23,7 +23,6 @@ public partial class MainWindow
         GlossaryCorrectionButton.Visibility = ended && s.Lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var canUndo = ended && model.Store.HasGlossaryCorrectionUndo(s.Id);
         var canRegenerate = TabLines.IsChecked == true && canUndo && model.Store.NotesUseOldTranscript(s.Id);
-        NotesBtn.Visibility = canRegenerate ? Visibility.Collapsed : Visibility.Visible;
         var syncing = model.Sync.BlocksGlossaryCorrection;
         UndoGlossaryCorrectionButton.Visibility = canUndo ? Visibility.Visible : Visibility.Collapsed;
         UndoGlossaryCorrectionButton.IsEnabled = !syncing;

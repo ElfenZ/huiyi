@@ -10,6 +10,8 @@ namespace HuiYi;
 /// `Conclusions` and `Todos` stay filled as well, so the record keeps Cicada's format.
 public sealed class MeetingNotes
 {
+    internal MeetingNotes ShallowCopy() => (MeetingNotes)MemberwiseClone();
+
     public string? Title { get; set; }
     public string Summary { get; set; } = "";
     public List<NoteTopic> Topics { get; set; } = [];
@@ -817,10 +819,18 @@ public sealed class NotesEngine
             var names = displayMode == SpeakerDisplayMode.NumberOnly
                 ? new Dictionary<int, string>()
                 : SpeakerLabels.Names(new Session { Lines = lines, VoiceNames = session.VoiceNames, VoiceGuesses = session.VoiceGuesses });
-            var stamps = NotesInput.LineStamps(lines, names);
+            // Apply only explicit, unambiguous corrections to a detached copy shared with cleanup.
+            var glossaryEnabled = UseGlossary();
+            var glossarySource = Terms;
+            var project = glossaryEnabled ? GlossaryProject(session) : null;
+            var glossaryInput = SessionStore.PrepareDraftGlossary(lines, glossaryEnabled
+                ? glossarySource?.ActiveTerms(template.Id, project) ?? [] : []);
+            var promptLines = glossaryInput.Lines;
+            var glossaryInputStamp = glossaryInput.Stamp;
+            var stamps = NotesInput.LineStamps(promptLines, names);
             static string Fingerprint(IEnumerable<TranscriptLine> source) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 JsonSerializer.SerializeToUtf8Bytes(source.Select(l => new { l.Id, l.Src, l.T, l.Speaker, l.Voice, l.Starred }))));
-            var fingerprint = Fingerprint(lines);
+            var fingerprint = Fingerprint(promptLines);
             var saved = session.Notes;
             var fits = saved is { IsEmpty: false } && (saved.TemplateId ?? NoteTemplates.DefaultId) == template.Id
                 && NotesPrompt.FitsTemplate(saved, template);
@@ -829,9 +839,9 @@ public sealed class NotesEngine
             // 0.8.9 fingerprints did not include names, so only reuse them without named speakers.
             var legacyVerified = fits && saved!.InputLineStamps == null && saved.TranscriptFingerprint != null
                 && saved.Covered >= 1 && saved.Covered <= lines.Count && names.Count == 0
-                && saved.TranscriptFingerprint == (saved.Covered == lines.Count ? fingerprint : Fingerprint(lines.Take(saved.Covered)));
-            var previous = legacyVerified ? saved! : fits ? NotesInput.VerifiedDiscussion(saved!, stamps, lines, final) : new MeetingNotes();
-            var based = !final && fits && session.LocalTranscript?.NotesStale != true
+                && saved.TranscriptFingerprint == (saved.Covered == lines.Count ? fingerprint : Fingerprint(promptLines.Take(saved.Covered)));
+            var previous = legacyVerified ? saved! : fits ? NotesInput.VerifiedDiscussion(saved!, stamps, promptLines, final) : new MeetingNotes();
+            var based = !final && fits && !session.NotesAreStale
                 && (samePrefix || legacyVerified || saved!.InputLineStamps == null && saved.Topics.Count == 0 && displayMode != SpeakerDisplayMode.NumberOnly)
                 ? saved! : new MeetingNotes();
             if (template.Topics && based.Topics.Any(t => t.Summary.Length == 0 || t.FirstLine == null)) based = new MeetingNotes();
@@ -839,15 +849,10 @@ public sealed class NotesEngine
             Log.Debug($"notes: start final={final} lines={lines.Count} covered={saved?.Covered ?? 0} prior_topics={previous.Topics.Count}");
             var started = DateTime.Now;
             // Avoid constructing an unbounded live prompt from accumulated notes or transcript.
-            var estimate = lines.Skip(Math.Max(0, from - 2)).Sum(l => (long)l.Src.Length + 100)
+            var estimate = promptLines.Skip(Math.Max(0, from - 2)).Sum(l => (long)l.Src.Length + 100)
                 + (final || based.IsEmpty ? 0 : NotesPrompt.Context(based, template).Length);
-            // Capture exactly the effective hints sent, not an unrelated library revision.
-            var glossaryEnabled = UseGlossary();
-            var glossarySource = Terms;
-            var transcriptText = string.Join("\n", lines.Select(l => l.Src));
-            var mine = glossaryEnabled ? glossarySource?.ForNotes(transcriptText, template.Id, GlossaryProject(session)) ?? [] : [];
-            var glossary = mine.Count == 0 ? ""
-                : "\n\nThe user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", mine);
+            var glossary = glossaryInput.Hints.Count == 0 ? ""
+                : "\n\nThese glossary spellings are already written in the transcript below. Preserve them when citing the term. Never substitute terms based on sound: " + string.Join("; ", glossaryInput.Hints);
             var userNotesParts = new List<string>();
             if (!string.IsNullOrWhiteSpace(session.UserNotes))
                 userNotesParts.Add(session.UserNotes.Trim());
@@ -865,10 +870,11 @@ public sealed class NotesEngine
             var userNotesExtra = mergedUserNotes == null ? ""
                 : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{mergedUserNotes}";
             var prompt = estimate <= NotesBatch.MaxPromptChars
-                ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: mergedUserNotes) + glossary : null;
+                ? NotesPrompt.Build(based, promptLines, from, lang, final, names, template, session.StartedAt, userNotes: mergedUserNotes) + glossary : null;
             if (final && store.IsTranscriptEndingPending(id)) { Status = State.Idle; return; }
             MeetingNotes? next = null;
-            if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
+            var batched = prompt == null || prompt.Length > NotesBatch.MaxPromptChars;
+            if (batched)
             {
                 var currentKey = JsonSerializer.Serialize(new { id, templateInput, lang, Provider = ai.Current?.Id, Model = ai.Current?.Model, stamps, glossary, userNotesExtra });
                 if (batchCacheKey != currentKey)
@@ -877,7 +883,7 @@ public sealed class NotesEngine
                     batchCache.Clear();
                     batchCacheKey = currentKey;
                 }
-                next = await NotesBatch.Generate(lines, lang, names, template, session.StartedAt,
+                next = await NotesBatch.Generate(promptLines, lang, names, template, session.StartedAt,
                     // No token limit: notes are used however long they come. A limit cut long replies off
                     // mid-JSON, and a cut-off reply is no notes at all (issue #4).
                     p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
@@ -906,11 +912,18 @@ public sealed class NotesEngine
                         continue;
                     }
                     if (parsed == null) break;
+                    if (!glossaryInput.NotesPreserveReviewedTerms(parsed, mergedUserNotes))
+                    {
+                        retryHint = "\nUse the spellings and numbers in the provided transcript; do not guess replacements.";
+                        Log.Debug("notes: glossary wording was not supported by the input");
+                        continue;
+                    }
                     if (NotesPrompt.Written(parsed, lang)) { next = parsed; break; }
                     Log.Debug($"notes: reply not in {lang} (attempt {attempt}), dropped");
                 }
             }
-            if (next == null || next.IsEmpty && saved is { IsEmpty: false })
+            if (next == null || next.IsEmpty && saved is { IsEmpty: false }
+                || batched && !glossaryInput.NotesPreserveReviewedTerms(next, mergedUserNotes))
             {
                 Log.Debug("notes: no usable reply, kept the previous notes");
                 Status = State.Failed;
@@ -932,16 +945,15 @@ public sealed class NotesEngine
             next.Final = final;
             bool WithSelectedInput(Func<Func<Session, bool>, bool> use)
             {
-                var project = GlossaryProject(session);
                 bool StillSelected(Session current) => displayMode == SpeakerDisplay(current) && lang == Language()
                     && templateInput == JsonSerializer.Serialize(Template(current), Json.Options)
                     && UseGlossary() == glossaryEnabled && ReferenceEquals(Terms, glossarySource)
                     && (!glossaryEnabled || GlossaryProject(current) == project);
                 if (!glossaryEnabled || glossarySource == null) return use(StillSelected);
-                // Corrections also acquire glossary before store. Recompute the hints outside the
-                // store gate, then keep the glossary stable through the short commit validation.
-                return glossarySource.WithCorrectionTerms(new(new(template.Id, project), glossaryEnabled), _ =>
-                    mine.SequenceEqual(glossarySource.ForNotes(transcriptText, template.Id, project)) && use(StillSelected));
+                // Corrections also acquire glossary before store. Keep the actual prompt input
+                // stable through the commit; an unrelated library edit does not invalidate it.
+                return glossarySource.WithCorrectionTerms(new(new(template.Id, project), glossaryEnabled), terms =>
+                    SessionStore.PrepareDraftGlossary(lines, terms).Stamp == glossaryInputStamp && use(StillSelected));
             }
             Action? publish = null;
             if (!WithSelectedInput(check => store.TrySetGeneratedNotes(session, next, check, out publish)))

@@ -71,7 +71,8 @@ public static partial class Snapshot
                 var preference = model.Settings.IncludeNewMeetingsInTodoCenter;
                 var notes = model.Store.Get(id)!.Notes;
                 // Leave an unsaved choice in the new-meeting switch. Editing a record must not overwrite it.
-                main.ListenTodos.IsChecked = !preference;
+                var draft = !model.NextMeetingTodos;
+                main.ListenTodos.IsChecked = draft;
                 void CheckToggle(bool added)
                 {
                     Check(toggle.IsVisible && (toggle.IsChecked == true) == added
@@ -80,7 +81,8 @@ public static partial class Snapshot
                         && peer.GetHelpText() == L.T(added ? "再次点击只移出本场会议的待办，保留纪要。" : "只加入本场会议的待办，不改动纪要或新建会议的默认选择。")
                         && togglePattern.ToggleState == (added ? ToggleState.On : ToggleState.Off)
                         && toggle.Focusable && toggle.IsTabStop && toggle.FocusVisualStyle != null && ToolTipService.GetShowsToolTipOnKeyboardFocus(toggle) == true,
-                        "Todo participation lost its state label, toggle pattern, or keyboard help.");
+                        $"Todo participation lost its state label, toggle pattern, or keyboard help: visible={toggle.IsVisible} checked={toggle.IsChecked} expected={added} "
+                        + $"content={toggle.Content} name={peer.GetName()} help={peer.GetHelpText()} state={togglePattern.ToggleState}.");
                 }
                 void Space()
                 {
@@ -107,7 +109,7 @@ public static partial class Snapshot
                     Check(saved?.IncludeInTodoCenter == added
                         && model.Store.Get(id)!.IncludeInTodoCenter == added && ReferenceEquals(model.Store.Get(id)!.Notes, notes)
                         && model.Settings.IncludeNewMeetingsInTodoCenter == preference && AppSettings.Load().IncludeNewMeetingsInTodoCenter == preference
-                        && main.ListenTodos.IsChecked == !preference, "The meeting toggle was not saved independently of notes and new-meeting preferences.");
+                        && main.ListenTodos.IsChecked == draft, "The meeting toggle was not saved independently of notes and new-meeting preferences.");
                 }
                 void SaveHeader(string name) => SaveElement(main.MeetingHeader, folder, name, main.Background,
                     ((ScaleTransform)main.ZoomContent.LayoutTransform).ScaleX);
@@ -165,6 +167,9 @@ public static partial class Snapshot
                 }
                 void CheckTools()
                 {
+                    // 翻译 and the libraries are always reachable under the list, and import sits with Todo Center.
+                    Check(main.TranslateOn.IsVisible && main.VoiceLibraryButton.IsVisible && main.GlossaryButton.IsVisible
+                        && main.TemplatesButton.IsVisible && main.SettingsButton.IsVisible, "A library or the translation switch is out of reach.");
                     var options = new FrameworkElement[] { main.ListenProjectBox, main.ListenModelHost };
                     for (var i = 0; i < main.SidebarActions.Children.Count; i++)
                     {
@@ -179,6 +184,16 @@ public static partial class Snapshot
                     {
                         main.ShowTab(notes);
                         main.UpdateLayout();
+                        if (!notes)
+                        {
+                            var retry = main.RecordingTranscriptButton;
+                            Check(main.AudioReplayBar.IsAncestorOf(retry) && retry.IsVisible && retry.IsEnabled
+                                && main.AudioSlider.ActualWidth >= 80 && main.AudioDeleteBtn.IsVisible,
+                                $"Retranscribe playback layout: enabled={retry.IsEnabled}, slider={main.AudioSlider.ActualWidth:F0}.");
+                        }
+                        // Template and notes tools belong to the notes tab only.
+                        Check(main.TemplateBox.IsVisible == notes && main.NotesBtn.IsVisible == notes, "A draft tool shows on the wrong tab.");
+                        if (!notes) continue;
                         var tools = new FrameworkElement[] { main.SpeakerDisplayBox, main.TemplateBox, main.NotesBtn };
                         var toolbar = main.HeaderToolbar;
                         Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(new Point(), toolbar), element.RenderSize);
@@ -208,7 +223,7 @@ public static partial class Snapshot
                             && (standalone || tabs.Right <= speaker.Left)
                             && onTwoRows == (toolbar.ActualWidth < 550) && standalone == (toolbar.ActualWidth < 700)
                             && tools.All(tool => toolbarRange.Contains(Bounds(tool))),
-                            "The tool cluster lost right alignment, compact widths, or its narrow reflow.");
+                            $"The tool cluster lost right alignment, compact widths, or its narrow reflow: width {toolbar.ActualWidth:F1}; tabs {tabs}; speaker {speaker}; template {template}; action {action}; label {labelWidth:F1}.");
                         var facts = main.MeetingFacts;
                         var factElements = new FrameworkElement[] { main.MetaText, toggle, speakers };
                         var factBounds = factElements.Select(el => new Rect(el.TranslatePoint(new Point(), facts), el.RenderSize)).ToArray();
@@ -224,11 +239,7 @@ public static partial class Snapshot
                                 + main.MeetingGroup.ActualWidth <= main.MeetingArchive.TranslatePoint(new Point(), main.MeetingOrganization).X),
                             $"Metadata layout at {facts.ActualWidth:F0} DIP: {string.Join("; ", factBounds.Select((r, i) => $"{factElements[i].Name}={r}/{factElements[i].IsVisible}"))}; "
                             + $"toggle text {toggleText.ActualHeight:F1}/{toggleText.FontSize}; group {main.MeetingOrganization.IsVisible}/{Equals(main.MeetingGroup.ToolTip, project.Name)}.");
-                        var retranscribe = main.RecordingTranscriptButton;
-                        Check(main.AudioReplayBar.IsAncestorOf(retranscribe) && retranscribe.IsVisible == !notes
-                            && (notes || (retranscribe.IsEnabled && main.AudioSlider.ActualWidth >= 80 && main.AudioDeleteBtn.IsVisible)),
-                            $"Retranscribe playback layout: notes={notes}, visible={retranscribe.IsVisible}, enabled={retranscribe.IsEnabled}, "
-                            + $"bar={main.AudioReplayBar.Visibility}, slider={main.AudioSlider.ActualWidth:F0}, meeting={main.TitleBox.Text}.");
+                        Check(!main.RecordingTranscriptButton.IsVisible, "Retranscribe showed on the notes tab.");
                     }
                 }
                 var committed = 0;

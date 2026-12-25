@@ -108,6 +108,7 @@ public static partial class Snapshot
             Save(remoteSetup, folder, "setup-remote-asr");
         }
         Save(Dialog.EndMeeting(), folder, "dialog-end-meeting");
+        if (demo) VerifyDeskInteractions(model, folder);
         if (demo) await VerifyRecordsLayout(model, folder);
         Save(VoiceRenameWindow.MergeConfirmationForSnapshot(), folder, "voice-merge-confirmation");
         if (demo)
@@ -219,6 +220,12 @@ public static partial class Snapshot
         var settingsWidth = settings.Width;
         if (demo) settings.Width = settings.MinWidth;
         Save(settings, folder, "settings", keepOpen: true);
+        foreach (var (name, settingsPage) in new[] { ("meeting", settings.MeetingPage), ("asr", settings.AsrPage), ("subtitles", settings.SubtitlePage) })
+        {
+            settings.Pages.SelectedItem = settingsPage;
+            Save(settings, folder, "settings-page-" + name, keepOpen: true);
+        }
+        settings.Pages.SelectedItem = settings.AsrPage;
         var settingsZoom = ((ScaleTransform)settings.Pages.LayoutTransform).ScaleX;
         settings.AsrScenesHost.BringIntoView();
         settings.UpdateLayout();
@@ -245,9 +252,9 @@ public static partial class Snapshot
         settings.PreviewAsrProvider(AsrBackends.QwenAligner);
         Save(settings, folder, "settings-qwen-aligner-asr", keepOpen: true);
         settings.PreviewAsrProvider(null);
-        settings.Pages.SelectedIndex = 4;
+        settings.Pages.SelectedItem = settings.DataPage;
         Save(settings, folder, "settings-sync", keepOpen: true);
-        settings.Pages.SelectedIndex = 5;
+        settings.Pages.SelectedItem = settings.GeneralPage;
         Save(settings, folder, "settings-general", keepOpen: true);
         if (demo && ReadingScale.Interface.Factor == AppSettings.MaximumReadingScale)
         {
@@ -255,13 +262,13 @@ public static partial class Snapshot
             Save(settings, folder, "settings-general-reset-zoom", keepOpen: true);
             model.SetInterfaceScale(AppSettings.MaximumReadingScale);
         }
-        settings.Pages.SelectedIndex = 1;
+        settings.Pages.SelectedItem = settings.AiPage;
         Save(settings, folder, "settings-ai", keepOpen: true);
         SaveDropDown(settings.PresetBox, folder, "dropdown-platforms");
         SaveDropDown(settings.ModelBox, folder, "dropdown-models");
         if (demo)
         {
-            settings.Pages.SelectedIndex = 0;
+            settings.Pages.SelectedItem = settings.SubtitlePage;
             settings.UpdateLayout();
             var translationBox = settings.MachineBox;
             ((FrameworkElement)((FrameworkElement)translationBox.Parent).Parent).BringIntoView();
@@ -273,10 +280,10 @@ public static partial class Snapshot
             SaveDropDown(translationBox, folder, "dropdown-translation-ai", settingsZoom);
             SyncCheck(model.Settings.SelectedTranslationProvider()?.Id == translationProviderId && AppSettings.Load().MachineTranslator == source,
                 "Selecting an AI translation source did not apply and persist the service");
-            settings.Pages.SelectedIndex = 1;
+            settings.Pages.SelectedItem = settings.AiPage;
             settings.ActiveBox.SelectedItem = settings.ActiveBox.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, translationProviderId));
             DriveModal<Dialog>(settings.DeleteBtn, dialog => Click(Elements<Button>(dialog).Single(b => Equals(b.Content, L.T("删除")))));
-            settings.Pages.SelectedIndex = 0;
+            settings.Pages.SelectedItem = settings.SubtitlePage;
             SyncCheck(model.Settings.MachineTranslator == MachineTranslators.Auto && AppSettings.Load().MachineTranslator == MachineTranslators.Auto
                 && Equals((translationBox.SelectedItem as ComboBoxItem)?.Tag, MachineTranslators.Auto) && settings.MachineFallbackHint.Visibility == Visibility.Visible,
                 "Deleting the selected service did not reset the translation source or show feedback");
@@ -285,6 +292,8 @@ public static partial class Snapshot
         settings.Capturable.BringIntoView();
         settings.UpdateLayout();
         Save(settings, folder, "settings-display", keepOpen: true);
+            settings.Pages.SelectedItem = settings.MeetingPage;
+            settings.UpdateLayout();
             settings.SpeakerDisplayBox.BringIntoView();
             var speakerDisplay = settings.SpeakerDisplayBox.SelectedIndex;
             settings.SpeakerDisplayBox.SelectedIndex = 2;
@@ -292,7 +301,9 @@ public static partial class Snapshot
             SaveDropDown(settings.SpeakerDisplayBox, folder, "dropdown-settings-speakers", settingsZoom);
             settings.SpeakerDisplayBox.SelectedIndex = speakerDisplay;
         }
-        settings.Pages.SelectedIndex = 2;
+        settings.Pages.SelectedItem = settings.SubtitlePage;
+        settings.UpdateLayout();
+        settings.CloneVoiceOn.BringIntoView();
         Save(settings, folder, "settings-speak", keepOpen: true);
         settings.CloneVoiceOn.IsChecked = true;
         settings.UpdateLayout();
@@ -363,7 +374,7 @@ public static partial class Snapshot
         Save(SpeakerNameWindow.ForSnapshot(2, "Daniel"), folder, "speaker-name");
         // The tray menu's look: its items in a window (a real context menu needs the tray to open).
         var items = new System.Windows.Controls.StackPanel();
-        foreach (var (text, on, enabled) in new[] { ("开始收听", false, true), ("打开实时面板", false, false), ("翻译字幕", true, true), ("-", false, true),
+        foreach (var (text, on, enabled) in new[] { ("开始新会议", false, true), ("打开实时面板", false, true), ("翻译字幕", true, true), ("-", false, true),
                      ("会议记录", false, true), ("纪要模板", false, true), ("设置", false, true), ("-", false, true), ("退出会译", false, true) })
             items.Children.Add(text == "-" ? new System.Windows.Controls.Separator()
                 : new System.Windows.Controls.MenuItem { Header = text, IsChecked = on, IsEnabled = enabled });

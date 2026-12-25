@@ -231,8 +231,9 @@ public sealed partial class CloudSpeechTests
     private sealed class Local : ISpeechRecognizer
     {
         public int Count { get; private set; }
+        public int DisposeCount { get; private set; }
         public SpeechCapabilities Capabilities => SpeechCapabilities.WordTimestamps | SpeechCapabilities.RepeatedDecoding;
         public Recognized Recognize(float[] samples) { Count++; return new("local", "en"); }
-        public void Dispose() { }
+        public void Dispose() => DisposeCount++;
     }
 }

@@ -37,7 +37,7 @@ public partial class NotesWindow : Window
         ModelPicker.Style = (Style)FindResource("MeetingPicker");
         ModelHost.Child = ModelPicker;
         startPicker = new RealtimeStartPicker(model, ProjectBox, ModelPicker, SelectionHint,
-            (DataTemplate)FindResource("MeetingGroupText"));
+            TodosSwitch, RefineSwitch, RefineHint, (DataTemplate)FindResource("MeetingGroupText"));
         startDropdowns = [ProtectStartDropdown(ProjectBox), ProtectStartDropdown(ModelPicker)];
         WireMeetingStart();
         Native.ProtectOverlayPopup(OpacityPopup, this, () => !model.Settings.HideFromCaptures);
@@ -57,6 +57,8 @@ public partial class NotesWindow : Window
             if (e.ButtonState == MouseButtonState.Pressed && !InsideInteractive(e.OriginalSource as DependencyObject)) DragMove();
         };
         Header.SizeChanged += (_, _) => FitHeader();
+        // On a narrow panel the speaker button keeps its icon and count; the tooltip says what it is.
+        MeetingTabs.SizeChanged += (_, e) => SpeakersLabel.Visibility = e.NewSize.Width < 300 ? Visibility.Collapsed : Visibility.Visible;
         HeaderRight.SizeChanged += (_, _) => FitHeader();
         OnAirPill.SizeChanged += (_, _) => FitHeader();
         model.LineChanged += OnLine;
@@ -151,6 +153,17 @@ public partial class NotesWindow : Window
         Native.SetCapturable(this, !model.Settings.HideFromCaptures);
         Native.SetPopupCapturable(OpacityPopup, !model.Settings.HideFromCaptures);
         foreach (var (_, popup) in startDropdowns) Native.SetPopupCapturable(popup, !model.Settings.HideFromCaptures);
+        if (speakerManager != null)
+        {
+            Native.SetCapturable(speakerManager, !model.Settings.HideFromCaptures);
+            foreach (Window dialog in speakerManager.OwnedWindows) Native.SetCapturable(dialog, !model.Settings.HideFromCaptures);
+        }
+        foreach (Window dialog in OwnedWindows) Native.SetCapturable(dialog, !model.Settings.HideFromCaptures);
+        // Name menus and the rename box are their own windows as well.
+        foreach (var window in Application.Current.Windows.OfType<SpeakerNameWindow>())
+            Native.SetCapturable(window, !model.Settings.HideFromCaptures);
+        if (speakerMenu?.IsOpen == true && PresentationSource.FromVisual(speakerMenu) is HwndSource menuSource)
+            Native.SetCapturable(menuSource.Handle, !model.Settings.HideFromCaptures);
         Shared.Visibility = model.Settings.HideFromCaptures ? Visibility.Visible : Visibility.Collapsed;
         FitHeader();
     }
@@ -300,6 +313,7 @@ public partial class NotesWindow : Window
         ClockText.Text = "00:00";
         NotesHost.Content = null;
         UiText.Set(NotesState, "Text", () => "");
+        CloseMeetingWindows();
         notesPresentation = null;
         TabLines.IsChecked = true;
         LinesScroll.ScrollToTop();
@@ -310,7 +324,7 @@ public partial class NotesWindow : Window
     private void UpdateMeetingControls(bool hasMeeting)
     {
         var visibility = hasMeeting ? Visibility.Visible : Visibility.Collapsed;
-        ClockText.Visibility = MicBtn.Visibility = ScratchpadBtn.Visibility = SnipBtn.Visibility = TranslateSwitch.Visibility = visibility;
+        ClockText.Visibility = MicBtn.Visibility = ScratchpadBtn.Visibility = SnipBtn.Visibility = visibility;
         IdleHint.Visibility = hasMeeting ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -337,6 +351,7 @@ public partial class NotesWindow : Window
         if (model.Store.Snapshot(id) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         RefreshScratchpadDot();
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RenderSpeakersButton();
         model.Notes.Show(id);
         RenderNotes();
         TabNotes.IsChecked = notesTab;
@@ -379,6 +394,7 @@ public partial class NotesWindow : Window
         OnAirPill.Background = DesktopTheme.Brush("NightRaised");
         PauseBtn.Visibility = Visibility.Collapsed;
         PauseBtn.Tag = null;
+        RenderSpeakersButton();
         StopBtn.Visibility = Visibility.Collapsed;
         ModeBtn.Visibility = Visibility.Collapsed;
         LivePanel.Visibility = Visibility.Collapsed;
@@ -425,13 +441,61 @@ public partial class NotesWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: LineVM vm } chip || sessionId is not { } id) return;
         e.Handled = true;
-        LineSpeakerMenu.Open(chip, this, model, id, vm, () =>
+        speakerMenu = LineSpeakerMenu.Open(chip, this, model, id, vm, () =>
         {
             if (model.Store.Snapshot(id) is { } s)
                 LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
             RefreshScratchpadDot();
         });
     }
+
+    private SpeakersWindow? speakerManager;
+    private ContextMenu? speakerMenu;
+
+    private void RenderSpeakersButton()
+    {
+        var voices = sessionId != null && model.Store.Snapshot(sessionId) is { } s ? SpeakerLabels.VoiceNumbers(s).Count : 0;
+        SpeakersBtn.Visibility = voices > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SpeakersCount.Text = voices.ToString();
+        if (sessionId != null) return;
+        CloseMeetingWindows();
+    }
+
+    /// Typing needs focus, which the panel never takes: a separate window opened on purpose, kept out of
+    /// captures like the panel, and closed when another meeting takes its place.
+    private void Speakers_Click(object sender, RoutedEventArgs e)
+    {
+        if (sessionId is { } id) OpenSpeakers(id);
+    }
+
+    internal SpeakersWindow? OpenSpeakers(string id, bool offscreen = false)
+    {
+        if (speakerManager is { IsVisible: true } open && open.SessionId == id)
+        {
+            open.Activate();
+            return open;
+        }
+        speakerManager?.Close();
+        var window = speakerManager = new SpeakersWindow(model, id) { Topmost = true, Capturable = () => !model.Settings.HideFromCaptures };
+        // Focus goes back to whatever the user was in (the meeting app) when this window closes.
+        var previous = Native.Foreground();
+        window.SourceInitialized += (_, _) => Native.SetCapturable(window, !model.Settings.HideFromCaptures);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(speakerManager, window)) speakerManager = null;
+            if (window.IsActive) Native.Activate(previous);
+        };
+        if (offscreen)
+        {
+            window.ShowActivated = false;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = window.Top = -30000;
+        }
+        window.Show();
+        return window;
+    }
+
+    private void CloseMeetingWindows() => speakerManager?.Close();
 
     private void Star_Click(object sender, MouseButtonEventArgs e)
     {
@@ -480,6 +544,7 @@ public partial class NotesWindow : Window
         var follow = FollowLiveTranscript();
         if (model.Store.Snapshot(sessionId) is { } s) LineVM.Sync(lines, s, model.Settings.TranslationOn, model.Meeting is { } m ? m.Shown : null, model.SpeakerDisplayFor(s));
         EmptyHint.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RenderSpeakersButton();
         if (follow) LinesScroll.ScrollToEnd();
     }
 
@@ -521,9 +586,9 @@ public partial class NotesWindow : Window
             ? new System.Windows.Controls.TextBlock
             {
                 FontSize = DesktopType.Detail, Foreground = DesktopTheme.Brush("NightMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
-                Text = !presentation.HasKey ? L.T("在「设置 › AI 服务」里接入一个大模型，开会时就会自动整理纪要。")
+                Text = !presentation.HasKey ? L.T("在「设置 › AI 与内容整理」里接入一个大模型，开会时就会自动整理纪要。")
                     : presentation.LiveNotes ? L.T("聊上几句后，AI 会在这里整理纪要，之后大约每 45 秒刷新一次。")
-                    : L.T("开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 服务」里打开）。"),
+                    : L.T("开会时不实时整理纪要，会议结束后会整理一次（可以在「设置 › AI 与内容整理」里打开）。"),
             }
             : NotesRenderer.Build(n.Notes, shown?.StartedAt ?? DateTime.Now,
                 names: n.ShownId is { } named && model.Store.Snapshot(named) is { } s ? SpeakerLabels.Names(s) : null,
@@ -567,7 +632,7 @@ public partial class NotesWindow : Window
             SpeakEngine.State.Recording => L.T("录音中 · 松开按键后翻译"),
             SpeakEngine.State.Working => L.T("正在翻译…"),
             SpeakEngine.State.Speaking => L.T("正在播报给对方"),
-            _ => cable == false ? L.T("同声传译：需要先安装虚拟麦克风（设置 › 同声传译）")
+            _ => cable == false ? L.T("同声传译：需要先安装虚拟麦克风（设置 › 翻译与字幕）")
                 : L.F("同声传译：按住 {0} 说，松开后译成{1}播报", key, L.T(Languages.ChineseName(model.Speak?.Target() ?? "en"))),
         });
         SpeakInputBar.Visibility = cable == false ? Visibility.Collapsed : Visibility.Visible;

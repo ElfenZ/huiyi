@@ -86,6 +86,11 @@ public sealed partial class AppModel
             Legacy = legacy, AutoFallback = legacy.FallbackToLocal,
         };
 
+    /// One rule everywhere: a service that needs no key is usable too (the self-hosted aligner), and a
+    /// built-in service counts by the model it actually runs, not by an empty model box.
+    private static bool CanRefineWith(CloudAsrRoute route, string? key) => route.CredentialDestination != null
+        && (route.AllowsAnonymous || !string.IsNullOrWhiteSpace(key)) && route.ModelLabel.Length > 0;
+
     internal Func<float[], CancellationToken, Task<Recognized?>>? CaptureMeetingRefinement(string? effectiveRealtime,
         string? sessionId, string? project, Func<string, bool>? confirm,
         Func<CloudAsrRoute, float[], CancellationToken, SpeechVocabulary?, Recognized>? recognize = null)
@@ -93,11 +98,7 @@ public sealed partial class AppModel
         if (confirm == null || !Settings.RefineWithRemoteAsr || AppSettings.AsrChoiceLocalModel(effectiveRealtime) == null
             || AppSettings.AsrChoiceRemoteBackend(TranscribeChoice) == null) return null;
         var route = CaptureMediaRecognitionRoute(sessionId: sessionId, project: project);
-        // One rule everywhere: a service that needs no key is usable here too, so the self-hosted
-        // aligner is not silently refused refinement just because it was saved anonymously.
-        if (route.Cloud is not { CredentialDestination: not null } cloud
-            || !cloud.AllowsAnonymous && string.IsNullOrWhiteSpace(cloud.ConfirmedKey?.Invoke())
-            || cloud.Model.Length == 0) return null;
+        if (route.Cloud is not { } cloud || !CanRefineWith(cloud, cloud.ConfirmedKey?.Invoke())) return null;
         if (!confirm(L.F("本场会议每段本机识别完成的语音及服务支持的热词将发送至 {0}。模型：{1}。取消则仅使用本机实时识别。",
             cloud.Destination, cloud.ModelLabel))) return null;
 

@@ -27,7 +27,7 @@ public partial class SettingsWindow : Window
         this.model = model;
         InitializeComponent();
         DesktopTheme.Attach(this);
-        ReadingScale.ApplyTo(this, ZoomViewport, Pages, minWidth: 544);
+        ReadingScale.ApplyTo(this, ZoomViewport, Pages, minWidth: 704);
         UiText.Set(this, "Title", () => L.F("{0} · 设置", L.T("会译")));
         Icon = Icons.Mark(64, false);
         var s = model.Settings;
@@ -94,7 +94,7 @@ public partial class SettingsWindow : Window
         Fill(SilenceBox, [("Prompt", L.T("先提醒再结束")), ("End", L.T("直接结束")), ("Off", L.T("不处理"))], s.SilenceEnd.ToString());
         Fill(SilenceMinBox, new[] { 5, 10, 15, 30 }.Select(m => (m.ToString(), L.F("{0} 分钟", m))).ToArray(), s.SilenceMinutes.ToString());
         LoginOn.IsChecked = s.LaunchAtLogin;
-        TrayStartOn.IsChecked = s.TrayClickStarts;
+        FillTrayActions();
         RenderAsrAbout();
         App.Updates.Changed += () => Dispatcher.BeginInvoke(RenderUpdates);
         Action onThemeChanged = () => Dispatcher.BeginInvoke(() =>
@@ -207,6 +207,10 @@ public partial class SettingsWindow : Window
         model.SaveSettings();
     }
 
+    private void FillTrayActions() => Fill(TrayActionBox,
+        [(nameof(TrayClickAction.QuickStart), L.T("快速开始会议")), (nameof(TrayClickAction.RealtimePanel), L.T("打开实时面板")),
+         (nameof(TrayClickAction.MeetingRecords), L.T("打开会议记录"))], model.Settings.TrayAction.ToString());
+
     private void FillSpeakerDisplay() => Fill(SpeakerDisplayBox,
         [(nameof(SpeakerDisplayMode.Name), L.T("仅姓名")),
          (nameof(SpeakerDisplayMode.NameWithNumber), L.T("姓名（编号）")),
@@ -260,6 +264,7 @@ public partial class SettingsWindow : Window
         Fill(TargetBox, [("auto", L.T("自动")), .. Languages.Target.Select(l => (l.Code, l.Name))], model.Settings.Target);
         FillMachines();
         FillSpeakerDisplay();
+        FillTrayActions();
         RenderSpeakerKeywordsCount();
         RenderVoiceLibraryCount();
         FillAsrLanguages();
@@ -324,7 +329,7 @@ public partial class SettingsWindow : Window
         s.AudioRetentionDays = int.TryParse(TagOf(AudioRetentionBox), out var rd) ? rd : 30;
         s.SilenceEnd = Enum.TryParse<MeetingEndWatch.Silence>(TagOf(SilenceBox), out var sil) ? sil : MeetingEndWatch.Silence.Prompt;
         s.SilenceMinutes = int.TryParse(TagOf(SilenceMinBox), out var m) ? m : 10;
-        s.TrayClickStarts = TrayStartOn.IsChecked == true;
+        if (Enum.TryParse<TrayClickAction>(TagOf(TrayActionBox), out var tray)) s.TrayAction = tray;
         if (s.LaunchAtLogin != (LoginOn.IsChecked == true))
         {
             s.LaunchAtLogin = LoginOn.IsChecked == true;

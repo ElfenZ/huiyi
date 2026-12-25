@@ -78,6 +78,19 @@ public sealed class SelectableText : RichTextBox
         Document.Blocks.Clear();
         MinHeight = 0;
         IsUndoEnabled = false;
+        // With no menu of its own, WPF's text editor opens its built-in one first and marks the event handled,
+        // so our items never appear. Keep one menu and only refill it, for right click and keyboard alike.
+        ContextMenu = new ContextMenu();
+        ContextMenuOpening += (_, _) => FillDefaultMenu();
+    }
+
+    /// 复制 on its own; a window may replace these items as the event bubbles to it.
+    private void FillDefaultMenu()
+    {
+        var menu = ContextMenu!;
+        menu.Items.Clear();
+        DesktopTheme.Attach(menu);
+        menu.Items.Add(new MenuItem { Header = HuiYi.Localization.L.T("复制"), Command = System.Windows.Input.ApplicationCommands.Copy, CommandTarget = this });
     }
 
     public static UIElement MakeSelectable(UIElement element)

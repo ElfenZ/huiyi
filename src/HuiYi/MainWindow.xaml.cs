@@ -20,20 +20,6 @@ public partial class MainWindow : Window
     private string renderedTitle = "";
     private string? userNotesSessionId;
     private bool refreshingList;
-    private int searchRevision;
-    /// A search hit: in the notes, a range of one of their text boxes; in the transcript (whose lines are
-    /// only made while in view), the line, which of its two texts, and which hit in that text.
-    private sealed record SearchMatch(SelectableText? Box, System.Windows.Documents.TextRange? Range, int Line = -1, bool InDst = false, int Nth = 0)
-    {
-        public bool Notes => Box != null;
-    }
-    private readonly List<SearchMatch> searchMatches = [];
-    /// What the transcript's lines highlight as they come into view.
-    private string highlighted = "";
-    private int searchIndex = -1;
-    private string appliedQuery = "";
-    private string? appliedSession;
-    private readonly System.Windows.Threading.DispatcherTimer searchTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     /// While a meeting runs the store changes several times a second (each line, each translation).
     /// Redrawing the list and the details for each kept the window busy most of the time and every
     /// click waited (issue #1): the list follows at most once a second, and not while minimised.
@@ -57,7 +43,8 @@ public partial class MainWindow : Window
         ListenModelHost.Child = ListenModelPicker;
         ListenModelHintHost.Child = listenModelHint;
         listenPicker = new RealtimeStartPicker(model, ListenProjectBox, ListenModelPicker, listenModelHint,
-            (DataTemplate)FindResource("ListenProjectText"));
+            ListenTodos, ListenRefine, ListenRefineHint, (DataTemplate)FindResource("ListenProjectText"));
+        InitializeSearch();
         model.RealtimeSelectionChanged += RefreshListeningProject;
         Closed += (_, _) => model.RealtimeSelectionChanged -= RefreshListeningProject;
         DesktopTheme.Attach(this);
@@ -66,7 +53,6 @@ public partial class MainWindow : Window
         void ThemeChanged() => Dispatcher.BeginInvoke(() => { notesKey = null; Refresh(); });
         DesktopTheme.Changed += ThemeChanged;
         Closed += (_, _) => DesktopTheme.Changed -= ThemeChanged;
-        searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshList(); };
         listTimer.Tick += (_, _) => { listTimer.Stop(); RefreshList(); };
         audioTimer.Tick += (_, _) => RefreshAudioBar();
         audioPlayer.StateChanged += () => Dispatcher.BeginInvoke(RefreshAudioBar);
@@ -97,7 +83,7 @@ public partial class MainWindow : Window
         {
             detailClosed = true;
             if (model.Store.WithRecordingReleased == WithRecordingReleased) model.Store.WithRecordingReleased = null;
-            searchTimer.Stop(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose();
+            librarySearch?.Cancel(); listTimer.Stop(); audioTimer.Stop(); audioPlayer.Dispose();
             if (selected is { } id) model.Store.RetryRecordingTitle(id);
         };
         StateChanged += (_, _) => { if (WindowState != WindowState.Minimized && listPending) RefreshList(); };
@@ -113,7 +99,9 @@ public partial class MainWindow : Window
         InitializeSidebar();
         LinesList.ItemsSource = lines;
         PropertyChangedEventManager.AddHandler(L.Instance, LanguageChanged, "Item[]");
-        model.Store.Changed += () => Dispatcher.BeginInvoke(RequestList);
+        NotesHost.ContextMenuOpening += Notes_ContextMenuOpening;
+        DraftActions.SizeChanged += (_, e) => { if (e.WidthChanged) FitHeaderToolbar(); };
+        model.Store.Changed += () => Dispatcher.BeginInvoke(() => { RequestLibraryRefresh(); RequestList(); });
         model.StateChanged += () => Dispatcher.BeginInvoke(() => { RefreshListeningProject(); RefreshSelectedDetails(); });
         model.NotesChanged += OnNotesChanged;
         model.CleanupChanged += OnCleanupChanged;
@@ -147,7 +135,7 @@ public partial class MainWindow : Window
     {
         AppName.Text = Brand.Name;
         var run = ListenBtn.ListeningRun = model.ListeningRun;
-        UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始收听"));
+        UiText.Set(ListenBtn, "Content", () => run != null ? L.T("● 收听中 · 点击结束") : L.T("开始新会议"));
         ListenBtn.Style = (Style)FindResource(run != null ? "OnAirBtn" : "PrimaryBtn");
         RefreshListeningProject();
         TranslateOn.IsChecked = model.Settings.TranslationOn;
@@ -207,9 +195,8 @@ public partial class MainWindow : Window
         RefreshListeningProject();
         RefreshTodoBadge();
         todoMs = step.ElapsedMilliseconds; step.Restart();
-        var q = SearchBox.Text.Trim();
-        SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var library = model.Store.CaptureLibrary(includeSearchText: q.Length > 0);
+        var q = libraryHits == null ? "" : libraryQuery;
+        var library = model.Store.CaptureLibrary(includeSearchText: false);
         var liveId = library.LiveId;
         if (liveId == null) revealedLiveId = null;
         // Filtered once: OrderGroups and the fallback below both need it, and full-text matching is
@@ -221,7 +208,7 @@ public partial class MainWindow : Window
             {
                 var s = meeting.Session;
                 return new SessionRow(s.Id, (s.Id == liveId ? "● " : "") + DisplayTitle(s),
-                    L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), meeting.LineCount))
+                    MatchLabel(s.Id) ?? L.F("{0:MM-dd HH:mm} · {1} · {2} 句", s.StartedAt.ToLocalTime(), Minutes(s), meeting.LineCount))
                     { Archived = IsArchivedInList(meeting, liveId) };
             }).ToArray(),
             ExportFolder: library.ExportFolders.GetValueOrDefault(group.Group?.Id ?? ""))).ToArray();
@@ -252,10 +239,7 @@ public partial class MainWindow : Window
             LeaveRecordingDetail();
             lines.Clear();
             refreshingList = false;
-            searchRevision++;
-            ClearHighlights();
-            searchMatches.Clear();
-            SearchNavigation.Visibility = Visibility.Collapsed;
+            CloseFind();
             Detail.Visibility = Visibility.Collapsed;
             Report($"{rowCount} rows, rebuilt={rebuilt}, no detail");
             return;
@@ -285,7 +269,9 @@ public partial class MainWindow : Window
 
     private void Session_Selected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (!refreshingList && e.NewValue is SessionRow r) UiWatch.Time("open meeting", () => ShowDetail(r.Id, keepTab: false));
+        if (refreshingList || e.NewValue is not SessionRow r) return;
+        UiWatch.Time("open meeting", () => ShowDetail(r.Id, keepTab: false));
+        OpenSearchHit(r.Id);
     }
 
     private void ShowDetail(string id, bool keepTab)
@@ -297,6 +283,7 @@ public partial class MainWindow : Window
         {
             LeaveRecordingDetail();
             LibraryError.Visibility = Visibility.Collapsed;
+            if (corrected?.Session != id) HideCorrection();
         }
         selected = id;
         RefreshTranscriptActions(s);
@@ -338,6 +325,7 @@ public partial class MainWindow : Window
             speakersMs = lap.ElapsedMilliseconds; lap.Restart();
             RenderSnapshots(snap);
             RenderCleaned(snap);
+            RenderConflicts(snap);
             snapsMs = lap.ElapsedMilliseconds; lap.Restart();
         }
         RenderSpeakerDisplayBox(s);
@@ -445,9 +433,9 @@ public partial class MainWindow : Window
         {
             Style = (Style)FindResource("DesktopHelper"), FontSize = DesktopType.Label, Margin = new Thickness(0),
             Text = model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
-                                   : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
+                                   : L.T("在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"),
         }, ("Text", () => model.Ai.HasKey ? L.T("这场会议还没有纪要，点击下方或右上角「生成纪要」即可开始整理。")
-                                          : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"))));
+                                          : L.T("在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。完整的双语内容在「逐字稿」里。"))));
         if (s.Id != model.LiveSessionId)
         {
             var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
@@ -573,7 +561,7 @@ public partial class MainWindow : Window
             if (s.Notes is { IsEmpty: false }) TabNotes.IsChecked = true;
             else TabLines.IsChecked = true;
         }
-        QueueSearch();
+        if (switched || SearchNavigation.IsVisible) QueueFind();
     }
 
     private bool settingMeetingTodos;
@@ -671,126 +659,39 @@ public partial class MainWindow : Window
             CleanedAudioSlot.Child = null;
             LinesDock.Children.Insert(1, AudioReplayBar);
         }
-        if (selected != null && model.Store.Get(selected) is { } session) RefreshTranscriptActions(session);
+        if (selected != null && model.Store.Get(selected) is { } session)
+        {
+            RefreshTranscriptActions(session);
+            RenderConflicts(session);
+            RenderCleanedTools(session);
+        }
+        // The query stays and is run again in the draft now on show.
+        QueueFind();
     }
 
-    // Let open dropdowns and other focused controls handle Escape before dismissing search.
+    // Open dropdowns and focused fields handle Escape first; then the find bar, then the list selection.
     private void Records_KeyDown(object sender, KeyEventArgs e)
     {
-        if (!SearchBar.IsKeyboardFocusWithin && !SearchToggle.IsKeyboardFocused)
-            MeetingSelection_PreviewKeyDown(sender, e);
-        if (e.Handled || e.Key != Key.Escape || SearchToggle.IsChecked != true) return;
-        SearchToggle.IsChecked = false;
-        e.Handled = true;
+        if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            SearchLibraryFor(findQuery);
+            e.Handled = true;
+            return;
+        }
+        if (e.Handled || e.Key != Key.Escape) return;
+        if (SearchNavigation.Visibility == Visibility.Visible)
+        {
+            CloseFind();
+            e.Handled = true;
+            return;
+        }
+        MeetingSelection_PreviewKeyDown(sender, e);
     }
 
     private void Find_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (SearchToggle.IsChecked == true) SearchBox.Focus();
-        else SearchToggle.IsChecked = true;
+        OpenFind();
         e.Handled = true;
-    }
-
-    private void SearchToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (SearchToggle.IsChecked == true)
-        {
-            SearchBar.Visibility = Visibility.Visible;
-            SearchBox.Focus();
-        }
-        else
-        {
-            SearchBox.Clear();
-            SearchBar.Visibility = Visibility.Collapsed;
-            SearchToggle.Focus();
-        }
-    }
-
-    private void Search_Changed(object sender, TextChangedEventArgs e)
-    {
-        ClearMultiSelection();
-        searchTimer.Stop();
-        if (SearchBox.Text.Trim().Length == 0) RefreshList();
-        else searchTimer.Start();
-    }
-
-    private void QueueSearch()
-    {
-        var revision = ++searchRevision;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (revision != searchRevision) return;
-            var query = SearchBox.Text.Trim();
-            var relocate = query != appliedQuery || selected != appliedSession;
-            var previousIndex = searchIndex;
-            if (query.Length == 0)
-            {
-                ClearHighlights();
-                searchMatches.Clear();
-                searchIndex = -1;
-                appliedQuery = query;
-                appliedSession = selected;
-                SearchNavigation.Visibility = Visibility.Collapsed;
-                return;
-            }
-            searchMatches.Clear();
-            searchIndex = -1;
-            foreach (var box in SelectableText.Descendants(NotesHost))
-                foreach (var range in box.Highlight(query)) searchMatches.Add(new SearchMatch(box, range));
-            // The transcript is searched in its lines' text, not in boxes: most of them aren't made.
-            for (var i = 0; i < lines.Count; i++)
-            {
-                AddHits(i, lines[i].Src, false);
-                if (lines[i].DstVisibility == Visibility.Visible) AddHits(i, lines[i].Dst ?? "", true);
-            }
-            void AddHits(int line, string text, bool dst)
-            {
-                var n = 0;
-                for (var at = text.IndexOf(query, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(query, at + query.Length, StringComparison.OrdinalIgnoreCase))
-                    searchMatches.Add(new SearchMatch(null, null, line, dst, n++));
-            }
-            highlighted = query;
-            foreach (var box in SelectableText.Descendants(LinesList)) box.Highlight(query);
-            appliedQuery = query;
-            appliedSession = selected;
-            SearchNavigation.Visibility = Visibility.Visible;
-            if (searchMatches.Count > 0 && relocate) MoveSearch(1);
-            else
-            {
-                searchIndex = searchMatches.Count == 0 ? -1 : Math.Clamp(previousIndex, 0, searchMatches.Count - 1);
-                SearchCount.Text = searchMatches.Count == 0 ? "0 / 0" : $"{searchIndex + 1} / {searchMatches.Count}";
-            }
-        }));
-    }
-
-    private void MoveSearch(int direction)
-    {
-        if (searchMatches.Count == 0) return;
-        searchIndex = (searchIndex + direction + searchMatches.Count) % searchMatches.Count;
-        var match = searchMatches[searchIndex];
-        ShowTab(match.Notes);
-        UpdateLayout();
-        var (box, range) = match.Notes ? (match.Box, match.Range) : LineHit(match);
-        if (box != null)
-        {
-            var rect = range?.Start.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward) ?? Rect.Empty;
-            if (rect.IsEmpty) box.BringIntoView();
-            else box.BringIntoView(rect);
-        }
-        SearchCount.Text = $"{searchIndex + 1} / {searchMatches.Count}";
-    }
-
-    /// A transcript hit's box and range: its line is brought into view first, which makes it.
-    private (SelectableText? Box, System.Windows.Documents.TextRange? Range) LineHit(SearchMatch match)
-    {
-        if (match.Line < 0 || match.Line >= lines.Count) return (null, null);
-        if (FindChild<VirtualizingStackPanel>(LinesList) is { } panel) panel.BringIndexIntoViewPublic(match.Line);
-        LinesList.UpdateLayout();
-        if (LinesList.ItemContainerGenerator.ContainerFromIndex(match.Line) is not DependencyObject item) return (null, null);
-        var boxes = SelectableText.Descendants(item).ToList();
-        var box = match.InDst ? boxes.ElementAtOrDefault(1) : boxes.FirstOrDefault();
-        var ranges = box?.Highlight(highlighted);
-        return (box, ranges?.ElementAtOrDefault(match.Nth));
     }
 
     private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
@@ -804,39 +705,8 @@ public partial class MainWindow : Window
         return null;
     }
 
-    /// A transcript line coming into view takes the search's highlight.
-    private void LineBox_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (highlighted.Length > 0 && sender is SelectableText box) box.Highlight(highlighted);
-    }
-
-    private void ClearHighlights()
-    {
-        highlighted = "";
-        foreach (var box in searchMatches.Where(m => m.Box != null).Select(m => m.Box!).Distinct()) box.Highlight("");
-        foreach (var box in SelectableText.Descendants(LinesList)) box.Highlight("");
-    }
-
-    private void PreviousMatch_Click(object sender, RoutedEventArgs e) => UiWatch.Time("search move", () => MoveSearch(-1));
-    private void NextMatch_Click(object sender, RoutedEventArgs e) => UiWatch.Time("search move", () => MoveSearch(1));
-
-    private void Search_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        if (searchTimer.IsEnabled)
-        {
-            searchTimer.Stop();
-            RefreshList();
-            e.Handled = true;
-            return;
-        }
-        MoveSearch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
-        e.Handled = true;
-    }
-
     internal AsrChoicePicker ListenModelPicker { get; } = new();
     private readonly RealtimeStartPicker listenPicker;
-    private bool? previousTodoPreference;
     private readonly TextBlock listenModelHint = new()
     {
         FontSize = DesktopType.Detail, TextWrapping = TextWrapping.Wrap, Margin = new(0, 4, 0, 0),
@@ -848,18 +718,23 @@ public partial class MainWindow : Window
         LiveBtn.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
         ListenOptions.Visibility = listening ? Visibility.Collapsed : Visibility.Visible;
         ListenBtn.IsEnabled = listening || !model.IsStartingMeeting;
-        ListenTodos.IsEnabled = !model.IsStartingMeeting;
-        var todoPreference = model.Settings.IncludeNewMeetingsInTodoCenter;
-        if (previousTodoPreference != todoPreference || listening)
-            ListenTodos.IsChecked = previousTodoPreference = todoPreference;
         if (!listening) listenPicker.Refresh();
     }
 
     private async void Listen_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (ListenBtn.ListeningRun is { } run) app.RequestEndMeeting(run, ListenBtn);
-        else await app.StartSelectedMeeting(ListenTodos.IsChecked == true);
+        if (ListenBtn.ListeningRun is { } run)
+        {
+            app.RequestEndMeeting(run, ListenBtn);
+            return;
+        }
+        LibraryError.Visibility = Visibility.Collapsed;
+        await app.StartSelectedMeeting(message =>
+        {
+            UiText.Set(LibraryError, "Text", () => message);
+            LibraryError.Visibility = Visibility.Visible;
+        });
     }
 
     private async void ResumeMeeting_Click(object sender, RoutedEventArgs e)
@@ -1044,40 +919,6 @@ public partial class MainWindow : Window
         if (selected == id) RefreshSelectedDetails();
     }
 
-    /// Right-click on a transcript line: copy, correct the selected word into the glossary, or edit/delete the line.
-    private void Src_ContextMenuOpening(object sender, ContextMenuEventArgs e)
-    {
-        if (sender is not SelectableText box) return;
-        var picked = box.Selection.Text.Trim();
-        var menu = new ContextMenu();
-        DesktopTheme.Attach(menu);
-        menu.Items.Add(new MenuItem { Header = L.T("复制"), Command = ApplicationCommands.Copy, CommandTarget = box });
-        var meetingId = selected;
-        var usable = meetingId != null && picked.Length is > 0 and <= 30 && !picked.Contains('\n');
-        var fix = new MenuItem
-        {
-            Header = usable ? L.F("改正「{0}」并加入词库…", picked) : L.T("选中认错的字，可以改正并加入词库"),
-            IsEnabled = usable,
-        };
-        if (meetingId != null) fix.Click += (_, _) => FixWord(meetingId, picked);
-        menu.Items.Add(fix);
-        if (box.DataContext is LineVM vm && selected != null)
-        {
-            menu.Items.Add(new Separator());
-            var edit = new MenuItem { Header = L.T("编辑此句…") };
-            edit.Click += (_, _) => EditLine(vm);
-            menu.Items.Add(edit);
-            var del = new MenuItem
-            {
-                Header = L.T("删除此句"),
-                Foreground = DesktopTheme.Brush("DangerText"),
-            };
-            del.Click += (_, _) => DeleteLineConfirm(vm);
-            menu.Items.Add(del);
-        }
-        box.ContextMenu = menu;
-    }
-
     private void EditLine_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: LineVM vm }) return;
@@ -1165,6 +1006,8 @@ public partial class MainWindow : Window
     private void Templates_Click(object sender, RoutedEventArgs e) =>
         ((App)Application.Current).OpenTemplates(selected is { } id ? model.TemplateFor(model.Store.Get(id)).Id : null);
 
+    private void VoiceLibrary_Click(object sender, RoutedEventArgs e) => new VoiceLibraryWindow(model) { Owner = this }.ShowDialog();
+
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
         if (selected == null) return;
@@ -1177,7 +1020,7 @@ public partial class MainWindow : Window
         if (s == null) return;
         if (!model.Ai.HasKey)
         {
-            model.Say(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成纪要。"));
+            model.Say(L.T("在「设置 › AI 与内容整理」里接入一个大模型后可以生成纪要。"));
             ((App)Application.Current).OpenSettings();
             return;
         }
@@ -1389,21 +1232,41 @@ public partial class MainWindow : Window
 
     private void HeaderToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (NotesTools == null) return;
-        var width = e.NewSize.Width;
+        if (e.WidthChanged) FitHeaderToolbar();
+    }
+
+    /// Each tab shows only its own tools; on narrow panes they take a row of their own.
+    private void FitHeaderToolbar()
+    {
+        if (NotesTools == null || DraftActions == null) return;
+        var width = HeaderToolbar.ActualWidth;
+        if (width <= 0) return;
         var separateTools = width < 700;
         var separateAction = width < 550;
         Grid.SetRow(NotesTools, separateTools ? 1 : 0);
         Grid.SetColumn(NotesTools, separateTools ? 0 : 1);
         Grid.SetColumnSpan(NotesTools, separateTools ? 2 : 1);
         NotesTools.Margin = separateTools ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+        // Narrow panes stack three rows of tools: less air around them keeps the draft below readable.
+        HeaderToolbar.Margin = new Thickness(0, 0, 0, separateAction ? 6 : 12);
+        MeetingFactsBlock.Margin = separateAction ? new Thickness(0, 2, 0, 6) : new Thickness(0, 4, 0, 12);
 
-        Grid.SetRow(NotesBtn, separateAction ? 1 : 0);
-        Grid.SetColumn(NotesBtn, separateAction ? 0 : 2);
-        Grid.SetColumnSpan(NotesBtn, separateAction ? 3 : 1);
-        NotesBtn.Margin = separateAction ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
+        Grid.SetRow(DraftActions, separateAction ? 1 : 0);
+        Grid.SetColumn(DraftActions, separateAction ? 0 : 2);
+        Grid.SetColumnSpan(DraftActions, separateAction ? 3 : 1);
+        DraftActions.Margin = separateAction ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        DraftActions.HorizontalAlignment = HorizontalAlignment.Right;
         // On the minimum-width detail pane the capped selectors still have to fit side by side.
         var pickerSpace = Math.Max(0, width - TemplateBox.Margin.Left);
+        if (!separateTools)
+        {
+            // Sharing the row with the tabs: large text or long labels shrink the selectors, never overlap.
+            var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            var tabs = (FrameworkElement)NotesTabs.Parent;
+            tabs.Measure(unbounded);
+            DraftActions.Measure(unbounded);
+            pickerSpace = Math.Max(0, pickerSpace - tabs.DesiredSize.Width - NotesTools.Margin.Left - DraftActions.DesiredSize.Width);
+        }
         SpeakerDisplayBox.MaxWidth = Math.Min(184, pickerSpace / 2);
         TemplateBox.MaxWidth = Math.Min(210, pickerSpace - SpeakerDisplayBox.MaxWidth);
     }

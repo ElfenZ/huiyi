@@ -47,7 +47,21 @@ public sealed partial class AppModel
         if (AppSettings.AsrChoiceLocalModel(choice) is { } local)
             return AsrModelPolicy.IsLocalReady(local, scene, Models.IsReady, Models.IsAsrReady);
         if (AppSettings.AsrChoiceRemoteBackend(choice) is not { } backend) return false;
+        // A live protocol setup has its own address and key, whichever way it segments; a missing file key must not block it.
+        if (scene == AsrScene.Realtime && LiveProfile(choice) is { } live) return live.IsReady();
         return IsAsrProviderReady(backend, AppSettings.AsrChoiceOpenAiPreset(choice));
+    }
+
+    /// A live address saved for a service that has no file configuration.
+    internal bool HasLiveOnlyConfiguration(string id) => AsrLiveSettings.Offers(id)
+        && Settings.RealtimeAsrProfiles?.ContainsKey(AsrLiveSettings.ChoiceOf(id)) == true;
+
+    /// The live protocol profile of a remote choice, else null (local model or file-style recognition).
+    internal RealtimeAsrProfile? LiveProfile(string choice)
+    {
+        if (AppSettings.AsrChoiceRemoteBackend(choice) == null) return null;
+        var profile = Settings.GetRealtimeAsrProfile(choice);
+        return profile.Protocol != RealtimeAsrProtocol.FileOrLocal ? profile : null;
     }
 
     /// Explains why a saved retired local 1.7B choice is unavailable in `scene`, with the 0.6B
@@ -94,14 +108,47 @@ public sealed partial class AppModel
         var copy = Settings.CopyForAsrEdit();
         copy.AsrTranscribeChoice ??= initializeTranscription ? choice : TranscribeChoice;
         copy.AsrRealtimeChoice = choice;
+        // Changing the default is an explicit pick too: it replaces the model remembered from last time.
+        if (copy.LastNewMeeting is { } last) copy.LastNewMeeting = last with { AsrChoice = choice };
         if (!copy.TrySave()) return false;
         Settings.AsrTranscribeChoice = copy.AsrTranscribeChoice;
         Settings.AsrRealtimeChoice = choice;
+        Settings.LastNewMeeting = copy.LastNewMeeting;
+        nextModel = null;
         Settings.SyncLegacyWindowsAsr();
         NotifyAsrConfigurationState();
         RefreshRealtimeWhenIdle();
         return true;
     }
+
+    /// Saves one model's live setup on a copy first, then publishes it and reloads recognition when idle.
+    internal bool TrySetRealtimeAsrProfile(string choice, RealtimeAsrProfile profile)
+    {
+        // A meeting that is starting already decided where its audio goes.
+        if (IsStartingMeeting) return false;
+        var previousKey = DedicatedLiveKey(Settings.GetRealtimeAsrProfile(choice));
+        var copy = Settings.CopyForAsrEdit();
+        if (!copy.SetRealtimeAsrProfile(choice, profile) || !copy.TrySave()) return false;
+        Settings.RealtimeAsrProfiles = copy.RealtimeAsrProfiles;
+        Settings.RealtimeAsrModes = copy.RealtimeAsrModes;
+        // A replaced or abandoned live key is removed only after the new setup is on disk, and only if unused.
+        if (previousKey != null && !LiveKeyInUse(previousKey)) AIKey.Remove(previousKey);
+        if (Settings.ResolveAsrChoice(choice) == RealtimeChoice)
+        {
+            refreshRealtime = true;
+            RefreshRealtimeWhenIdle();
+        }
+        NotifyAsrConfigurationState();
+        return true;
+    }
+
+    /// The key id saved for this live setup alone (never a key shared with file transcription).
+    private static string? DedicatedLiveKey(RealtimeAsrProfile profile) =>
+        profile.Credential?.KeyId is { } id && id.StartsWith("asr-realtime-", StringComparison.Ordinal) ? id : null;
+
+    private bool LiveKeyInUse(string keyId) => Settings.RealtimeAsrProfiles?.Values.Any(p => p.Credential?.KeyId == keyId) == true
+        || Settings.WindowsAsrCredentials?.Values.Any(b => b.KeyId == keyId) == true
+        || Settings.WindowsOpenAiSlots?.Values.Any(o => o.Credential?.KeyId == keyId) == true;
 
     internal bool TrySelectOpenAiPreset(string presetId)
     {

@@ -113,8 +113,11 @@ public static partial class Snapshot
             // opens what it matched, and clearing it must bring back the fold made a moment ago.
             // 构建 matches only 安装包构建检查, so 周会 going empty is what proves the tree was rebuilt:
             // waiting on 安装包 alone would be satisfied before the search even ran.
-            main.SearchToggle.IsChecked = true;
+            // Typing alone searches nothing; Enter or the button asks.
             main.SearchBox.Text = "构建";
+            Layout();
+            Check(Groups().Single(group => group.Id == weekly.Id).Count == 2, "typing without submitting left the list as it was");
+            _ = main.SubmitLibrarySearch();
             await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 0,
                 "the search to reach the tree");
             Check(Groups().Single(group => group.Id == install.Id) is { IsExpanded: true, Count: 1 }
@@ -134,6 +137,7 @@ public static partial class Snapshot
             // A search matching two groups opens both, and clearing it still brings back one fold.
             // 复盘 leaves the older 周会 meeting, so 复盘 must move ahead of 周会.
             main.SearchBox.Text = "复盘";
+            _ = main.SubmitLibrarySearch();
             await WaitFor(() => Groups().Single(group => group.Id == weekly.Id).Count == 1,
                 "a search that filters out the latest 周会 meeting to reach the tree");
             Check(Groups().Take(3).Select(group => group.Id).SequenceEqual(["", review.Id, weekly.Id])

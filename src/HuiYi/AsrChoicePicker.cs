@@ -100,6 +100,11 @@ internal sealed class AsrChoicePicker : ComboBox
         var backend = AppSettings.AsrChoiceRemoteBackend(choice);
         if (scene == AsrScene.Transcribe && backend == AsrBackends.Soniox)
             return $"{AppModel.AsrBackendName(backend)} · {SonioxAsyncClient.Model}";
+        if (scene == AsrScene.Realtime && model.LiveProfile(choice) is { Model.Length: > 0 } live)
+        {
+            var provider = ProviderName(backend!, AppSettings.AsrChoiceOpenAiPreset(choice));
+            return $"{provider} · {live.Model}";
+        }
         return backend == null ? NameOf(model, choice)
             : RouteName(AppModel.DescribeCloudAsrRoute(model.Settings, backend, AppSettings.AsrChoiceOpenAiPreset(choice)));
     }

@@ -23,8 +23,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         : this(Endpoint, key, model, language, context, fallback, failed, timeout) { }
 
     internal SonioxRecognizer(Uri endpoint, string key, string model, string? language, Func<SonioxContext?>? context,
-        ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout)
-        : base("soniox", fallback, failed, timeout)
+        ISpeechRecognizer? fallback, Action<bool>? failed, TimeSpan? timeout, bool ownsFallback = true)
+        : base("soniox", fallback, failed, timeout, ownsFallback)
     {
         this.endpoint = endpoint;
         this.key = key;
@@ -35,6 +35,10 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
     }
 
     public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
+
+    internal bool MatchesRealtime(RealtimeAsrProfile profile, string confirmedKey) =>
+        profile.Destination == endpoint.AbsoluteUri && confirmedKey == key && profile.Model == model &&
+        (profile.Language ?? "").Split(',').Select(LanguageHint).OfType<string>().Distinct().SequenceEqual(languageHints ?? []);
 
     protected override Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary) =>
         Transact(samples, token, glossary, null);
@@ -94,7 +98,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
     }
 
     internal async Task<ClientWebSocket> OpenStream(Func<SpeechVocabulary>? vocabulary,
-        Func<IReadOnlyList<string>>? recent, CancellationToken token)
+        Func<IReadOnlyList<string>>? recent, CancellationToken token, bool modelEndpointing = false)
     {
         var socket = CreateSocket(collectHttpStatus: true);
         socket.Options.KeepAliveInterval = Timeout.InfiniteTimeSpan;
@@ -105,7 +109,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             {
                 var glossary = vocabulary?.Invoke();
                 var seed = SonioxContext.ForStream(glossary, glossary == null ? context?.Invoke() : null, recent?.Invoke() ?? []);
-                start = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, seed), SonioxContext.StreamJson);
+                start = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints, seed)
+                    { EnableEndpointDetection = modelEndpointing ? true : null }, SonioxContext.StreamJson);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -216,6 +221,8 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         [JsonPropertyName("sample_rate")] public int SampleRate => Recognizer.SampleRate;
         [JsonPropertyName("num_channels")] public int Channels => 1;
         [JsonPropertyName("enable_language_identification")] public bool IdentifyLanguage => true;
+        [JsonPropertyName("enable_endpoint_detection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? EnableEndpointDetection { get; init; }
     }
 
     private sealed record Response(

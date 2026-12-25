@@ -14,6 +14,8 @@ internal sealed partial class AsrModelLibrary
     private readonly StackPanel remoteList = new();
     private readonly Dictionary<string, Border> configuredRows = new();
     private readonly Dictionary<string, (AsrRouteForm Form, Border Editor)> remoteForms = new();
+    private readonly Dictionary<string, AsrLiveSettings> liveForms = new();
+    internal AsrLiveSettings? LiveSettingsFor(string id) => liveForms.GetValueOrDefault(id);
     private readonly Dictionary<string, ComboBoxItem> addOptions = new();
     private string? editingProvider;
     private Decorator? editorHost;
@@ -77,6 +79,12 @@ internal sealed partial class AsrModelLibrary
                 var panel = new StackPanel();
                 panel.Children.Add(header);
                 panel.Children.Add(form);
+                if (AsrLiveSettings.Offers(id))
+                {
+                    var live = new AsrLiveSettings(model, id);
+                    panel.Children.Add(live);
+                    liveForms[id] = live;
+                }
                 if (BackendFor(id) == AsrBackends.OpenAi)
                 {
                     var select = Action("设为兼容接口预设", "GhostBtn");
@@ -104,14 +112,19 @@ internal sealed partial class AsrModelLibrary
 
     private void RefreshRemoteSettings()
     {
-        var configured = addOptions.Keys.Where(id => id.Length != 0 && model.HasAsrProviderConfiguration(BackendFor(id), id))
+        var configured = addOptions.Keys.Where(id => id.Length != 0 && (model.HasAsrProviderConfiguration(BackendFor(id), id)
+                || model.HasLiveOnlyConfiguration(id)))
             .Select(id =>
             {
                 var backend = BackendFor(id);
                 var route = AppModel.DescribeCloudAsrRoute(model.Settings, backend, id);
                 var authority = Uri.TryCreate(route.CredentialDestination, UriKind.Absolute, out var uri) ? uri.Authority : route.Address;
                 var summary = string.Join(" · ", new[] { route.ModelLabel, authority }.Where(part => !string.IsNullOrWhiteSpace(part)));
-                return (Id: id, Summary: summary, Ready: model.IsAsrProviderReady(backend, id));
+                var ready = model.IsAsrProviderReady(backend, id);
+                if (!model.HasAsrProviderConfiguration(backend, id) && AsrLiveSettings.Offers(id)
+                    && model.Settings.GetRealtimeAsrProfile(AsrLiveSettings.ChoiceOf(id)) is { Destination: { } live } profile)
+                    (summary, ready) = ($"{profile.Model} · {new Uri(live).Authority}", profile.IsReady());
+                return (Id: id, Summary: summary, Ready: ready);
             }).ToArray();
         var candidates = addOptions.Where(option => !configured.Any(row => row.Id == option.Key)).Select(option => option.Value).ToArray();
         updatingRemote = true;
@@ -181,7 +194,9 @@ internal sealed partial class AsrModelLibrary
                 if (editorHost != null) editorHost.Child = null;
                 editorHost = null;
             }
-            if (remoteForms.TryGetValue(id, out var entry)) entry.Form.ResetDraft();
+            // The next edit builds fresh forms: nothing of the deleted address or key stays on screen.
+            if (remoteForms.Remove(id, out var entry)) entry.Form.Changed -= Update;
+            liveForms.Remove(id);
             Update();
         }
         else model.Say(L.T("设置未保存，请重试"));

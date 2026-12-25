@@ -51,6 +51,7 @@ public static partial class Snapshot
                 "Losing focus after a new recording changed which meeting owned the notes.");
             var search = System.Diagnostics.Stopwatch.StartNew();
             main.SearchBox.Text = "Fixture";
+            _ = main.SubmitLibrarySearch();
             for (var i = 0; i < 30 && LiveIsSelected(); i++) await Task.Delay(100);
             SyncCheck(!LiveIsSelected() && main.TitleBox.Text == "Previous meeting", "Full-text search did not return the previous meeting.");
             searchMs = search.ElapsedMilliseconds;
@@ -66,7 +67,7 @@ public static partial class Snapshot
             "The meeting-switch check left data in the demo library.");
         File.WriteAllText(Path.Combine(folder, "notes-meeting-switch-verification.txt"),
             "PASS: focused notes editing, background recording selection, loss of focus, and separate note ownership. " +
-            $"Demo full-text search updated the list in {searchMs} ms (including debounce).");
+            $"Demo library search updated the list in {searchMs} ms after submission.");
     }
 
     private static void VerifyMeetingMultiSelection(AppModel model, string folder)
@@ -179,7 +180,9 @@ public static partial class Snapshot
         var store = model.Store;
         var defaultChoice = model.Settings.IncludeNewMeetingsInTodoCenter;
         var savedDefault = AppSettings.Load().IncludeNewMeetingsInTodoCenter;
-        main.ListenTodos.IsChecked = !defaultChoice;
+        // An unsaved pick for the next meeting, which the batch below must leave alone.
+        var draft = !model.NextMeetingTodos;
+        main.ListenTodos.IsChecked = draft;
         var baseCount = TodoCenter.CountIncludedPending(store);
         var notes = store.Get(a)!.Notes;
         var todos = new TodoCenterWindow(model, _ => { });
@@ -207,7 +210,7 @@ public static partial class Snapshot
                         : System.Windows.Automation.AutomationProperties.GetName(main.TodoButton) == badge),
                     "The detail toggle, sidebar badge or open Todo Center did not follow the saved batch.");
                 SyncCheck(ReferenceEquals(store.Get(a)!.Notes, notes) && model.Settings.IncludeNewMeetingsInTodoCenter == defaultChoice
-                    && AppSettings.Load().IncludeNewMeetingsInTodoCenter == savedDefault && main.ListenTodos.IsChecked == !defaultChoice,
+                    && AppSettings.Load().IncludeNewMeetingsInTodoCenter == savedDefault && main.ListenTodos.IsChecked == draft,
                     "Batch participation changed notes or the new-meeting default/draft.");
             }
             CheckState(null, null, 0);

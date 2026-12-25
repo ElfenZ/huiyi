@@ -29,6 +29,7 @@ public partial class MainWindow
         var canReplay = currentAudioPath != null;
         var mode = model.SpeakerDisplayFor(s);
         var names = SpeakerLabels.Names(s);
+        RenderCleanedTools(s);
         var key = string.Join("|", s.Id, L.Language, Theme.IsDark, model.Ai.HasKey, working, queued, engine.Done, engine.Total, error ?? "",
             canReplay, mode, s.Id == model.LiveSessionId, TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned),
             // The 原文 boxes show the lines as they stand now: an edited line builds it again (not while live, where lines keep coming).
@@ -47,31 +48,13 @@ public partial class MainWindow
         var cleaned = s.Cleaned is { Paragraphs.Count: > 0 } c ? c : null;
         var busy = working || queued;
 
-        // Top row: what this is, and the button (the empty state carries its own while there is none).
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
-        if (cleaned != null || busy)
-        {
-            var btn = new Button
-            {
-                Content = cleaned != null ? L.T("重新生成整理稿") : L.T("生成整理稿"),
-                Style = (Style)FindResource("PrimaryBtn"),
-                Padding = new Thickness(14, 5, 14, 5),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(12, 0, 0, 0),
-                IsEnabled = !busy && s.Id != model.LiveSessionId,
-            };
-            btn.Click += GenerateCleaned_Click;
-            DockPanel.SetDock(btn, Dock.Right);
-            top.Children.Add(btn);
-        }
-        top.Children.Add(new TextBlock
+        // The generate / update button and the 待确认 list are in the toolbar above.
+        root.Children.Add(new TextBlock
         {
             Style = (Style)FindResource("Helper"),
-            Margin = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 10),
             Text = L.T("基于词库 + AI 润色，未改变事实内容"),
         });
-        root.Children.Add(top);
 
         if (busy)
         {
@@ -138,7 +121,7 @@ public partial class MainWindow
             FontSize = DesktopType.Detail,
             Margin = new Thickness(0),
             Text = model.Ai.HasKey ? L.T("整理稿会去掉口头语、理顺断句，保留全部事实，方便通读和转发。")
-                                   : L.T("在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。"),
+                                   : L.T("在「设置 › AI 与内容整理」里接入一个大模型后可以生成整理稿。"),
         });
         if (s.Id != model.LiveSessionId)
         {
@@ -202,7 +185,9 @@ public partial class MainWindow
         header.Children.Add(originalLink);
         block.Children.Add(header);
 
-        block.Children.Add(new SelectableText { Text = p.Text, FontSize = DesktopType.Label });
+        var body = new SelectableText { Text = p.Text, FontSize = DesktopType.Label, Tag = index };
+        body.ContextMenuOpening += Text_ContextMenuOpening;
+        block.Children.Add(body);
 
         // The original lines, made on first opening: most paragraphs are never opened.
         var original = new Border
@@ -225,7 +210,8 @@ public partial class MainWindow
                     if (!byId.TryGetValue(id, out var l)) continue;
                     rows.Children.Add(new SelectableText
                     {
-                        Text = $"{NotesPrompt.ClockAt(start, l.T)}  {l.Src}",
+                        // As first heard, before glossary or hand corrections.
+                        Text = $"{NotesPrompt.ClockAt(start, l.T)}  {p.SourceLines?.FirstOrDefault(x => x.Id == l.Id)?.OriginalText ?? l.OriginalSource ?? l.Src}",
                         FontSize = DesktopType.Detail,
                         Foreground = Theme.Muted,
                         Margin = new Thickness(0, 1, 0, 1),
@@ -236,27 +222,29 @@ public partial class MainWindow
             var show = original.Visibility != Visibility.Visible;
             original.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) open.Add(index); else open.Remove(index);
+            if (SearchNavigation.IsVisible) { foundIn = default; QueueFind(); }
         }
         originalLink.MouseLeftButtonUp += (_, e) => { e.Handled = true; Toggle(); };
 
         if (p.Flags is { Count: > 0 } flags)
         {
             var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            foreach (var f in flags)
+            for (var f = 0; f < flags.Count; f++)
             {
-                var chip = new Border
+                var (flag, at) = (flags[f], f);
+                var chip = new Button
                 {
+                    Style = (Style)FindResource("Btn"),
                     Background = Theme.WarnSoft,
                     BorderBrush = Theme.WarnBorder,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
+                    Foreground = DesktopTheme.Brush("PaperWarning"),
+                    FontSize = DesktopType.Caption,
                     Padding = new Thickness(8, 1, 8, 2),
                     Margin = new Thickness(0, 0, 6, 4),
-                    Cursor = Cursors.Hand,
-                    ToolTip = string.IsNullOrWhiteSpace(f.Note) ? null : f.Note,
-                    Child = new TextBlock { Text = L.F("待确认：{0}", f.Text), FontSize = DesktopType.Caption, Foreground = Theme.Warn },
+                    ToolTip = string.IsNullOrWhiteSpace(flag.Note) ? L.T("回听、改正或保留原词") : flag.Note,
+                    Content = L.F("待确认：{0}", flag.Text),
                 };
-                chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; Toggle(); };
+                chip.Click += (_, _) => OpenFlag(s.Id, index, at);
                 chips.Children.Add(chip);
             }
             block.Children.Add(chips);
@@ -294,12 +282,30 @@ public partial class MainWindow
         return chip;
     }
 
+    /// The toolbar's cleaned-draft tools: generate or update, and the entries still to confirm.
+    private void RenderCleanedTools(Session s)
+    {
+        var shown = CurrentTab == MeetingTab.Cleaned;
+        var live = s.Id == model.LiveSessionId;
+        var busy = model.Cleanup.WorkingId == s.Id || model.Cleanup.IsQueued(s.Id);
+        var exists = s.Cleaned is { Paragraphs.Count: > 0 };
+        CleanedBtn.Visibility = shown && !live && (exists || busy) ? Visibility.Visible : Visibility.Collapsed;
+        CleanedBtn.IsEnabled = !busy;
+        UiText.Set(CleanedBtn, "Content", () => busy ? L.T("整理中…") : L.T("更新整理稿"));
+        var pending = s.Cleaned?.Paragraphs.Sum(p => p.Flags?.Count ?? 0) ?? 0;
+        FlagsBtn.Visibility = shown && pending > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UiText.Set(FlagsBtn, "Content", () => L.F("待确认 {0}", pending));
+        var notes = CurrentTab == MeetingTab.Notes;
+        TemplateBox.Visibility = NotesBtn.Visibility = notes ? Visibility.Visible : Visibility.Collapsed;
+        FitHeaderToolbar();
+    }
+
     private void GenerateCleaned_Click(object sender, RoutedEventArgs e)
     {
         if (selected is not { } id || model.Store.Get(id) is not { } s) return;
         if (!model.Ai.HasKey)
         {
-            model.Say(L.T("在「设置 › AI 服务」里接入一个大模型后可以生成整理稿。"));
+            model.Say(L.T("在「设置 › AI 与内容整理」里接入一个大模型后可以生成整理稿。"));
             ((App)Application.Current).OpenSettings();
             return;
         }

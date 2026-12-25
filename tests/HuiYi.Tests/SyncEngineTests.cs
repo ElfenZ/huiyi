@@ -458,6 +458,142 @@ public sealed class SyncEngineTests
     }
 
     [Fact]
+    public async Task DeletingTheLastLineDoesNotCloudDeleteTheMeeting()
+    {
+        var remote = new InMemorySyncTransport();
+        using var editor = new DeviceFixture(remote);
+        using var peer = new DeviceFixture(remote);
+        var meeting = editor.AddCompletedMeeting("Keep meeting", "Only one line");
+        editor.Store.SetNotes(meeting.Id, new() { Summary = "Reviewable notes" });
+        Assert.True((await editor.Engine.SyncNowAsync()).Ok);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+
+        Assert.True(editor.Store.DeleteLine(meeting.Id, "l1"));
+        Assert.True((await editor.Engine.SyncNowAsync()).Ok);
+        Assert.False(remote.ReadManifest().Sessions[meeting.Id].Deleted);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+        var saved = peer.Store.Snapshot(meeting.Id)!;
+        Assert.Empty(saved.Lines);
+        Assert.Equal("Reviewable notes", saved.Notes!.Summary);
+        Assert.True(peer.Store.NotesUseOldTranscript(meeting.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReviewedDraftsTravelTogetherAcrossAnOrdinaryPullOrConcurrentMerge(bool peerRegenerated)
+    {
+        var remote = new InMemorySyncTransport();
+        using var editor = new DeviceFixture(remote);
+        using var peer = new DeviceFixture(remote);
+        const string raw = "林层将交付。";
+        var meeting = editor.AddCompletedMeeting("Draft revision fixture", raw, "translation");
+        CleanTranscript Clean(string text, DateTime updated) => new()
+        {
+            Covered = 1, UpdatedAt = updated,
+            Paragraphs = [new() { Lines = ["l1"], Text = text, SourceLines = [new("l1", raw, raw, null)] }],
+        };
+        Assert.True(editor.Store.TrySetGeneratedCleanup(meeting, Clean(raw, DateTime.UtcNow)));
+        Assert.True((await editor.Engine.SyncNowAsync()).Ok);
+        Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+
+        var preview = editor.Store.PreviewDraftCorrection(meeting.Id, new(MeetingDraft.Cleaned, raw, 0, 2, ParagraphIndex: 0))!;
+        Assert.NotNull(preview.DefaultCandidate);
+        Assert.Equal(SessionStore.TranscriptChange.Success, editor.Store.ApplyDraftCorrection(preview, "林岑", preview.DefaultCandidate!.Id));
+        if (peerRegenerated)
+        {
+            var oldSource = peer.Store.Snapshot(meeting.Id)!;
+            Assert.True(peer.Store.TrySetGeneratedCleanup(oldSource, Clean("林层，稍后交付。", DateTime.UtcNow.AddDays(3))));
+            Assert.True((await peer.Engine.SyncNowAsync()).Ok);
+        }
+        Assert.True((await editor.Engine.SyncNowAsync()).Ok);
+        var pull = await peer.Engine.SyncNowAsync();
+        Assert.True(pull.Ok);
+        Assert.Equal(1, pull.Summary!.DownloadedSessions);
+
+        var saved = new SessionStore(Path.Combine(peer.Root, "Sessions")).Snapshot(meeting.Id)!;
+        Assert.Equal("林岑将交付。", saved.Lines[0].Src);
+        Assert.Equal("林岑将交付。", Assert.Single(saved.Cleaned!.Paragraphs).Text);
+        Assert.Equal(editor.Store.Get(meeting.Id)!.DraftReview!.Revision, saved.DraftReview!.Revision);
+        if (peerRegenerated)
+            Assert.Equal("林层，稍后交付。", Assert.Single(saved.DraftConflicts!).Cleaned!.Paragraphs[0].Text);
+        else
+            Assert.Null(saved.DraftConflicts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WholeMeetingAndPositionalCorrectionsBothSurviveMergeAndDirectPull(bool wholeMeetingUploadsFirst)
+    {
+        var remote = new InMemorySyncTransport();
+        using var wholeMeeting = new DeviceFixture(remote);
+        using var positional = new DeviceFixture(remote);
+        const string original = "许原负责，错词交付，错词确认；钱旧复核。";
+        var meeting = wholeMeeting.AddCompletedMeeting("Parallel corrections", original, "existing translation");
+        var id = meeting.Id;
+        Assert.True(wholeMeeting.Store.TrySetGeneratedCleanup(meeting, new()
+        {
+            Covered = 1, UpdatedAt = DateTime.UtcNow,
+            Paragraphs = [new() { Lines = ["l1"], Text = original, SourceLines = [new("l1", original, original, null)] }],
+        }));
+        CorrectAt(wholeMeeting.Store, "许原", "许正");
+        Assert.True((await wholeMeeting.Engine.SyncNowAsync()).Ok);
+        Assert.True((await positional.Engine.SyncNowAsync()).Ok);
+        var common = wholeMeeting.Store.Snapshot(id)!.DraftReview!.Revision;
+        Assert.Equal(common, positional.Store.Snapshot(id)!.DraftReview!.Revision);
+
+        Assert.Equal(2, wholeMeeting.Store.CorrectMeeting(id, "错词", "正词"));
+        CorrectAt(positional.Store, "钱旧", "钱新");
+        var wholeRevision = wholeMeeting.Store.Snapshot(id)!.DraftReview!;
+        var positionalRevision = positional.Store.Snapshot(id)!.DraftReview!;
+        Assert.NotEqual(wholeRevision.Revision, positionalRevision.Revision);
+        Assert.Equal(common, wholeRevision.Ancestors.Last());
+        Assert.Equal(common, positionalRevision.Ancestors.Last());
+
+        var first = wholeMeetingUploadsFirst ? wholeMeeting : positional;
+        var second = wholeMeetingUploadsFirst ? positional : wholeMeeting;
+        Assert.True((await first.Engine.SyncNowAsync()).Ok);
+        var merged = await second.Engine.SyncNowAsync();
+        Assert.True(merged.Ok);
+        Assert.Equal(0, merged.Summary!.DownloadedSessions);
+        CheckBothBranches(second);
+        var pulled = await first.Engine.SyncNowAsync();
+        Assert.True(pulled.Ok);
+        Assert.Equal(1, pulled.Summary!.DownloadedSessions);
+        CheckBothBranches(first);
+
+        void CorrectAt(SessionStore store, string from, string to)
+        {
+            var paragraph = store.Snapshot(id)!.Cleaned!.Paragraphs[0];
+            var preview = store.PreviewDraftCorrection(id, new(MeetingDraft.Cleaned, paragraph.Text,
+                paragraph.Text.IndexOf(from, StringComparison.Ordinal), from.Length, ParagraphIndex: 0))!;
+            Assert.NotNull(preview.DefaultCandidate);
+            Assert.Equal(SessionStore.TranscriptChange.Success, store.ApplyDraftCorrection(preview, to, preview.DefaultCandidate!.Id));
+        }
+
+        void CheckBothBranches(DeviceFixture device)
+        {
+            var saved = new SessionStore(Path.Combine(device.Root, "Sessions")).Snapshot(id)!;
+            var conflict = Assert.Single(saved.DraftConflicts!);
+            var byRevision = new Dictionary<Guid, (TranscriptLine Line, CleanTranscript Cleaned)>
+            {
+                [saved.DraftReview!.Revision] = (Assert.Single(saved.Lines), saved.Cleaned!),
+                [conflict.Revision!.Value] = (Assert.Single(conflict.Lines), conflict.Cleaned!),
+            };
+            var whole = byRevision[wholeRevision.Revision];
+            Assert.Equal("许正负责，正词交付，正词确认；钱旧复核。", whole.Line.Src);
+            Assert.Equal("许正负责，错词交付，错词确认；钱旧复核。", Assert.Single(whole.Cleaned.Paragraphs).Text);
+            Assert.Equal(original, whole.Line.OriginalSource);
+            Assert.Equal("existing translation", whole.Line.Dst);
+            Assert.True(whole.Line.TranslationStale);
+            var position = byRevision[positionalRevision.Revision];
+            Assert.Equal("许正负责，错词交付，错词确认；钱新复核。", position.Line.Src);
+            Assert.Equal(position.Line.Src, Assert.Single(position.Cleaned.Paragraphs).Text);
+        }
+    }
+
+    [Fact]
     public async Task MovingBackToGlobalSurvivesTheOriginalIdsDeletionAcrossSyncs()
     {
         var remote = new InMemorySyncTransport();

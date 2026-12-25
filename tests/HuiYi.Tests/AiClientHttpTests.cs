@@ -77,6 +77,55 @@ public sealed class AiClientHttpTests : IDisposable
         finally { root.Delete(true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CleanupReplacesThePriorDraftOnlyIfAtLeastOneChunkIsUsable(bool usableFirstChunk)
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-cleanup-recovery-");
+        try
+        {
+            var store = new SessionStore(root.FullName);
+            var meeting = store.Begin();
+            var first = "进度5台" + new string('甲', 3100);
+            var second = "计划9台" + new string('乙', 3100);
+            meeting.Lines = [new() { Id = "a", T = 0, Src = first }, new() { Id = "b", T = 60, Src = second }];
+            const string prior = "用户原有整理稿";
+            meeting.Cleaned = new() { Covered = 2, UpdatedAt = DateTime.UtcNow, Paragraphs = [new() { Lines = ["a", "b"], Text = prior }] };
+            store.End();
+            using var http = AiClient.CreateDefaultHttpClient(new StubHandler(req =>
+            {
+                using var body = req.Content!.ReadAsStream();
+                var prompt = JsonNode.Parse(body)!["messages"]![0]!["content"]!.GetValue<string>();
+                var answer = prompt.Contains("[P1 ", StringComparison.Ordinal) && usableFirstChunk
+                    ? JsonSerializer.Serialize(new { paragraphs = new[] { new { id = 1, text = first + "。" } } })
+                    : """{"paragraphs":[{"id":2,"text":"计划8台"}]}""";
+                return JsonResponse(HttpStatusCode.OK, JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = answer }, finish_reason = "stop" } } }));
+            }));
+            var provider = MakeCustomProvider("cleanup-recovery-test");
+            var cleanup = new CleanupEngine(new AiClient(http) { Provider = () => provider }, store);
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            cleanup.Changed += () => { if (cleanup.WorkingId == null) ended.TrySetResult(); };
+            cleanup.Generate(meeting.Id);
+            await ended.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            var saved = new SessionStore(root.FullName).Snapshot(meeting.Id)!.Cleaned!;
+            if (usableFirstChunk)
+            {
+                Assert.Equal(CleanupEngine.State.Idle, cleanup.Status);
+                Assert.Equal(first + "。", saved.Paragraphs[0].Text);
+                Assert.Equal(second, saved.Paragraphs[1].Text);
+                Assert.True(saved.Paragraphs[1].Kept);
+            }
+            else
+            {
+                Assert.Equal(CleanupEngine.State.Failed, cleanup.Status);
+                Assert.Equal(meeting.Id, cleanup.LastFailedId);
+                Assert.Equal(prior, Assert.Single(saved.Paragraphs).Text);
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public void DesktopTranslationSourceFollowsTheDefaultForLegacyAiAndResetsADeletedPinnedService()
     {

@@ -69,18 +69,22 @@ public static partial class Snapshot
             SyncCheck(Equals(panel.ProjectBox.SelectedValue, zulu.Id) && panel.ModelPicker.Choice == otherChoice,
                 "The records choices did not reach the board's selectors.");
 
-            model.Settings.TrayClickStarts = true;
+            // 打开实时面板 and 打开会议记录 never open the microphone.
+            model.Settings.TrayAction = TrayClickAction.RealtimePanel;
             Click(panel.HideBtn);
             await Task.Delay(1010); // The production tray handler debounces a rapid second click.
             await app.TrayClick();
             SyncCheck(panel.IsVisible && panel.StartOptions.IsVisible && !model.IsStartingMeeting && !model.IsListening
                 && model.NextMeetingGroup == zulu.Id && model.NextMeetingModel == otherChoice,
-                "The direct-start preference bypassed the board or consumed the one-meeting draft.");
+                "Opening the panel from the tray started a meeting or lost the shared selection.");
+            model.Settings.TrayAction = TrayClickAction.MeetingRecords;
             Click(panel.HideBtn);
-            ClickTrayStart(app);
-            SyncCheck(panel.IsVisible && panel.StartOptions.IsVisible && panel.ModelPicker.Choice == otherChoice
-                && Equals(panel.ProjectBox.SelectedValue, zulu.Id) && !model.IsListening && !model.IsStartingMeeting,
-                "Right-click Start Listening did not open the same full board with its draft.");
+            await Task.Delay(1010);
+            await app.TrayClick();
+            SyncCheck(!panel.IsVisible && !model.IsStartingMeeting && !model.IsListening
+                && Application.Current.Windows.OfType<MainWindow>().Any(w => w.IsVisible),
+                "Opening the records from the tray showed the panel or started a meeting.");
+            panel.ShowStandby(null, offscreen: true);
             panel.ProjectBox.SelectedValue = alpha.Id;
             panel.ModelPicker.SelectedValue = defaultChoice;
             SyncCheck(Equals(records.ListenProjectBox.SelectedValue, alpha.Id) && records.ListenModelPicker.Choice == defaultChoice,
@@ -120,13 +124,12 @@ public static partial class Snapshot
             SyncCheck(scopes.Length == 3 && scopes.All(tab => Math.Abs(tab.ActualWidth - scopes[0].ActualWidth) < 1
                 && Descendants(tab).OfType<TextBlock>().Single() is { } text && text.ActualHeight <= text.FontSize * 1.6),
                 "Archive filters are unequal or split onto multiple lines at 150% scale and minimum sidebar width.");
-            SyncCheck(!records.SearchBar.IsVisible && records.SearchToggle.Focusable && records.SearchToggle.FocusVisualStyle != null
-                && AutomationProperties.GetName(records.SearchToggle) == L.T("搜索标题或内容"), "The collapsed search is not keyboard-discoverable.");
-            ApplicationCommands.Find.Execute(null, records);
-            SyncCheck(FocusManager.GetFocusedElement(records) == records.SearchBox, "Find did not focus the search field.");
+            SyncCheck(records.SearchBar.IsVisible && records.SearchBox.Focusable
+                && AutomationProperties.GetName(records.SearchBox) == L.T("搜索全部会议"), "Library search is not keyboard-discoverable.");
             records.SearchBox.Text = "unique-snapshot-word-not-in-any-meeting";
+            _ = records.SubmitLibrarySearch();
             WaitFor(() => !records.SessionList.Items.OfType<SessionGroupNode>().Any(g => g.Children.Count > 0));
-            SyncCheck(records.SearchBar.IsVisible && records.SearchToggle.IsChecked == true, "Search collapsed while filtering.");
+            SyncCheck(records.SearchState.IsVisible, "The submitted query did not report its result.");
             Save(records, folder, "records-search-narrow-150", keepOpen: true);
             KeyEventArgs Escape(UIElement target)
             {
@@ -138,14 +141,12 @@ public static partial class Snapshot
             records.ListenProjectBox.Focus();
             records.ListenProjectBox.IsDropDownOpen = true;
             Escape(records.ListenProjectBox);
-            SyncCheck(!records.ListenProjectBox.IsDropDownOpen && records.SearchBar.IsVisible
-                && FocusManager.GetFocusedElement(records) != records.SearchToggle,
-                "Escape dismissed Search before the dropdown could dismiss itself.");
+            SyncCheck(!records.ListenProjectBox.IsDropDownOpen && records.SearchState.IsVisible,
+                "Escape cleared Search before the dropdown could dismiss itself.");
             records.SearchBox.Focus();
             var escape = Escape(records.SearchBox);
-            SyncCheck(escape.Handled && !records.SearchBar.IsVisible && records.SearchBox.Text.Length == 0
-                && FocusManager.GetFocusedElement(records) == records.SearchToggle
-                && records.SessionList.Items.OfType<SessionGroupNode>().Any(g => g.Children.Count > 0), "Esc did not clear, close and restore the unfiltered records.");
+            SyncCheck(escape.Handled && !records.SearchState.IsVisible && records.SearchBox.Text.Length == 0
+                && records.SessionList.Items.OfType<SessionGroupNode>().Any(g => g.Children.Count > 0), "Esc did not clear and restore the unfiltered records.");
 
             panel.Preview(meetingId, notesTab: false);
             Prepare(panel);
@@ -177,7 +178,8 @@ public static partial class Snapshot
         model.SetInterfaceScale(1);
         DesktopTheme.Apply(DesktopThemeMode.Dark, windowsDark: true);
         var meetings = model.Store.All.Count;
-        SyncCheck(meetings > 0 && !model.Settings.TrayClickStarts, "Cold tray fixture needs unrelated history and the default click preference.");
+        SyncCheck(meetings > 0 && model.Settings.TrayAction == TrayClickAction.RealtimePanel,
+            "Cold tray fixture needs unrelated history and the default click preference.");
         model.Settings.Display = DisplayMode.Subtitles;
         model.SetMic(false);
         await app.TrayClick();
@@ -522,7 +524,7 @@ public static partial class Snapshot
             SyncCheck(endedLines.Length > 0 && endedOffset > 0 && Math.Abs(panel.LinesScroll.ScrollableHeight - endedOffset - 15) < .5,
                 "The ended meeting needs a real near-bottom transcript for the reopen check.");
             Click(panel.HideBtn);
-            model.Settings.TrayClickStarts = false;
+            model.Settings.TrayAction = TrayClickAction.RealtimePanel;
             await TrayClickAfterDebounce(app);
             panel.UpdateLayout();
             SyncCheck(panel.IsVisible && panel.TabLines.IsChecked == true && panel.StartOptions.IsVisible && !panel.StopBtn.IsVisible
@@ -531,7 +533,9 @@ public static partial class Snapshot
                 && ReferenceEquals(panel.NotesHost.Content, endedNotes), "Tray reopen changed the finished meeting's tab, content, or reading position.");
 
             await VerifyVisiblePanelCliStart(model, cli, panel, meetingId, folder);
-            SyncCheck(model.NextMeetingGroup == null && model.NextMeetingModelOverride == null, "A successful start did not consume the draft.");
+            SyncCheck(model.NextMeetingModelOverride == null && model.Settings.LastNewMeeting is { } last
+                && last.AsrChoice == model.NextMeetingModel && (last.Project ?? "") == (model.NextMeetingGroup ?? ""),
+                "A successful start did not become the next meeting's starting point.");
             await VerifyStartCancellation(app, model, records, panel, folder);
 
             // The separate Records start displayed subtitles and ended without a transcript. The
@@ -548,14 +552,18 @@ public static partial class Snapshot
             CheckEmptyBoard(panel, "reopening after deleting the last meeting");
 
             model.Settings.Display = DisplayMode.Notes;
-            model.Settings.TrayClickStarts = true;
+            model.Settings.TrayAction = TrayClickAction.QuickStart;
             ClickTrayStart(app);
             WaitFor(() => model.IsListening && panel.StopBtn.IsVisible);
-            SyncCheck(!panel.StartOptions.IsVisible, "Right-click direct start without a draft still showed the selectors.");
+            SyncCheck(!panel.StartOptions.IsVisible, "Right-click start still showed the selectors.");
             model.StopListening(model.ListeningRun!);
             await TrayClickAfterDebounce(app);
             SyncCheck(model.IsListening && panel.StopBtn.IsVisible && !panel.StartOptions.IsVisible,
-                "Left-click direct start without a draft did not keep the saved direct-start behavior.");
+                "Left-click quick start did not start a meeting.");
+            var running = model.LiveSessionId;
+            model.SetPaused(true);
+            await TrayClickAfterDebounce(app);
+            SyncCheck(model.IsPaused && model.LiveSessionId == running, "Quick start resumed or replaced a paused meeting.");
             model.StopListening(model.ListeningRun!);
             File.WriteAllText(Path.Combine(folder, "realtime-retry-checks.txt"),
                 "Capture failure after model load stays inline and preserves the previous transcript 15 DIP from the bottom. One Start click retries with the selected group and updated model, then clears the old view only when audio starts. The same board stays open with the subtitle preference unchanged. Opening Records leaves an already-running meeting active. Records shortcut hides during startup/failure/end and shows while recording/paused. Selectors stay hidden while recording and paused. Synthetic audio went only to localhost. Capture preference preserved the explicit panel; archived continuation stayed archived on disk. Tray restored the finished meeting's tab, content and offset. Empty subtitle-only and deleted runs reset the board to idle with no stale content. Left and right direct starts work without a draft.\n");

@@ -73,7 +73,7 @@
                     <TextBlock x:Name="ClockText" Text="00:00" Foreground="{DynamicResource NightMuted}" FontSize="{DynamicResource DesktopType.Detail}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <!-- An eye with a slash, and the words while there is room for them. -->
                     <Border x:Name="Shared" Background="{DynamicResource OverlayPill}" CornerRadius="9" Padding="7,2" Margin="8,0,0,0" Visibility="Collapsed"
-                            ToolTip="{local:Loc Key='截图、录屏和屏幕共享里看不到这个窗口（设置 › 字幕里可以改）'}" VerticalAlignment="Center">
+                            ToolTip="{local:Loc Key='截图、录屏和屏幕共享里看不到这个窗口（设置 › 翻译与字幕里可以改）'}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="SharedIcon" Text="&#xED1A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource NightMuted}" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SharedText" Text="{local:Loc Key='对方看不到'}" Foreground="{DynamicResource NightText}" FontSize="{DynamicResource DesktopType.Caption}" Margin="5,0,0,0" VerticalAlignment="Center"/>
@@ -153,6 +153,15 @@
                         <Decorator x:Name="ModelHost"/>
                     </StackPanel>
                 </Grid>
+                <WrapPanel Margin="0,8,0,0">
+                    <CheckBox x:Name="TodosSwitch" Style="{StaticResource SwitchNight}" FontSize="{DynamicResource DesktopType.Label}" Margin="0,0,14,0"
+                              Content="{local:Loc Key='加入待办'}" ToolTip="{local:Loc Key='将本次会议待办加入待办中心'}" Focusable="False"
+                              AutomationProperties.Name="{local:Loc Key='将本次会议待办加入待办中心'}"/>
+                    <CheckBox x:Name="RefineSwitch" Style="{StaticResource SwitchNight}" FontSize="{DynamicResource DesktopType.Label}" Visibility="Collapsed" Focusable="False"
+                              Content="{local:Loc Key='本场启用云精修'}"/>
+                </WrapPanel>
+                <TextBlock x:Name="RefineHint" FontSize="{DynamicResource DesktopType.Detail}" Foreground="{DynamicResource NightMuted}"
+                           TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                 <Grid Margin="0,5,0,0">
                     <TextBlock x:Name="AudioSources" FontSize="{DynamicResource DesktopType.Detail}" Foreground="{DynamicResource NightMuted}"
                                TextWrapping="Wrap"/>
@@ -181,8 +190,15 @@
 
             <!-- Segmented switch -->
             <DockPanel x:Name="MeetingTabs" Grid.Row="3" Margin="14,0,14,8">
-                <CheckBox x:Name="TranslateSwitch" DockPanel.Dock="Right" Content="{local:Loc Key='翻译'}" FontSize="{DynamicResource DesktopType.Label}" Style="{StaticResource SwitchNight}"
-                          VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{local:Loc Key='把对方说的话译成你的语言'}" Click="Translate_Click"/>
+                <Button x:Name="SpeakersBtn" DockPanel.Dock="Right" Style="{StaticResource NightBtn}" Background="Transparent" BorderBrush="Transparent"
+                        Click="Speakers_Click" Visibility="Collapsed" Focusable="False" MinHeight="28" Padding="6,3" Margin="6,0,0,0"
+                        AutomationProperties.Name="{local:Loc Key='发言人'}" ToolTip="{local:Loc Key='发言人：改名、合并、存声纹'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE716;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource DesktopType.Label}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SpeakersLabel" Text="{local:Loc Key='发言人'}" FontSize="{DynamicResource DesktopType.Label}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SpeakersCount" FontSize="{DynamicResource DesktopType.Label}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <TextBlock x:Name="NotesState" DockPanel.Dock="Right" Foreground="{DynamicResource NightMuted}" FontSize="{DynamicResource DesktopType.Detail}" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <Border Background="{DynamicResource NightRaised}" CornerRadius="5" Padding="2">
@@ -289,8 +305,11 @@
             </StackPanel>
             <Border Grid.Row="6" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0" Padding="12,6,12,8">
                 <DockPanel LastChildFill="False">
-                    <Button x:Name="RecordsBtn" DockPanel.Dock="Left" Content="{local:Loc Key='会议记录'}" Style="{StaticResource NightBtn}"
+                    <Button x:Name="RecordsBtn" DockPanel.Dock="Right" Content="{local:Loc Key='会议记录'}" Style="{StaticResource NightBtn}"
                             Click="Records_Click" Focusable="False" MinHeight="28"/>
+                    <CheckBox x:Name="TranslateSwitch" DockPanel.Dock="Left" Content="{local:Loc Key='翻译字幕'}" FontSize="{DynamicResource DesktopType.Label}"
+                              Style="{StaticResource SwitchNight}" VerticalAlignment="Center" Focusable="False" Margin="0,0,10,0"
+                              ToolTip="{local:Loc Key='把对方说的话译成你的语言'}" AutomationProperties.Name="{local:Loc Key='翻译字幕'}" Click="Translate_Click"/>
                 </DockPanel>
             </Border>
         </Grid>

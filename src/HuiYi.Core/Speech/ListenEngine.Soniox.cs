@@ -19,8 +19,9 @@ public sealed partial class ListenEngine
         internal readonly SonioxRecognizer Recognizer = recognizer;
         internal readonly Func<IReadOnlyList<string>>? Recent = recent;
         internal SonioxStreamClient? Stream, ActiveReader;
-        internal bool Disabled, VadIsQuiet, RecoveryScheduled, CooledDown, SourceUnavailable;
-        internal int Timeouts, Retry, DiscardStreak;
+        internal readonly Dictionary<int, SonioxStreamClient> PausedStreams = new();
+        internal bool Disabled, VadIsQuiet, RecoveryScheduled, CooledDown, SourceUnavailable, ExplicitProfile;
+        internal int Timeouts, Retry, DiscardStreak, ReportedGap;
         internal long UnassignedTokens, LastDiscarded, LastSubmitted;
         internal long? PreviousEnd;
         internal int PreviousEpoch;
@@ -65,7 +66,7 @@ public sealed partial class ListenEngine
         lock (inputGate)
         {
             // The end-of-run worker can still take ownership of the buffered terminal tokens.
-            if (c.InputEnded) return;
+            if (c.InputEnded || !ReferenceEquals(path.Stream, stream)) return;
             if (!ReferenceEquals(path.ActiveReader, stream)) path.UnassignedTokens += stream.UnassignedTokens;
             if (stream.SubmittedThrough > stream.StartSample) path.LastSubmitted = stream.SubmittedThrough;
             path.Stream = null;
@@ -85,6 +86,7 @@ public sealed partial class ListenEngine
             Log.Debug($"asr: soniox continuous [{c.Index}] failed ({failure.Kind}{(failure.Status is int code ? $", {code}" : "")}); watermarks {final}/{total} ms");
         }
         if (notify) OnFailed(L.T("Soniox 持续连接中断，暂时使用逐段或本地识别。"));
+        else if (path.ExplicitProfile && exit.Failure is { } missing) RealtimeGap(c, missing.Kind);
     }
 
     private bool DisableSoniox(SonioxPath path)
@@ -181,13 +183,13 @@ public sealed partial class ListenEngine
             // dropping any tokens: the stream's sample ownership is independent of the display.
             if (!speaking && SonioxDraftClock.GetElapsedTime(state.LastChangeOrSpeech, now) >= SonioxDraftQuietLimit)
                 state.Hidden = true;
-            if (state.Hidden) SetSonioxDraft(c, "", "");
-            else SetSonioxDraft(c, state.CorrectedText, language, state.CorrectedTranslationText);
+            if (state.Hidden) SetStreamingDraft(c, "", "");
+            else SetStreamingDraft(c, state.CorrectedText, language, state.CorrectedTranslationText);
         }
         catch (Exception e) { Log.Debug($"asr: soniox draft [{c.Index}] failed ({e.GetType().Name})"); }
     }
 
-    private void SetSonioxDraft(Channel c, string text, string lang, string? translationSource = null)
+    private void SetStreamingDraft(Channel c, string text, string lang, string? translationSource = null)
     {
         if (text.Length == 0) translationSource = null;
         if (c.PartialEpoch != c.WorkerEpoch ? text.Length > 0 :
@@ -195,6 +197,34 @@ public sealed partial class ListenEngine
         {
             try { SetPartial(c, text, lang, translationSource); }
             catch (Exception e) { Log.Debug($"asr: soniox draft [{c.Index}] failed ({e.GetType().Name})"); }
+        }
+    }
+
+    private void FinishSonioxTail(Channel c, SonioxStreamClient stream, long through, CancellationToken token)
+    {
+        // The old socket belongs to this epoch even if a quick resume has opened a successor.
+        var exit = stream.Completion.WaitAsync(token).GetAwaiter().GetResult();
+        if (!stream.TryTakeRemainingTail(through, out var tail))
+        {
+            if (stream.MayHaveAudio(stream.StartSample, through)) RealtimeGap(c, exit.Failure?.Kind ?? "tail_unconfirmed");
+            return;
+        }
+        foreach (var sentence in tail)
+        {
+            var result = c.Soniox!.Recognizer.ApplyVocabulary(sentence.Result, c.Vocabulary?.Invoke());
+            var text = HeardText.Clean(result.Text);
+            if (!HasContent(text)) continue;
+            var samples = c.History.Read(sentence.Start, sentence.End);
+            if (samples != null && IsEcho(c, sentence.Start, samples.Length, text, token)) continue;
+            token.ThrowIfCancellationRequested();
+            const int rate = Recognizer.SampleRate;
+            Final?.Invoke(new HeardSegment(text, result.Lang, sentence.Start / (double)rate, sentence.End / (double)rate, false,
+                samples, Channel: c.Index, Fixes: LineFix.Kept(result.Fixes, text))
+            {
+                ListeningRun = c.ListeningRun, InputEpoch = c.WorkerEpoch,
+                StartsAfterPause = c.StartsAfterPause, KeepSeparate = true,
+            });
+            c.StartsAfterPause = false;
         }
     }
 
@@ -210,11 +240,12 @@ public sealed partial class ListenEngine
         bool tail;
         lock (inputGate)
         {
-            tail = c.InputEnded;
-            var candidate = path.Stream;
+            var retired = path.PausedStreams.GetValueOrDefault(c.WorkerEpoch);
+            tail = c.InputEnded || retired != null;
+            var candidate = retired ?? path.Stream;
             // The service may still have received queued or partially submitted audio.
             useLocal = path.LastSubmitted > start || candidate?.MayHaveAudio(start, end) == true;
-            if (path.Disabled || path.SourceUnavailable || candidate == null || IsPaused || c.WorkerEpoch != InputEpoch && !tail)
+            if (candidate == null || retired == null && (path.Disabled || path.SourceUnavailable || IsPaused || c.WorkerEpoch != InputEpoch && !tail))
             {
                 candidate?.DiscardThrough(end);
                 path.Timeouts = 0;
@@ -222,7 +253,7 @@ public sealed partial class ListenEngine
             }
             stream = candidate;
             // A forced max-length cut can occur mid-word with no quiet audio to finalize.
-            if (cut)
+            if (cut && !path.ExplicitProfile)
             {
                 stream.DiscardThrough(end);
                 path.Timeouts = 0;
@@ -264,7 +295,11 @@ public sealed partial class ListenEngine
         }
         if (discardedAtCooldown != 0)
             Log.Debug($"asr: soniox continuous [{c.Index}] entered cooldown with {discardedAtCooldown} discarded token(s)");
-        if (result.Result is { } recognized) return path.Recognizer.ApplyVocabulary(recognized, vocabulary);
+        if (result.Result is { } recognized)
+        {
+            Interlocked.Exchange(ref path.ReportedGap, 0);
+            return path.Recognizer.ApplyVocabulary(recognized, vocabulary);
+        }
         if (result.TimedOut)
         {
             var (final, total) = stream.Watermarks;

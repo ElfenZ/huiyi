@@ -13,8 +13,6 @@ public partial class SettingsWindow
     private readonly TextBlock asrMissing = AsrHint();
     private readonly StackPanel refinementPanel = new() { Margin = new(0, 8, 0, 0) };
     private readonly CheckBox refinementOn = new() { FontSize = DesktopType.Label };
-    private readonly StackPanel sonioxContinuousPanel = new() { Margin = new(0, 8, 0, 4) };
-    private readonly CheckBox sonioxContinuous = new() { FontSize = DesktopType.Label };
     internal AsrChoicePicker RealtimeAsrPicker => realtimeAsr;
     internal AsrChoicePicker TranscribeAsrPicker => transcribeAsr;
 
@@ -25,17 +23,6 @@ public partial class SettingsWindow
         AsrLibraryHost.Child = asrLibrary;
         asrLibrary.Changed += RenderModels;
         AddScene("实时识别", realtimeAsr, realtimeAsrHint, choice => model.TrySetRealtimeChoice(choice));
-        UiText.Set(sonioxContinuous, "Content", () => L.T("Soniox 持续识别"));
-        sonioxContinuous.Click += (_, _) =>
-        {
-            model.Settings.SonioxContinuousStream = sonioxContinuous.IsChecked == true;
-            model.SaveSettings();
-        };
-        sonioxContinuousPanel.Children.Add(sonioxContinuous);
-        var sonioxHint = AsrHint();
-        ShowHint(sonioxHint, () => L.T("实验功能。边说边显示草稿，说完定稿。整场连接，按流时长计费；双声道各开一条连接。下场会议生效。"));
-        sonioxContinuousPanel.Children.Add(sonioxHint);
-        AsrScenesHost.Children.Add(sonioxContinuousPanel);
         AddScene("转录（导入音视频、会后重转）", transcribeAsr, transcribeAsrHint, model.TrySetTranscribeChoice);
         UiText.Set(refinementOn, "Content", () => L.T("本地识别后用远程 ASR 后台精修"));
         refinementOn.IsChecked = model.Settings.RefineWithRemoteAsr;
@@ -88,6 +75,7 @@ public partial class SettingsWindow
     }
 
     internal void PreviewAsrProvider(string? id) => asrLibrary.PreviewProvider(id);
+    internal AsrLiveSettings? AsrLibraryEditor(string id) => asrLibrary.LiveSettingsFor(id);
 
     private void RenderModels()
     {
@@ -96,9 +84,6 @@ public partial class SettingsWindow
         bool ordinaryMissing = realtimeAsr.Choice == null && !AsrModelPolicy.IsRetiredLocalChoice(model.RealtimeChoice)
             || transcribeAsr.Choice == null && !AsrModelPolicy.IsRetiredLocalChoice(model.TranscribeChoice);
         ShowHint(asrMissing, ordinaryMissing ? () => L.T("可在下方模型库下载本机模型或配置远程服务。") : null);
-        sonioxContinuousPanel.Visibility = AppSettings.AsrChoiceRemoteBackend(model.RealtimeChoice) == AsrBackends.Soniox
-            ? Visibility.Visible : Visibility.Collapsed;
-        sonioxContinuous.IsChecked = model.Settings.SonioxContinuousStream;
         refinementPanel.Visibility = AppSettings.AsrChoiceRemoteBackend(model.TranscribeChoice) != null
             ? Visibility.Visible : Visibility.Collapsed;
         RenderScene(realtimeAsrHint, model.RealtimeChoice, AsrScene.Realtime, model.IsListening);
@@ -112,10 +97,13 @@ public partial class SettingsWindow
     {
         var retired = AsrModelPolicy.IsRetiredLocalChoice(choice) && !model.IsAsrChoiceReady(choice, scene);
         var remote = AppSettings.AsrChoiceRemoteBackend(choice) != null && model.IsAsrChoiceReady(choice, scene);
+        // A live protocol setup sends to its own address, in the way set on the model's editor below.
+        var live = scene == AsrScene.Realtime && remote ? model.LiveProfile(choice) : null;
         ShowHint(hint, retired || remote || afterMeeting ? () => string.Join("\n", new[]
         {
             retired ? model.RetiredAsrHintMessage(choice, scene) : null,
-            remote ? L.F("音频会发送到 {0}；导入或重转每次发送前会确认。", AsrChoicePicker.NameOf(model, choice)) : null,
+            live != null ? L.F("{0}。音频发送到 {1}。", AsrLiveSettings.ModeName(live.Mode), live.Destination) : null,
+            remote && live == null ? L.F("音频会发送到 {0}；导入或重转每次发送前会确认。", AsrChoicePicker.NameOf(model, choice)) : null,
             afterMeeting ? L.T("结束当前会议后生效。") : null,
         }.OfType<string>()) : null);
     }

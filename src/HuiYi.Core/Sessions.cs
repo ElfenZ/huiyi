@@ -8,6 +8,8 @@ namespace HuiYi;
 /// One recognized line. Field names match Cicada's session.json so records stay interchangeable.
 public sealed class TranscriptLine
 {
+    internal TranscriptLine ShallowCopy() => (TranscriptLine)MemberwiseClone();
+
     public string Id { get; set; } = "";
     /// Seconds from the start of the session.
     public double T { get; set; }
@@ -15,6 +17,8 @@ public sealed class TranscriptLine
     public string Speaker { get; set; } = "them";
     public string Src { get; set; } = "";
     public string? Dst { get; set; }
+    /// A hand-edited translation is independent of the source/cleaned revision.
+    public long? TranslationEditUtcTicks { get; set; }
     /// The saved translation predates a user-approved source correction.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? TranslationStale { get; set; }
@@ -25,6 +29,8 @@ public sealed class TranscriptLine
     public double? End { get; set; }
     /// Words the user's glossary corrected in `Src` (not in Cicada's format; absent when none).
     public List<LineFix>? Fixes { get; set; }
+    /// Source text before the first positional correction.
+    public string? OriginalSource { get; set; }
     /// Marked by the user as a highlight during or after the meeting (omitted when false/null).
     public bool? Starred { get; set; }
 }
@@ -74,8 +80,14 @@ public sealed class Session
     public List<TranscriptLine> Lines { get; set; } = [];
     public bool HasAudio { get; set; }
     public MeetingNotes? Notes { get; set; }
+    /// The saved notes predate an ordinary source-text edit, without a change to speaker mapping.
+    public bool? NotesTextStale { get; set; }
+    [JsonIgnore] internal bool NotesAreStale => NotesTextStale == true || LocalTranscript?.NotesStale == true;
     /// 整理稿 (not in Cicada's format; absent until written).
     public CleanTranscript? Cleaned { get; set; }
+    /// Synced only for meetings with a manual draft revision.
+    public DraftReview? DraftReview { get; set; }
+    public List<DraftConflict>? DraftConflicts { get; set; }
     /// Windows Todo Center participation; missing on older or imported meetings means off.
     public bool? IncludeInTodoCenter { get; set; }
     public long? TodoInclusionUtcTicks { get; set; }
@@ -108,6 +120,8 @@ public sealed class Session
     internal bool HasExplicitVoiceMerge { get; set; }
 
     [JsonIgnore] internal bool UsesNotesTitle => !(Renamed ?? IsUserTitle(Title));
+    // A reviewed empty transcript may be the deliberate deletion of its last line, not of the meeting.
+    [JsonIgnore] internal bool HasSyncableDrafts => EndedAt != null && (Lines.Count > 0 || DraftReview != null);
 
     private static bool IsUserTitle(string title) => !string.IsNullOrWhiteSpace(title) && !LegacyDefaultTitle.IsMatch(title);
     private static readonly System.Text.RegularExpressions.Regex LegacyDefaultTitle = new(
@@ -433,6 +447,7 @@ public sealed partial class SessionStore
         {
             var previousTitle = s.DisplayTitle;
             s.Notes = WithCompletionEdits(notes, s.TodoCompletionEdits);
+            s.NotesTextStale = null;
             if (notes.Final && s.EndedAt != null && s.UsesNotesTitle) RenameRecording(s, previousTitle);
         });
     }
@@ -637,13 +652,15 @@ public sealed partial class SessionStore
         lock (gate)
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
-            var line = s?.Lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) return false;
+            if (s == null || s.Lines.FirstOrDefault(l => l.Id == lineId) is not { } line) return false;
             if (!string.Equals(line.Src, cleanSrc, StringComparison.Ordinal))
             {
+                InvalidateDraftsAfterLineEdit(s, sourceTextOnly: true);
+                line.OriginalSource ??= line.Src;
                 line.Src = cleanSrc;
-                // Source text was edited manually; old glossary fix spans no longer match.
+                // Sentence edits are independent; dependent drafts and an untouched translation need review.
                 line.Fixes = null;
+                if (!string.IsNullOrWhiteSpace(line.Dst)) line.TranslationStale = true;
                 changed = true;
             }
             if (dst != null)
@@ -652,8 +669,11 @@ public sealed partial class SessionStore
                 var nextDst = cleanDst.Length == 0 ? null : cleanDst;
                 if (!string.Equals(line.Dst, nextDst, StringComparison.Ordinal))
                 {
+                    var priorSource = changed ? null : TranslationBoundDraftSource(s);
                     line.Dst = nextDst;
                     line.TranslationStale = null;
+                    line.TranslationEditUtcTicks = Math.Max(DateTime.UtcNow.Ticks, (line.TranslationEditUtcTicks ?? 0) + 1);
+                    RebindDraftsAfterTranslationEdit(s, priorSource);
                     changed = true;
                 }
             }
@@ -674,8 +694,13 @@ public sealed partial class SessionStore
         {
             var s = sessions.FirstOrDefault(x => x.Id == id);
             if (s == null) return false;
-            removed = s.Lines.RemoveAll(l => l.Id == lineId) > 0;
-            if (removed) dirty.Add(id);
+            if (s.Lines.Any(l => l.Id == lineId))
+            {
+                InvalidateDraftsAfterLineEdit(s);
+                s.Lines.RemoveAll(l => l.Id == lineId);
+                dirty.Add(id);
+                removed = true;
+            }
         }
         if (!removed) return false;
         SaveNow(id);
@@ -714,11 +739,13 @@ public sealed partial class SessionStore
                 Lines = s.Lines.Select(l => new TranscriptLine
                 {
                     Id = l.Id, T = l.T, End = l.End, Speaker = l.Speaker, Src = l.Src, Dst = l.Dst,
-                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred, TranslationStale = l.TranslationStale,
-                    Fixes = l.Fixes?.Select(f => new LineFix { From = f.From, To = f.To }).ToList(),
+                    SrcLang = l.SrcLang, DstLang = l.DstLang, Voice = l.Voice, Starred = l.Starred,
+                    TranslationStale = l.TranslationStale, TranslationEditUtcTicks = l.TranslationEditUtcTicks,
+                    Fixes = l.Fixes?.Select(f => new LineFix { From = f.From, To = f.To }).ToList(), OriginalSource = l.OriginalSource,
                 }).ToList(),
                 LocalTranscript = s.LocalTranscript, GroupExportDestination = ExportDestination(id),
-                HasAudio = s.HasAudio, Notes = s.Notes, Cleaned = s.Cleaned, Renamed = s.Renamed,
+                HasAudio = s.HasAudio, Notes = s.Notes, NotesTextStale = s.NotesTextStale, Cleaned = s.Cleaned, Renamed = s.Renamed,
+                DraftReview = s.DraftReview, DraftConflicts = s.DraftConflicts,
                 TitleUpdatedAt = s.TitleUpdatedAt, TemplateId = s.TemplateId,
                 IncludeInTodoCenter = s.IncludeInTodoCenter,
                 TodoInclusionUtcTicks = s.TodoInclusionUtcTicks,
@@ -775,7 +802,7 @@ public sealed partial class SessionStore
     {
         saved = null;
         ArgumentNullException.ThrowIfNull(session);
-        if (string.IsNullOrWhiteSpace(session.Id) || session.EndedAt == null || session.Lines.Count == 0)
+        if (string.IsNullOrWhiteSpace(session.Id) || !session.HasSyncableDrafts)
             return false;
         if (session.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || session.Id.Contains('/') || session.Id.Contains('\\'))
             return false;
@@ -785,12 +812,18 @@ public sealed partial class SessionStore
         {
             if (LiveId == copy.Id) return false;
             var current = sessions.FirstOrDefault(s => s.Id == copy.Id);
-            // MergeSessions already resolved provenance against the raw remote draft. A direct pull
-            // still needs to recognize synced drafts written for other transcript text.
-            if (session.LocalTranscript != null) copy.LocalTranscript = session.LocalTranscript;
-            else if (current?.LocalTranscript?.HasSyncTranscriptProtection == true)
+            // Recheck reviewed pairs under the store lock. A hand edit can occur after the
+            // cloud comparison, including when the first decision was a straight download.
+            copy.LocalTranscript = session.LocalTranscript;
+            if (current != null && (current.DraftReview != null || copy.DraftReview != null
+                || current.DraftConflicts != null || copy.DraftConflicts != null))
                 copy = Sync.SyncEngine.MergeSessions(current, copy, preferLocal: false);
-            else ReconcileSyncDrafts(copy, current, session, session);
+            else if (session.LocalTranscript == null)
+            {
+                if (current?.LocalTranscript?.HasSyncTranscriptProtection == true)
+                    copy = Sync.SyncEngine.MergeSessions(current, copy, preferLocal: false);
+                else ReconcileSyncDrafts(copy, current, session, session);
+            }
             if (current != null) KeepMeetingEdits(copy, current, editsSince);
             WriteSessionLocked(copy.Id, copy);
             sessions.RemoveAll(s => s.Id == copy.Id);
@@ -962,7 +995,7 @@ public static class TranscriptExport
     public static bool IsAvailable(Session s, MeetingDraft draft) => draft switch
     {
         MeetingDraft.Notes => s.Notes is { } notes && HasNotesBody(notes) && (notes.Covered == 0 || notes.Covered == s.Lines.Count)
-            && s.LocalTranscript?.NotesStale != true,
+            && !s.NotesAreStale,
         MeetingDraft.Cleaned => s.Cleaned is { Paragraphs.Count: > 0 } clean && clean.Covered == s.Lines.Count
             && s.LocalTranscript?.CleanedStale != true && HasCleanedSourceLines(s, clean),
         MeetingDraft.Transcript => s.Lines.Any(l => !string.IsNullOrWhiteSpace(l.Src)),
@@ -1000,7 +1033,7 @@ public static class TranscriptExport
             var n = SpeakerLabels.FormatNotes(written, SpeakerLabels.NamesForNotes(s), mode);
             sb.AppendLine(Heading("纪要", "##"));
             sb.AppendLine();
-            if (s.LocalTranscript?.NotesStale == true)
+            if (s.NotesAreStale)
             {
                 AppendQuote(L.T("这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。"));
                 sb.AppendLine();

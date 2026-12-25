@@ -289,8 +289,7 @@ public partial class MainWindow
 
     private bool MatchesLibrary(SessionStore.LibraryMeeting meeting, string query, string? liveId) =>
         (archiveScope == 1 || (archiveScope == 2) == IsArchivedInList(meeting, liveId)) &&
-        (query.Length == 0 || SessionSearch.Matches(meeting.Session, query)
-            || DisplayTitle(meeting.Session).Contains(query, StringComparison.OrdinalIgnoreCase));
+        (query.Length == 0 || libraryHits?.ContainsKey(meeting.Session.Id) == true);
 
     private static string GroupLabel(SessionGroup group) => group.Archived ? L.T("已归档") + " · " + group.Name : group.Name;
 
@@ -320,15 +319,15 @@ public partial class MainWindow
         if (SessionList == null || sender is not RadioButton { Tag: string value }) return;
         ClearMultiSelection();
         archiveScope = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-        searchTimer.Stop();
-        RefreshList();
+        if (libraryQuery.Length > 0) _ = RunLibrarySearch(libraryQuery, jump: false);
+        else RefreshList();
     }
 
     private void RefreshSelectedDetails()
     {
         if (selected is not { } id) return;
-        var query = SearchBox.Text.Trim();
-        var library = model.Store.CaptureLibrary(includeSearchText: query.Length > 0, onlyMeetingId: id);
+        var query = libraryHits == null ? "" : libraryQuery;
+        var library = model.Store.CaptureLibrary(includeSearchText: false, onlyMeetingId: id);
         var meeting = library.Meetings.FirstOrDefault();
         if (meeting != null && MatchesLibrary(meeting, query, library.LiveId)) ShowDetail(id, keepTab: true);
         else RefreshList();
