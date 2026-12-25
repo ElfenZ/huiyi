@@ -33,6 +33,16 @@ public class LocalizationTests
     }
 
     [Fact]
+    public void EnglishIncompleteDraftConfirmationIncludesCountAndConsequences()
+    {
+        var message = L.For("en", "有 {0} 段识别失败，不会写入新稿。确定接受缺失并替换逐字稿吗？旧稿会保留，纪要不会自动重整。", 3);
+        Assert.Contains("Failed segments to omit: 3", message);
+        Assert.Contains("Replace the current transcript", message);
+        Assert.Contains("previous transcript will be kept", message);
+        Assert.Contains("meeting notes won’t be updated automatically", message);
+    }
+
+    [Fact]
     public void UnknownTextIsPreserved() =>
         Assert.Equal("Priya's notes", L.For("ja", "Priya's notes"));
 

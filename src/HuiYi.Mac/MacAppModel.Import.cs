@@ -16,10 +16,11 @@ public sealed partial class MacAppModel
 {
     /// Imports a media file (or, with `remote`, a video link) as a new meeting and returns its id. `stage` is called inline,
     /// on the caller's context, as each step starts; `progress` goes from 0 to 1 while recognizing. The temporary files are
-    /// removed whatever happens. Errors may mention private file paths, so callers log only the exception type.
+    /// removed whatever happens. A supplied `save` publishes the recognized meeting instead of the default ungrouped import.
+    /// Errors may mention private file paths, so callers log only the exception type.
     public async Task<string> ImportMedia(string input, bool remote, bool keepAudio, Action<ImportStage>? stage,
         IProgress<double> progress, CancellationToken ct, Func<Task<bool>>? sonioxConsent = null,
-        IProgress<SonioxFileProgress>? sonioxProgress = null)
+        IProgress<SonioxFileProgress>? sonioxProgress = null, Func<Session, string>? save = null)
     {
         string? directory = null;
         var tempWav = keepAudio ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}.wav") : null;
@@ -71,7 +72,7 @@ public sealed partial class MacAppModel
             if (title != null) session.Title = title;
             session.TemplateId = templateId;
             ct.ThrowIfCancellationRequested();
-            var id = await Task.Run(() => Store.Import(session));
+            var id = await Task.Run(() => save == null ? Store.Import(session) : save(session));
             Log.Debug($"import: {session.Lines.Count} lines");
             if (tempWav != null && File.Exists(tempWav))
             {

@@ -271,13 +271,12 @@ internal static class LiveNotesViewBuilder
         var notes = SpeakerLabels.FormatNotes(rawNotes, names, displayMode, num => L.F("发言人 {0}", num));
         var localStart = startedAtUtc.ToLocalTime();
 
-        if (notes.TemplateLayout == null || notes.Summary.Length > 0)
-            AddOverview(ctx, container, notes, p, dp, availWidthPx, search, highlightQuery);
+        if (notes.Summary.Length > 0) AddOverview(ctx, container, notes, p, dp, availWidthPx, search, highlightQuery);
 
         if (notes.Topics.Count > 0)
         {
             AddSection(ctx, container, L.T("议题"), notes.Topics.Count, p, dp, search, highlightQuery, body =>
-                AddTimeline(ctx, body, notes, localStart, names, p, dp, search, highlightQuery));
+                AddTimeline(ctx, body, notes, localStart, names, localizeHeadings, p, dp, availWidthPx, search, highlightQuery));
         }
 
         foreach (var part in notes.Parts().Where(part => part.Items.Count > 0))
@@ -285,7 +284,7 @@ internal static class LiveNotesViewBuilder
             var title = localizeHeadings && part.Owner == null ? L.T(part.Title) : part.Title;
             AddSection(ctx, container, title, part.Items.Count, p, dp, search, highlightQuery, body =>
             {
-                if (cards && part.Style == "todo" && part.Owner != false && part.Due != false)
+                if (cards && TodoCenter.IsTodoSection(part) && part.Owner != false && part.Due != false)
                     body.AddView(CreateTodoTable(ctx, part.Items, localStart, names, p, dp, search, highlightQuery));
                 else
                     AddSectionItems(ctx, body, part, localStart, names, p, dp,
@@ -474,8 +473,10 @@ internal static class LiveNotesViewBuilder
         MeetingNotes notes,
         DateTime localStart,
         IReadOnlyDictionary<int, string> names,
+        bool localizeHeadings,
         Palette p,
         float dp,
+        int availWidthPx,
         NotesSearchSession search,
         string? highlightQuery)
     {
@@ -566,6 +567,19 @@ internal static class LiveNotesViewBuilder
             if (topic.Fishbone is { } f)
             {
                 body.AddView(CreateFishboneCard(ctx, f, p, dp, search, highlightQuery));
+            }
+            foreach (var part in (topic.Sections ?? []).Where(s => s.Items.Count > 0))
+            {
+                var heading = MakeLabel(ctx, localizeHeadings ? L.T(part.Title) : part.Title, p, dp, bottomDp: 4);
+                heading.SetPadding(0, (int)(8 * dp), 0, 0);
+                search.Register(heading, highlightQuery);
+                body.AddView(heading);
+                foreach (var item in part.Items)
+                {
+                    var mark = CreateMark(ctx, TodoCenter.IsTodoSection(part) ? (item.Done == true ? "check" : "todo") : part.Style, p, dp);
+                    body.AddView(CreateItemRow(ctx, mark, item.Text, item.Owner, item.T, item.Due, localStart, names, p, dp,
+                        Math.Max(0, availWidthPx - (int)(96 * dp)), 4, search, highlightQuery));
+                }
             }
 
             foreach (var part in (topic.Sections ?? []).Where(s => s.Items.Count > 0))

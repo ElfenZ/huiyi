@@ -107,7 +107,7 @@ public sealed class RecordsGroupTests
             Assert.Equal(alpha.Id, Assert.Single(Groups(), group => Container(group).IsExpanded).Id);
             Assert.False(Group(newGroup.Id).IsExpanded);
 
-            var scopes = Assert.IsType<UniformGrid>(main.ActiveScope.Parent).Children.OfType<RadioButton>();
+            var scopes = Assert.IsAssignableFrom<Panel>(main.ActiveScope.Parent).Children.OfType<RadioButton>();
             Assert.Single(scopes, scope => Equals(scope.Tag, "1")).IsChecked = true;
             Assert.Equal(["", alpha.Id, chongqing.Id, zulu.Id, newGroup.Id], Groups().Select(group => group.Id));
             Assert.True(Group(alpha.Id).IsExpanded);

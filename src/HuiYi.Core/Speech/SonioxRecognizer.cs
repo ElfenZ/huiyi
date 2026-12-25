@@ -36,13 +36,21 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
 
     public override SpeechCapabilities Capabilities => SpeechCapabilities.Metered | SpeechCapabilities.WordTimestamps;
 
-    private protected override async Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary)
+    protected override Task<Recognized> RequestAsync(float[] samples, CancellationToken token, SpeechVocabulary? glossary) =>
+        Transact(samples, token, glossary, null);
+
+    private protected override Task<Recognized> RequestArchiveAsync(float[] samples, CancellationToken token,
+        SpeechVocabulary? vocabulary, Action<string> stage) => Transact(samples, token, vocabulary, stage);
+
+    private async Task<Recognized> Transact(float[] samples, CancellationToken token, SpeechVocabulary? glossary,
+        Action<string>? stage)
     {
-        using var socket = CreateSocket();
-        await Connect(socket, token).ConfigureAwait(false);
-        var config = JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints,
-            glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.Terms)));
-        var reading = ReadFinal(socket, token);
+        stage?.Invoke("connect");
+        using var socket = CreateSocket(stage != null);
+        await Connect(socket, stage != null, token).ConfigureAwait(false);
+        var config = StartFrame(glossary);
+        stage?.Invoke("send");
+        var reading = ReadFinal(socket, archive: stage != null, token);
         var sending = SendAudio(socket, config, samples, token);
         try
         {
@@ -51,6 +59,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             var first = await Task.WhenAny(sending, reading).ConfigureAwait(false);
             await first.ConfigureAwait(false);
             await sending.ConfigureAwait(false);
+            stage?.Invoke("wait_finished");
             return await reading.ConfigureAwait(false);
         }
         catch
@@ -64,21 +73,20 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         }
     }
 
-    private ClientWebSocket CreateSocket()
+    private ClientWebSocket CreateSocket(bool collectHttpStatus)
     {
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model)
-            || key.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(model))
             throw new CloudRequestException("missing_configuration", retryable: false);
         var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {key}");
-        socket.Options.CollectHttpResponseDetails = true;
+        socket.Options.CollectHttpResponseDetails = collectHttpStatus;
         return socket;
     }
 
-    private async Task Connect(ClientWebSocket socket, CancellationToken token)
+    private async Task Connect(ClientWebSocket socket, bool collectHttpStatus, CancellationToken token)
     {
         try { await socket.ConnectAsync(endpoint, Connection, token).ConfigureAwait(false); }
-        catch (WebSocketException) when ((int)socket.HttpStatusCode is >= 300 and <= 599)
+        catch (WebSocketException) when (collectHttpStatus && (int)socket.HttpStatusCode is >= 300 and <= 599)
         {
             var status = (int)socket.HttpStatusCode;
             throw new CloudRequestException("http_error", status, CloudRequestException.TransientStatus(status));
@@ -88,7 +96,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
     internal async Task<ClientWebSocket> OpenStream(Func<SpeechVocabulary>? vocabulary,
         Func<IReadOnlyList<string>>? recent, CancellationToken token)
     {
-        var socket = CreateSocket();
+        var socket = CreateSocket(collectHttpStatus: true);
         socket.Options.KeepAliveInterval = Timeout.InfiniteTimeSpan;
         try
         {
@@ -103,7 +111,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
             {
                 throw new CloudRequestException(e.GetType().Name, retryable: false);
             }
-            await Connect(socket, token).ConfigureAwait(false);
+            await Connect(socket, collectHttpStatus: true, token).ConfigureAwait(false);
             await socket.SendAsync(start.AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
             return socket;
         }
@@ -129,7 +137,14 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         await socket.SendAsync(ReadOnlyMemory<byte>.Empty, WebSocketMessageType.Text, true, token).ConfigureAwait(false);
     }
 
-    private static async Task<Recognized> ReadFinal(ClientWebSocket socket, CancellationToken token)
+    /// The first frame of a transcription, exactly as it goes on the wire: the model, the language
+    /// hints and the context built from this decode's own vocabulary. Its own method so a test can
+    /// read the real bytes a request would send, rather than a reconstruction of them.
+    internal byte[] StartFrame(SpeechVocabulary? glossary) =>
+        JsonSerializer.SerializeToUtf8Bytes(new StartMessage(model, languageHints,
+            glossary == null ? context?.Invoke() : SonioxContext.Build(glossary.HotwordTerms, glossary.TranslationTarget)));
+
+    private static async Task<Recognized> ReadFinal(ClientWebSocket socket, bool archive, CancellationToken token)
     {
         var buffer = new byte[4096];
         using var message = new MemoryStream();
@@ -154,7 +169,7 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
                 ?? throw new CloudRequestException("invalid_response");
             if (response.ErrorCode is { } status)
             {
-                throw ServiceError(response.ErrorType, status);
+                throw ServiceError(response.ErrorType, status, classifyQuota: archive);
             }
             foreach (var word in response.Tokens ?? [])
             {
@@ -172,16 +187,24 @@ public sealed class SonioxRecognizer : CloudSpeechRecognizer
         }
     }
 
-    internal static CloudRequestException ServiceError(string? type, int status) => type switch
+    internal static CloudRequestException ServiceError(string? type, int status, bool classifyQuota)
     {
-        "insufficient_balance" or "organization_balance_exhausted" or "organization_monthly_budget_exhausted"
-            or "project_monthly_budget_exhausted" => new(type, status, retryable: false, CloudQuotaFailure.Exhausted),
-        "limit_exceeded" or "rate_limit_exceeded" or "max_concurrent_connections_reached"
-            or "max_concurrent_requests_reached" => new(type, status, quota: CloudQuotaFailure.Throttled),
-        "invalid_request" or "model_not_available" or "unauthenticated" or "permission_denied"
-            or "service_unavailable" or "internal_error" or "request_timeout" or "max_duration_reached" =>
-            new(type, status, type == "max_duration_reached" || CloudRequestException.TransientStatus(status)),
-        _ => new("service_error", status, CloudRequestException.TransientStatus(status)),
+        var kind = ErrorKind(type);
+        return (classifyQuota, kind) switch
+        {
+            (true, "insufficient_balance") => new CloudRequestException(kind, status, false, CloudQuotaFailure.Exhausted),
+            (true, "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached") =>
+                new CloudRequestException(kind, status, true, CloudQuotaFailure.Throttled),
+            _ => new CloudRequestException(kind, status, CloudRequestException.TransientStatus(status)),
+        };
+    }
+
+    private static string ErrorKind(string? value) => value switch
+    {
+        "invalid_request" or "model_not_available" or "unauthenticated" or "permission_denied" or "insufficient_balance"
+            or "rate_limit_exceeded" or "max_concurrent_connections_reached" or "max_concurrent_requests_reached"
+            or "service_unavailable" or "internal_error" => value,
+        _ => "service_error",
     };
 
     private sealed record StartMessage(

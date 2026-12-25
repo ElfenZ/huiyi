@@ -11,7 +11,7 @@ public sealed class TranslationService(AiClient ai, AiClient? selectedAi = null)
     /// The user's glossary: its spellings and fixed translations win over the translator's.
     public HuiYi.Glossary? Terms { get; set; }
     public Func<bool> UseGlossary { get; set; } = () => true;
-    /// Which free translator: MachineTranslators.Auto, or one engine's id.
+    /// The current draft translation source: automatic, a free engine, or an AI source.
     public Func<string> Machine = () => MachineTranslators.Auto;
     /// No free translator answered (the chosen one, or under auto every one): fires once per
     /// episode with the chosen engine's id (or "auto"), for a hint to the user.
@@ -119,8 +119,8 @@ public sealed class TranslationService(AiClient ai, AiClient? selectedAi = null)
         return null;
     }
 
-    private async Task<string?> ViaAi(AiClient client, string text, string source, string target, Kind kind, string? shown,
-        GlossaryContext? context, IReadOnlyList<string>? names)
+    private async Task<string?> ViaAi(AiClient client, string text, string source, string target, Kind kind, string? shown = null,
+        GlossaryContext? context = null, IReadOnlyList<string>? names = null)
     {
         var prompt = $"You translate live meeting subtitles from {Languages.EnglishName(source)} into {Languages.EnglishName(target)}.\n"
                      + "Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question.";

@@ -67,6 +67,8 @@ Windows PowerShell 5.1 里中文显示成乱码时，先运行 `[Console]::Outpu
 | `todo done\|undone ID INDEX` | 勾选 / 取消待办 |
 | `group create NAME`、`group rename G NAME`、`group delete G` | 管理分组 |
 
+`import` 保存会议时直接使用 `--group` 和 `--title` 指定的分组和标题。Windows 上，如果该分组已开启逐字稿自动导出，保存后会按会议标题导出；省略 `--title` 则使用导入来源的默认标题。
+
 ## 示例
 
 下面的输出来自会译自带的演示数据。

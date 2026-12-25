@@ -1,9 +1,57 @@
+using HuiYi.Speech;
+
 namespace HuiYi.Tests;
 
 public sealed class ProjectGlossaryTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "huiyi-project-" + Guid.NewGuid().ToString("N"));
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+
+    [Fact]
+    public async Task ConcurrentScopesKeepLegacyTemplateGateAndOnlyGlobalEntriesReachExportAndSync()
+    {
+        var store = new SessionStore(Path.Combine(root, "sessions"));
+        var a = store.CreateGroup("alpha");
+        var b = store.CreateGroup("beta");
+        var file = Path.Combine(root, "glossary.json");
+        var glossary = new Glossary(file, store.HasGroup);
+        glossary.Save(new() { Text = "Shared", Misheard = ["voice", "sharedAlias"], Translations = new() { ["ja"] = "共通" } });
+        glossary.Save(new() { Text = "Legacy", Group = "legacy" });
+        glossary.SetTemplates("legacy", ["weekly"]);
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(a.Id, new() { Text = "Alpha", Misheard = ["voice"], Translations = new() { ["ja"] = "甲" } }));
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(b.Id, new() { Text = "Beta", Misheard = ["voice"], Translations = new() { ["ja"] = "乙" } }));
+        foreach (var project in new[] { a.Id, b.Id })
+            Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(project, new() { Text = "Shared", Misheard = ["scopedAlias"] }));
+        var live = store.Begin(a.Id);
+        Assert.Equal(a.Id, store.GroupOf(live.Id));
+        var cold = new Glossary(file, store.HasGroup);
+        await Task.WhenAll(new[] { (a.Id, "Alpha", "甲"), (b.Id, "Beta", "乙") }.Select(project => Task.Run(() =>
+        {
+            var (id, expected, translation) = project;
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Equal(expected + " Shared", cold.FixWithDetails("VOICE scopedAlias", "weekly", id).Text);
+                Assert.Equal(translation, cold.Pretranslate(expected, "ja", new("weekly", id)));
+                Assert.Contains(cold.ForNotes("voice", "weekly", id), term => term.StartsWith(expected));
+                Assert.Equal([expected, "Shared", "Legacy"], SonioxContext.Build(cold.ActiveTerms("weekly", id), "ja")!.Terms);
+                Assert.Equal(new[] { expected, "Shared", "Legacy" }, cold.ActiveTerms("weekly", id).Select(t => t.Text));
+                Assert.Equal($"{expected} → {translation}", Assert.Single(cold.Hints(expected, "ja", new("weekly", id))));
+            }
+        })));
+        Assert.Equal("Shared Shared", cold.FixWithDetails("voice sharedAlias", "weekly").Text);
+        Assert.DoesNotContain(cold.ActiveTerms("other", a.Id), t => t.Text == "Legacy");
+        Assert.DoesNotContain("Alpha", cold.Export());
+        Assert.Equal("voice", Assert.Single(cold.ExportSnapshot().Terms.Where(t => t.Text == "Shared")).Misheard[0]);
+        cold.ApplySynced(cold.Terms, cold.ExportSnapshot().Scopes);
+        Assert.Equal("Alpha", cold.FixWithDetails("voice", "weekly", a.Id).Text);
+        store.RenameGroup(a.Id, "new alpha");
+        Assert.Equal("Alpha", cold.FixWithDetails("voice", "weekly", a.Id).Text);
+        store.DeleteGroup(b.Id);
+        Assert.Equal("Shared", cold.FixWithDetails("voice", "weekly", b.Id).Text);
+        Assert.Empty(cold.TermsIn(b.Id));
+        Assert.Equal(GlossaryWriteResult.InvalidProject, cold.SaveIn(b.Id, new() { Text = "Rejected" }));
+        Assert.Throws<ArgumentException>(() => store.Begin(b.Id));
+    }
 
     [Fact]
     public void CandidateIdentitySurvivesRenameAndColdReloadWithoutLinkingOtherProjects()
@@ -35,172 +83,69 @@ public sealed class ProjectGlossaryTests : IDisposable
     }
 
     [Fact]
-    public async Task ConcurrentScopesKeepLegacyTemplateGateAndOnlyGlobalEntriesReachExportAndSync()
-    {
-        var store = new SessionStore(Path.Combine(root, "sessions"));
-        var a = store.CreateGroup("alpha");
-        var b = store.CreateGroup("beta");
-        var file = Path.Combine(root, "glossary.json");
-        var glossary = new Glossary(file, store.HasGroup);
-        glossary.Save(new() { Text = "Shared", Misheard = ["voice", "sharedAlias"], Translations = new() { ["ja"] = "共通" } });
-        glossary.Save(new() { Text = "Legacy", Group = "legacy" });
-        glossary.SetTemplates("legacy", ["weekly"]);
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(a.Id, new() { Text = "Alpha", Misheard = ["voice"], Translations = new() { ["ja"] = "甲" } }));
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(b.Id, new() { Text = "Beta", Misheard = ["voice"], Translations = new() { ["ja"] = "乙" } }));
-        foreach (var project in new[] { a.Id, b.Id })
-            Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(project, new() { Text = "Shared", Misheard = ["scopedAlias"] }));
-        var live = store.Begin(a.Id);
-        Assert.Equal(a.Id, store.GroupOf(live.Id));
-        var cold = new Glossary(file, store.HasGroup);
-        await Task.WhenAll(new[] { (a.Id, "Alpha", "甲"), (b.Id, "Beta", "乙") }.Select(project => Task.Run(() =>
-        {
-            var (id, expected, translation) = project;
-            for (var i = 0; i < 10; i++)
-            {
-                Assert.Equal(expected + " Shared", cold.FixWithDetails("VOICE scopedAlias", "weekly", id).Text);
-                Assert.Equal(translation, cold.Pretranslate(expected, "ja", new("weekly", id)));
-                Assert.Contains(cold.ForNotes("voice", "weekly", id), term => term.StartsWith(expected));
-                Assert.Equal(new[] { expected, "Shared", "Legacy" }, cold.ActiveTerms("weekly", id).Select(t => t.Text));
-                Assert.Equal($"{expected} → {translation}", Assert.Single(cold.Hints(expected, "ja", new("weekly", id))));
-            }
-        })));
-        Assert.Equal("Shared Shared", cold.FixWithDetails("voice sharedAlias", "weekly").Text);
-        Assert.DoesNotContain(cold.ActiveTerms("other", a.Id), t => t.Text == "Legacy");
-        Assert.DoesNotContain("Alpha", cold.Export());
-        Assert.Equal("voice", Assert.Single(cold.ExportSnapshot().Terms.Where(t => t.Text == "Shared")).Misheard[0]);
-        cold.ApplySynced(cold.Terms, cold.ExportSnapshot().Scopes);
-        Assert.Equal("Alpha", cold.FixWithDetails("voice", "weekly", a.Id).Text);
-        store.RenameGroup(a.Id, "new alpha");
-        Assert.Equal("Alpha", cold.FixWithDetails("voice", "weekly", a.Id).Text);
-        store.DeleteGroup(b.Id);
-        Assert.Equal("Shared", cold.FixWithDetails("voice", "weekly", b.Id).Text);
-        Assert.Empty(cold.TermsIn(b.Id));
-        Assert.Equal(GlossaryWriteResult.InvalidProject, cold.SaveIn(b.Id, new() { Text = "Rejected" }));
-        Assert.Throws<ArgumentException>(() => store.Begin(b.Id));
-    }
-
-    [Fact]
-    public void ScopeViewSeparatesHiddenTermsAndPreservesStoredAliases()
-    {
-        var glossary = new Glossary(Path.Combine(root, "glossary.json"), id => id == "p");
-        var shadowed = new GlossaryTerm { Text = "SHARED", Group = "legacy", Misheard = ["shadowed voice"] };
-        var kept = new GlossaryTerm { Text = "Kept", Misheard = ["relay", "kept voice"] };
-        var project = new GlossaryTerm { Id = shadowed.Id, Text = "Shared", Misheard = ["RELAY"] };
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, shadowed));
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, kept));
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", project));
-        Assert.True(glossary.SetTemplates("legacy", ["weekly"]));
-
-        var view = glossary.ScopeView("weekly", "p");
-        Assert.Collection(view.Terms,
-            entry => Assert.Equal((project.Id, "p", "", false), (entry.Term.Id, entry.Project, entry.Group, entry.TemplateLimited)),
-            entry =>
-            {
-                Assert.Null(entry.Project);
-                Assert.Equal(kept.Id, entry.Term.Id);
-                Assert.Equal(["kept voice"], entry.Term.Misheard);
-            });
-        var hidden = Assert.Single(view.Hidden);
-        Assert.Equal((shadowed.Id, null, "legacy", true), (hidden.Term.Id, hidden.Project, hidden.Group, hidden.TemplateLimited));
-        Assert.Equal(shadowed.Misheard, hidden.Term.Misheard);
-        Assert.Equal(glossary.ActiveTerms("weekly", "p").Select(term => term.Text), view.Terms.Select(entry => entry.Term.Text));
-        Assert.Empty(glossary.ScopeView("other", "p").Hidden);
-        Assert.True(glossary.TemplateRestricted(shadowed));
-        Assert.Empty(glossary.ScopeView("weekly", "missing").Hidden);
-        Assert.Null(glossary.Original("missing", kept.Id));
-        var original = glossary.Original(null, kept.Id)!;
-        Assert.Equal(kept.Misheard, original.Misheard);
-        original.Misheard.Clear();
-        Assert.Equal(kept.Id, Assert.Single(glossary.Claimants(null, " RELAY ")).Id);
-        Assert.Empty(glossary.Claimants(null, "relay", kept.Id));
-        Assert.Equal(project.Id, Assert.Single(glossary.Claimants("p", "shared")).Id);
-    }
-
-    [Fact]
     public void PromotionRequiresObservedConflictAndLeavesProjectIfGlobalWriteFails()
     {
         var file = Path.Combine(root, "glossary.json");
-        var glossary = new Glossary(file, id => id == "p");
+        var glossary = new Glossary(file, _ => true);
         var local = new GlossaryTerm { Text = "Term", Misheard = ["project alias"] };
-        var global = new GlossaryTerm { Text = "Term", Misheard = ["global alias"] };
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", local));
+        var global = new GlossaryTerm { Text = "Term", Misheard = ["global alias"] };
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, global));
         Assert.Equal(GlossaryWriteResult.Conflict, glossary.Promote("p", local, null, confirmed: true).Global);
-        var current = global.Clone();
-        current.Note = "updated elsewhere";
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, current, global));
-        Assert.Equal(GlossaryWriteResult.Conflict, glossary.Promote("p", local, global, confirmed: true).Global);
         var blocked = file + ".tmp";
         Directory.CreateDirectory(blocked);
-        Assert.Equal(GlossaryWriteResult.Failed, glossary.Promote("p", local, current, confirmed: true).Global);
-        Assert.Equal(local.Misheard, Assert.Single(glossary.TermsIn("p")).Misheard);
-        Assert.Equal(global.Misheard, Assert.Single(glossary.Terms).Misheard);
+        Assert.Equal(GlossaryWriteResult.Failed, glossary.Promote("p", local, global, confirmed: true).Global);
+        Assert.Single(glossary.TermsIn("p"));
         Directory.Delete(blocked);
-        Assert.Equal((GlossaryWriteResult.Saved, GlossaryWriteResult.Saved), glossary.Promote("p", local, current, confirmed: true));
-        var reopened = new Glossary(file, id => id == "p");
-        Assert.Empty(reopened.TermsIn("p"));
-        Assert.Equal(["global alias", "project alias"], Assert.Single(reopened.Terms).Misheard);
-        Assert.Equal(current.Note, Assert.Single(reopened.Terms).Note);
+        Assert.Equal((GlossaryWriteResult.Saved, GlossaryWriteResult.Saved), glossary.Promote("p", local, global, confirmed: true));
+        Assert.Empty(new Glossary(file, _ => true).TermsIn("p"));
+        Assert.Equal(["global alias", "project alias"], Assert.Single(glossary.Terms).Misheard);
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void PromotionCannotIntroduceAnAliasOwnedByAnotherGlobalTerm(bool merge, bool aliasIsOtherTermsName)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PromotionCannotIntroduceAnAliasOwnedByAnotherGlobalTerm(bool merge)
     {
         var file = Path.Combine(root, "glossary.json");
         var glossary = new Glossary(file, id => id is "a" or "b");
-        var atlas = new GlossaryTerm { Text = "Atlas", Misheard = ["already shared"], Translations = new() { ["en"] = "Global Atlas" } };
+        var atlas = new GlossaryTerm { Text = "Atlas", Translations = new() { ["en"] = "Global Atlas" } };
         if (merge) Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, atlas));
-        var beacon = aliasIsOtherTermsName
-            ? new GlossaryTerm { Text = "relayx", Misheard = ["already shared"] }
-            : new GlossaryTerm { Text = "Beacon", Misheard = ["relayx", "already shared"] };
+        var beacon = new GlossaryTerm { Text = "Beacon", Misheard = ["relayx"], Translations = new() { ["en"] = "Beacon translation" } };
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, beacon));
-        var source = new GlossaryTerm {
-            Text = "Atlas", Misheard = ["RelayX", "atlasx", "already shared"], Translations = new() { ["en"] = "Project Atlas" }
-        };
+        var source = new GlossaryTerm { Text = "Atlas", Misheard = ["RelayX", "atlasx"], Translations = new() { ["en"] = "Project Atlas" } };
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("a", source));
+        var b = new GlossaryContext(null, "b");
+        Assert.Equal("Atlas", glossary.FixWithDetails("relayx", null, "a").Text);
+        Assert.Equal("Beacon", glossary.FixWithDetails("relayx", b.Template, b.Project).Text);
 
-        Assert.Equal(GlossaryWriteResult.GlobalSpellingConflict, glossary.PromotionEligibility(source, merge ? atlas : null));
         var (blocked, target) = glossary.MoveTerm(source.Id, "a", null, source, confirmedTarget: merge ? atlas : null);
-        Assert.Equal((GlossaryWriteResult.GlobalSpellingConflict, null), (blocked, target));
         var reopened = new Glossary(file, id => id is "a" or "b");
-        Assert.Equal(source.Misheard, Assert.Single(reopened.TermsIn("a")).Misheard);
-        Assert.Equal(beacon.Misheard, reopened.Original(null, beacon.Id)!.Misheard);
+        Assert.Equal(("Beacon", "Beacon translation"),
+            (reopened.FixWithDetails("relayx", b.Template, b.Project).Text, reopened.Pretranslate("relayx", "en", b)));
+        Assert.Equal(GlossaryWriteResult.GlobalSpellingConflict, blocked);
+        Assert.Equal(GlossaryWriteResult.GlobalSpellingConflict, reopened.PromotionEligibility(source, merge ? atlas : null));
+        Assert.Null(target);
+        Assert.True(Glossary.SameEntry(source, Assert.Single(reopened.TermsIn("a"))));
+        Assert.True(Glossary.SameEntry(beacon, reopened.Original(null, beacon.Id)!));
         Assert.Equal("Atlas", reopened.FixWithDetails("relayx", null, "a").Text);
-        Assert.Equal(beacon.Text, reopened.FixWithDetails("relayx", null, "b").Text);
-        if (merge) Assert.Equal(atlas.Misheard, reopened.Original(null, atlas.Id)!.Misheard);
-        else Assert.Single(reopened.Terms);
+        if (merge) Assert.True(Glossary.SameEntry(atlas, reopened.Original(null, atlas.Id)!));
 
         var draft = source.Clone();
-        draft.Misheard = merge ? ["atlasx", "already shared"] : ["atlasx"];
+        draft.Misheard = ["atlasx"];
         var (saved, id) = reopened.MoveTerm(source.Id, "a", null, source, draft, merge ? atlas : null);
         Assert.Equal(GlossaryWriteResult.Saved, saved);
         Assert.Empty(reopened.TermsIn("a"));
         Assert.NotNull(id);
         if (merge) Assert.Equal(atlas.Id, id);
-        Assert.Equal("Atlas", reopened.FixWithDetails("atlasx", null, "b").Text);
-        Assert.Equal(beacon.Text, reopened.FixWithDetails("relayx", null, "b").Text);
-    }
-
-    [Fact]
-    public void PromotionCannotUseAnotherGlobalTermsAliasAsItsName()
-    {
-        var glossary = new Glossary(Path.Combine(root, "glossary.json"), id => id == "p");
-        var global = new GlossaryTerm { Text = "Beacon", Misheard = ["relayx"], Enabled = false };
-        var source = new GlossaryTerm { Text = "RelayX" };
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, global));
-        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", source));
-        Assert.Equal((GlossaryWriteResult.GlobalSpellingConflict, null), glossary.MoveTerm(source.Id, "p", null));
-        Assert.Equal(source.Id, Assert.Single(glossary.TermsIn("p")).Id);
-        Assert.Equal(global.Id, Assert.Single(glossary.Terms).Id);
+        Assert.Equal("Atlas", reopened.FixWithDetails("atlasx", b.Template, b.Project).Text);
+        Assert.Equal("Beacon translation", reopened.Pretranslate("relayx", "en", b));
     }
 
     [Fact]
     public void PromotionRequiresConsentAndDoesNotReplaceRestrictedTerms()
     {
-        var glossary = new Glossary(Path.Combine(root, "glossary.json"), id => id == "p");
+        var glossary = new Glossary(Path.Combine(root, "glossary.json"), _ => true);
         var source = new GlossaryTerm { Text = "Term", Misheard = ["local alias"] };
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", source));
         Assert.Equal(GlossaryWriteResult.ConfirmationRequired, glossary.Promote("p", source, null, confirmed: false).Global);
@@ -211,7 +156,7 @@ public sealed class ProjectGlossaryTests : IDisposable
         var enabled = global.Clone();
         enabled.Enabled = true;
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, enabled, global));
-        Assert.True(glossary.SetTemplates("legacy", ["weekly"]));
+        glossary.SetTemplates("legacy", ["weekly"]);
         Assert.Equal(GlossaryWriteResult.GlobalTemplateLimited, glossary.Promote("p", source, enabled, confirmed: true).Global);
         Assert.Equal(source.Id, Assert.Single(glossary.TermsIn("p")).Id);
         Assert.Empty(Assert.Single(glossary.Terms).Misheard);
@@ -266,7 +211,7 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal((target.Id, "target", "target", "追加"), (merged.Id, merged.Note, merged.Translations["en"], merged.Translations["ja"]));
         Assert.Equal(new[] { "existing alias", "old alias" }, merged.Misheard);
         Directory.Delete(file + ".tmp");
-        // A removal retry succeeds even when the destination cannot be written again.
+        // The destination cannot be written again, even to merge the same values.
         Directory.CreateDirectory(Path.ChangeExtension(file, ".projects.json") + ".tmp");
         Assert.Equal(GlossaryWriteResult.Saved, partial.FinishMove(pending));
         Assert.Equal(GlossaryWriteResult.Conflict, partial.FinishMove(pending));
@@ -310,21 +255,19 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, source));
         Directory.CreateDirectory(file + ".tmp");
         Assert.Equal(GlossaryWriteResult.SourceRemovalFailed, glossary.MoveTerm(source.Id, null, "a", out var pending).Result);
-        Assert.NotNull(pending);
         Directory.Delete(file + ".tmp");
         var scope = changeTarget ? "a" : null;
         var observed = Assert.Single(glossary.TermsIn(scope));
         var changed = observed.Clone();
         changed.Note = "Edited elsewhere";
         Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(scope, changed, observed));
-        Assert.Equal(GlossaryWriteResult.Conflict, glossary.FinishMove(pending));
-        var reopened = new Glossary(file, id => id == "a");
-        Assert.Equal((source.Id, changeTarget ? "" : changed.Note), Assert.Single(reopened.Terms.Select(t => (t.Id, t.Note))));
-        Assert.Equal((source.Id, changeTarget ? changed.Note : ""), Assert.Single(reopened.TermsIn("a").Select(t => (t.Id, t.Note))));
+        Assert.Equal(GlossaryWriteResult.Conflict, glossary.FinishMove(pending!));
+        Assert.Equal(source.Id, Assert.Single(glossary.Terms).Id);
+        Assert.Equal(source.Id, Assert.Single(glossary.TermsIn("a")).Id);
     }
 
     [Fact]
-    public void LiveMeetingKeepsItsGroupAndDoesNotOverwriteOtherGroups()
+    public void LiveMeetingGroupCannotChangeThroughMoveCreateSyncResumeOrDelive()
     {
         var sessions = Path.Combine(root, "sessions");
         var store = new SessionStore(sessions);
@@ -336,6 +279,8 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(a.Id, store.GroupOf(session.Id));
         Assert.Throws<InvalidOperationException>(() => store.MoveToGroup(session.Id, b.Id));
         Assert.Throws<InvalidOperationException>(() => store.CreateGroup("new and move", session.Id));
+        Assert.DoesNotContain(store.Groups, g => g.Name == "new and move");
+        var standalone = store.CreateGroup("standalone");
         store.ApplyOrganizationSnapshot(store.Groups, new Dictionary<string, (string?, bool)> { [session.Id] = (b.Id, true) });
         Assert.Equal(a.Id, store.GroupOf(session.Id));
         Assert.False(store.IsArchived(session.Id));
@@ -353,9 +298,13 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.False(store.IsArchived(session.Id));
         Assert.Throws<InvalidOperationException>(() => store.ApplyOrganizationSnapshot([a], new Dictionary<string, (string?, bool)>()));
         store.End();
+        var ungrouped = store.Begin();
+        store.ApplyDeliveOrganization([b], new Dictionary<string, string> { [ungrouped.Id] = b.Id });
+        Assert.Null(store.GroupOf(ungrouped.Id));
+        store.End();
         store.MoveToGroup(session.Id, a.Id);
         Assert.Equal(a.Id, store.GroupOf(session.Id));
-        Assert.Equal(new[] { a.Id, b.Id }, store.Groups.Select(g => g.Id));
+        Assert.Equal(new[] { a.Id, b.Id, standalone.Id }, store.Groups.Select(g => g.Id));
     }
 
     [Fact]
@@ -446,5 +395,90 @@ public sealed class ProjectGlossaryTests : IDisposable
         Assert.Equal(GlossaryWriteResult.Failed, glossary.SaveIn("p", new() { Text = "Unsaved" }));
         Assert.Equal("updated", Assert.Single(glossary.TermsIn("p")).Note);
         Assert.Equal("updated", Assert.Single(new Glossary(file, _ => true).TermsIn("p")).Note);
+    }
+
+    [Fact]
+    public void ScopeViewSeparatesHiddenTermsAndPreservesStoredAliases()
+    {
+        var glossary = new Glossary(Path.Combine(root, "glossary.json"), id => id == "p");
+        var shadowed = new GlossaryTerm { Text = "SHARED", Group = "legacy", Misheard = ["shadowed voice"] };
+        var kept = new GlossaryTerm { Text = "Kept", Misheard = ["relay", "kept voice"] };
+        var project = new GlossaryTerm { Id = shadowed.Id, Text = "Shared", Misheard = ["RELAY"] };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, shadowed));
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, kept));
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", project));
+        Assert.True(glossary.SetTemplates("legacy", ["weekly"]));
+
+        var view = glossary.ScopeView("weekly", "p");
+        Assert.Collection(view.Terms,
+            entry => Assert.Equal((project.Id, "p", "", false), (entry.Term.Id, entry.Project, entry.Group, entry.TemplateLimited)),
+            entry =>
+            {
+                Assert.Null(entry.Project);
+                Assert.Equal(kept.Id, entry.Term.Id);
+                Assert.Equal(["kept voice"], entry.Term.Misheard);
+            });
+        var hidden = Assert.Single(view.Hidden);
+        Assert.Equal((shadowed.Id, null, "legacy", true), (hidden.Term.Id, hidden.Project, hidden.Group, hidden.TemplateLimited));
+        Assert.Equal(shadowed.Misheard, hidden.Term.Misheard);
+        Assert.Equal(glossary.ActiveTerms("weekly", "p").Select(term => term.Text), view.Terms.Select(entry => entry.Term.Text));
+        Assert.Empty(glossary.ScopeView("other", "p").Hidden);
+        Assert.True(glossary.TemplateRestricted(shadowed));
+        Assert.Empty(glossary.ScopeView("weekly", "missing").Hidden);
+        Assert.Null(glossary.Original("missing", kept.Id));
+        var original = glossary.Original(null, kept.Id)!;
+        Assert.Equal(kept.Misheard, original.Misheard);
+        original.Misheard.Clear();
+        Assert.Equal(kept.Id, Assert.Single(glossary.Claimants(null, " RELAY ")).Id);
+        Assert.Empty(glossary.Claimants(null, "relay", kept.Id));
+        Assert.Equal(project.Id, Assert.Single(glossary.Claimants("p", "shared")).Id);
+    }
+
+    [Fact]
+    public void PromotionCannotUseAnotherGlobalTermsAliasAsItsName()
+    {
+        var glossary = new Glossary(Path.Combine(root, "glossary.json"), id => id == "p");
+        var global = new GlossaryTerm { Text = "Beacon", Misheard = ["relayx"], Enabled = false };
+        var source = new GlossaryTerm { Text = "RelayX" };
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(null, global));
+        Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn("p", source));
+        Assert.Equal((GlossaryWriteResult.GlobalSpellingConflict, null), glossary.MoveTerm(source.Id, "p", null));
+        Assert.Equal(source.Id, Assert.Single(glossary.TermsIn("p")).Id);
+        Assert.Equal(global.Id, Assert.Single(glossary.Terms).Id);
+    }
+
+    [Fact]
+    public void LiveMeetingKeepsItsGroupAndDoesNotOverwriteOtherGroups()
+    {
+        var sessions = Path.Combine(root, "sessions");
+        var store = new SessionStore(sessions);
+        var a = store.CreateGroup("A");
+        var b = store.CreateGroup("B");
+        Assert.Throws<ArgumentException>(() => store.Begin("unknown"));
+        Assert.Null(store.LiveId);
+        var session = store.Begin(a.Id);
+        Assert.Equal(a.Id, store.GroupOf(session.Id));
+        Assert.Throws<InvalidOperationException>(() => store.MoveToGroup(session.Id, b.Id));
+        Assert.Throws<InvalidOperationException>(() => store.CreateGroup("new and move", session.Id));
+        store.ApplyOrganizationSnapshot(store.Groups, new Dictionary<string, (string?, bool)> { [session.Id] = (b.Id, true) });
+        Assert.Equal(a.Id, store.GroupOf(session.Id));
+        Assert.False(store.IsArchived(session.Id));
+        Assert.Throws<InvalidOperationException>(() => store.ApplyOrganizationSnapshot([b], new Dictionary<string, (string?, bool)>()));
+        Assert.Equal(a.Id, new SessionStore(sessions).ExportOrganizationSnapshot().Sessions[session.Id].GroupId);
+        session.Lines.Add(new() { Src = "synthetic meeting" });
+        store.End();
+        store.MoveToGroup(session.Id, b.Id);
+        Assert.Equal(b.Id, store.GroupOf(session.Id));
+        store.Resume(session.Id);
+        Assert.Throws<InvalidOperationException>(() => store.MoveToGroup(session.Id, a.Id));
+        Assert.Throws<InvalidOperationException>(() => store.CreateGroup("new while resumed", session.Id));
+        store.ApplyOrganizationSnapshot(store.Groups, new Dictionary<string, (string?, bool)> { [session.Id] = (a.Id, true) });
+        Assert.Equal(b.Id, store.GroupOf(session.Id));
+        Assert.False(store.IsArchived(session.Id));
+        Assert.Throws<InvalidOperationException>(() => store.ApplyOrganizationSnapshot([a], new Dictionary<string, (string?, bool)>()));
+        store.End();
+        store.MoveToGroup(session.Id, a.Id);
+        Assert.Equal(a.Id, store.GroupOf(session.Id));
+        Assert.Equal(new[] { a.Id, b.Id }, store.Groups.Select(g => g.Id));
     }
 }

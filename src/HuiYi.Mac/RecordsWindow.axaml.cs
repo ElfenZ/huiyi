@@ -21,6 +21,8 @@ public partial class RecordsWindow : Window
     private readonly ObservableCollection<LineVM> lines = [];
     private string? selected;
     private string? revealedLiveId;
+    private string? titleBoxSessionId;
+    private string renderedTitle = "";
     private bool refreshingList;
     private int searchRevision;
     /// A search hit: in the notes, one of their text blocks; in the transcript (whose lines are only
@@ -288,7 +290,7 @@ public partial class RecordsWindow : Window
         selected = id;
         Detail.IsVisible = true;
         EmptyText.IsVisible = false;
-        if (!TitleBox.IsFocused) TitleBox.Text = s.DisplayTitle;
+        if (!TitleBox.IsFocused) RenderTitle(s);
         if (!UserNotesBox.IsFocused) UserNotesBox.Text = s.UserNotes ?? "";
         var starred = s.Lines.Count(l => l.Starred == true);
         UserNotesStarBadge.IsVisible = starred > 0;
@@ -963,7 +965,8 @@ public partial class RecordsWindow : Window
         // The store's Snapshot doesn't copy the 整理稿; the exports that carry it need it.
         s.Cleaned ??= model.Store.Get(selected)?.Cleaned;
         if ((format == "docx" && !WordExport.CanExport(s)) ||
-            (format is "md" or "html" or "html-images" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
+            (format is "html" or "html-images" && !HtmlExport.CanExport(s)) ||
+            (format is "md" or "txt" && !TranscriptExport.CanExportMarkdown(s)))
         {
             model.Say(L.T("这场会议还没有对话内容"));
             return;
@@ -1002,6 +1005,7 @@ public partial class RecordsWindow : Window
                         using var writer = new StreamWriter(temporary);
                         HtmlExport.Write(writer, s, display, folder);
                     });
+                    if (new FileInfo(temporary).Length == 0) return;
                     break;
                 case "docx": await File.WriteAllBytesAsync(temporary, WordExport.Create(s, display)); break;
                 case "srt-bilingual": await File.WriteAllTextAsync(temporary, TranscriptExport.Srt(s, TranscriptExport.SubtitleTrack.Bilingual, includeSpeaker: false, display), utf8); break;
@@ -1285,15 +1289,15 @@ public partial class RecordsWindow : Window
     private async void AudioDelete_Click(object? sender, RoutedEventArgs e)
     {
         if (selected is not { } id) return;
+        var reviewed = model.Store.ReviewRecordingDeletion(id);
+        if (reviewed.Length == 0) return;
         if (!await Dialog.Confirm(this, L.T("删除本场本地录音？"), L.T("仅删除本机保存的录音文件，逐字稿与会议纪要不受影响。"), L.T("删除"), danger: true)) return;
         audioTimer.Stop();
         audioPlayer.Unload();
         currentAudioPath = null;
-        var folder = model.Store.SessionFolder(id);
-        AudioArchive.DeleteAudioFiles(folder);
-        var path = AudioArchive.FindAudioFile(folder);
-        model.Store.SetHasAudio(id, path != null);
-        ApplyAudioPath(path);
+        if (!model.Store.DeleteReviewedRecording(id, reviewed))
+            model.Say(L.T("录音已变化，请重新确认删除。"));
+        if (selected == id) ApplyAudioPath(AudioArchive.FindAudioFile(model.Store.SessionFolder(id)));
     }
 
     private void OpenRecording_Click(object? sender, RoutedEventArgs e) => LaunchRecording(reveal: false);
@@ -1325,10 +1329,20 @@ public partial class RecordsWindow : Window
         Focus();
     }
 
+    private void RenderTitle(Session session)
+    {
+        titleBoxSessionId = session.Id;
+        TitleBox.Text = renderedTitle = DisplayTitle(session);
+    }
+
     private void SaveTitle()
     {
-        if (selected == null || model.Store.Get(selected) is not { } s) return;
-        var t = (TitleBox.Text ?? "").Trim();
-        if (t.Length > 0 && t != s.DisplayTitle) model.Store.Rename(selected, t);
+        var title = (TitleBox.Text ?? "").Trim();
+        if (titleBoxSessionId is { } id && model.Store.Get(id) is { } edited &&
+            title.Length > 0 && title != renderedTitle.Trim() && title != DisplayTitle(edited))
+            model.Store.Rename(id, title);
+        if (selected is { } currentId && model.Store.Get(currentId) is { } current) RenderTitle(current);
     }
+
+    private static string DisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 }

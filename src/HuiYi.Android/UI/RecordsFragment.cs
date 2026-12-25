@@ -2933,6 +2933,7 @@ public sealed class RecordsFragment : Fragment
     {
         string ItemKey { get; }
     }
+    private static string LocalizedDisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 
     private sealed record GroupHeaderItem(
         string GroupId,

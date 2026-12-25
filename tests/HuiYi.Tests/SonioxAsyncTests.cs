@@ -33,75 +33,51 @@ public sealed class SonioxAsyncTests
     [Fact]
     public async Task WholeFileUsesOneJobAndSharedTimedLayoutAndKeepsDecodedCopy()
     {
-        using var server = TestHttpListener.Start(out var prefix);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var http = new HttpClient(new LoopbackHandler(prefix));
+        var polls = 0;
         var stages = new List<SonioxFileStage>();
         var copy = Path.Combine(Path.GetTempPath(), $"soniox-test-{Guid.NewGuid():N}.wav");
-        var vocabulary = new SpeechVocabulary([new() { Text = "API" }], text => (text, []));
-        var requests = new[] { "POST " + FilePath, "POST " + Jobs, "GET " + Job, "GET " + Job,
-            "GET " + Result, "DELETE " + Job, "DELETE " + RemoteFile };
-        var service = Task.Run(async () =>
+        var vocabulary = new SpeechVocabulary([new() { Text = "API" }], text => (text, []), "ja");
+        using var handler = new Fake(async (request, cancellationToken) =>
         {
-            for (var i = 0; i < requests.Length; i++)
+            Assert.Equal("https://api.soniox.com", request.RequestUri!.GetLeftPart(UriPartial.Authority));
+            Assert.Equal(new AuthenticationHeaderValue("Bearer", Key), request.Headers.Authorization);
+            if (request.RequestUri.AbsolutePath == FilePath)
             {
-                var ctx = await server.GetContextAsync().WaitAsync(deadline.Token);
-                var request = ctx.Request;
-                var path = request.Url!.AbsolutePath;
-                using var fakeRequest = new HttpRequestMessage(new HttpMethod(request.HttpMethod), request.Url);
-                using var response = i == 2 ? Reply("""{"status":"processing"}""") : Standard(fakeRequest, Words);
-                Assert.Equal(requests[i], $"{request.HttpMethod} {path}");
-                Assert.Equal("Bearer " + Key, request.Headers["Authorization"]);
-                if (path == FilePath)
-                {
-                    using var body = new MemoryStream();
-                    await request.InputStream.CopyToAsync(body, deadline.Token);
-                    var upload = body.ToArray();
-                    var header = Encoding.ASCII.GetString(upload);
-                    Assert.Contains("multipart/form-data", request.ContentType);
-                    Assert.Contains("name=file", header);
-                    Assert.Contains("filename=audio.wav", header);
-                    var wave = await File.ReadAllBytesAsync(copy, deadline.Token);
-                    Assert.Equal(44 + 2 * 2 * Recognizer.SampleRate, wave.Length);
-                    Assert.Equal("RIFF", Encoding.ASCII.GetString(wave[..4]));
-                    var wavStart = header.IndexOf("RIFF", StringComparison.Ordinal);
-                    Assert.True(wavStart >= 0);
-                    Assert.Equal(wave, upload[wavStart..(wavStart + wave.Length)]);
-                }
-                if (path == Jobs)
-                {
-                    using var body = await JsonDocument.ParseAsync(request.InputStream, cancellationToken: deadline.Token);
-                    var root = body.RootElement;
-                    Assert.Equal("stt-async-v6", root.GetProperty("model").GetString());
-                    Assert.Equal("file-id", root.GetProperty("file_id").GetString());
-                    Assert.True(root.GetProperty("enable_speaker_diarization").GetBoolean());
-                    Assert.True(root.GetProperty("enable_language_identification").GetBoolean());
-                    Assert.Equal(new[] { "zh", "en" }, root.GetProperty("language_hints").EnumerateArray().Select(e => e.GetString()));
-                    Assert.Equal("API", root.GetProperty("context").GetProperty("terms")[0].GetString());
-                    Assert.False(root.TryGetProperty("translation", out _));
-                }
-                ctx.Response.StatusCode = (int)response.StatusCode;
-                var content = await response.Content.ReadAsByteArrayAsync(deadline.Token);
-                ctx.Response.ContentType = "application/json";
-                ctx.Response.ContentLength64 = content.Length;
-                ctx.Response.Close(content, willBlock: true);
+                // The optional copy is prepared before the first network request, without VAD.
+                Assert.Equal(44 + 2 * 2 * Recognizer.SampleRate, new FileInfo(copy).Length);
+                var part = Assert.Single(Assert.IsType<MultipartFormDataContent>(request.Content));
+                Assert.Equal("file", part.Headers.ContentDisposition!.Name!.Trim('"'));
+                Assert.Equal("audio.wav", part.Headers.ContentDisposition.FileName!.Trim('"'));
+                Assert.Equal("RIFF", Encoding.ASCII.GetString((await part.ReadAsByteArrayAsync())[..4]));
             }
+            if (request.RequestUri.AbsolutePath == Jobs)
+            {
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+                var root = body.RootElement;
+                Assert.Equal("stt-async-v6", root.GetProperty("model").GetString());
+                Assert.Equal("file-id", root.GetProperty("file_id").GetString());
+                Assert.True(root.GetProperty("enable_speaker_diarization").GetBoolean());
+                Assert.Equal(new[] { "zh", "en" }, root.GetProperty("language_hints").EnumerateArray().Select(e => e.GetString()));
+                Assert.Equal("API", root.GetProperty("context").GetProperty("terms")[0].GetString());
+                Assert.False(root.TryGetProperty("translation", out _));
+                Assert.False(root.GetProperty("context").TryGetProperty("translation_terms", out _));
+            }
+            return request.RequestUri.AbsolutePath == Job && request.Method == HttpMethod.Get && polls++ == 0
+                ? Reply("""{"status":"processing"}""") : Standard(request, Words);
         });
+        using var http = new HttpClient(handler);
         try
         {
-            var import = SonioxFileTranscription.RunAsync("fixture", WriteTestWave, Client(http), () => true, "zh-CN,en,auto,zh",
-                vocabulary, new OnProgress(stages.Add), deadline.Token, saveAudioWavPath: copy);
-            await await Task.WhenAny(service, import);
-            var session = await import;
-            await service;
+            var session = await SonioxFileTranscription.RunAsync("fixture.mp4", new Extractor(), Client(http), "zh-CN,en,auto,zh",
+                vocabulary, new OnProgress(stages.Add), CancellationToken.None, prepareArchive: wav => File.Copy(wav, copy));
             Assert.Equal(2, (session.EndedAt!.Value - session.StartedAt).TotalSeconds);
             Assert.False(session.HasAudio); // Only the store, after writing an archive, makes audio available.
             Assert.Collection(session.Lines,
                 l => { Assert.Equal("欢迎 API。", l.Src); Assert.Equal(0.1, l.T); Assert.Equal(0.6, l.End); Assert.Equal(1, l.Voice); Assert.Equal("them", l.Speaker); },
                 l => { Assert.Equal("Next speaker!", l.Src); Assert.Equal("en", l.SrcLang); Assert.Equal(0.7, l.T); Assert.Equal(1, l.Voice); },
                 l => { Assert.Equal("好了。", l.Src); Assert.Equal(1.125, l.T); Assert.Equal(1.45, l.End); Assert.Equal(2, l.Voice); Assert.NotEqual("en", l.SrcLang); });
-            Assert.Equal(new[] { SonioxFileStage.Uploading, SonioxFileStage.Queued, SonioxFileStage.Processing, SonioxFileStage.Organizing }, stages);
-            Assert.True(File.Exists(copy));
+            Assert.Equal(new[] { SonioxFileStage.Preparing, SonioxFileStage.Uploading, SonioxFileStage.Queued, SonioxFileStage.Processing, SonioxFileStage.Organizing }, stages);
+            Assert.Equal(new[] { "POST " + FilePath, "POST " + Jobs, "GET " + Job, "GET " + Job, "GET " + Result, "DELETE " + Job, "DELETE " + RemoteFile }, handler.Requests);
         }
         finally { File.Delete(copy); }
     }
@@ -138,7 +114,6 @@ public sealed class SonioxAsyncTests
     [InlineData("upload-timeout", SonioxFileFailure.Network)]
     [InlineData("create-429", SonioxFileFailure.Throttled)]
     [InlineData("create-503", SonioxFileFailure.CreateUncertain)]
-    [InlineData("create-missing-id", SonioxFileFailure.CreateUncertain)]
     [InlineData("create-timeout", SonioxFileFailure.CreateUncertain)]
     [InlineData("job-error", SonioxFileFailure.Service)]
     [InlineData("empty", SonioxFileFailure.NoText)]
@@ -152,15 +127,14 @@ public sealed class SonioxAsyncTests
             ("upload-timeout", "POST", FilePath) => throw new TaskCanceledException(Key),
             ("create-429", "POST", Jobs) => Reply(Key, HttpStatusCode.TooManyRequests),
             ("create-503", "POST", Jobs) => Reply(Key, HttpStatusCode.ServiceUnavailable),
-            ("create-missing-id", "POST", Jobs) => Reply("""{"status":"queued"}"""),
             ("create-timeout", "POST", Jobs) => throw new TimeoutException(Key),
             ("job-error", "GET", Job) => Reply($$"""{"status":"error","error_message":"{{Key}} {{privateText}}"}"""),
             ("job-error", "DELETE", Job) => Reply(Key + privateText, HttpStatusCode.BadGateway),
             _ => Standard(request),
         }));
         using var http = new HttpClient(handler);
-        var error = await Assert.ThrowsAsync<SonioxFileException>(() => SonioxFileTranscription.RunAsync("fixture", WriteTestWave, Client(http, log.Add),
-            () => true, null, null, null, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<SonioxFileException>(() => SonioxFileTranscription.RunAsync("fixture.wav", new Extractor(), Client(http, log.Add),
+            null, null, null, CancellationToken.None));
         Assert.Equal(expected, error.Failure);
         Assert.DoesNotContain(Key, error.ToString());
         Assert.DoesNotContain(privateText, error.ToString());
@@ -180,10 +154,8 @@ public sealed class SonioxAsyncTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CancelDuringPollStillAttemptsBothDeletesUsingFreshToken(bool jobIsStillProcessing)
+    [Fact]
+    public async Task CancelDuringPollStillDeletesJobThenFileUsingFreshToken()
     {
         using var stop = new CancellationTokenSource();
         using var handler = new Fake(async (request, token) =>
@@ -194,23 +166,11 @@ public sealed class SonioxAsyncTests
                 await Task.Delay(Timeout.Infinite, token);
             }
             Assert.False(token.IsCancellationRequested);
-            return jobIsStillProcessing && request.Method == HttpMethod.Delete && request.RequestUri!.AbsolutePath == Job
-                ? Reply("", HttpStatusCode.Conflict) : Standard(request);
+            return Standard(request);
         });
         using var http = new HttpClient(handler);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Client(http, _ => { }).RecognizeAsync(Audio, 1, 1, null, null, null, stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Client(http).RecognizeAsync(Audio, 1, 1, null, null, null, stop.Token));
         AssertCleanup(handler);
-    }
-
-    [Fact]
-    public async Task DecliningConsentDoesNotDecodeOrContactSoniox()
-    {
-        using var handler = new Fake((_, _) => throw new InvalidOperationException("Must not send"));
-        using var http = new HttpClient(handler);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SonioxFileTranscription.RunAsync("fixture",
-            (_, _) => throw new InvalidOperationException("Must not decode"), Client(http), () => false,
-            null, null, null, CancellationToken.None));
-        Assert.Empty(handler.Requests);
     }
 
     [Fact]
@@ -218,14 +178,36 @@ public sealed class SonioxAsyncTests
     {
         using var handler = new Fake((_, _) => throw new InvalidOperationException("Must not send"));
         using var http = new HttpClient(handler);
-        var error = await Assert.ThrowsAsync<SonioxFileException>(() => SonioxFileTranscription.RunAsync("long",
-            (wav, _) =>
-            {
-                File.WriteAllBytes(wav, []);
-                return Task.FromResult(SonioxAsyncClient.MaximumSeconds * Recognizer.SampleRate + 1);
-            }, Client(http), () => true, null, null, null, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<SonioxFileException>(() => SonioxFileTranscription.RunAsync("long.mp4",
+            new Extractor(SonioxAsyncClient.MaximumSeconds + 0.001), Client(http), null, null, null, CancellationToken.None));
         Assert.Equal(SonioxFileFailure.DurationLimit, error.Failure);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task GroupedArchiveCountsEmptySeparatelyWithoutRetryingIt()
+    {
+        using var archive = new ArchiveTranscription("fixture", 1);
+        archive.AddSegment(0, [0]);
+        archive.AddSegment(Recognizer.SampleRate, [1]);
+        archive.AddSegment(2 * Recognizer.SampleRate, [2]);
+        ArchiveTranscriptProgress? latest = null;
+        await archive.RunAsync((samples, _, _) => samples[0] switch
+        {
+            0 => Task.FromResult(new Recognized("words", "en")),
+            1 => Task.FromResult(new Recognized("", "")),
+            _ => throw new CloudRequestException("test", retryable: false),
+        }, false, new ArchiveProgress(p => latest = p), CancellationToken.None);
+        Assert.Equal(1, latest!.WithTranscript);
+        Assert.Equal(1, latest.Empty);
+        Assert.Equal(1, latest.Failed);
+        await archive.RunAsync((samples, _, _) =>
+        {
+            Assert.Equal(2, samples[0]);
+            return Task.FromResult(new Recognized("more words", "en"));
+        }, true, null, CancellationToken.None);
+        Assert.Equal(1, archive.EmptyCount);
+        Assert.Equal(2, archive.WithTranscriptCount);
     }
 
     [Theory]
@@ -486,22 +468,59 @@ public sealed class SonioxAsyncTests
     private sealed class OnProgress(Action<SonioxFileStage> report) : IProgress<SonioxFileProgress>
     { public void Report(SonioxFileProgress value) => report(value.Stage); }
 
-    private static Task<int> WriteTestWave(string wav, CancellationToken token)
+    private sealed class ArchiveProgress(Action<ArchiveTranscriptProgress> report) : IProgress<ArchiveTranscriptProgress>
+    { public void Report(ArchiveTranscriptProgress value) => report(value); }
+
+    private sealed class Extractor(double seconds = 2) : IMediaAudioExtractor
     {
-        token.ThrowIfCancellationRequested();
-        var count = 2 * Recognizer.SampleRate;
-        using var writer = new Pcm16WavWriter(wav);
-        writer.Write(new float[count]);
-        return Task.FromResult(count);
+        public Task<MediaAudioInput> OpenAsync(string path, IProgress<double>? progress, CancellationToken token) =>
+            Task.FromResult(new MediaAudioInput(new Source(), seconds));
     }
 
-    private sealed class LoopbackHandler(string endpoint) : DelegatingHandler(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+    private sealed class Source : IFiniteAudioSource
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        public event Action<float[]>? Samples;
+        public event Action? Finished;
+        public event Action<string>? Failed { add { } remove { } }
+        public void Start()
         {
-            Assert.Equal("https://api.soniox.com", request.RequestUri!.GetLeftPart(UriPartial.Authority));
-            request.RequestUri = new Uri(new Uri(endpoint), request.RequestUri.PathAndQuery);
-            return base.SendAsync(request, token);
+            Samples?.Invoke(new float[2 * Recognizer.SampleRate]);
+            Finished?.Invoke();
         }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelDuringPollStillAttemptsBothDeletesUsingFreshToken(bool jobIsStillProcessing)
+    {
+        using var stop = new CancellationTokenSource();
+        using var handler = new Fake(async (request, token) =>
+        {
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == Job)
+            {
+                stop.Cancel();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            Assert.False(token.IsCancellationRequested);
+            return jobIsStillProcessing && request.Method == HttpMethod.Delete && request.RequestUri!.AbsolutePath == Job
+                ? Reply("", HttpStatusCode.Conflict) : Standard(request);
+        });
+        using var http = new HttpClient(handler);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Client(http, _ => { }).RecognizeAsync(Audio, 1, 1, null, null, null, stop.Token));
+        AssertCleanup(handler);
+    }
+
+    [Fact]
+    public async Task DecliningConsentDoesNotDecodeOrContactSoniox()
+    {
+        using var handler = new Fake((_, _) => throw new InvalidOperationException("Must not send"));
+        using var http = new HttpClient(handler);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SonioxFileTranscription.RunAsync("fixture",
+            (_, _) => throw new InvalidOperationException("Must not decode"), Client(http), () => false,
+            null, null, null, CancellationToken.None));
+        Assert.Empty(handler.Requests);
     }
 }

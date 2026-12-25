@@ -1,4 +1,5 @@
 using System.IO;
+using HuiYi.Localization;
 using HuiYi.Speech;
 
 namespace HuiYi.App;
@@ -16,14 +17,21 @@ public sealed partial class AppModel
 {
     /// Imports a media file (or, with `remote`, a video link) as a new meeting and returns its id. `stage` is called inline,
     /// on the caller's context, as each step starts; `progress` goes from 0 to 1 while recognizing. The temporary files are
-    /// removed whatever happens. Errors may mention private file paths, so callers log only the exception type.
+    /// removed whatever happens. A supplied `save` publishes the recognized meeting instead of the default ungrouped import.
+    /// Errors may mention private file paths, so callers log only the exception type.
     public async Task<string> ImportMedia(string input, bool remote, bool keepAudio, Action<ImportStage>? stage,
         IProgress<double> progress, CancellationToken ct, Func<long, CancellationToken, Task<bool>>? ffmpegConsent = null,
         IProgress<FfmpegImportStage>? ffmpegStages = null, Func<bool>? sonioxConsent = null,
-        IProgress<SonioxFileProgress>? sonioxProgress = null)
+        IProgress<SonioxFileProgress>? sonioxProgress = null, Func<Session, string>? save = null)
     {
+        var route = CaptureMediaRecognitionRoute();
+        if (route.IsSonioxFile && sonioxConsent?.Invoke() != true)
+            throw new OperationCanceledException(L.T("已取消导入"));
+        using var weights = ReserveImportWeights(route);
         string? directory = null;
-        var tempWav = keepAudio ? Path.Combine(Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}.wav") : null;
+        var audioWork = keepAudio ? Path.Combine(Path.GetTempPath(), $"HuiYi-import-audio-{Guid.NewGuid():N}") : null;
+        var tempWav = route.IsSonioxFile || audioWork == null ? null : audioWork + ".wav";
+        var sonioxArchive = route.IsSonioxFile && audioWork != null ? audioWork + ".archive" : null;
         string? title = null;
         async Task<string> ResolveInput()
         {
@@ -38,60 +46,47 @@ public sealed partial class AppModel
         try
         {
             var templateId = Settings.DefaultTemplateId;
-            Session session;
-            // Only the import window can authorize this paid upload; non-interactive callers keep their existing route.
-            if (Settings.UseSonioxAsr && sonioxConsent != null)
-            {
-                var key = AIKey.Read(SonioxRecognizer.KeyId);
-                if (string.IsNullOrWhiteSpace(key)) throw new SonioxFileException(SonioxFileFailure.Configuration);
-                var template = TemplateFor(null).Id;
-                var vocabulary = Settings.GlossaryOn ? new SpeechVocabulary(Glossary.ActiveTerms(template, null),
-                    text => Glossary.FixWithDetails(text, template, null)) : null;
-                async Task<int> PrepareAudio(string wav, CancellationToken token)
-                {
-                    var path = await ResolveInput();
-                    sonioxProgress?.Report(new(SonioxFileStage.Preparing));
-                    return await Task.Run(() => WindowsMediaImport.ExtractSonioxWave(path, wav, progress, token,
-                        remote ? null : ffmpegConsent, ffmpegStages), token);
-                }
-                session = await SonioxFileTranscription.RunAsync(remote ? "" : Path.GetFileNameWithoutExtension(input), PrepareAudio,
-                    new SonioxAsyncClient(key), sonioxConsent, Settings.SonioxAsrLanguage, vocabulary, sonioxProgress, ct, tempWav);
-            }
-            else
-            {
-                stage?.Invoke(ImportStage.PreparingModels);
-                if (!await EnsureEngines()) throw new ModelsNotReadyException();
-                ct.ThrowIfCancellationRequested();
-                var path = await ResolveInput();
-                stage?.Invoke(ImportStage.Recognizing);
-                session = await Task.Run(() => WindowsMediaImport.Recognize(path, Recognizer!, Models,
-                    Settings.SpeakerVoices, progress, ct, tempWav, remote ? null : ffmpegConsent, ffmpegStages));
-            }
+            stage?.Invoke(ImportStage.PreparingModels);
+            var path = await ResolveInput();
+            stage?.Invoke(ImportStage.Recognizing);
+            var extraction = ffmpegStages == null ? null : new Progress<MediaExtractionStage>(step =>
+                ffmpegStages.Report((FfmpegImportStage)step));
+            var extractor = new WindowsMediaAudioExtractor(remote ? null : ffmpegConsent, extraction, padForVad: !route.IsSonioxFile);
+            var session = await TranscribeMedia(route, path, progress, ct, tempWav, extractor: extractor,
+                fileProgress: sonioxProgress, sonioxArchiveFolder: sonioxArchive);
             if (title != null) session.Title = title;
             session.TemplateId = templateId;
             ct.ThrowIfCancellationRequested();
-            var id = await Task.Run(() => Store.Import(session));
-            if (tempWav != null && File.Exists(tempWav))
+            var id = await Task.Run(() => save == null ? Store.Import(session) : save(session));
+            var archive = sonioxArchive == null ? tempWav : AudioArchive.FindAudioFile(sonioxArchive);
+            if (archive != null && File.Exists(archive))
             {
                 stage?.Invoke(ImportStage.SavingAudio);
-                await ArchiveImportedAudio(id, tempWav);
+                await ArchiveImportedAudio(id, archive, sonioxArchive != null);
             }
             return id;
         }
         finally
         {
             try { if (tempWav != null && File.Exists(tempWav)) File.Delete(tempWav); } catch { }
+            if (sonioxArchive != null) { try { Directory.Delete(sonioxArchive, true); } catch { } }
             if (directory != null) { try { Directory.Delete(directory, true); } catch { } }
         }
     }
 
     /// Keeps the imported audio with the meeting. A failure never blocks the already imported meeting; private paths stay
     /// out of the log.
-    private async Task ArchiveImportedAudio(string id, string wav)
+    private async Task ArchiveImportedAudio(string id, string input, bool preEncoded)
     {
         try
         {
-            var archived = await Task.Run(() => Store.ArchiveRecording(id, [wav], WindowsAudioArchive.CompressToLocalArchive));
+            var archived = await Task.Run(() => Store.ArchiveRecording(id, [input], (folder, tracks) =>
+            {
+                if (!preEncoded) return WindowsAudioArchive.CompressToLocalArchive(folder, tracks);
+                var path = Path.Combine(folder, Path.GetFileName(input));
+                File.Copy(input, path);
+                return path;
+            }));
             if (!string.IsNullOrEmpty(archived))
                 Store.SetHasAudio(id, true);
             else
@@ -106,10 +101,10 @@ public sealed partial class AppModel
     /// Recognizes a file into a meeting that is not saved anywhere. `progress` goes from 0 to 1.
     public async Task<Session> TranscribeFile(string file, IProgress<double> progress, CancellationToken ct)
     {
-        if (!await EnsureEngines()) throw new ModelsNotReadyException();
-        ct.ThrowIfCancellationRequested();
-        var session = await Task.Run(() => WindowsMediaImport.Recognize(file, Recognizer!, Models,
-            Settings.SpeakerVoices, progress, ct, null));
+        var route = CaptureMediaRecognitionRoute();
+        if (route.IsSonioxFile) throw new InvalidOperationException(SonioxFileUi.Confirm());
+        using var weights = ReserveImportWeights(route);
+        var session = await TranscribeMedia(route, file, progress, ct, null);
         session.TemplateId = Settings.DefaultTemplateId;
         return session;
     }

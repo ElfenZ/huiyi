@@ -88,6 +88,18 @@ public class SubtitleTests
         Assert.Equal(0, StableDraft.EndedUpTo("嗯，当然他也。"));
     }
 
+    [Theory]
+    [InlineData("Go now, 2", "GO, now 2; next", "next")]
+    [InlineData("等会见", "等会见。”…)", "")]
+    [InlineData("", "visible final", null)]
+    [InlineData("…?", "visible final", null)]
+    [InlineData("long draft", "long", null)]
+    [InlineData("later", "first, later", null)]
+    public void SnapshotTranslationRequiresTheFinalLettersToStartWithTheDraft(string draft, string final, string? rest)
+    {
+        Assert.Equal(rest, StableDraft.RestFromPrefix(draft, final));
+    }
+
     [Fact]
     public void WhatTheDraftLacksIsWhatComesAfterItsWords()
     {

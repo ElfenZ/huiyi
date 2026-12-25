@@ -531,10 +531,10 @@ public sealed class PostProcessWaitTests : IDisposable
     {
         public event Action<float[]>? Samples;
         public event Action<string>? Failed { add { } remove { } }
-        public void Push(float[] samples) => Samples?.Invoke(samples);
         public void Start() { }
         public void Stop() { }
         public void Dispose() { }
+        public void Push(float[] samples) => Samples?.Invoke(samples);
     }
 
     public PostProcessWaitTests()

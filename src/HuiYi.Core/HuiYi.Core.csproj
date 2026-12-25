@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="HuiYi.Tests" />
+    <InternalsVisibleTo Include="EchoPressure" />
     <InternalsVisibleTo Include="HuiYi.Platform.Windows" />
   </ItemGroup>
 

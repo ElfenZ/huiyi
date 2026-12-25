@@ -11,7 +11,10 @@ public static class WordExport
     public static bool CanExport(Session session) => session.Notes is not { Terms.Count: > 0 } ||
         session.Lines.Count > 0 || TranscriptExport.HasNotesBody(session.Notes);
 
-    public static byte[] Create(Session session, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name)
+    public static byte[] Create(Session session, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name) =>
+        CreateDrafts(session, MeetingDraft.Notes | MeetingDraft.Transcript, defaultDisplay);
+
+    internal static byte[] CreateDrafts(Session session, MeetingDraft drafts, SpeakerDisplayMode defaultDisplay)
     {
         var mode = SpeakerLabels.DisplayModeOf(session, defaultDisplay);
         using var stream = new MemoryStream();
@@ -36,10 +39,12 @@ public static class WordExport
             var start = session.StartedAt.ToLocalTime();
             string At(double seconds) => NotesPrompt.ClockAt(start, seconds);
             body.Append(Paragraph($"{start:yyyy-MM-dd HH:mm} · {L.T("时长")} {TranscriptExport.Clock(session.Duration.TotalSeconds)}"));
-            if (session.Notes is { } written && TranscriptExport.HasNotesBody(written))
+            if (drafts.HasFlag(MeetingDraft.Notes) && session.Notes is { } written && TranscriptExport.HasNotesBody(written))
             {
-                var notes = SpeakerLabels.FormatNotes(written, SpeakerLabels.Names(session), mode, n => L.F("发言人 {0}", n));
+                var notes = SpeakerLabels.FormatNotes(written, SpeakerLabels.NamesForNotes(session), mode, n => L.F("发言人 {0}", n));
                 body.Append(Paragraph(L.T("纪要"), "Heading1"));
+                if (session.LocalTranscript?.NotesStale == true)
+                    body.Append(Paragraph(L.T("这份纪要基于旧逐字稿。可使用当前逐字稿重新整理。")));
                 if (notes.Summary.Length > 0) body.Append(Paragraph(notes.Summary));
                 foreach (var topic in notes.Topics)
                 {
@@ -60,7 +65,7 @@ public static class WordExport
                     {
                         body.Append(Paragraph(section.Title, heading));
                         string Evidence(NoteItem i) => section.Owner != null && i.T is { } t ? $"（{At(t)}）" : "";
-                        if (section.Style == "todo") body.Append(TodoTable(section, Evidence));
+                        if (TodoCenter.IsTodoSection(section)) body.Append(TodoTable(section, Evidence));
                         else foreach (var item in section.Items)
                         {
                             var extra = new[] { item.Owner, item.Due }.Where(x => !string.IsNullOrEmpty(x)).ToList();
@@ -70,18 +75,37 @@ public static class WordExport
                 }
                 WriteSections(notes.Parts(), "Heading2");
             }
-            body.Append(Paragraph(L.T("逐字稿"), "Heading1"));
-            var numbers = SpeakerLabels.Numbers(session);
-            var names = SpeakerLabels.Names(session);
-            foreach (var line in session.Lines)
+            if ((drafts & (MeetingDraft.Cleaned | MeetingDraft.Transcript)) != 0)
             {
-                var who = SpeakerLabels.Who(line, numbers, names, mode, n => L.F("发言人 {0}", n), L.T("我"), L.T("发言人"));
-                var paragraph = new Paragraph(new ParagraphProperties(new ParagraphStyleId { Val = "Normal" }),
-                    new Run(new RunProperties(new Bold()), Text($"{At(line.T)} {who}  ")),
-                    TextRun(line.Src));
-                if (!string.IsNullOrEmpty(line.Dst)) paragraph.ParagraphProperties!.Append(new KeepNext());
-                body.Append(paragraph);
-                if (!string.IsNullOrEmpty(line.Dst)) body.Append(Paragraph(line.Dst));
+                var numbers = SpeakerLabels.Numbers(session);
+                var names = SpeakerLabels.Names(session);
+                string Numbered(int n) => L.F("发言人 {0}", n);
+                var me = L.T("我");
+                var fallback = L.T("发言人");
+                if (drafts.HasFlag(MeetingDraft.Cleaned) && session.Cleaned is { } cleaned)
+                {
+                    body.Append(Paragraph(L.T("整理稿"), "Heading1"));
+                    foreach (var paragraph in cleaned.Paragraphs)
+                    {
+                        var who = TranscriptExport.CleanedWho(session, paragraph, numbers, names, mode, Numbered, me, fallback);
+                        var label = paragraph.Kept == true ? $"{who} · {L.T("保留原话")}" : who;
+                        body.Append(TimedParagraph(At(paragraph.T), label, paragraph.Text, keepNext: paragraph.Flags is { Count: > 0 }));
+                        if (paragraph.Flags is { Count: > 0 } flags)
+                            foreach (var flag in flags)
+                                body.Append(Paragraph(L.F("待确认：{0}", flag.Text) + (flag.Note.Length > 0 ? $" — {flag.Note}" : "")));
+                    }
+                }
+                if (drafts.HasFlag(MeetingDraft.Transcript))
+                {
+                    body.Append(Paragraph(L.T("逐字稿"), "Heading1"));
+                    foreach (var line in session.Lines)
+                    {
+                        var who = SpeakerLabels.Who(line, numbers, names, mode, Numbered, me, fallback);
+                        var translated = !string.IsNullOrEmpty(line.Dst);
+                        body.Append(TimedParagraph(At(line.T), who, line.Src, keepNext: translated));
+                        if (translated) body.Append(Paragraph(line.Dst!));
+                    }
+                }
             }
             body.Append(new SectionProperties(new PageSize { Width = 11906, Height = 16838 },
                 new PageMargin { Top = 1134, Right = 1134, Bottom = 1134, Left = 1134, Header = 567, Footer = 567, Gutter = 0 }));
@@ -114,6 +138,14 @@ public static class WordExport
 
     private static Paragraph Paragraph(string value, string style = "Normal") =>
         new(new ParagraphProperties(new ParagraphStyleId { Val = style }), TextRun(value));
+
+    private static Paragraph TimedParagraph(string time, string label, string value, bool keepNext)
+    {
+        var paragraph = new Paragraph(new ParagraphProperties(new ParagraphStyleId { Val = "Normal" }),
+            new Run(new RunProperties(new Bold()), Text($"{time} {label}  ")), TextRun(value));
+        if (keepNext) paragraph.ParagraphProperties!.Append(new KeepNext());
+        return paragraph;
+    }
 
     private static Paragraph Bullet(string value)
     {

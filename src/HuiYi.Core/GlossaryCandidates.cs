@@ -30,6 +30,21 @@ public static class GlossaryCandidates
             .OrderByDescending(c => c.Heard.Count > 0).ThenByDescending(c => c.Meetings).ThenBy(c => c.Name, StringComparer.CurrentCulture)
             .ToList();
     }
+
+    internal static IEnumerable<TermReviewCandidate> Aggregate(
+        IEnumerable<(CandidateSource Source, NoteTerm Term, CandidateTermLink? Link)> terms) => terms
+        .GroupBy(c => (c.Source.Project, c.Source.Name, c.Link))
+        .Select(group => new TermReviewCandidate(
+            group.First().Term.Name.Trim(),
+            group.Select(c => c.Term.Note.Trim()).FirstOrDefault(note => note.Length > 0) ?? "",
+            group.SelectMany(c => c.Term.Heard).Select(heard => heard.Trim())
+                .Where(heard => heard.Length > 0 && !Glossary.SameText(heard, group.Key.Name))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            group.Key.Project,
+            group.Select(c => c.Source).Distinct().ToList()))
+        .OrderByDescending(c => c.Heard.Count > 0)
+        .ThenByDescending(c => c.Sources.Count)
+        .ThenBy(c => c.Name, StringComparer.CurrentCulture);
 }
 
 /// Candidates the user said no to, kept beside the glossary so they are not offered again.

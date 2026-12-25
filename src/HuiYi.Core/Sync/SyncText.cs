@@ -34,6 +34,8 @@ public static class SyncText
         SyncFailure.PassphraseRequired => L.T("云端数据已开启端到端加密，请开启加密并填写相同口令"),
         SyncFailure.WrongPassphrase => L.T("加密口令不对，无法解密云端数据"),
         SyncFailure.CorruptData => L.T("云端同步数据格式异常，请检查同步目录"),
+        SyncFailure.UnsafeManifest => L.T("服务器未提供可靠的同步版本标记（ETag），已停止同步以保护数据。"),
+        SyncFailure.SessionDataMismatch => L.T("部分云端会议记录与同步清单不一致，已跳过；其他会议正常同步。请恢复云端记录后重试。"),
         _ => L.T("同步失败，请稍后重试"),
     };
 
@@ -51,9 +53,12 @@ public static class SyncText
         if (status.LastSyncAt is { } last)
         {
             var local = last.ToLocalTime().ToString("MM-dd HH:mm");
-            if (status.LastSummary is { } sum && sum.AnyChanges)
-                return L.F("上次同步 {0}（上传 {1} 场、下载 {2} 场）", local, sum.UploadedSessions, sum.DownloadedSessions);
-            return L.F("已同步 · 上次检查 {0}", local);
+            var text = status.LastSummary is { AnyChanges: true } sum
+                ? L.F("上次同步 {0}（上传 {1} 场、下载 {2} 场）", local, sum.UploadedSessions, sum.DownloadedSessions)
+                : L.F("已同步 · 上次检查 {0}", local);
+            return status.LastSummary is { HeldGlossaryCorrections: > 0 } held
+                ? text + "\n" + L.F("有 {0} 场已校正的会议仍有旧稿待更新，已跳过同步。", held.HeldGlossaryCorrections)
+                : text;
         }
 
         return L.T("已开启，等待首次同步");

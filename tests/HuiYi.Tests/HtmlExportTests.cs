@@ -35,7 +35,7 @@ public sealed class HtmlExportTests
             VoiceNames = new() { ["7"] = "王敏" },
             SpeakerDisplay = SpeakerDisplayMode.NumberOnly,
             Lines = [new() { Id = "l1", Voice = 7, Src = "原话" }],
-            Cleaned = new() { Paragraphs = [new() { Lines = ["l1"], Text = "整理后的内容" }] },
+            Cleaned = new() { Covered = 1, Paragraphs = [new() { Lines = ["l1"], Text = "整理后的内容" }] },
             Notes = new()
             {
                 Summary = "发言人1确认了安排。",
@@ -57,10 +57,29 @@ public sealed class HtmlExportTests
     }
 
     [Fact]
-    public void SkipsProofreadingOnlyMeeting()
+    public void SkipsMeetingWithoutExportableContent()
     {
-        var meeting = new Session { Notes = new() { Terms = [new() { Name = "校对专用" }] } };
+        var meeting = new Session
+        {
+            Notes = new() { Terms = [new() { Name = "校对专用" }] },
+            Lines = [new() { Src = " ", Dst = "Translation without source" }],
+            Cleaned = new() { Covered = 1, Paragraphs = [new() { Lines = ["removed"], Text = "Cleanup without source" }] },
+            Snapshots = [new()],
+            UserNotes = " ",
+        };
+        Assert.False(HtmlExport.CanExport(meeting));
         Assert.Empty(Render(meeting));
+    }
+
+    [Fact]
+    public void PersonalNotesAloneCanBeExported()
+    {
+        var meeting = new Session { UserNotes = "我的便签" };
+        Assert.True(HtmlExport.CanExport(meeting));
+        var html = Render(meeting);
+        Assert.Contains("aria-controls=panel-notes checked", html);
+        Assert.Contains("我的便签", html);
+        Assert.DoesNotContain("<label for=lines>", html);
     }
 
     [Fact]
@@ -86,8 +105,8 @@ public sealed class HtmlExportTests
                     new() { Title = "<自定义>", Style = "dot onclick=bad", Items = [new() { Text = "内容" }] },
                 ],
             },
-            Cleaned = new() { Paragraphs = [new() { Text = "整理" }] },
-            Lines = [new() { Src = "原话" }],
+            Cleaned = new() { Covered = 1, Paragraphs = [new() { Lines = ["l1"], Text = "整理" }] },
+            Lines = [new() { Id = "l1", Src = "原话" }],
         };
         var html = Render(meeting);
         Assert.Contains("aria-controls=panel-notes checked", html);
@@ -127,7 +146,9 @@ public sealed class HtmlExportTests
                 ],
             };
 
+            Assert.True(HtmlExport.CanExport(meeting));
             var plain = Render(meeting);
+            Assert.Contains("aria-controls=panel-notes checked", plain);
             Assert.DoesNotContain("<img", plain);
             Assert.DoesNotContain("data:image", plain);
             Assert.Contains("screen.png", plain);

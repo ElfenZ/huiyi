@@ -5,8 +5,9 @@ namespace HuiYi.Tests;
 /// Notes replies an AI wrote that do not parse, shaped like the ones DeepSeek wrote (issue #4).
 public class JsonMendTests
 {
-    private static string Topic(int start, string title) =>
-        "{\"start\":" + start + ",\"title\":\"" + title + "\",\"summary\":\"议题小结\",\"points\":[\"要点一\",\"要点二\"],\"evidence\":[\"L1\"]," +
+    private static string Topic(int start, string title, int line = 1) =>
+        "{\"start\":" + start + ",\"title\":\"" + title + "\",\"summary\":\"议题小结\",\"points\":[" +
+        "{\"text\":\"要点一\",\"evidence\":[\"L" + line + "\"]},{\"text\":\"要点二\",\"evidence\":[\"L" + line + "\"]}],\"evidence\":[\"L" + line + "\"]," +
         "\"fishbone\":{\"question\":\"为什么\",\"branches\":[{\"label\":\"原因\",\"detail\":\"细节\",\"t\":" + start + ",\"evidence\":[\"L2\",\"L3\"]}]}}";
 
     private const string Tail = ",\"conclusions\":[{\"text\":\"按时上线\",\"evidence\":[\"L4\"]}],\"todos\":[],\"terms\":[{\"name\":\"回归\",\"note\":\"再测一遍\",\"heard\":[]}]}";
@@ -33,7 +34,7 @@ public class JsonMendTests
         Assert.Equal("reopened", how);
         var topics = o!["topics"]!.AsArray();
         Assert.Equal(["一", "二", "三", "四", "五"], topics.Select(t => t!["title"]!.GetValue<string>()));
-        Assert.Equal("要点二", topics[2]!["points"]![1]!.GetValue<string>());
+        Assert.Equal("要点二", topics[2]!["points"]![1]!["text"]!.GetValue<string>());
         Assert.Equal("按时上线", o["conclusions"]![0]!["text"]!.GetValue<string>());
         Assert.Equal("回归", o["terms"]![0]!["name"]!.GetValue<string>());
         Assert.False(o.ContainsKey("topics_placeholder"));

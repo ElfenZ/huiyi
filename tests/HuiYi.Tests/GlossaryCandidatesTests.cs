@@ -108,7 +108,7 @@ public class GlossaryCandidatesTests
         Assert.Equal(["压测", "排期"], list.Select(c => c.Name).ToList());
     }
 
-    [Fact]
+   [Fact]
     public void DismissedNamesPersist()
     {
         var file = Path.Combine(Path.GetTempPath(), "huiyi-dismissed-" + Guid.NewGuid().ToString("N") + ".json");

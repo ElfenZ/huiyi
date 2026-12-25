@@ -12,4 +12,4 @@ public interface IMeetingAudioMerger
 }
 
 /// The outcome of preparing local audio for the merged meeting.
-public enum MergeAudioStatus { Omitted, Included, Missing, GapLimitExceeded }
+public enum MergeAudioStatus { Omitted, Included, Missing, GapLimitExceeded, Failed }

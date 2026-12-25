@@ -13,12 +13,12 @@ public partial class MainWindow
         var recordings = AudioArchive.FindAudioFiles(folder).ToArray();
         if (recordings.Length == 0)
         {
-            if (!Dialog.Confirm(this, title, L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), L.T("删除"), danger: true)) return;
+            if (Dialog.ConfirmMeetingDeletion(this, title, L.T("逐字稿和纪要会一起删掉，删除后无法恢复。"), hasRecording: false) != true) return;
         }
         else
         {
             var save = Dialog.ConfirmMeetingDeletion(this, title,
-                L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", recordings.Length));
+                L.F("逐字稿和纪要会被删除。这场会议有 {0} 个本地录音文件，可以先另存，或连同会议一起删除。", recordings.Length), hasRecording: true);
             if (save == null) return;
             if (save == true && !await SaveRecordings(folder, session, recordings)) return;
         }

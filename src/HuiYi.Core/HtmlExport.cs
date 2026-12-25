@@ -6,6 +6,21 @@ namespace HuiYi;
 /// A standalone meeting record. All user and model output is plain text, including Markdown.
 public static class HtmlExport
 {
+    public static bool CanExport(Session s) => Views(s) != MeetingDraft.None;
+
+    private static MeetingDraft Views(Session s)
+    {
+        var views = MeetingDraft.None;
+        if (TranscriptExport.IsAvailable(s, MeetingDraft.Notes) || !string.IsNullOrWhiteSpace(s.UserNotes)
+            || s.Snapshots?.Any(HasSnapshotContent) == true) views |= MeetingDraft.Notes;
+        if (TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned)) views |= MeetingDraft.Cleaned;
+        if (TranscriptExport.IsAvailable(s, MeetingDraft.Transcript)) views |= MeetingDraft.Transcript;
+        return views;
+    }
+
+    private static bool HasSnapshotContent(MeetingSnapshot snap) =>
+        !string.IsNullOrWhiteSpace(snap.FileName) || !string.IsNullOrWhiteSpace(snap.Caption);
+
     // A null folder means text only. Never resolve an attachment relative to the working directory.
     public static byte[] Create(Session s, SpeakerDisplayMode defaultDisplay = SpeakerDisplayMode.Name, string? sessionFolder = null)
     {
@@ -16,7 +31,8 @@ public static class HtmlExport
 
     public static void Write(TextWriter html, Session s, SpeakerDisplayMode defaultDisplay, string? sessionFolder)
     {
-        if (!TranscriptExport.CanExportMarkdown(s)) return;
+        var available = Views(s);
+        if (available == MeetingDraft.None) return;
 
         var start = s.StartedAt.ToLocalTime();
         var mode = SpeakerLabels.DisplayModeOf(s, defaultDisplay);
@@ -56,10 +72,10 @@ public static class HtmlExport
 
         // Native radio controls keep the standalone file keyboard accessible without scripts.
         var views = new List<(string Id, string Title)>();
-        if (TranscriptExport.HasNotesBody(s.Notes) || !string.IsNullOrWhiteSpace(s.UserNotes) || s.Snapshots is { Count: > 0 })
-            views.Add(("notes", L.T("纪要")));
-        if (s.Cleaned is { Paragraphs.Count: > 0 }) views.Add(("clean", L.T("整理稿")));
-        if (s.Lines.Count > 0) views.Add(("lines", L.T("逐字稿")));
+        var hasNotes = available.HasFlag(MeetingDraft.Notes);
+        if (hasNotes) views.Add(("notes", L.T("纪要")));
+        if (available.HasFlag(MeetingDraft.Cleaned)) views.Add(("clean", L.T("整理稿")));
+        if (available.HasFlag(MeetingDraft.Transcript)) views.Add(("lines", L.T("逐字稿")));
         foreach (var view in views)
             html.WriteLine($"<input type=radio name=view id={view.Id} aria-controls=panel-{view.Id}{(view == views[0] ? " checked" : "")}>");
         html.WriteLine("<nav>");
@@ -102,9 +118,8 @@ public static class HtmlExport
             }
         }
 
-        var hasNotes = views.Any(v => v.Id == "notes");
         if (hasNotes) StartView("notes", L.T("纪要"));
-        if (s.Notes is { } written && TranscriptExport.HasNotesBody(written))
+        if (s.Notes is { } written && TranscriptExport.IsAvailable(s, MeetingDraft.Notes))
         {
             var notes = SpeakerLabels.FormatNotes(written, names, mode, Numbered);
             if (!string.IsNullOrWhiteSpace(notes.Summary))
@@ -145,10 +160,11 @@ public static class HtmlExport
             Paragraph(s.UserNotes);
             html.WriteLine("</div>");
         }
-        if (s.Snapshots is { Count: > 0 })
+        var snapshots = s.Snapshots?.Where(HasSnapshotContent).OrderBy(x => x.T).ToArray();
+        if (snapshots is { Length: > 0 })
         {
-            Card(L.T("会议截图"), s.Snapshots.Count);
-            foreach (var snap in s.Snapshots.OrderBy(x => x.T))
+            Card(L.T("会议截图"), snapshots.Length);
+            foreach (var snap in snapshots)
             {
                 html.WriteLine($"<article><time>{E(At(snap.T))}</time>{E(snap.FileName)}");
                 if (sessionFolder != null && ImageData(sessionFolder, s.Id, snap.FileName) is { } data)
@@ -169,11 +185,11 @@ public static class HtmlExport
         void StartLine(double t, string who, bool starred = false) =>
             html.WriteLine($"<article><time>{E(At(t))}</time><strong>{(starred ? "★ " : "")}{E(who)}</strong>");
 
-        if (s.Cleaned is { Paragraphs.Count: > 0 })
+        if (available.HasFlag(MeetingDraft.Cleaned) && s.Cleaned is { } cleaned)
         {
             StartView("clean", L.T("整理稿"));
             html.WriteLine("<div class=card>");
-            foreach (var p in s.Cleaned.Paragraphs)
+            foreach (var p in cleaned.Paragraphs)
             {
                 StartLine(p.T, TranscriptExport.CleanedWho(s, p, numbers, names, mode, Numbered, L.T("我"), L.T("发言人")));
                 Paragraph(p.Text);
@@ -183,15 +199,16 @@ public static class HtmlExport
             }
             html.WriteLine("</div></section>");
         }
-        if (s.Lines.Count > 0)
+        if (available.HasFlag(MeetingDraft.Transcript))
         {
             StartView("lines", L.T("逐字稿"));
             html.WriteLine("<div class=card>");
-            foreach (var line in s.Lines)
+            foreach (var line in s.Lines.Where(line => !string.IsNullOrWhiteSpace(line.Src)))
             {
                 StartLine(line.T, SpeakerLabels.Who(line, numbers, names, mode, Numbered, L.T("我"), L.T("发言人")), line.Starred == true);
                 Paragraph(line.Src);
-                if (!string.IsNullOrWhiteSpace(line.Dst)) html.WriteLine($"<p class=\"translation\">{E(line.Dst)}</p>");
+                if (line.TranslationStale == true) html.WriteLine($"<p class=\"translation\">{E(L.T("译文未同步"))}</p>");
+                else if (!string.IsNullOrWhiteSpace(line.Dst)) html.WriteLine($"<p class=\"translation\">{E(line.Dst)}</p>");
                 html.WriteLine("</article>");
             }
             html.WriteLine("</div></section>");

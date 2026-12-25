@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace HuiYi.Speech;
 
-public enum SonioxFileStage { Preparing, Uploading, Queued, Processing, Organizing }
+public enum SonioxFileStage { Preparing, Uploading, Queued, Processing, Organizing, IdentifyingSpeakers }
 
 public readonly record struct SonioxFileProgress(SonioxFileStage Stage, TimeSpan Elapsed = default);
 
@@ -48,7 +48,9 @@ public sealed class SonioxAsyncClient
     private readonly TimeProvider clock;
     private readonly Action<string> log;
 
-    public SonioxAsyncClient(string key) : this(key, SharedHttp, null) { }
+    public SonioxAsyncClient(string key) : this(key, SharedHttp) { }
+
+    public SonioxAsyncClient(string key, HttpClient http) : this(key, http, null) { }
 
     internal SonioxAsyncClient(string key, HttpClient http, Func<TimeSpan, CancellationToken, Task>? wait,
         TimeProvider? clock = null, Action<string>? log = null)
@@ -76,7 +78,7 @@ public sealed class SonioxAsyncClient
 
             var hints = (language ?? "").Split(',').Select(CloudSpeechRecognizer.LanguageHint)
                 .OfType<string>().Distinct().ToArray();
-            var context = vocabulary == null ? null : SonioxContext.Build(vocabulary.Terms);
+            var context = vocabulary == null ? null : SonioxContext.Build(vocabulary.HotwordTerms, target: null);
             Job created;
             try
             {
@@ -113,8 +115,7 @@ public sealed class SonioxAsyncClient
         }
         finally
         {
-            // Use a fresh deadline even on cancellation. Soniox may reject deletion of a job still processing;
-            // deleting the uploaded file is a separate operation and must still be attempted.
+            // Cancellation must not prevent either independent cleanup request.
             var jobDeleted = job != null && await Delete("/transcriptions/" + Uri.EscapeDataString(job), "transcription").ConfigureAwait(false);
             var fileDeleted = file != null && await Delete("/files/" + Uri.EscapeDataString(file), "file").ConfigureAwait(false);
             if (timeout != null) timeout.RemoteCleanupCompleted = jobDeleted && fileDeleted;

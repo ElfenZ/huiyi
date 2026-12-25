@@ -2,8 +2,7 @@ using System.Windows;
 
 namespace HuiYi.App;
 
-/// 文字大小 in the panel's opacity popup: the size of the transcript lines and notes, shared with the
-/// records window (see ReadingScale).
+/// 文字大小 in the panel's opacity popup: the size of its transcript lines and notes.
 public partial class NotesWindow
 {
     private bool syncingTextSize;

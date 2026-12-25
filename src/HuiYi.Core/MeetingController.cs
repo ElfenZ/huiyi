@@ -13,13 +13,15 @@ public sealed class MeetingController
     public sealed record Subtitle(string Source, string Translation, bool Live, string? LineId = null,
         string Partial = "", string PartialTranslation = "")
     {
+        // Lifecycle metadata for delivery; not part of the subtitle payload.
+        [System.Text.Json.Serialization.JsonIgnore] public string? SessionId { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore] public bool Ended { get; init; }
         internal object? Run { get; init; }
-        internal bool Ended { get; init; }
     }
 
-    private object? lastStartedRun;
+    private RunState? lastStartedRun;
 
-    // A subtitle queued by a worker may reach the UI after the meeting has stopped or resumed.
+    // Check at consumption as well as publication: UI dispatch can outlive the source meeting.
     public bool AcceptsSubtitle(Subtitle frame)
     {
         lock (gate)
@@ -40,6 +42,11 @@ public sealed class MeetingController
     /// Runs the after-meeting check (MeetingRedo with the app's models); null leaves records as heard.
     /// Its arguments: the recording read a stretch at a time, the lines, and a step callback.
     public Func<Func<double, double, float[]>, IReadOnlyList<TranscriptLine>, Action<int, int>, MeetingRedo.Plan?>? Redo { get; set; }
+    public Func<string, Func<double, double, float[]>, IReadOnlyList<TranscriptLine>, Action<int, int>, MeetingRedo.Plan?>? RedoForMeeting { get; set; }
+    public Func<string, string, Task<List<LineFix>?>>? CheckMeetingLine { get; set; }
+    public Func<string, GlossaryContext>? VocabularyContext { get; set; }
+    public Func<string, string?, SpeechVocabulary>? SpeechVocabularyFor { get; set; }
+
     /// Optional platform audio archiver invoked when `settings.KeepAudio` is enabled: receives (sessionId, channelWavPaths),
     /// writes a compressed local audio file inside the session folder, and returns its path (or null). Never synced.
     public Func<string, string?[], string?>? ArchiveAudio { get; set; }
@@ -47,11 +54,11 @@ public sealed class MeetingController
     private static readonly SemaphoreSlim RedoGate = new(1, 1);
     /// The glossary's AI check (off unless the user turns it on): corrections for a line just heard,
     /// or null. Runs in the background; the line is updated when it answers.
-    public Func<string, GlossaryContext>? VocabularyContext { get; set; }
-    public Func<string, string, Task<List<LineFix>?>>? CheckLine { get; set; }
-    /// Optional background remote ASR refinement for finished local-ASR segments (off unless enabled in settings).
-    /// Runs asynchronously without blocking local subtitles; when text improves, updates transcript, translation and notes.
+    public Func<string, Task<List<LineFix>?>>? CheckLine { get; set; }
+    /// Platform-provided refinement for finished local-ASR segments when enabled in settings.
+    /// A dispatcher explicitly authorized at Start takes precedence for that capture.
     public Func<string, float[], CancellationToken, Task<Recognized?>>? RefineLine { get; set; }
+    private Func<float[], CancellationToken, Task<Recognized?>>? refineLine;
     private readonly SemaphoreSlim refineSlots = new(2, 2);
     private int refinePending;
     private const int MaxRefinePending = 12;
@@ -70,14 +77,22 @@ public sealed class MeetingController
     /// Lines heard on the microphone in this meeting (by id): the after-meeting check runs them
     /// against the microphone's recording, the rest against the PC's.
     private readonly HashSet<string> micLines = [];
-    /// Lines arrive from two channels' threads: one at a time.
-    private readonly object finalGate = new();
+    private readonly Dictionary<string, HashSet<Task>> transcriptCorrections = [];
+    private sealed class RunState(string sessionId)
+    {
+        public string SessionId { get; } = sessionId;
+        public readonly object FinalGate = new();
+    }
 
     public string? SessionId { get; private set; }
+    public SessionGroupBinding? LiveProject { get; private set; }
+    public sealed record SessionGroupBinding(string SessionId, string? Project);
     /// A resumed meeting keeps its stored ID but gets a new listening run.
     public object? ListeningRun { get; private set; }
     public bool IsListening => SessionId != null;
     public bool IsStopping => listen.IsStopping;
+    internal Task StopCompletion => listen.StopCompletion;
+    private bool stopping;
     public bool IsPaused { get; private set; }
     /// Active meeting duration in seconds, excluding any paused intervals.
     public double ElapsedSeconds
@@ -108,7 +123,6 @@ public sealed class MeetingController
     private readonly object gate = new();
     private readonly object lifecycleGate = new();
     private readonly object postProcessGate = new();
-    private bool stopping;
     private readonly List<Task> postProcessTasks = [];
 
     public bool IsRedoing
@@ -160,9 +174,10 @@ public sealed class MeetingController
     /// swapped in, the sentence just read turned into other words saying the same thing.
     private readonly HashSet<string> settled = [];
     private int partialEpoch;
-    private int? streamDraftChannel;
-    private string streamDraftSource = "";
+    private int? snapshotChannel;
+    private string snapshotText = "";
     private bool draftInFlight;
+    private CancellationTokenSource? snapshotRetry;
     private string lastDraftSent = "";
     private DateTime lastDraftAt = DateTime.MinValue;
     private MeetingEndWatch? endWatch;
@@ -207,26 +222,47 @@ public sealed class MeetingController
     /// Returns the live normalized voiceprint centroid for `voice` in the current meeting, if available.
     public float[]? VoiceCentroid(int voice) => speakers?.CentroidOf(voice);
 
-    public void Start(IAudioSource source, string? resumeSessionId = null, string? project = null) =>
-        TryStart(source, resumeSessionId, project);
+    public Dictionary<string, float[]> StableVoiceCentroids()
+    {
+        int[] stable;
+        lock (gate) stable = voiceSampleCounts.Where(x => x.Value >= 2).Select(x => x.Key).ToArray();
+        var centroids = new Dictionary<string, float[]>();
+        foreach (var voice in stable)
+            if (VoiceCentroid(voice) is { } centroid) centroids[voice.ToString()] = centroid;
+        return centroids;
+    }
 
-    /// Takes ownership of the capture source, including when the meeting cannot start.
-    public bool TryStart(IAudioSource source, string? resumeSessionId = null, string? project = null)
+    public bool TryStart(IAudioSource source, string? resumeSessionId = null, string? project = null) =>
+        StartCore(source, project, resumeSessionId, null, null, disposeIfBusy: true);
+
+    public void Start(IAudioSource source, string? project = null, string? resumeSessionId = null,
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement = null) =>
+        StartCore(source, project, resumeSessionId, refinement, null, disposeIfBusy: false);
+
+    /// Binds a confirmed capture to a meeting. The caller must finish opening the primary source
+    /// before calling: a failed open must never touch the stored record, especially on resume.
+    public bool TryStart(IAudioSource source, string? project, string? resumeSessionId,
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter) =>
+        StartCore(source, project, resumeSessionId, refinement, includeInTodoCenter, disposeIfBusy: true);
+
+    private bool StartCore(IAudioSource source, string? project, string? resumeSessionId,
+        Func<float[], CancellationToken, Task<Recognized?>>? refinement, bool? includeInTodoCenter, bool disposeIfBusy)
     {
         lock (lifecycleGate)
         {
             if (IsListening || stopping || IsStopping)
             {
-                DisposeSource(source);
+                if (disposeIfBusy) source.Dispose();
                 return false;
             }
             var resuming = !string.IsNullOrWhiteSpace(resumeSessionId);
             Session? s = null;
             Session? before = null;
             var handedToListen = false;
+            double offsetSec = 0;
             try
             {
-                double offsetSec = 0, priorSec = 0;
+                double priorSec = 0;
                 if (resuming)
                 {
                     before = store.Snapshot(resumeSessionId!)
@@ -239,17 +275,24 @@ public sealed class MeetingController
                     priorSec = Math.Max(0, ((before.EndedAt ?? DateTime.UtcNow).ToUniversalTime() - before.StartedAt.ToUniversalTime()).TotalSeconds);
                     s = store.Resume(resumeSessionId!, bound => s = bound);
                 }
-                else s = store.Begin(project, bound => s = bound);
-
-                var run = new object();
+                else
+                {
+                    s = store.Begin(project, includeInTodoCenter, bound => s = bound);
+                }
+                var boundProject = store.GroupOf(s.Id);
                 lock (gate)
                 {
+                    LiveProject = new(s.Id, boundProject);
                     SessionId = s.Id;
-                    ListeningRun = lastStartedRun = run;
+                    refineLine = refinement;
+                    ListeningRun = lastStartedRun = new RunState(s.Id);
                     startedAt = resuming ? DateTime.UtcNow : s.StartedAt;
                     timeOffsetSeconds = offsetSec;
                     priorDurationSeconds = priorSec;
                     isResumedSession = resuming;
+                    IsPaused = false;
+                    pausedSinceUtc = null;
+                    totalPausedDuration = TimeSpan.Zero;
                     TheirLanguage = null;
                     Array.Clear(lastThemId);
                     lastShownId = null;
@@ -260,23 +303,23 @@ public sealed class MeetingController
                     partialEpoch++;
                     draftInFlight = false;
                     lastDraftSent = "";
+                    snapshotChannel = null;
+                    snapshotText = "";
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
-                    streamDraftChannel = null;
-                    streamDraftSource = "";
                 }
+                var run = ListeningRun!;
+                var sessionId = s.Id;
                 if (resuming) speakers?.Seed(s);
                 else speakers?.Reset();
                 if (!resuming) recording = StartRecording(s.Id);
                 notes.Language = NotesLanguage;
                 notes.Begin(s.Id);
                 handedToListen = true;
-                if (listen.UsesSoniox)
-                    listen.Start(source, recording?.Queue, run, () => SonioxVocabulary(s.Id), settings.SonioxContinuousStream,
-                        () => store.LinesOf(s.Id).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray());
-                else listen.Start(source, recording?.Queue, run);
+                listen.Start(source, SpeechVocabularyFor is { } speech ? () => speech(s.Id, boundProject) : null,
+                    recording?.Queue, run, settings.SonioxContinuousStream,
+                    () => store.LinesOf(sessionId).TakeLast(SonioxContext.RecentLineCount).Select(line => line.Src).ToArray());
                 var watch = endWatch = new MeetingEndWatch(EndConfig(), DateTime.Now);
                 endTimer = new Timer(_ => TickEnd(watch, s.Id, run), null, 5000, 5000);
-                Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
             }
             catch
             {
@@ -291,17 +334,17 @@ public sealed class MeetingController
                 if (handedToListen)
                 {
                     listen.CancelInput();
-                    listen.Stop();
+                    listen.RequestStop();
                 }
                 else DisposeSource(source);
-                if (recording is { } failed)
+                if (recording is { } failedRecording)
                 {
                     recording = null;
-                    failed.Queue.CompleteInput();
+                    failedRecording.Queue.CompleteInput();
                     _ = store.TrackRecordingSave(async () =>
                     {
-                        await failed.Queue.Completion.ConfigureAwait(false);
-                        store.DeleteRecordingTracks(failed.Sink.Paths);
+                        await failedRecording.Queue.Completion.ConfigureAwait(false);
+                        store.DeleteRecordingTracks(failedRecording.Sink.Paths);
                     });
                 }
                 if (s != null)
@@ -312,6 +355,7 @@ public sealed class MeetingController
                 }
                 throw;
             }
+            Log.Debug(resuming ? $"meeting: resumed {s.Id} (+{offsetSec:0.0}s)" : $"meeting: started {s.Id}");
         }
         StateChanged?.Invoke();
         return true;
@@ -330,141 +374,214 @@ public sealed class MeetingController
 
     private bool StopCore(DateTime? at, object? expectedRun)
     {
-        string? savedSessionId = null;
-        object stoppedRun;
+        RunState stoppingRun;
+        var stopSentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sentinelTask = stopSentinel.Task;
+        bool continuous;
         lock (lifecycleGate)
         {
-            if (stopping || SessionId is not { } id || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
+            if (stopping || SessionId == null || (expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun))) return false;
             stopping = true;
-            stoppedRun = ListeningRun!;
-            var stopSentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var sentinelTask = stopSentinel.Task;
+            stoppingRun = (RunState)ListeningRun!;
             lock (postProcessGate) postProcessTasks.Add(sentinelTask);
-            if (recording != null) store.TrackRecordingSave(sentinelTask);
+            continuous = listen.UsesSonioxContinuousStream;
+            // Shutdown waits for the store, including a resumed run without a recording sink.
+            if (recording != null || continuous) store.TrackRecordingSave(sentinelTask);
+            endTimer?.Dispose();
+            endTimer = null;
+            endWatch = null;
+            listen.RequestStop();
+        }
+
+        if (continuous)
+        {
+            var endedAt = at ?? DateTime.UtcNow;
+            var cleanup = listen.StopCompletion;
+            _ = Task.Run(async () =>
+            {
+                // Give the stream and its cancellation-aware clip fallback a short opportunity,
+                // but always end and persist the meeting even if a decoder or device hangs.
+                await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
+                FinishStop(endedAt, stoppingRun, stopSentinel);
+            });
+        }
+        else
+        {
+            // No lifecycle lock is held while a normal tail final gets its short opportunity.
+            listen.DrainTailBriefly();
+            FinishStop(at, stoppingRun, stopSentinel);
+        }
+        return true;
+    }
+
+    private void FinishStop(DateTime? at, RunState stoppingRun, TaskCompletionSource stopSentinel)
+    {
+        string? savedSessionId = null;
+        lock (lifecycleGate)
+        {
             try
             {
-                endTimer?.Dispose();
-                endTimer = null;
-                endWatch = null;
-                listen.Stop();
-                listen.DrainTailBriefly();
+                var id = SessionId;
+                if (id != null && speakers != null)
+                {
+                    int[] seenVoices;
+                    lock (gate) seenVoices = [.. voiceSampleCounts.Keys];
+                    foreach (var v in seenVoices)
+                    {
+                        if (speakers.CentroidOf(v) is { } vec)
+                            store.SetVoiceVector(id, v, vec);
+                    }
+                }
                 HashSet<string> mic;
-                int[] voices;
+                Task corrections;
                 lock (gate)
                 {
                     mic = [.. micLines];
-                    voices = [.. voiceSampleCounts.Keys];
+                    corrections = Task.WhenAll(transcriptCorrections.GetValueOrDefault(stoppingRun.SessionId) ?? []);
                     ClearListeningRun();
                 }
-                if (speakers != null)
-                    foreach (var voice in voices)
-                        if (speakers.CentroidOf(voice) is { } vector) store.SetVoiceVector(id, voice, vector);
-
-                store.End(at);
-                var capture = recording;
+                var captured = recording;
                 recording = null;
-                var saved = store.Get(id) != null;
-                if (capture is { } tracks) QueueRecordingSave(id, tracks, mic, listen.Completion, saved);
-                if (saved)
+                var wantRedo = captured != null && id != null && store.Get(id)?.HasExplicitVoiceMerge != true && (RedoForMeeting != null || Redo != null)
+                    && settings.RedoSpeakers && settings.SpeakerVoices
+                    && store.LinesOf(id).Count(l => l.Speaker == "them") >= 4;
+                var deferTranscript = wantRedo || !corrections.IsCompleted;
+                var ending = store.End(at, deferTranscript);
+                if (id != null && ending != null)
                 {
                     savedSessionId = id;
-                    notes.Finish();
-                    namer?.Guess(id, force: true);
+                    notes.Finish(generate: !deferTranscript);
+                    if (!deferTranscript) namer?.Guess(id, force: true);
                 }
-                else notes.Abort(id);
+                else if (id != null) notes.Abort(id);
                 Log.Debug($"meeting: ended {id}");
+                var retained = false;
+                Task? save = null;
+                if (id != null && captured is { } capture)
+                {
+                    var archive = settings.KeepAudio && savedSessionId != null ? ArchiveAudio : null;
+                    var recognition = listen.Completion;
+                    save = store.TrackRecordingSave(async () =>
+                    {
+                        try
+                        {
+                            // This completion covers finalizing the WAV writers, the requested
+                            // archive, and temporary cleanup if no correction owns the tracks.
+                            if (await capture.Queue.Completion.ConfigureAwait(false) != null)
+                            {
+                                Error?.Invoke(HuiYi.Localization.L.T("录音保存失败"));
+                                return;
+                            }
+                            var audio = capture.Sink.Paths;
+                            if (archive != null && audio.Any(p => p != null))
+                                SaveRecordingArchive(id, archive, audio);
+                            if (wantRedo && audio.Any(p => p != null))
+                            {
+                                // Correction can reuse the live decoder. If it is still occupied
+                                // after saving, skip correction rather than pinning the tracks and
+                                // reporting an indefinitely busy correction.
+                                if (recognition.IsCompletedSuccessfully) retained = store.RetainRedoTracks(audio);
+                                else Log.Debug("redo: skipped because the previous recognition worker has not returned");
+                            }
+                        }
+                        finally
+                        {
+                            if (!retained) store.DeleteRecordingTracks(capture.Sink.Paths);
+                        }
+                    });
+                }
+                if (id != null && (save != null || deferTranscript && ending != null))
+                {
+                    lock (postProcessGate)
+                    {
+                        Task? postProcess = null;
+                        postProcess = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await corrections.ConfigureAwait(false);
+                                if (save != null) await save.ConfigureAwait(false);
+                                if (retained && captured is { } completed && ending != null) RedoSpeakers(ending, completed.Sink.Paths, mic);
+                            }
+                            finally
+                            {
+                                try
+                                {
+                                    if (retained && captured is { } completed) store.DeleteRecordingTracks(completed.Sink.Paths);
+                                    // Even when a correction fails, finish the draft we actually kept.
+                                    if (deferTranscript && ending != null && store.FinishEndedTranscript(ending))
+                                    {
+                                        _ = notes.Update(id, final: true);
+                                        namer?.Guess(id, force: true);
+                                    }
+                                }
+                                finally
+                                {
+                                    bool idle;
+                                    lock (postProcessGate)
+                                    {
+                                        postProcessTasks.Remove(postProcess!);
+                                        idle = postProcessTasks.Count == 0;
+                                    }
+                                    if (idle) StateChanged?.Invoke();
+                                }
+                            }
+                        });
+                        postProcessTasks.Add(postProcess);
+                    }
+                }
             }
             finally
             {
                 if (recording is { } interrupted)
                 {
                     recording = null;
-                    QueueRecordingSave(id, interrupted, [], listen.Completion, saved: false);
+                    interrupted.Queue.CompleteInput();
+                    _ = store.TrackRecordingSave(async () =>
+                    {
+                        await interrupted.Queue.Completion.ConfigureAwait(false);
+                        store.DeleteRecordingTracks(interrupted.Sink.Paths);
+                    });
                 }
-                lock (postProcessGate) postProcessTasks.Remove(sentinelTask);
+                lock (postProcessGate) postProcessTasks.Remove(stopSentinel.Task);
                 stopping = false;
                 stopSentinel.TrySetResult();
             }
         }
-        SubtitleChanged?.Invoke(new Subtitle("", "", false) { Run = stoppedRun, Ended = true });
+        var cleanup = listen.StopCompletion;
+        if (!cleanup.IsCompleted) _ = NotifyStopCompleted(cleanup);
+        SubtitleChanged?.Invoke(new Subtitle("", "", false) { SessionId = stoppingRun.SessionId, Ended = true, Run = stoppingRun });
         StateChanged?.Invoke();
         EndPending?.Invoke(null);
         if (savedSessionId != null) MeetingEnded?.Invoke(savedSessionId);
-        return true;
     }
 
-    // Invalidate the run under gate before another can reuse the session ID.
+    private async Task NotifyStopCompleted(Task cleanup)
+    {
+        try { await cleanup.ConfigureAwait(false); }
+        finally { StateChanged?.Invoke(); }
+    }
+
+    // Called with gate held; invalidate the run before another one can reuse the session ID.
     private void ClearListeningRun()
     {
         SessionId = null;
+        refineLine = null;
+        LiveProject = null;
         ListeningRun = null;
+        CancelSnapshotRetry();
         IsPaused = false;
         pausedSinceUtc = null;
         totalPausedDuration = TimeSpan.Zero;
         micLines.Clear();
     }
 
-    private void QueueRecordingSave(string id, (LiveRecordingQueue Queue, IRecordingSink Sink) capture,
-        HashSet<string> mic, Task recognition, bool saved)
-    {
-        var archive = saved && settings.KeepAudio ? ArchiveAudio : null;
-        var wantRedo = saved && Redo != null && settings.RedoSpeakers && settings.SpeakerVoices;
-        var retained = false;
-        var save = store.TrackRecordingSave(async () =>
-        {
-            try
-            {
-                if (await capture.Queue.Completion.ConfigureAwait(false) != null)
-                {
-                    Error?.Invoke(HuiYi.Localization.L.T("录音保存失败"));
-                    return;
-                }
-                var audio = capture.Sink.Paths;
-                if (audio.All(path => path == null)) return;
-                if (archive != null) SaveRecordingArchive(id, archive, audio);
-                if (wantRedo)
-                {
-                    // Redo may use the same recognizer. Don't queue work behind a stalled decoder.
-                    if (recognition.IsCompletedSuccessfully) retained = store.RetainRedoTracks(audio);
-                    else Log.Debug("redo: skipped because the previous recognition worker has not returned");
-                }
-            }
-            finally
-            {
-                if (!retained) store.DeleteRecordingTracks(capture.Sink.Paths);
-            }
-        });
-        lock (postProcessGate)
-        {
-            Task? postProcess = null;
-            postProcess = Task.Run(async () =>
-            {
-                try
-                {
-                    await save.ConfigureAwait(false);
-                    if (retained) RedoSpeakers(id, capture.Sink.Paths, mic);
-                }
-                finally
-                {
-                    if (retained) store.DeleteRecordingTracks(capture.Sink.Paths);
-                    bool idle;
-                    lock (postProcessGate)
-                    {
-                        postProcessTasks.Remove(postProcess!);
-                        idle = postProcessTasks.Count == 0;
-                    }
-                    if (idle) StateChanged?.Invoke();
-                }
-            });
-            postProcessTasks.Add(postProcess);
-        }
-    }
-
     // MARK: The recording for the after-meeting check
 
-    private void SaveRecordingArchive(string id, Func<string, string?[], string?> archive, string?[] audio)
+    internal void SaveRecordingArchive(string id, Func<string, string?[], string?> archive, string?[] audio)
     {
         if (store.Get(id) == null) return;
+        var continuing = AudioArchive.HasRecordingArchive(store.SessionFolder(id));
         string? saved = null;
         try { saved = archive(id, audio); }
         catch (Exception e) { Log.Debug($"audio: archive failed ({e.GetType().Name})"); }
@@ -473,7 +590,8 @@ public sealed class MeetingController
             Log.Debug("audio: normal archive unavailable; trying the playback WAV");
             try { saved = store.KeepFallbackRecording(id, audio); }
             catch (Exception e) { Log.Debug($"audio: archive WAV fallback failed ({e.GetType().Name})"); }
-            if (store.Get(id) != null)
+            // A resumed desktop meeting keeps the earlier recording and deliberately publishes a WAV.
+            if ((!continuing || saved == null) && store.Get(id) != null)
                 Error?.Invoke(HuiYi.Localization.L.T(saved != null ? "录音归档失败，已保留 WAV 回放" : "录音归档失败，未能保存回放"));
         }
         if (!string.IsNullOrEmpty(saved))
@@ -485,7 +603,7 @@ public sealed class MeetingController
 
     private (LiveRecordingQueue Queue, IRecordingSink Sink)? StartRecording(string id)
     {
-        var wantRedo = Redo != null && settings.RedoSpeakers && settings.SpeakerVoices;
+        var wantRedo = (RedoForMeeting != null || Redo != null) && settings.RedoSpeakers && settings.SpeakerVoices;
         var wantKeep = settings.KeepAudio && ArchiveAudio != null;
         if (!wantRedo && !wantKeep) return null;
         var sink = RecordingSinkFactory?.Invoke(id) ?? new RecordingSink(Paths.Recordings, id);
@@ -517,17 +635,18 @@ public sealed class MeetingController
     }
 
     /// Who said what, checked again over the whole meeting, each channel against its own
-    /// recording (so my words are never re-heard as the video's).
-    private void RedoSpeakers(string id, string?[] paths, HashSet<string> mic)
+    /// recording (so my words are never re-heard as the video's); then the recordings are deleted.
+    private void RedoSpeakers(SessionStore.TranscriptEnding ending, string?[] paths, HashSet<string> mic)
     {
         RedoGate.Wait();
         var thread = Thread.CurrentThread;
         var priority = thread.Priority;
         try
         {
+            // Background work: whatever the user does meanwhile comes first.
             thread.Priority = ThreadPriority.BelowNormal;
             for (var ch = 0; ch < paths.Length; ch++)
-                if (paths[ch] is { } path) RedoSpeakers(id, path, ch == 1 ? mic.Contains : l => !mic.Contains(l));
+                if (paths[ch] is { } path) RedoSpeakers(ending, path, ch == 1 ? mic.Contains : l => !mic.Contains(l));
         }
         finally
         {
@@ -536,18 +655,22 @@ public sealed class MeetingController
         }
     }
 
-    private void RedoSpeakers(string id, string path, Func<string, bool> ofChannel)
+    private void RedoSpeakers(SessionStore.TranscriptEnding ending, string path, Func<string, bool> ofChannel)
     {
+        var id = ending.Owner.Id;
         try
         {
-            if (store.Get(id)?.HasExplicitVoiceMerge == true) return;
             var snap = store.Snapshot(id);
             var lines = snap?.Lines.Where(l => ofChannel(l.Id)).ToList();
-            if (lines == null || Redo == null || lines.Count(l => l.Speaker == "them") < 4) return;
+            if (snap == null || snap.EndedAt != ending.EndedAt || lines == null || (RedoForMeeting == null && Redo == null)
+                || lines.Count(l => l.Speaker == "them") < 4) return;
             using var recording = new RecordingReader(path);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var said = watch.Elapsed;
             var paused = TimeSpan.Zero;
+            // Native model threads ignore .NET thread priority, so the check rests as long as it just
+            // worked (about half the CPU on average): the PC stays smooth for whatever is in front.
+            var restFrom = watch.Elapsed;
             void Step(int done, int total)
             {
                 // A new meeting is being heard: it needs the recognizer; carry on once it ends.
@@ -558,20 +681,25 @@ public sealed class MeetingController
                     while (IsListening) Thread.Sleep(1000);
                     paused += watch.Elapsed - at;
                 }
+                else
+                {
+                    var worked = watch.Elapsed - restFrom;
+                    if (worked > TimeSpan.FromMilliseconds(20))
+                        Thread.Sleep((int)Math.Min(worked.TotalMilliseconds, 1500));
+                }
+                restFrom = watch.Elapsed;
                 if (watch.Elapsed - said < TimeSpan.FromSeconds(60)) return;
                 said = watch.Elapsed;
                 Log.Debug($"redo: {done}/{total} steps, {watch.Elapsed.TotalSeconds:F0} s");
             }
-            var plan = Redo(recording.Slice, lines, Step);
+            var plan = RedoForMeeting is { } redo ? redo(id, recording.Slice, lines, Step) : Redo!(recording.Slice, lines, Step);
             Log.Debug($"redo: {recording.Seconds:F0} s checked in {watch.ElapsedMilliseconds} ms" +
                       (paused > TimeSpan.Zero ? $" ({paused.TotalSeconds:F0} s of it paused)" : "") +
                       $", {plan?.Relabelled ?? 0} relabelled, {plan?.Split ?? 0} split");
             if (plan == null || plan.Lines.Count == 0) return;
             var added = new List<string>();
-            var applied = store.MutateIfChanged(id, s =>
+            var applied = store.ApplyPostMeetingRedo(ending, snap, s =>
             {
-                // A manual merge may have been made while the whole-recording check was running.
-                if (s.HasExplicitVoiceMerge) return false;
                 var rebuilt = new List<TranscriptLine>();
                 foreach (var l in s.Lines)
                 {
@@ -603,17 +731,18 @@ public sealed class MeetingController
                     }
                 }
                 s.Lines = rebuilt;
-                return true;
             });
             if (!applied) return;
             if (settings.TranslationOn) foreach (var lineId in added) TranslateLine(id, lineId);
-            namer?.Guess(id, force: true);
-            notes.Generate(id);
             Redone?.Invoke(id, plan.Relabelled, plan.Split);
         }
         catch (Exception e)
         {
             Log.Debug($"redo: failed {e.Message}");
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
         }
     }
 
@@ -643,7 +772,7 @@ public sealed class MeetingController
         string? id;
         lock (lifecycleGate)
         {
-            if (!IsListening || stopping || IsPaused == paused) return;
+            if (!IsListening || IsPaused == paused || stopping && listen.UsesSonioxContinuousStream) return;
             id = SessionId;
             if (paused)
             {
@@ -651,6 +780,9 @@ public sealed class MeetingController
                 {
                     IsPaused = true;
                     pausedSinceUtc = DateTime.UtcNow;
+                    snapshotChannel = null;
+                    snapshotText = "";
+                    CancelSnapshotRetry();
                     Array.Clear(lastThemId);
                     partial = partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                     lastDraftSent = "";
@@ -677,7 +809,7 @@ public sealed class MeetingController
                 Log.Debug($"meeting: resumed {id}");
             }
         }
-        Render();
+        if (id != null) Render(id);
         StateChanged?.Invoke();
     }
 
@@ -692,87 +824,92 @@ public sealed class MeetingController
 
     private void TickEnd(MeetingEndWatch w, string id, object run)
     {
-        if (!IsCurrentRun(run) || IsPaused) return;
+        if (w != endWatch || id != SessionId || IsPaused) return;
         w.Settings = EndConfig();
         var said = store.Get(id)?.Lines.Count > 0;
         var before = w.Waiting;
         var reason = w.Tick(DateTime.Now, (ActiveMeetingApps ?? DefaultMeetingApps)(), said);
         if (reason != null)
         {
-            Log.Debug($"meeting: ended by itself ({reason.GetType().Name})");
-            StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, run);
+            if (StopCore(reason is MeetingEndWatch.Reason.AppLeft ? DateTime.Now.AddSeconds(-30) : null, run))
+                Log.Debug($"meeting: ended by itself ({reason.GetType().Name})");
             return;
         }
-        if (!Equals(before, w.Waiting) && IsCurrentRun(run)) EndPending?.Invoke(w.Waiting);
+        if (w == endWatch && !Equals(before, w.Waiting)) EndPending?.Invoke(w.Waiting);
     }
 
     // MARK: Listening
-
-    private SpeechVocabulary SonioxVocabulary(string id)
-    {
-        if (!settings.GlossaryOn || notes.Terms is not { } glossary) return new([], text => (text, []));
-        var context = VocabularyContext?.Invoke(id);
-        return new(glossary.ActiveTerms(context?.Template, context?.Project),
-            text => glossary.FixWithDetails(text, context?.Template, context?.Project));
-    }
 
     private void OnPartial(string text, string lang, int inputEpoch, int? channel, string? translationSource)
     {
         int epoch;
         string source;
-        object run;
+        string? id;
+        object? run;
         lock (gate)
         {
-            if (ListeningRun is not { } active || IsPaused || inputEpoch != listen.InputEpoch) return;
-            if (streamDraftChannel != channel)
+            if (SessionId == null || IsPaused || inputEpoch != listen.InputEpoch) return;
+            if (snapshotChannel != channel)
             {
-                streamDraftChannel = channel;
+                snapshotChannel = channel;
+                CancelSnapshotRetry();
                 partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = lastDraftSent = "";
                 partialEpoch++;
             }
+            snapshotText = translationSource ?? "";
             if (channel != null)
             {
-                // A revised Soniox draft replaces the snapshot, including text already translated.
-                streamDraftSource = translationSource ?? text;
-                if (lang != partialLang || !streamDraftSource.StartsWith(frozenSrc, StringComparison.Ordinal))
+                // Compare the translation source, not the short tail displayed on the subtitle.
+                var languageChanged = lang != partialLang;
+                if (languageChanged) lastDraftSent = "";
+                if (languageChanged || !snapshotText.StartsWith(frozenSrc, StringComparison.Ordinal))
                     frozenSrc = frozenDst = "";
-                if (lang != partialLang || !streamDraftSource.StartsWith(partialTranslatedFrom, StringComparison.Ordinal))
+                if (languageChanged || !snapshotText.StartsWith(partialTranslatedFrom, StringComparison.Ordinal))
                 {
                     partialTranslation = frozenDst;
                     partialTranslatedFrom = frozenSrc;
                     lastDraftSent = "";
                 }
             }
-            else streamDraftSource = "";
             partial = channel == null ? HeardText.Stitch(partial, text) : text;
-            source = channel == null ? partial : streamDraftSource;
+            source = channel == null ? partial : snapshotText;
             partialLang = lang;
-            if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = lastDraftSent = "";
+            if (text.Length == 0) partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
             epoch = partialEpoch;
-            run = active;
-            if (text.Length > 0) endWatch?.Heard(DateTime.Now);
+            id = SessionId;
+            run = ListeningRun;
         }
-        Render(run);
-        TranslateDraft(source, lang, epoch, run);
+        if (text.Length > 0) endWatch?.Heard(DateTime.Now);
+        if (id != null)
+        {
+            Render(id, run);
+            TranslateDraft(id, source, lang, epoch, run, snapshot: channel != null);
+        }
     }
 
-    private void TranslateDraft(string text, string lang, int epoch, object run)
+    private void TranslateDraft(string id, string text, string lang, int epoch, object? run, bool snapshot = false)
     {
         if (!settings.TranslationOn || text.Length < 2 || translator.MachineResting) return;
         var target = TargetFor(lang);
         if (Languages.SameLanguage(lang, target)) return;
-        string keptSrc, keptDst, ended, going, nextSrc, id;
+        string keptSrc, keptDst, ended, going, nextSrc;
         lock (gate)
         {
             // One draft at a time, at most one a second: the free endpoint blocks eager clients.
-            if (!ReferenceEquals(ListeningRun, run) || IsPaused || epoch != partialEpoch || SessionId is not { } sessionId
-                || draftInFlight || text == lastDraftSent
-                || DateTime.Now - lastDraftAt < TimeSpan.FromSeconds(1)) return;
+            if (!ReferenceEquals(ListeningRun, run) || id != SessionId || IsPaused || epoch != partialEpoch || draftInFlight || text == lastDraftSent) return;
+            if (snapshot && (text != snapshotText || lang != partialLang)) return;
+            var wait = TimeSpan.FromSeconds(1) - (DateTime.Now - lastDraftAt);
+            if (wait > TimeSpan.Zero)
+            {
+                // Unchanged snapshots are not emitted again, so retry the latest one when allowed.
+                if (snapshot && snapshotRetry == null)
+                    _ = RetrySnapshotDraft(id, run, wait, snapshotRetry = new());
+                return;
+            }
             // Where the kept pieces end in the text now (its punctuation, a word or two, may have been
             // redone). Lost: what is on screen stays, and the line's end fills in the rest.
-            var at = frozenSrc.Length == 0 ? 0 : StableDraft.After(frozenSrc, text);
+            var at = snapshot || frozenSrc.Length == 0 ? frozenSrc.Length : StableDraft.After(frozenSrc, text);
             if (at < 0) return;
-            id = sessionId;
             keptSrc = frozenSrc;
             keptDst = frozenDst;
             var rest = text[at..];
@@ -795,39 +932,80 @@ public sealed class MeetingController
             string? endedOut = ended.Any(char.IsLetterOrDigit) ? await translator.Translate(ended, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
             string? goingOut = endedOut != null && going.Any(char.IsLetterOrDigit)
                 ? await translator.Translate(going, lang, target, TranslationService.Kind.Draft, context: context, names: names) : "";
-            string next;
-            string nextLang;
+            bool again, retrySnapshot;
             lock (gate)
             {
                 if (!ReferenceEquals(ListeningRun, run)) return;
                 draftInFlight = false;
-                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc
-                    && (streamDraftChannel == null || (partialLang == lang && streamDraftSource.StartsWith(text, StringComparison.Ordinal))))
+                if (endedOut != null && epoch == partialEpoch && partial.Length > 0 && frozenSrc == keptSrc &&
+                    (!snapshot || partialLang == lang && snapshotText.StartsWith(nextSrc, StringComparison.Ordinal)))
                 {
                     frozenSrc = nextSrc;
                     frozenDst = StableDraft.Join(keptDst, endedOut, target);
-                    partialTranslation = StableDraft.Join(frozenDst, goingOut ?? "", target);
-                    partialTranslatedFrom = goingOut != null ? text : frozenSrc;
+                    var keepTail = goingOut != null && (!snapshot || snapshotText.StartsWith(text, StringComparison.Ordinal));
+                    partialTranslation = StableDraft.Join(frozenDst, keepTail ? goingOut! : "", target);
+                    partialTranslatedFrom = keepTail ? text : frozenSrc;
                 }
                 // The line grew while this one was out: translate what is there now.
-                var newest = streamDraftChannel == null ? partial : streamDraftSource;
-                next = newest != lastDraftSent && epoch == partialEpoch ? newest : "";
-                nextLang = partialLang;
+                retrySnapshot = snapshotChannel != null;
+                again = partial.Length > 0 && partial != lastDraftSent && epoch == partialEpoch;
             }
-            Render(run);
-            if (next.Length > 0) TranslateDraft(next, nextLang, epoch, run);
+            Render(id, run);
+            if (retrySnapshot) TranslateCurrentSnapshot(id, run);
+            else if (again) TranslateDraft(id, partial, partialLang, epoch, run);
         });
+    }
+
+    // Called under gate when the snapshot is no longer on screen.
+    private void CancelSnapshotRetry()
+    {
+        var retry = snapshotRetry;
+        snapshotRetry = null;
+        retry?.Cancel();
+        retry?.Dispose();
+    }
+
+    private async Task RetrySnapshotDraft(string id, object? run, TimeSpan wait, CancellationTokenSource retry)
+    {
+        try { await Task.Delay(wait, retry.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        lock (gate)
+        {
+            if (snapshotRetry != retry) return;
+            snapshotRetry = null;
+            retry.Dispose();
+        }
+        TranslateCurrentSnapshot(id, run);
+    }
+
+    private void TranslateCurrentSnapshot(string id, object? run)
+    {
+        string text, lang;
+        int epoch;
+        lock (gate)
+        {
+            if (snapshotChannel == null || !ReferenceEquals(ListeningRun, run)) return;
+            (text, lang, epoch) = (snapshotText, partialLang, partialEpoch);
+        }
+        TranslateDraft(id, text, lang, epoch, run, snapshot: true);
+    }
+
+    private void OnFinal(HeardSegment seg)
+    {
+        RunState? run;
+        lock (gate)
+        {
+            run = seg.ListeningRun as RunState ?? ListeningRun as RunState;
+            if (run == null || !ReferenceEquals(ListeningRun, run)) return;
+        }
+        // Each listening run owns its own final gate. An old worker can finish without holding
+        // the next run behind it; its run identity also rejects all late state writes.
+        lock (run.FinalGate) OnFinalOne(seg, run);
     }
 
     private bool IsCurrentRun(object run)
     {
         lock (gate) return ReferenceEquals(ListeningRun, run);
-    }
-
-    private void OnFinal(HeardSegment seg)
-    {
-        if (seg.ListeningRun is not { } run || !IsCurrentRun(run)) return;
-        lock (finalGate) OnFinalOne(seg, run);
     }
 
     private void OnFinalOne(HeardSegment seg, object run)
@@ -851,8 +1029,9 @@ public sealed class MeetingController
         string lineId;
         bool joined;
         string draft, draftFrom, endedSrc, endedDst;
+        var fromSnapshot = false;
+        Func<string, float[], CancellationToken, Task<Recognized?>>? refine;
         Action? notifyStore;
-        bool fromSnapshot = false;
         lock (gate)
         {
             if (!ReferenceEquals(ListeningRun, run)) return;
@@ -860,30 +1039,36 @@ public sealed class MeetingController
             // Whisper can return "auto"; it is not a language for speak-back.
             if (!string.IsNullOrWhiteSpace(seg.Lang) && !seg.Lang.Equals("auto", StringComparison.OrdinalIgnoreCase))
                 TheirLanguage = seg.Lang;
+            refine = refineLine is { } captured ? (_, samples, ct) => captured(samples, ct)
+                : !settings.UseRemoteAsr && settings.RefineWithRemoteAsr ? RefineLine : null;
             draft = draftFrom = endedSrc = endedDst = "";
             // A delayed final is still valid for the transcript, but cannot consume the live draft
             // from a newer interval (the other audio channel may already have resumed).
-            if (!IsPaused && (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch)
-                && (streamDraftChannel == null || streamDraftChannel == seg.Channel))
+            if (!IsPaused && (snapshotChannel == null || snapshotChannel == seg.Channel) &&
+                (seg.InputEpoch == null || seg.InputEpoch == listen.InputEpoch))
             {
-                fromSnapshot = streamDraftChannel != null;
+                fromSnapshot = snapshotChannel != null;
                 draft = partialTranslation;
                 draftFrom = partialTranslatedFrom;
                 endedSrc = frozenSrc;
                 endedDst = frozenDst;
-                partial = streamDraftSource = "";
+                partial = "";
+                snapshotChannel = null;
+                snapshotText = "";
+                CancelSnapshotRetry();
                 partialTranslation = partialTranslatedFrom = frozenSrc = frozenDst = "";
                 lastDraftSent = "";
                 partialEpoch++;
             }
             // A piece joins only the line before it on its own channel: the PC and the microphone
-            // are two people, never one line.
+            // are two people, never one line. Timed lines already have their own replay positions.
             var ch = Math.Clamp(seg.Channel, 0, 1);
             var prev = lastThemId[ch] == null ? null : store.Get(id)?.Lines.FirstOrDefault(l => l.Id == lastThemId[ch]);
             var prevCut = lastCut[ch];
-            joined = prev != null && !seg.NewSpeaker && !seg.StartsAfterPause && !seg.StartsAfterGap && prev.SrcLang == seg.Lang
+            var closeBefore = t - lastEnd[ch];
+            joined = prev != null && !seg.KeepSeparate && !seg.NewSpeaker && !seg.StartsAfterPause && prev.SrcLang == seg.Lang
                      && (voice == null || prev.Voice == null || voice == prev.Voice)
-                     && HeardText.Continues(prev.Src, seg.Text, t - lastEnd[ch], prevCut);
+                     && HeardText.Continues(prev.Src, seg.Text, closeBefore, prevCut);
             lastCut[ch] = seg.Cut;
             lastEnd[ch] = segEnd;
             if (joined)
@@ -973,15 +1158,19 @@ public sealed class MeetingController
         }
         LineChanged?.Invoke(lineId);
         if (!IsCurrentRun(run)) return;
-        Render(run);
+        Render(id, run);
         if (voice is { } v && speakers?.CentroidOf(v) is { } centroid)
             UpdateVoiceProfile(id, v, centroid, run);
         if (missing != null) _ = AddMissing(id, lineId, missing, seg.Lang, target, expect!);
         TranslateLine(id, lineId);
-        if (CheckLine is { } check) _ = Check(check, id, lineId, seg.Text);
-        if (!settings.UseRemoteAsr && settings.RefineWithRemoteAsr && RefineLine is { } refine
-            && seg.Samples is { Length: >= 4800 })
-            QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null);
+        lock (gate)
+        {
+            if (!ReferenceEquals(ListeningRun, run)) return;
+            if (CheckMeetingLine is { } scopedCheck) TrackCorrection(id, Task.Run(() => Check(scopedCheck, id, lineId, seg.Text)));
+            else if (CheckLine is { } check) TrackCorrection(id, Task.Run(() => Check((_, text) => check(text), id, lineId, seg.Text)));
+            if (refine is not null && seg.Samples is { Length: >= 4800 }
+                && QueueRefine(refine, id, lineId, seg.Text, seg.Samples, voice != null) is { } job) TrackCorrection(id, job);
+        }
         // Trigger early name extraction when a cue keyword appears, else check every 20 lines.
         namer?.OnLine(id, seg.Text, voice != null);
     }
@@ -1000,24 +1189,65 @@ public sealed class MeetingController
         if ((count & (count - 1)) == 0)
             store.SetVoiceVector(sessionId, voice, centroid);
 
+        if (count >= 2) EvaluateVoiceProfiles(sessionId, voice.ToString(), reevaluate: count == 2);
+    }
+
+    private void EvaluateVoiceProfiles(string sessionId, string? key, bool reevaluate)
+    {
         if (voiceLibrary == null || voiceLibrary.Count == 0) return;
-        // Require at least 2 utterances for stable recognition against the global voiceprint library.
-        if (count < 2) return;
-        var snap = store.Snapshot(sessionId);
-        if (snap == null) return;
-        var key = voice.ToString();
-        if (snap.VoiceNames?.ContainsKey(key) == true || snap.VoiceGuesses?.ContainsKey(key) == true) return;
-        if (voiceLibrary.Match(centroid) is not { } hit) return;
+        var legacy = string.Equals(settings.VoiceMatchMode, "legacy", StringComparison.OrdinalIgnoreCase);
+        if (legacy && key == null) return;
+        var stable = StableVoiceCentroids();
+        var centered = VoiceCentering.Center(stable);
+        var profiles = voiceLibrary.Profiles;
+        var changed = false;
+        // When a voice first becomes stable the whole meeting mean changes. Revisit all
+        // unnamed voices then; in legacy mode only the current voice is ever assigned.
+        var revisit = !legacy && reevaluate;
+        var candidates = revisit ? stable.Keys.Order(StringComparer.Ordinal).ToArray()
+            : key != null && stable.ContainsKey(key) ? [key] : [];
+        store.MutateIfChanged(sessionId, s =>
+        {
+            if (revisit && s.VoiceGuesses != null)
+                foreach (var candidate in s.VoiceGuesses.Where(kv => kv.Value.Evidence == VoiceLibrary.GuessEvidence).Select(kv => kv.Key).ToArray())
+                    changed |= s.VoiceGuesses.Remove(candidate);
+            foreach (var candidate in candidates)
+            {
+                if (s.VoiceNames?.ContainsKey(candidate) == true) continue;
+                var previous = s.VoiceGuesses?.GetValueOrDefault(candidate);
+                if (previous != null && (legacy || previous.Evidence != VoiceLibrary.GuessEvidence)) continue;
+                var decision = VoiceLibrary.Compare(profiles, stable[candidate], centered.GetValueOrDefault(candidate));
+                var oldName = Taken(s, candidate, decision.LegacyName) ? null : decision.LegacyName;
+                var newName = Taken(s, candidate, decision.Name) ? null : decision.Name;
+                static string Logged(string? name) => name == null ? "none" : System.Text.Json.JsonSerializer.Serialize(name);
+                Log.Debug(FormattableString.Invariant($"voices: legacy={Logged(oldName)} centered={Logged(newName)}{(newName != null && !decision.Automatic ? " (guess)" : "")} raw={decision.RawScore:F3} residual={decision.CenteredScore:F3} stable={stable.Count}"));
+                var selected = legacy ? oldName : newName;
+                if (!legacy && selected != null && decision.Automatic)
+                {
+                    (s.VoiceNames ??= new())[candidate] = selected;
+                    s.VoiceGuesses?.Remove(candidate);
+                    changed = true;
+                }
+                else if (selected != null)
+                {
+                    var next = new VoiceGuess(selected, legacy ? VoiceLibrary.LegacyEvidence : VoiceLibrary.GuessEvidence);
+                    if (next == previous) continue;
+                    (s.VoiceGuesses ??= new())[candidate] = next;
+                    changed = true;
+                }
+                else if (previous != null)
+                {
+                    s.VoiceGuesses!.Remove(candidate);
+                    changed = true;
+                }
+            }
+            return changed;
+        });
+        if (changed) LineChanged?.Invoke("");
 
-        // Avoid assigning the same person to two distinct voices automatically.
-        var taken = (snap.VoiceNames?.Values ?? Enumerable.Empty<string>())
-            .Concat(snap.VoiceGuesses?.Values.Select(g => g.Name) ?? Enumerable.Empty<string>())
-            .Any(n => string.Equals(n, hit.Name, StringComparison.CurrentCultureIgnoreCase));
-        if (taken) return;
-
-        store.SetVoiceGuess(sessionId, voice, new VoiceGuess(hit.Name, "声纹库自动识别"));
-        Log.Debug($"voices: auto-matched voice {voice} from global library");
-        LineChanged?.Invoke("");
+        static bool Taken(Session s, string key, string? name) => name != null &&
+            (s.VoiceNames?.Any(kv => kv.Key != key && string.Equals(kv.Value, name, StringComparison.CurrentCultureIgnoreCase)) == true
+             || s.VoiceGuesses?.Any(kv => kv.Key != key && string.Equals(kv.Value.Name, name, StringComparison.CurrentCultureIgnoreCase)) == true);
     }
 
     /// Asks the AI check about a piece just heard; its corrections go into the line (wherever the
@@ -1044,13 +1274,28 @@ public sealed class MeetingController
             lock (gate) settled.Remove(lineId);
             Log.Debug($"glossary: the AI check corrected {fixes.Count} word(s) in a line");
             LineChanged?.Invoke(lineId);
-            Render();
+            Render(sessionId);
             TranslateLine(sessionId, lineId);
         }
         catch (Exception e) { Log.Debug($"glossary: AI check failed {e.Message}"); }
     }
 
-    private void QueueRefine(Func<string, float[], CancellationToken, Task<Recognized?>> refine, string sessionId, string lineId,
+    // Registration and the stop snapshot share gate, so no text-changing job is queued after finalization.
+    private void TrackCorrection(string id, Task task)
+    {
+        if (!transcriptCorrections.TryGetValue(id, out var pending)) transcriptCorrections[id] = pending = [];
+        pending.Add(task);
+        _ = task.ContinueWith(completed =>
+        {
+            lock (gate)
+            {
+                pending.Remove(completed);
+                if (pending.Count == 0) transcriptCorrections.Remove(id);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private Task? QueueRefine(Func<string, float[], CancellationToken, Task<Recognized?>> refine, string sessionId, string lineId,
         string localSegmentText, float[] samples, bool hasVoice)
     {
         // Cap queued audio segments so a slow network can never accumulate unbounded PCM buffers.
@@ -1058,9 +1303,9 @@ public sealed class MeetingController
         {
             Interlocked.Decrement(ref refinePending);
             Log.Debug("remote-asr: refine queue full, skipping segment");
-            return;
+            return null;
         }
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             var acquired = false;
             try
@@ -1125,7 +1370,7 @@ public sealed class MeetingController
                 if (SessionId != sessionId) store.SaveNow(sessionId);
                 Log.Debug($"remote-asr: refined line {lineId}{(langChanged ? " (lang updated)" : "")}");
                 LineChanged?.Invoke(lineId);
-                Render();
+                Render(sessionId);
                 TranslateLine(sessionId, lineId);
                 if (!string.IsNullOrEmpty(updatedSrc)) namer?.OnLine(sessionId, updatedSrc, hasVoice);
             }
@@ -1158,7 +1403,7 @@ public sealed class MeetingController
             }
         }
         LineChanged?.Invoke(lineId);
-        Render();
+        Render(sessionId);
     }
 
     /// The translation of a line as the live views show it while the meeting runs: what was on screen
@@ -1171,7 +1416,7 @@ public sealed class MeetingController
 
     private IReadOnlyList<string>? NamesFor(string id) => VocabularyContext == null ? null : NotesEngine.GlossaryFrom(store.Get(id)?.Notes);
 
-    private void TranslateLine(string sessionId, string lineId, int attempt = 0)
+    private void TranslateLine(string sessionId, string lineId, int attempt = 0, GlossaryContext? context = null)
     {
         var line = store.Get(sessionId)?.Lines.FirstOrDefault(l => l.Id == lineId);
         if (line == null || !settings.TranslationOn) return;
@@ -1179,17 +1424,18 @@ public sealed class MeetingController
         if (Languages.SameLanguage(line.SrcLang, line.DstLang)) return;
         string? shown;
         lock (gate) shown = standIns.GetValueOrDefault(lineId);
+        context ??= VocabularyContext?.Invoke(sessionId);
+        var names = NamesFor(sessionId);
         _ = Task.Run(async () =>
         {
-            var outText = await translator.Translate(src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence, shown,
-                VocabularyContext?.Invoke(sessionId), NamesFor(sessionId));
+            var outText = await translator.Translate(src, line.SrcLang, line.DstLang, TranslationService.Kind.Sentence, shown, context, names);
             if (outText == null)
             {
                 // No translator answered: try again later so the record ends up bilingual.
                 if (attempt < 3)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(20 * (attempt + 1)));
-                    if (line.Dst == null && line.Src == src) TranslateLine(sessionId, lineId, attempt + 1);
+                    if (line.Dst == null && line.Src == src) TranslateLine(sessionId, lineId, attempt + 1, context);
                 }
                 return;
             }
@@ -1203,7 +1449,7 @@ public sealed class MeetingController
                 if (!kept) standIns.Remove(lineId);
             }
             LineChanged?.Invoke(lineId);
-            if (!kept) Render();
+            if (!kept) Render(sessionId);
         });
     }
 
@@ -1211,44 +1457,67 @@ public sealed class MeetingController
     /// voice has none) move over, so the transcript shows one person where it showed two.
     private void Relabel(int from, int into, object run)
     {
+        string id;
         Action? notify;
         lock (gate)
         {
-            if (!ReferenceEquals(ListeningRun, run) || SessionId is not { } id) return;
+            if (!ReferenceEquals(ListeningRun, run) || SessionId is not { } active) return;
+            id = active;
+            MergeVoiceCounts(from, into);
             notify = store.MutateDeferred(id, s => SpeakerLabels.MergeVoice(s, from, into));
         }
         notify?.Invoke();
-        if (IsCurrentRun(run)) LineChanged?.Invoke("");
+        if (!IsCurrentRun(run)) return;
+        EvaluateVoiceProfiles(id, key: null, reevaluate: true);
+        LineChanged?.Invoke("");
     }
 
-    /// The user said two voices are one person (gave them the same name). In the meeting being
+    /// The user said two voices are one person. In the meeting being
     /// heard, what they say next goes to that one voice too.
     public void MergeVoices(string id, int from, int into)
     {
         if (from == into) return;
-        if (id == SessionId) speakers?.Merge(from, into);
+        if (id == SessionId)
+        {
+            speakers?.Merge(from, into);
+            MergeVoiceCounts(from, into);
+        }
         store.Mutate(id, s => SpeakerLabels.MergeVoice(s, from, into));
-        Log.Debug($"speakers: voice {from} merged into {into} (same name)");
+        if (id == SessionId) EvaluateVoiceProfiles(id, key: null, reevaluate: true);
+        Log.Debug($"speakers: voice {from} merged into {into}");
         LineChanged?.Invoke("");
     }
 
-    /// Explicitly merges two voices in the current transcript without creating an undo entry.
+    /// An explicit live merge takes precedence over the automatic after-meeting review.
     public bool MergeLiveVoices(string id, int from, int into)
     {
-        Action? notifyStore;
-        lock (lifecycleGate)
-        lock (finalGate)
+        RunState? run;
+        lock (lifecycleGate) run = ListeningRun as RunState;
+        if (run == null) return false;
+        Action? notify;
+        lock (run.FinalGate)
+        lock (gate)
         {
-            // Finish any line being assigned before merging its voice in both the transcript and clusterer.
-            if (SessionId != id) return false;
-            notifyStore = store.MergeLiveVoicesDeferred(id, from, into, out var changed);
+            if (!ReferenceEquals(ListeningRun, run) || SessionId != id) return false;
+            notify = store.MergeLiveVoicesDeferred(id, from, into, out var changed);
             if (!changed) return false;
             speakers?.Merge(from, into);
+            MergeVoiceCounts(from, into);
         }
-        notifyStore?.Invoke();
-        Log.Debug($"speakers: voice {from} merged into {into} in transcript");
-        LineChanged?.Invoke("");
+        notify?.Invoke();
+        if (IsCurrentRun(run))
+        {
+            EvaluateVoiceProfiles(id, key: null, reevaluate: true);
+            LineChanged?.Invoke("");
+        }
         return true;
+    }
+
+    private void MergeVoiceCounts(int from, int into)
+    {
+        lock (gate)
+            if (voiceSampleCounts.Remove(from, out var count))
+                voiceSampleCounts[into] = voiceSampleCounts.GetValueOrDefault(into) + count;
     }
 
     /// Something I said into the room (speak-back), recorded as "me".
@@ -1271,32 +1540,30 @@ public sealed class MeetingController
     /// heard plus the one being said. The subtitle window shows the end of each. The AI's translation
     /// of a line comes a second or so after the line: until then the translation stream keeps the
     /// lines before it rather than going blank, and the new translation is added on, not swapped in.
-    private void Render(object? expectedRun = null)
+    private void Render(string id, object? expectedRun = null)
     {
         List<TranscriptLine> recent = [];
-        List<string> translated;
-        string p, pt, pl;
-        object run;
+        string p, pt, pl, translation;
+        object? run;
         lock (gate)
         {
-            if (SessionId is not { } id || ListeningRun is not { } active ||
-                (expectedRun != null && !ReferenceEquals(active, expectedRun))) return;
-            run = active;
+            if (SessionId != id || expectedRun != null && !ReferenceEquals(ListeningRun, expectedRun)) return;
+            run = ListeningRun;
             if (lastShownId != null && store.Get(id)?.Lines is { } lines)
                 recent = Recent(lines, lastShownId);
             p = partial;
             pt = partialTranslation;
             pl = partialLang;
-            translated = recent.Select(l => standIns.GetValueOrDefault(l.Id) ?? l.Dst ?? "").ToList();
+            var lang = pl.Length > 0 ? pl : recent.LastOrDefault()?.SrcLang;
+            var join = Languages.Joiner(TargetFor(lang));
+            translation = string.Join(join, recent.Select(l => standIns.GetValueOrDefault(l.Id) ?? l.Dst ?? "").Append(pt).Where(x => x.Length > 0));
         }
         var last = recent.LastOrDefault();
         var srcJoin = Languages.Joiner(pl.Length > 0 ? pl : last?.SrcLang ?? "en");
         var source = string.Join(srcJoin, recent.Select(l => l.Src).Append(p).Where(x => x.Length > 0));
-        var tgtJoin = Languages.Joiner(TargetFor(pl.Length > 0 ? pl : last?.SrcLang));
-        var translation = string.Join(tgtJoin, translated.Append(pt).Where(x => x.Length > 0));
-        if (IsCurrentRun(run))
-            SubtitleChanged?.Invoke(new Subtitle(source, translation, p.Length > 0, last?.Id, p, pt) { Run = run });
+        SubtitleChanged?.Invoke(new Subtitle(source, translation, p.Length > 0, last?.Id, p, pt) { SessionId = id, Run = run });
     }
+
 
     /// The lines still on screen: the one last shown and up to two heard just before it, back to
     /// the first pause of more than ten seconds (after a pause the subtitle starts afresh).

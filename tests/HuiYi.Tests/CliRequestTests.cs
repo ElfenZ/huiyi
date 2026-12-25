@@ -54,9 +54,10 @@ public class CliRequestTests
     [Fact]
     public void ImportMakesRelativePathsAbsoluteAndKeepsLinks()
     {
-        var r = Build("import", "talk.mp4", "--title", "T", "--keep-audio");
+        var r = Build("import", "talk.mp4", "--title", "T", "--group", "导入", "--keep-audio");
         Assert.Equal(Path.GetFullPath("talk.mp4", Cwd), r.Args["file"].GetString());
         Assert.Equal("T", r.Args["title"].GetString());
+        Assert.Equal("导入", r.Args["group"].GetString());
         Assert.Equal(JsonValueKind.True, r.Args["keepAudio"].ValueKind);
         Assert.Equal("https://x.test/a.mp4", Build("import", "https://x.test/a.mp4").Args["file"].GetString());
     }

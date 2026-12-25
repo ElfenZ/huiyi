@@ -327,19 +327,32 @@ public sealed class CliCommands(ICliApp app)
     {
         var file = Source(a.Need("file"), links: true);
         var keepAudio = a.Flag("keepAudio");
-        var title = a.Str("title");
+        var title = a.Str("title")?.Trim();
         var groupKey = a.Str("group");
         var notes = a.Flag("notes");
         var noWait = a.Flag("noWait");
         // Look the group up first: an unknown one should fail before minutes of importing, not after.
         var group = groupKey == null ? null : await Group(groupKey);
+        var target = await Ui(() => app.Store.BeginMediaImport(group?.Id));
+
+        string Save(Session session)
+        {
+            // The first published transcript and its auto-export must have the same title and group.
+            if (!string.IsNullOrEmpty(title))
+            {
+                session.Title = title;
+                session.Renamed = true;
+            }
+            return target.Save(session).Id;
+        }
+
         var progress = new ProgressRelay(send);
         string id;
         try
         {
-            id = await app.Ui(() => app.ImportMedia(file, keepAudio, progress, ct));
+            id = await app.Ui(() => app.ImportMedia(file, keepAudio, Save, progress, ct));
         }
-        catch (Exception e) when (e is not (CliFail or OperationCanceledException))
+        catch (Exception e) when (e is not (CliFail or OperationCanceledException or ImportGroupMissingException))
         {
             throw new CliFail(CliExit.Failed, MediaReason("import", e));
         }
@@ -347,12 +360,6 @@ public sealed class CliCommands(ICliApp app)
         {
             await progress.Drain();
         }
-        await Ui(() =>
-        {
-            if (!string.IsNullOrWhiteSpace(title)) app.Store.Rename(id, title.Trim());
-            if (group != null) app.Store.MoveToGroup(id, group.Id);
-            return true;
-        });
         if (!notes) return await Ui(() => new { id, title = app.Store.Get(id)?.DisplayTitle });
         await Ui(() =>
         {
@@ -463,7 +470,8 @@ public sealed class CliCommands(ICliApp app)
             var items = notes == null ? [] : TodoCenter.Items(notes);
             if (index < 1 || index > items.Count) return null;
             var item = items[index - 1];
-            app.Store.SetTodoDone(s.Id, item.Text, item.Owner, item.Due, done);
+            if (!app.Store.SetTodoDone(s.Id, item.Text, item.Owner, item.Due, done))
+                throw new CliFail(CliExit.Failed, $"could not save to-do {index} in meeting {s.Id}");
             return item.Text;
         });
         if (text == null) throw new CliFail(CliExit.NotFound, $"to-do {index} not found in meeting {s.Id}");

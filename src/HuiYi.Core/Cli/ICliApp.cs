@@ -42,8 +42,10 @@ public interface ICliApp
     /// A line of the live meeting was added or changed; the argument is its id ("" for the line still being said).
     event Action<string>? LineChanged;
 
-    /// Imports an audio or video file, or a video link, as a new meeting and returns its id. `progress` goes from 0 to 1.
-    Task<string> ImportMedia(string fileOrUrl, bool keepAudio, IProgress<double> progress, CancellationToken ct);
+    /// Imports an audio or video file, or a video link. After recognition, `save` publishes the meeting and returns its id.
+    /// `progress` goes from 0 to 1.
+    Task<string> ImportMedia(string fileOrUrl, bool keepAudio, Func<Session, string> save, IProgress<double> progress,
+        CancellationToken ct);
 
     /// Transcribes a file into a meeting that is not saved. `progress` goes from 0 to 1.
     Task<Session> Transcribe(string file, IProgress<double> progress, CancellationToken ct);

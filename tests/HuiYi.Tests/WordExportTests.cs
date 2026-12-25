@@ -66,6 +66,22 @@ public sealed class WordExportTests
     }
 
     [Fact]
+    public void LegacyCombinedWordOmitsTheEmptyNotesHeadingWhenOnlyTermsExist()
+    {
+        var session = new Session
+        {
+            Title = "旧会议", StartedAt = DateTime.UtcNow, Lines = [new() { Src = "TRANSCRIPT-BODY" }],
+            Notes = new MeetingNotes { Terms = [new() { Name = "SLA", Note = "仅供校对" }] },
+        };
+        using var document = WordprocessingDocument.Open(new MemoryStream(WordExport.Create(session)), false);
+        AssertValid(document);
+        var body = document.MainDocumentPart!.Document!.Body!;
+        Assert.DoesNotContain(L.T("纪要"), body.InnerText);
+        Assert.DoesNotContain("SLA", body.InnerText);
+        Assert.Contains("TRANSCRIPT-BODY", body.InnerText);
+    }
+
+    [Fact]
     public void OldMeetingWithoutNotesOrVoiceDataExports()
     {
         var session = new Session { Title = "旧会议", StartedAt = DateTime.UtcNow, Lines = [new() { Src = "原文\n下一行" }] };

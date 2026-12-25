@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Built by tools/EchoAec/build.py; copied beside the app and the tests when present. -->
+    <!-- Built by tools/EchoAec/build.py (WebRTC AEC3); copied beside the app and the tests when present. -->
     <None Include="..\..\artifacts\EchoAec\huiyi_aec.dll" Link="huiyi_aec.dll"
           Condition="Exists('..\..\artifacts\EchoAec\huiyi_aec.dll')"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />

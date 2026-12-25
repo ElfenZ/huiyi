@@ -31,8 +31,8 @@ def write_wav(path, data, *, rate=RATE, channels=1):
         wav.writeframes(data)
 
 
-def invoke(directory, *args):
-    return subprocess.run([EXE, directory, *args], text=True, capture_output=True, timeout=30)
+def invoke(directory, *args, exe=EXE):
+    return subprocess.run([exe, directory, *args], text=True, capture_output=True, timeout=30)
 
 
 def no_temp(directory):
@@ -66,13 +66,13 @@ def run_dll(render, mic, mode=None):
     return out
 
 
-def run_pair(directory, render, mic, mode=None):
+def run_pair(directory, render, mic, mode=None, *, exe=EXE):
     delay = DELAYS[mode or "linear"]
     directory.mkdir()
     write_wav(directory / "render.wav", pcm(render))
     write_wav(directory / "mic.wav", pcm(mic))
     args = ("--mode", mode) if mode else ()
-    result = invoke(directory, *args)
+    result = invoke(directory, *args, exe=exe)
     assert result.returncode == 0, result.stderr
     assert f"compensated_delay_samples={delay}" in result.stdout, result.stdout
     assert "WebRTC EchoCanceller3 (AEC3)" in result.stdout, result.stdout
@@ -139,8 +139,9 @@ def signal_checks(root):
     mic = echo[:dual.start] + [a + b for a, b in zip(echo[dual], near[dual], strict=True)]
     out = run_pair(root / "double talk", render, mic)
     explicit = run_pair(root / "double talk explicit linear", render, mic, "linear")
-    assert out == explicit
-    print("default and explicit linear modes match sample for sample")
+    previous = run_pair(root / "double talk previous build", render, mic, exe=EXE.with_name("EchoAec-verified-linear.exe"))
+    assert out == explicit == previous
+    print("default and explicit linear match the verified previous build sample for sample")
     gain, corr = fit(out[dual], near[dual])
     before_error = [a - b for a, b in zip(mic[dual], near[dual], strict=True)]
     after_error = [a - b for a, b in zip(out[dual], near[dual], strict=True)]

@@ -473,5 +473,21 @@ public sealed class ArchiveEchoTests : IDisposable
     }
 
     public void Dispose() => root.Delete(recursive: true);
+
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "HuiYi.sln")))
+                return Path.Combine([dir.FullName, .. parts]);
+        throw new DirectoryNotFoundException("HuiYi.sln not found above " + AppContext.BaseDirectory);
+    }
+
+    [Fact]
+    public void AppArchiveWiringPassesTheSettingAndShutdownToken()
+    {
+        var source = File.ReadAllText(RepoFile("src", "HuiYi", "AppModel.cs"));
+        Assert.Contains("CompressMeetingArchive(folder, tracks, Settings, archiveEchoShutdown.Token)", source);
+        Assert.Contains("archiveEchoShutdown.Cancel();", source);
+    }
 }
 #endif

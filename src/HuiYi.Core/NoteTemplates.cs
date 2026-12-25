@@ -222,6 +222,18 @@ public static class NoteTemplates
             S("cases", "案例", "用来说明的例子和故事"),
             S("quotes", "金句", "值得记住的话，尽量贴近原话"),
             S("qa", "问答", "听众的提问和回答")),
+        new NoteTemplate
+        {
+            Id = "project-delivery", Name = "项目交付", Category = "项目与研发", BuiltIn = true,
+            Description = "按议题整理项目决策、原因、结论和待办。", Configurable = true,
+            Sections =
+            [
+                S("decisions", "决策", "记录明确拍板的事项；建议和备选方案不算决策", "check"),
+                S("causes", "原因分析", "记录会上提出的原因和依据，区分已证实的原因和猜测"),
+                S("conclusions", "结论", "记录讨论形成的判断或已确认的结果，不重复决策", "check"),
+                S("todos", "待办事项", "只记录有人明确承接的行动；未承接的要求不算待办", "todo", owner: true, due: true),
+            ],
+        },
         T("podcast", "访谈 / 播客", "学习与内容", "嘉宾背景、主要观点、精彩引用和问答。",
             "记下每位发言人的观点和最精彩的话，分清谁说的。",
             true,

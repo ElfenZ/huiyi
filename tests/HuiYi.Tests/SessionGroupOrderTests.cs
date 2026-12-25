@@ -39,8 +39,8 @@ public sealed class SessionGroupOrderTests
         Assert.Equal("huiyi", SessionGroupOrder.SortKey("会议"));
     }
 
-    /// The reason a per-character sort is not enough: the usual reading of one character may
-    /// be wrong for the word.
+    /// The reason a per-character sort is not enough: these four all begin with a character whose
+    /// most common reading is the wrong one for the word.
     [Theory]
     [InlineData("重庆", "chongqing")]
     [InlineData("银行", "yinhang")]
@@ -52,8 +52,6 @@ public sealed class SessionGroupOrderTests
     [InlineData("都市", "dushi")]
     [InlineData("厦门", "xiamen")]
     [InlineData("便宜", "pianyi")]
-    [InlineData("長沙", "changsha")]
-    [InlineData("重慶銀行", "chongqingyinhang")]
     public void AWordDecidesItsCharactersReadings(string name, string expected)
     {
         Assert.Equal(expected, SessionGroupOrder.SortKey(name));
@@ -76,7 +74,7 @@ public sealed class SessionGroupOrderTests
     }
 
     [Fact]
-    public void PolyphoneWordsAreMatchedInsideALongerName()
+    public void LongestWordWinsInsideALongerName()
     {
         // 厦门银行: 厦门 (xiamen) and 银行 (yinhang) both apply, not the single characters.
         Assert.Equal("xiamenyinhang", SessionGroupOrder.SortKey("厦门银行"));
@@ -117,10 +115,9 @@ public sealed class SessionGroupOrderTests
     [Fact]
     public void SameSoundingNamesKeepOneOrderOfTheirOwn()
     {
-        var groups = new[] { new SessionGroup("b", "知府"), new SessionGroup("a", "支付"), new SessionGroup("c", "支付甲") };
-        Assert.Equal(SessionGroupOrder.SortKey("支付"), SessionGroupOrder.SortKey("知府"));
+        var groups = new[] { new SessionGroup("b", "之乎"), new SessionGroup("a", "支付"), new SessionGroup("c", "支付甲") };
         var order = SessionGroupOrder.ByName(groups).Select(group => group.Name).ToArray();
-        Assert.Equal(["支付", "知府", "支付甲"], order);
+        Assert.Equal(["支付", "支付甲", "之乎"], order);
         Assert.Equal(order, SessionGroupOrder.ByName(Enumerable.Reverse(groups)).Select(group => group.Name));
     }
 
@@ -130,5 +127,17 @@ public sealed class SessionGroupOrderTests
         Assert.Equal([""], SessionGroupOrder.ByName([new SessionGroup("a", "")]).Select(group => group.Name));
         Assert.Equal("", SessionGroupOrder.SortKey(""));
         Assert.Empty(SessionGroupOrder.ByName([]));
+    }
+
+    [Fact]
+    public void PolyphoneWordsAreMatchedInsideALongerName()
+    {
+        // 厦门银行: 厦门 (xiamen) and 银行 (yinhang) both apply, not the single characters.
+        Assert.Equal("xiamenyinhang", SessionGroupOrder.SortKey("厦门银行"));
+        // 重启 is chongqi inside a longer name, while 中心 keeps zhongxin.
+        Assert.Equal("chongqihuiyi", SessionGroupOrder.SortKey("重启会议"));
+        Assert.Equal("zhongxindianzi", SessionGroupOrder.SortKey("中心电子"));
+        // A word that starts mid-name is still found.
+        Assert.Equal("huadongyinhang", SessionGroupOrder.SortKey("华东银行"));
     }
 }

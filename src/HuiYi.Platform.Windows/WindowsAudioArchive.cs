@@ -13,39 +13,51 @@ public static class WindowsAudioArchive
 
     /// Mixes channel WAVs and compresses them into `<sessionFolder>/audio.m4a` (falls back to `audio.wav` if AAC unavailable).
     public static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths) =>
-        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho: false, CancellationToken.None, null);
+        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho: false, CancellationToken.None);
 
+    internal static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths,
+        bool reduceEcho, CancellationToken shutdown) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho, shutdown, ArchiveEchoCancellation.Bundled);
+
+    /// Meeting archives read the switch and the shutdown token from the app in one place.
     internal static string? CompressMeetingArchive(string sessionFolder, string?[] wavPaths, AppSettings settings,
-        CancellationToken shutdown, ArchiveEchoCancellation? echo = null)
-    {
-        var reduceEcho = settings.ReduceArchiveEcho;
-        var archive = CompressToLocalArchive(sessionFolder, wavPaths, reduceEcho, shutdown, echo);
-        if (archive != null && reduceEcho) ArchiveEchoCancellation.MarkArchiveSaved(wavPaths);
-        return archive;
-    }
+        CancellationToken shutdown, ArchiveEchoCancellation? echo = null) =>
+        CompressToLocalArchive(sessionFolder, wavPaths, settings.ReduceArchiveEcho, shutdown,
+            echo ?? ArchiveEchoCancellation.Bundled);
 
-    private static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths, bool reduceEcho,
-        CancellationToken shutdown, ArchiveEchoCancellation? echo)
+    internal static bool MixMeetingTracks(string outputWav, string?[] wavPaths, AppSettings settings,
+        CancellationToken shutdown, ArchiveEchoCancellation? echo = null) =>
+        MixTracks(outputWav, wavPaths, settings.ReduceArchiveEcho, shutdown, echo);
+
+    private static string? CompressToLocalArchive(string sessionFolder, string?[] wavPaths,
+        bool reduceEcho, CancellationToken shutdown, ArchiveEchoCancellation echo)
     {
         Directory.CreateDirectory(sessionFolder);
         var tempWav = Path.Combine(sessionFolder, "audio.tmp.wav");
         try
         {
             if (!MixTracks(tempWav, wavPaths, reduceEcho, shutdown, echo)) return null;
-            var m4aPath = Path.Combine(sessionFolder, "audio.m4a");
+            var m4aPath = Path.Combine(sessionFolder, AudioArchive.DefaultM4aName);
+            var stagedM4a = Path.Combine(sessionFolder, "audio.tmp.m4a");
             try
             {
                 EnsureMediaFoundation();
                 using var reader = new WaveFileReader(tempWav);
                 // 48 kbps mono AAC gives crystal-clear voice quality at ~21 MB/hour.
-                MediaFoundationEncoder.EncodeToAac(reader, m4aPath, desiredBitRate: 48_000);
-                if (File.Exists(m4aPath) && new FileInfo(m4aPath).Length > 128)
+                EncodeAac(reader, stagedM4a);
+                if (File.Exists(stagedM4a) && new FileInfo(stagedM4a).Length > 128)
+                {
+                    File.Move(stagedM4a, m4aPath, overwrite: true);
                     return m4aPath;
+                }
             }
             catch (Exception ex)
             {
                 Log.Debug($"audio: AAC encode unavailable ({ex.GetType().Name}), keeping WAV fallback");
-                try { if (File.Exists(m4aPath)) File.Delete(m4aPath); } catch { }
+            }
+            finally
+            {
+                try { File.Delete(stagedM4a); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
 
             var wavOut = Path.Combine(sessionFolder, "audio.wav");
@@ -57,6 +69,38 @@ public static class WindowsAudioArchive
             try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
         }
     }
+
+    /// Mixes the tracks for the archive: echo reduction only when requested, and it never outlives cancellation.
+    internal static bool MixTracks(string outputWav, string?[] wavPaths, bool reduceEcho, CancellationToken shutdown,
+        ArchiveEchoCancellation? echo = null) =>
+        reduceEcho
+            ? (echo ?? ArchiveEchoCancellation.Bundled).Mix(wavPaths, outputWav, shutdown)
+            : AudioArchive.MixWavsToMonoPcm16(wavPaths, outputWav);
+
+    /// Encodes one existing recording without copying its PCM data or retaining a WAV fallback.
+    public static TimeSpan ImportToM4a(string input, string output, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        EnsureMediaFoundation();
+        using var reader = OpenRecording(input);
+        if (reader.TotalTime <= TimeSpan.Zero) throw new InvalidDataException("Missing audio track");
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(output))!);
+        var bytesNeeded = reader.TotalTime.TotalSeconds * AacBitRate / 8 * 1.1 + 1_048_576;
+        if (drive.AvailableFreeSpace < bytesNeeded) throw new InsufficientAudioSpaceException();
+        // Some sample rates expose only 32 kbps for mono, even when the caller requests 48 kbps.
+        int sampleRate = MediaFoundationEncoder.GetOutputMediaTypes(AudioSubtypes.MFAudioFormat_AAC)
+            .Where(t => t.ChannelCount == 1 && t.AverageBytesPerSecond * 8 == AacBitRate)
+            .Select(t => t.SampleRate).OrderBy(rate => Math.Abs(rate - 16_000)).FirstOrDefault();
+        if (sampleRate == 0) throw new NotSupportedException("48 kbps mono AAC is unavailable");
+        using var mono = new MediaFoundationResampler(reader, new WaveFormat(sampleRate, 16, 1));
+        EncodeAac(new CancellableWaveProvider(mono, token), output);
+        token.ThrowIfCancellationRequested();
+        using var encoded = new MediaFoundationReader(output);
+        return encoded.TotalTime;
+    }
+
+    private static WaveStream OpenRecording(string path) => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)
+        ? new WaveFileReader(path) : new MediaFoundationReader(path);
 
     /// Places local recordings on the merged wall-clock timeline and encodes the archive once.
     public sealed class MeetingMerger : IMeetingAudioMerger
@@ -226,11 +270,56 @@ public static class WindowsAudioArchive
         }
     }
 
-    private static bool MixTracks(string outputWav, string?[] wavPaths, bool reduceEcho, CancellationToken shutdown,
-        ArchiveEchoCancellation? echo) =>
-        reduceEcho
-            ? (echo ?? ArchiveEchoCancellation.Bundled).Mix(wavPaths, outputWav, shutdown)
-            : AudioArchive.MixWavsToMonoPcm16(wavPaths, outputWav);
+    public sealed class VoiceClipReader : VoiceHistoryLearning.IAudio
+    {
+        private readonly WaveStream source;
+
+        public VoiceClipReader(string path)
+        {
+            EnsureMediaFoundation();
+            source = OpenRecording(path);
+        }
+
+        public float[] Read(double start, double seconds, CancellationToken token)
+        {
+            const int rate = 16000;
+            if (start >= source.TotalTime.TotalSeconds) return [];
+            var length = (int)Math.Ceiling(Math.Min(seconds, source.TotalTime.TotalSeconds - start) * rate);
+            source.CurrentTime = TimeSpan.FromSeconds(start);
+            using var pcm = new MediaFoundationResampler(source, new WaveFormat(rate, 16, 1));
+            var samples = new float[length];
+            var buffer = new byte[4096];
+            var offset = 0;
+            while (offset < length)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = pcm.Read(buffer, 0, Math.Min(buffer.Length, (length - offset) * 2));
+                if (count < 2) break;
+                for (int i = 0; i + 1 < count; i += 2) samples[offset++] = BitConverter.ToInt16(buffer, i) / 32768f;
+            }
+            return offset == length ? samples : samples[..offset];
+        }
+
+        public void Dispose() => source.Dispose();
+    }
+
+    private const int AacBitRate = 48_000;
+
+    private static void EncodeAac(IWaveProvider pcm, string path) =>
+        MediaFoundationEncoder.EncodeToAac(pcm, path, desiredBitRate: AacBitRate);
+
+    private sealed class CancellableWaveProvider(IWaveProvider source, CancellationToken token) : IWaveProvider
+    {
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            token.ThrowIfCancellationRequested();
+            return source.Read(buffer, offset, count);
+        }
+    }
+
+    private sealed class InsufficientAudioSpaceException : IOException;
 
     private static void EnsureMediaFoundation()
     {
@@ -248,6 +337,7 @@ public sealed class LocalAudioPlayer : IDisposable
 {
     private WaveOutEvent? output;
     private AudioFileReader? reader;
+    private FileStream? playbackLease;
     private string? loadedPath;
 
     public event Action? StateChanged;
@@ -266,6 +356,8 @@ public sealed class LocalAudioPlayer : IDisposable
         if (!File.Exists(path)) return false;
         try
         {
+            // Keep the name stable while the recording is loaded, regardless of decoder sharing flags.
+            playbackLease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             reader = new AudioFileReader(path);
             output = new WaveOutEvent();
             output.PlaybackStopped += (_, _) => StateChanged?.Invoke();
@@ -284,9 +376,9 @@ public sealed class LocalAudioPlayer : IDisposable
 
     public void PlayFrom(string path, double seconds)
     {
-        if (!Load(path)) return;
+        if (!Load(path) || seconds >= DurationSeconds) return;
         Seek(seconds);
-        Play();
+        StartPlayback();
     }
 
     public void Seek(double seconds)
@@ -301,7 +393,12 @@ public sealed class LocalAudioPlayer : IDisposable
         if (output == null || reader == null) return;
         if (reader.CurrentTime >= reader.TotalTime - TimeSpan.FromMilliseconds(150))
             reader.CurrentTime = TimeSpan.Zero;
-        output.Play();
+        StartPlayback();
+    }
+
+    private void StartPlayback()
+    {
+        output?.Play();
         StateChanged?.Invoke();
     }
 
@@ -323,6 +420,8 @@ public sealed class LocalAudioPlayer : IDisposable
         try { output?.Stop(); } catch { }
         try { output?.Dispose(); } catch { }
         try { reader?.Dispose(); } catch { }
+        playbackLease?.Dispose();
+        playbackLease = null;
         output = null;
         reader = null;
     }

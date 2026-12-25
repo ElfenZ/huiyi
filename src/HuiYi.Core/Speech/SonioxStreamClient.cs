@@ -50,6 +50,7 @@ internal sealed class SonioxStreamClient
         lock (gate) return StartSample < end && (ended ? submittedThrough : enqueuedThrough) > start;
     }
 
+    internal long UnassignedTokens { get { lock (gate) return discarded + words.Count; } }
     internal long DiscardedTokens { get { lock (gate) return discarded; } }
     internal (int Final, int Total) Watermarks { get { lock (gate) return (finalMs, totalMs); } }
     internal sealed record Exit(CloudRequestException? Failure);
@@ -419,7 +420,7 @@ internal sealed class SonioxStreamClient
             var response = JsonSerializer.Deserialize<Reply>(message.GetBuffer().AsSpan(0, (int)message.Length))
                 ?? throw new CloudRequestException("invalid_response");
             if (response.ErrorCode is { } code)
-                throw SonioxRecognizer.ServiceError(response.ErrorType, code);
+                throw SonioxRecognizer.ServiceError(response.ErrorType, code, classifyQuota: true);
             Volatile.Write(ref replyTimestamp, Stopwatch.GetTimestamp());
 
             lock (gate)

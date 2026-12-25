@@ -2509,7 +2509,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         // As on the desktop: a finished meeting with a local recording can save a copy of it.
         var recording = sessionId == (Model.Store.LiveId ?? Model.LiveSessionId)
             ? null
-            : AudioArchive.FindAudioFile(Model.Store.SessionFolder(sessionId));
+            : AudioArchive.Identify(Model.Store.SessionFolder(sessionId));
         if (CleanedOf(sessionId) is { Paragraphs.Count: > 0 })
         {
             menu.Menu.Add(0, 9, 9, L.T("整理稿（Markdown）"));
@@ -2546,15 +2546,16 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
     }
 
     /// Saves a copy of the meeting's local recording wherever the user picks (system save picker).
-    private void SaveRecordingCopy(string source)
+    private void SaveRecordingCopy(AudioArchive.Identity recording)
     {
         if (recordingSave == null || recordingSave.Busy) return;
-        if (Model.Store.Snapshot(sessionId) is not { } session || !File.Exists(source))
+        if (Model.Store.Snapshot(sessionId) is not { } session
+            || !AudioArchive.Matches(recording, AudioArchive.Identify(Model.Store.SessionFolder(sessionId))))
         {
             ShowToast(L.T("本地录音已不存在。"));
             return;
         }
-        recordingSave.Save([source], session.StartedAt, session.DisplayTitle, beforeDelete: false, _ => { });
+        recordingSave.Save([recording.Path], session.StartedAt, LocalizedDisplayTitle(session), beforeDelete: false, _ => { }, recording);
     }
 
     private async Task ExportAndShareAsync(ExportFormat format)
@@ -2569,7 +2570,8 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
 
         snapshot.Cleaned ??= CleanedOf(sessionId);
         if ((format == ExportFormat.Docx && !WordExport.CanExport(snapshot)) ||
-            (format is ExportFormat.Markdown or ExportFormat.Html or ExportFormat.HtmlImages or ExportFormat.Text && !TranscriptExport.CanExportMarkdown(snapshot)))
+            (format is ExportFormat.Html or ExportFormat.HtmlImages && !HtmlExport.CanExport(snapshot)) ||
+            (format is ExportFormat.Markdown or ExportFormat.Text && !TranscriptExport.CanExportMarkdown(snapshot)))
         {
             ShowToast(L.T("这场会议还没有对话内容"));
             return;
@@ -2597,6 +2599,7 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
             });
 
             if (IsDestroyed || IsFinishing) return;
+            if (format is ExportFormat.Html or ExportFormat.HtmlImages && bytes.Length == 0) return;
 
             try
             {
@@ -3094,6 +3097,8 @@ public sealed partial class SessionDetailActivity : AppCompatActivity
         heardInput.TextChanged += (_, _) => UpdateDialogState();
         rightInput.TextChanged += (_, _) => UpdateDialogState();
     }
+
+    private static string LocalizedDisplayTitle(Session session) => session.DisplayTitleFor(L.Language);
 
     private void ShowToast(string message)
     {

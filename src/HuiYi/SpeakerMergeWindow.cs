@@ -29,15 +29,15 @@ internal sealed class SpeakerMergeWindow : Window
         root.Children.Add(header);
         header.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink,
+            FontSize = DesktopType.Heading, FontWeight = FontWeights.SemiBold, Foreground = Theme.Ink,
             TextWrapping = TextWrapping.Wrap,
         }, (nameof(TextBlock.Text), () => L.F("将「{0}」并入", from.Label))));
         header.Children.Add(UiText.Bind(new TextBlock
         {
-            FontSize = 13, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap,
+            FontSize = DesktopType.Detail, Foreground = Theme.Grey, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0),
         }, (nameof(TextBlock.Text), () => L.T(live
-            ? "将移动该发言人的全部逐字稿。会议中做的合并无法撤销。"
+            ? "将移动该发言人的全部逐字稿。会议进行中不可撤销。"
             : "将移动该发言人的全部逐字稿。可在发言人菜单撤销一次；后续改动可能使撤销失效。"))));
 
         var actions = new StackPanel
@@ -58,7 +58,7 @@ internal sealed class SpeakerMergeWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(merge);
 
-        var list = new ListBox { Background = Theme.Surface, BorderBrush = Theme.Line, MaxHeight = 320 };
+        var list = new ListBox { Background = Theme.Surface, FontSize = DesktopType.Label, MaxHeight = 320 };
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         AutomationProperties.SetName(list, L.T("并入其他发言人"));
         foreach (var target in targets)
@@ -66,12 +66,12 @@ internal sealed class SpeakerMergeWindow : Window
             var row = new StackPanel { Margin = new Thickness(8, 5, 8, 5) };
             row.Children.Add(UiText.Bind(new TextBlock
             {
-                Foreground = Theme.Ink, FontSize = 14, FontWeight = FontWeights.SemiBold,
+                Foreground = Theme.Ink, FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             }, (nameof(TextBlock.Text), () => target.Label)));
             row.Children.Add(UiText.Bind(new TextBlock
             {
-                Foreground = Theme.Grey, FontSize = 13, Margin = new Thickness(0, 3, 0, 0),
+                Foreground = Theme.Grey, FontSize = DesktopType.Detail, Margin = new Thickness(0, 3, 0, 0),
             }, (nameof(TextBlock.Text), () => target.Detail)));
             var item = new ListBoxItem { Content = row, Tag = target.Voice, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(item, $"{target.Label} · {target.Detail}");

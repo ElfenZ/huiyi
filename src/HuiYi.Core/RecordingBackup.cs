@@ -42,22 +42,39 @@ public static class RecordingBackup
         if (!DestinationsAreOutside(sessionFolder, copies.Select(c => c.Destination)))
             throw new IOException("Recording destinations must be distinct and outside the meeting folder.");
         foreach (var (source, destination) in copies)
+            SaveCopy(source, destination, temporary => File.Copy(source, temporary));
+    }
+
+    /// Copies an already checked archive, even if its name changes while the open stream is read.
+    public static void SaveOpenCopy(string sessionFolder, FileStream source, string destination)
+    {
+        if (!DestinationsAreOutside(sessionFolder, [destination]))
+            throw new IOException("Recording destinations must be distinct and outside the meeting folder.");
+        SaveCopy(source.Name, destination, temporary =>
         {
-            // Keep an existing destination intact until the new copy is complete.
-            var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                if (!string.Equals(Path.GetExtension(source), Path.GetExtension(destination), StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("The recording extension must be preserved.");
-                File.Copy(source, temporary);
-                File.Move(temporary, destination, overwrite: true);
-            }
-            finally
-            {
-                try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            var written = File.GetLastWriteTimeUtc(source.SafeFileHandle);
+            using (var output = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                source.CopyTo(output);
+            File.SetLastWriteTimeUtc(temporary, written);
+        });
+    }
+
+    private static void SaveCopy(string source, string destination, Action<string> copy)
+    {
+        if (!string.Equals(Path.GetExtension(source), Path.GetExtension(destination), StringComparison.OrdinalIgnoreCase))
+            throw new IOException("The recording extension must be preserved.");
+        // Keep an existing destination intact until the new copy is complete.
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            copy(temporary);
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(temporary); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

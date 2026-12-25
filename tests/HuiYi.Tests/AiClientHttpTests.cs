@@ -40,6 +40,44 @@ public sealed class AiClientHttpTests : IDisposable
     }
 
     [Fact]
+    public async Task ScopedGlossaryReachesTheTranslationAndNotesRequests()
+    {
+        var root = Directory.CreateTempSubdirectory("huiyi-glossary-prompts-");
+        try
+        {
+            var store = new SessionStore(Path.Combine(root.FullName, "sessions"));
+            var project = store.CreateGroup("Anchor").Id;
+            var glossary = new Glossary(Path.Combine(root.FullName, "glossary.json"), store.HasGroup);
+            Assert.Equal(GlossaryWriteResult.Saved, glossary.SaveIn(project,
+                new() { Text = "航标平台", Misheard = ["航标平抬"], Translations = new() { ["en"] = "Beacon" } }));
+            var start = DateTime.UtcNow.AddMinutes(-2);
+            const string raw = "请确认航标平抬能否上线。";
+            var id = store.Import(new() { StartedAt = start, EndedAt = start.AddMinutes(1), Lines = [new() { Id = "line", Src = raw }] }, project);
+            var prompts = new List<string>();
+            using var http = AiClient.CreateDefaultHttpClient(new StubHandler(req =>
+            {
+                using var body = req.Content!.ReadAsStream();
+                var prompt = JsonNode.Parse(body)!["messages"]![0]!["content"]!.GetValue<string>();
+                prompts.Add(prompt);
+                var answer = prompt.Contains("Subtitle:") ? "Confirm whether Beacon is ready." : "{\"summary\":\"航标平台上线待确认。\",\"topics\":[]}";
+                return JsonResponse(HttpStatusCode.OK, JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = answer }, finish_reason = "stop" } } }));
+            }));
+            var provider = MakeCustomProvider("scoped-glossary-test");
+            var ai = new AiClient(http) { Provider = () => provider };
+            var translator = new TranslationService(ai) { Terms = glossary, Catalog = [] };
+            var notes = new NotesEngine(ai, store) { Terms = glossary, GlossaryProject = _ => project };
+            Assert.Equal("Confirm whether Beacon is ready.", await translator.Translate(raw, "zh", "en", TranslationService.Kind.Sentence,
+                context: new(NoteTemplates.BuiltIn[0].Id, project)));
+            await notes.Update(id, final: true);
+            Assert.Contains("航标平台 (written as 航标平抬 in this subtitle) → Beacon", prompts[0]);
+            Assert.Contains("航标平台 (the transcript writes it 航标平抬)", prompts[1]);
+            Assert.Equal("航标平台上线待确认。", store.Get(id)!.Notes?.Summary);
+            Assert.Equal(raw, store.Get(id)!.Lines.Single().Src);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void DesktopTranslationSourceFollowsTheDefaultForLegacyAiAndResetsADeletedPinnedService()
     {
         var normal = ProviderPreset.Find("deepseek").Create();

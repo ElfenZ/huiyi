@@ -44,3 +44,7 @@ int __cdecl huiyi_aec_process(int32_t mode, const int16_t* render, const int16_t
 ## 依赖与许可
 
 脚本校验固定归档的 SHA-256，再以 Meson `--wrap-mode=nodownload` 构建。固定版本、下载地址和校验值见 [`build.py`](build.py)。工具基于 [webrtc-audio-processing 2.1](https://www.freedesktop.org/software/pulseaudio/webrtc-audio-processing/) 和 Abseil 20240722.0。脚本为静态链接移除上游的 `WEBRTC_LIBRARY_IMPL` 和 `WEBRTC_ENABLE_SYMBOL_EXPORT`，用 `huiyi_aec.def` 限定导出表。再分发所需的 BSD 3-Clause、WebRTC 专利条款、Abseil 及 Ooura FFT 声明见仓库的 [`NOTICE`](../../NOTICE)。
+
+## 对比工具
+
+`tools/EchoCompare` 和 `tools/EchoPressure` 可离线比较不同处理设置。以仓库提供的合成夹具或已获授权的双轨录音为输入，保留原始文件。

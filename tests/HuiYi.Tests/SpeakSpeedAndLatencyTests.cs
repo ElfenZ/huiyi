@@ -9,7 +9,7 @@ public sealed class SpeakSpeedAndLatencyTests
 {
     private sealed class StubRecognizer : ISpeechRecognizer
     {
-        public AsrModel Model => AsrModel.SenseVoice;
+        public SpeechCapabilities Capabilities => SpeechCapabilities.None;
         public bool IsRemote => false;
         public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
         public Recognized Recognize(float[] samples) => new("hello", "en");

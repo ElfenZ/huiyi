@@ -1,12 +1,14 @@
+using System.IO;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 namespace HuiYi;
 
 /// One source meeting included in a merge operation (ordered chronologically).
 public sealed record SessionMergeSource(string Id, string Title, DateTime StartedAt, DateTime? EndedAt, int LineCount)
 {
-    /// Whether a local archive exists, independently of synced metadata.
+    /// Whether a playable archive is present locally, independently of synced metadata.
     public bool HasLocalAudio { get; init; }
 }
 
@@ -145,7 +147,7 @@ public static partial class TranscriptInsert
 public sealed partial class SessionStore
 {
     private const float MergeVoiceSimThreshold = 0.65f;
-    private static readonly TimeSpan MaximumMergeGap = TimeSpan.FromHours(2);
+    private const int MaximumMergeGapHours = 2;
 
     /// Re-opens an ended meeting as the active live session so recording continues into the same record.
     public Session Resume(string id) => Resume(id, null);
@@ -159,9 +161,10 @@ public sealed partial class SessionStore
                 throw new InvalidOperationException("Another meeting is already active.");
             var s = sessions.FirstOrDefault(x => x.Id == id)
                 ?? throw new ArgumentException("Unknown meeting.", nameof(id));
+            if (IsGroupArchived(organization, organization.Sessions.GetValueOrDefault(id)?.GroupId))
+                throw new GroupArchivedException();
             s.EndedAt = null;
             LiveId = s.Id;
-            liveGlossaryProject = organization.Sessions.GetValueOrDefault(s.Id)?.GroupId;
             dirty.Add(s.Id);
             resumed = s;
         }
@@ -287,15 +290,30 @@ public sealed partial class SessionStore
     /// Irreversibly merges 2+ ended meetings in chronological order into a single meeting record,
     /// preserving real wall-clock timestamps, snapshots, user notes, and anti-collision speaker alignment.
     public Session MergeSessions(IReadOnlyList<string> sessionIds, string? title = null) =>
-        MergeSessions(sessionIds, title, audioMerger: null).Session;
+        MergeSessionsCore(sessionIds, title, removeSources: true, audioMerger: null).Session;
 
-    /// Merges ended meetings and their local recordings using the supplied platform stitcher.
-    /// A failed stitch aborts the merge before the sources can be removed, even when they would be kept.
+    /// Preserves local audio through a platform stitcher when possible, then removes the source records.
+    /// Aborts on a stitch failure before removing any source record.
     public (Session Session, MergeAudioStatus Audio) MergeSessions(IReadOnlyList<string> sessionIds,
-        string? title, IMeetingAudioMerger? audioMerger, bool keepSources = false)
+        string? title, IMeetingAudioMerger? audioMerger) => MergeSessionsCore(sessionIds, title, removeSources: true, audioMerger);
+
+    /// Creates a new record and leaves the sources and their recordings untouched. A failed stitch only leaves the
+    /// new record without audio, because nothing is lost.
+    public (Session Session, MergeAudioStatus Audio) MergeSessionsKeepingSources(IReadOnlyList<string> sessionIds,
+        string? title, IMeetingAudioMerger? audioMerger) => MergeSessionsCore(sessionIds, title, removeSources: false, audioMerger, allowTextOnAudioFailure: true);
+
+    public (Session Session, MergeAudioStatus Audio) MergeSessions(IReadOnlyList<string> sessionIds,
+        string? title, IMeetingAudioMerger? audioMerger, bool keepSources) => MergeSessionsCore(sessionIds, title, !keepSources, audioMerger);
+
+    private (Session Session, MergeAudioStatus Audio) MergeSessionsCore(IReadOnlyList<string> sessionIds, string? title,
+        bool removeSources, IMeetingAudioMerger? audioMerger, bool allowTextOnAudioFailure = false)
     {
         List<Session> ordered;
-        lock (gate) ordered = ResolveMergeSourcesLocked(sessionIds);
+        lock (gate)
+        {
+            var liveSources = ResolveMergeSourcesLocked(sessionIds);
+            ordered = liveSources.Select(s => Snapshot(s.Id)!).ToList();
+        }
 
         var plan = BuildSpeakerMergePlan(ordered);
         var first = ordered[0];
@@ -349,6 +367,7 @@ public sealed partial class SessionStore
                     Speaker = l.Speaker,
                     Src = l.Src,
                     Dst = l.Dst,
+                    TranslationStale = l.TranslationStale,
                     SrcLang = l.SrcLang,
                     DstLang = l.DstLang,
                     Voice = mappedVoice,
@@ -417,26 +436,30 @@ public sealed partial class SessionStore
 
         MergeAudioStatus audio;
         var targetFile = Path.Combine(mergedFolder, "session.json");
-        var sourceIds = ordered.Select(s => s.Id).ToList();
+        var allSourceIds = ordered.Select(s => s.Id).ToList();
+        var sourceIds = removeSources ? allSourceIds : [];
         try
         {
             audio = PrepareMergedAudio(ordered, merged, mergedFolder, audioMerger);
+            if (audio == MergeAudioStatus.Failed && !allowTextOnAudioFailure) throw new IOException("Could not stitch the original recordings.");
             merged.HasAudio = audio == MergeAudioStatus.Included;
-            var json = System.Text.Json.JsonSerializer.Serialize(merged, Json.Options);
-            File.WriteAllText(targetFile + ".tmp", json);
+            File.WriteAllText(targetFile + ".tmp", JsonSerializer.Serialize(merged, Json.Options));
         }
         catch
         {
             DiscardMergedFolder(mergedFolder);
             throw;
         }
-
         lock (gate)
         {
             try
             {
-                // A source may have been deleted or resumed while the recording was being stitched.
-                ResolveMergeSourcesLocked(sourceIds);
+                // Stitching runs outside the lock. Do not delete a source whose transcript changed in the meantime.
+                var current = ResolveMergeSourcesLocked(allSourceIds);
+                if (!current.Zip(ordered).All(pair => pair.First.Id == pair.Second.Id
+                    && pair.First.StartedAt == pair.Second.StartedAt && pair.First.EndedAt == pair.Second.EndedAt
+                    && (!removeSources || SameMergeTranscript(pair.First, pair.Second))))
+                    throw new InvalidOperationException("The source meetings changed during the merge.");
                 File.Move(targetFile + ".tmp", targetFile);
             }
             catch
@@ -444,10 +467,26 @@ public sealed partial class SessionStore
                 DiscardMergedFolder(mergedFolder);
                 throw;
             }
-
+            // The group can be archived while the audio is being stitched. Use the current sidecar,
+            // and don't publish or remove any records if its write fails.
             var inheritedGroupId = organization.Sessions.GetValueOrDefault(first.Id)?.GroupId;
-            var inheritedArchived = ordered.All(s => organization.Sessions.GetValueOrDefault(s.Id)?.Archived == true);
-            if (keepSources) sourceIds.Clear();
+            var inheritedArchived = IsGroupArchived(organization, inheritedGroupId) ||
+                ordered.All(s => organization.Sessions.GetValueOrDefault(s.Id)?.Archived == true);
+            var nextOrg = CopyOrganization();
+            var removedEntries = false;
+            foreach (var oldId in sourceIds) removedEntries |= nextOrg.Sessions.Remove(oldId);
+            if (inheritedGroupId != null || inheritedArchived)
+                nextOrg.Sessions[merged.Id] = new OrganizationEntry(inheritedGroupId, inheritedArchived);
+            try
+            {
+                if (removedEntries || inheritedGroupId != null || inheritedArchived) SaveOrganization(nextOrg);
+            }
+            catch
+            {
+                DiscardMergedFolder(mergedFolder);
+                throw;
+            }
+
             sessions.Add(merged);
             sessions.Sort((a, b) => b.StartedAt.CompareTo(a.StartedAt));
 
@@ -455,6 +494,7 @@ public sealed partial class SessionStore
             {
                 sessions.RemoveAll(s => s.Id == oldId);
                 dirty.Remove(oldId);
+                meetingEdits.Remove(oldId);
                 var oldFolder = Folder(oldId);
                 if (Directory.Exists(oldFolder))
                 {
@@ -463,23 +503,21 @@ public sealed partial class SessionStore
                 }
             }
 
-            try
-            {
-                var nextOrg = CopyOrganization();
-                foreach (var oldId in sourceIds) nextOrg.Sessions.Remove(oldId);
-                if (inheritedGroupId != null || inheritedArchived)
-                    nextOrg.Sessions[merged.Id] = new OrganizationEntry(inheritedGroupId, inheritedArchived);
-                SaveOrganization(nextOrg);
-            }
-            catch (Exception ex)
-            {
-                Log.Debug($"merge: organization update failed ({ex.GetType().Name})");
-            }
         }
 
+        TodoCenterChanged?.Invoke();
         Changed?.Invoke();
         return (merged, audio);
     }
+
+    private static bool SameMergeTranscript(Session current, Session expected) =>
+        SameTranscriptDraft(current, expected) && SameSpeakerLabels(current, expected, allowAppend: false)
+        && current.SpeakerDisplay == expected.SpeakerDisplay && current.Lines.Zip(expected.Lines).All(pair =>
+            pair.First.Dst == pair.Second.Dst && pair.First.TranslationStale == pair.Second.TranslationStale
+            && pair.First.SrcLang == pair.Second.SrcLang && pair.First.DstLang == pair.Second.DstLang
+            && pair.First.End == pair.Second.End && pair.First.Starred == pair.Second.Starred
+            && (pair.First.Fixes ?? []).Select(f => (f.From, f.To))
+                .SequenceEqual((pair.Second.Fixes ?? []).Select(f => (f.From, f.To))));
 
     private static void DiscardMergedFolder(string mergedFolder)
     {
@@ -512,7 +550,7 @@ public sealed partial class SessionStore
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Log.Debug($"merge: recording stitch failed ({e.GetType().Name})");
-            throw new IOException("Could not stitch the original recordings.", e);
+            return MergeAudioStatus.Failed;
         }
     }
 
@@ -526,7 +564,7 @@ public sealed partial class SessionStore
             if (start > coveredUntil) gap += start - coveredUntil;
             var end = (source.EndedAt ?? source.StartedAt).ToUniversalTime();
             if (end > coveredUntil) coveredUntil = end;
-            if (gap > MaximumMergeGap) return true;
+            if (gap > TimeSpan.FromHours(MaximumMergeGapHours)) return true;
         }
         return false;
     }

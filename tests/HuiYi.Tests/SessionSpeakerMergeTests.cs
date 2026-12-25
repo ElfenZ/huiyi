@@ -78,22 +78,6 @@ public sealed class SessionSpeakerMergeTests : IDisposable
         Assert.Equal(notes.Summary, session.Notes!.Summary);
     }
 
-    [Fact]
-    public void TodoCompletedInRewrittenNotesBlocksUndo()
-    {
-        var store = new SessionStore(root);
-        var id = MakeMeeting(store);
-        store.SetNotes(id, new MeetingNotes { Todos = [new NoteItem { Text = "跟进", Owner = "发言人2" }] });
-        store.End();
-        Assert.True(store.MergeArchivedVoices(id, 20, 10));
-        Assert.True(store.CanUndoVoiceMerge(id));
-        Assert.True(store.SetTodoDone(id, "跟进", "发言人1", null, true));
-
-        Assert.False(store.CanUndoVoiceMerge(id));
-        Assert.False(store.UndoVoiceMerge(id));
-        Assert.True(Assert.Single(store.Snapshot(id)!.Notes!.Todos).Done);
-    }
-
     [Theory]
     [InlineData("reassign")]
     [InlineData("delete")]
@@ -174,4 +158,20 @@ public sealed class SessionSpeakerMergeTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
+
+    [Fact]
+    public void TodoCompletedInRewrittenNotesBlocksUndo()
+    {
+        var store = new SessionStore(root);
+        var id = MakeMeeting(store);
+        store.SetNotes(id, new MeetingNotes { Todos = [new NoteItem { Text = "跟进", Owner = "发言人2" }] });
+        store.End();
+        Assert.True(store.MergeArchivedVoices(id, 20, 10));
+        Assert.True(store.CanUndoVoiceMerge(id));
+        Assert.True(store.SetTodoDone(id, "跟进", "发言人1", null, true));
+
+        Assert.False(store.CanUndoVoiceMerge(id));
+        Assert.False(store.UndoVoiceMerge(id));
+        Assert.True(Assert.Single(store.Snapshot(id)!.Notes!.Todos).Done);
+    }
 }

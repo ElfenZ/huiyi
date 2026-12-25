@@ -50,9 +50,23 @@ public sealed class Updates
     public string Status => status();
     private void SetStatus(Func<string> message) => status = L.Capture(message);
 
+    /// The personal Windows build never checks upstream releases: updating the same package id
+    /// would replace it with a build lacking the personal features. The Mac app links this file too.
+#if WINDOWS
+    public static readonly bool PersonalBuild = true;
+#else
+    public static readonly bool PersonalBuild = false;
+#endif
+
     /// Asks GitHub whether there is a newer version. Downloads nothing. True when there is one.
     public async Task<bool> Check()
     {
+        if (PersonalBuild)
+        {
+            SetStatus(() => L.T("个人构建不会自动更新，升级请重新安装"));
+            Changed?.Invoke();
+            return false;
+        }
         if (manager == null || !Installed)
         {
             SetStatus(() => L.T("当前不是安装版（开发版），不能自动更新"));

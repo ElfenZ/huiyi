@@ -2,7 +2,7 @@ using HuiYi.Cli;
 
 namespace HuiYi.Tests;
 
-/// An `ICliApp` over a real SessionStore in a temp data folder, with listening, import and transcription faked.
+/// An `ICliApp` over a real SessionStore in a temp data folder, with listening and media recognition faked.
 /// Everything runs inline: there is no UI thread to marshal to.
 internal sealed class FakeCliApp : ICliApp, IDisposable
 {
@@ -72,14 +72,20 @@ internal sealed class FakeCliApp : ICliApp, IDisposable
         return s;
     }
 
-    public async Task<string> ImportMedia(string fileOrUrl, bool keepAudio, IProgress<double> progress, CancellationToken ct)
+    public async Task<string> ImportMedia(string fileOrUrl, bool keepAudio, Func<Session, string> save,
+        IProgress<double> progress, CancellationToken ct)
     {
         progress.Report(0.5);
         await Task.Yield();
         if (MediaFailure != null) throw MediaFailure();
         progress.Report(1);
         Imported.Add(fileOrUrl);
-        return Add("20261210-080000-imp1", "导入的会", null, "导入的内容").Id;
+        var started = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc);
+        return save(new Session
+        {
+            Title = "导入的会", Renamed = false, StartedAt = started, EndedAt = started.AddMinutes(1),
+            Lines = [new() { Id = "l0", Src = "导入的内容" }],
+        });
     }
 
     public Task<Session> Transcribe(string file, IProgress<double> progress, CancellationToken ct)

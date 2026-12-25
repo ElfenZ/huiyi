@@ -16,16 +16,20 @@ public sealed class MeetingNotes
     public List<NoteItem> Conclusions { get; set; } = [];
     public List<NoteItem> Todos { get; set; } = [];
     public List<NoteTerm> Terms { get; set; } = [];
-    /// Meeting-wide sections in template order, as written. Per-topic sections belong to each topic.
+    /// The template's parts in its order (decisions and to-dos included), as written.
     public List<NoteSection>? Sections { get; set; }
     public string? TemplateId { get; set; }
     /// The effective layout used to generate these notes, for live updates only.
     public string? TemplateLayout { get; set; }
     public int Covered { get; set; }
-    // Optional for sessions written before line provenance was tracked. Never logged.
-    public string? TranscriptFingerprint { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public bool Final { get; set; }
+    /// Binds positional citations to the transcript and speaker labels used to generate this draft.
+    public List<string>? InputLineStamps { get; set; }
+    // Provenance written by 0.8.9 before per-line stamps; preserve it when reading old notes.
+    public string? TranscriptFingerprint { get; set; }
+    // Set by sync when this draft is kept beside a different transcript; older drafts omit it.
+    public string? SyncTranscriptSource { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Summary.Length == 0 && Topics.Count == 0 && Terms.Count == 0 && Parts().All(s => s.Items.Count == 0);
@@ -34,8 +38,7 @@ public sealed class MeetingNotes
     public List<NoteSection> Parts()
     {
         if (Sections is { Count: > 0 }) return Sections;
-        // The flat compatibility lists also carry per-topic items; do not render them again at the end.
-        if (TemplateLayout != null || Topics.Any(t => t.Sections != null)) return [];
+        if (Topics.Any(t => t.Sections != null) || Sections != null && Conclusions.Count == 0 && Todos.Count == 0) return [];
         return
         [
             new() { Key = "conclusions", Title = "已经定下的", Style = "check", Items = Conclusions },
@@ -94,13 +97,13 @@ public sealed class NoteItem
     public string? Id { get; set; }
     public string Text { get; set; } = "";
     public string? Owner { get; set; }
-    /// The deadline from the meeting, or null when none was stated.
+    /// The deadline as stated; a concrete date only when the meeting provides one.
     public string? Due { get; set; }
     public int Support { get; set; }
     public double? T { get; set; }
-    /// Original transcript line numbers cited for this item.
+    /// Original transcript line numbers, including separate evidence of task acceptance.
     public List<int>? EvidenceLines { get; set; }
-    /// User completion check for action items (omitted from JSON when false/null to stay Cicada-compatible).
+    /// Cicada-compatible checkmark. Explicit reopen operations are tracked on the session, not in this field.
     public bool? Done { get; set; }
     /// UTC timestamp of the last completion toggle (check or uncheck) for field-level LWW sync merges (omitted when null).
     public DateTime? DoneAt { get; set; }
@@ -125,9 +128,13 @@ public sealed class NoteTerm
 /// Cicada's Notes.swift.
 public static partial class NotesPrompt
 {
-    private const int MaxTopicPoints = 4;
-    internal const string DiscussionRetry = "\nThe previous response omitted topic discussion. Return a topics array ([] if there are no substantive topics). Give each topic a one-sentence overview and up to four distinct points supported by original L lines. Keep the original topic ids and evidence. Preserve distinct discussion points or cite their original lines in a combined point. When more than four points compete, prioritize the most important ones, including significant new developments. Use [] for points only when there are no supported points.\n";
+    internal const int MaxTopicPoints = 4;
     internal sealed record DiscussionIssue(string Code, string Detail, string? RetryHint = null);
+    internal static string DiscussionRetry(bool configurable) =>
+        "\nThe previous response omitted topic discussion. Return a topics array ([] if there are no substantive topics). For each topic, supply a one-sentence overview and up to four distinct key points supported by original L lines, separate from the columns. Keep the original topic ids and evidence. "
+        + (configurable ? "Keep the exact wording of each verified point you retain rather than combining or rewriting it. "
+            : "Preserve each distinct discussion point or cite its original lines in a combined point. ")
+        + "If more than four points compete, choose the most important, including significant new developments. Use an empty points array only when there are no supported points.\n";
     private static readonly string[] Weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
     /// "2026年11月4日（周三）14:05", the meeting's start as the AI should date things from.
@@ -155,12 +162,13 @@ public static partial class NotesPrompt
             var star = l.Starred == true ? " ★" : "";
             return $"[L{i + 1}{star} {TranscriptExport.Clock(l.T)} {who}] {l.Src}";
         }
+        var current = !final && !notes.IsEmpty ? Context(notes, template) : "{}";
         var context = Math.Max(0, from - 2);
         var p = new StringBuilder();
         p.Append($"You keep notes for a meeting {(final ? "that has just ended. Rewrite them from the whole transcript" : "that is still going on. Update them with the new lines")}.\n");
         p.Append($"The meeting started {When(start)} (local time). Notes template: {template.Name}.\n");
         p.Append($"Write the notes in {language}. Return JSON only.\n\n");
-        if (!final) p.Append($"Current notes (JSON):\n{(notes.IsEmpty ? "{}" : Context(notes, template, lines))}\n\n");
+        if (!final) p.Append($"Current notes (JSON):\n{current}\n\n");
         if (context < from)
             p.Append("Already covered (context only):\n" + string.Join("\n", Enumerable.Range(context, from - context).Select(Line)) + "\n\n");
         p.Append($"{(final ? "Transcript" : "New lines")} (id, mm:ss since the start, speaker 对方=the other side / 你=me / a name or 发言人N=one person on the other side, told apart by voice and possibly wrong / 未识别=someone on the other side not identified, text). Speech recognition makes mistakes, often in names: correct them from context, and write a public figure's name as the news spells it.\n");
@@ -172,7 +180,7 @@ public static partial class NotesPrompt
             p.Append($"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{userNotes.Trim()}");
         if (template.Configurable)
         {
-            AppendConfigurableRules(p, template, language, start);
+            AppendConfigurableRules(p, template, language);
             return p.ToString();
         }
         if (template.Topics)
@@ -203,7 +211,7 @@ public static partial class NotesPrompt
         p.Append("{\"title\": \"the meeting's name: what it is about, a few words\",\n");
         p.Append($" \"summary\": \"{(template.Topics ? "2-3 sentences on the whole meeting so far" : "3-5 sentences on the whole meeting so far")}\",\n");
         if (template.Topics)
-            p.Append(" \"topics\": [{\"start\": seconds, \"title\": \"short title\", \"id\": \"L3\", \"evidence\": [\"L3\"], " + DiscussionShape + "}],\n");
+            p.Append(" \"topics\": [{\"start\": seconds, \"title\": \"short title\", \"id\": \"L3\", \"evidence\": [\"L3\"]" + DiscussionShape + "}],\n");
         foreach (var s in template.Sections)
         {
             var fields = "\"text\": \"...\"" + (s.Owner ? $", \"owner\": {owner}" : "") + (s.Due ? $", \"due\": {due}" : "") + ", \"evidence\": [\"L7\"]";
@@ -237,21 +245,22 @@ public static partial class NotesPrompt
         return p.ToString();
     }
 
-    private const string DiscussionShape = "\"summary\": \"one sentence\", \"points\": [{\"text\": \"key point\", \"evidence\": [\"L4\"]}]";
+    private const string DiscussionShape = ", \"summary\": \"one sentence\", \"points\": [{\"text\": \"key point\", \"evidence\": [\"L4\"]}]";
 
-    private static void AppendDiscussionRules(StringBuilder p)
+    private static void AppendDiscussionRules(StringBuilder p, bool configurable = false)
     {
-        p.Append("- Always provide topics (use [] if there are no substantive topics). Use the first substantive L line as the topic id and keep it on a return to the same issue.\n");
-        p.Append($"- For each topic, write a one-sentence overview followed by at most {MaxTopicPoints} distinct, short discussion points. Prioritize facts, options, disagreements, suggestions and significant changes. Keep the discussion separate from the columns without repeating their entries or adding filler. Cite the original L lines for each point; use [] if there are none.\n");
-        p.Append("- Preserve supported points when updating a topic. Combine points only if the new wording retains their facts and original citations. When the topic is full, significant new developments may replace less important points.\n");
+        p.Append("- Give each substantive topic a one-sentence overview, even without a whole-meeting summary. Then give at most 4 short, distinct points about the discussion: facts, options, disagreements, suggestions or key changes. Do not simply repeat the columns. Cite original L lines for each point; its time comes from those lines. ");
+        p.Append(configurable ? "Retain verified points in their original words. " : "Keep distinct supported points when they fit and cite their original lines if combining them. ");
+        p.Append("If more than 4 compete, choose the most important, including significant new developments. Use [] if there are no supported points; do not fill space or invent times.\n");
+        p.Append("- Use the first substantive L line as the topic id. Merge later returns to the same issue under that id, retaining cited lines; same titles alone do not imply the same issue. If there is no substantive topic, use an empty topics array.\n");
     }
 
     /// Whether the notes' own words are in `language`: Chinese, Japanese and Korean need a fair
     /// share of CJK, other languages must not be mostly CJK.
     public static bool Written(MeetingNotes notes, string language)
     {
-        var text = notes.Summary + string.Concat(notes.Topics.Select(t => t.Title));
-        if (text.Length < 8 || notes.TemplateLayout != null || notes.Topics.Any(t => t.Sections != null) || notes.Parts().Any(s => s.Owner != null))
+        var text = notes.Summary + string.Concat(notes.Topics.Select(t => t.Title + t.Summary));
+        if (text.Length < 8 || notes.Topics.Any(t => t.Sections != null) || notes.Parts().Any(s => s.Owner != null))
             text += string.Concat(notes.AllParts().SelectMany(s => s.Items).Select(i => i.Text)
                 .Concat(notes.Topics.SelectMany(t => t.Points)).Take(5));
         var (cjk, letters) = Languages.CjkShare(text);
@@ -260,22 +269,36 @@ public static partial class NotesPrompt
         return wantsCjk ? cjk * 5 >= letters : cjk * 2 < letters;
     }
 
-    /// Reads notes and checks evidence ids against the transcript.
-    public static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, double startedAt, NoteTemplate? template = null) =>
-        Parse(raw, times, template ?? NoteTemplates.BuiltIn[0], out bool _);
+    /// Parse generated notes, checking the timeline shape and evidence against the transcript.
+    public static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, double startedAt, NoteTemplate? template = null, bool allowEmptyPart = false) =>
+        Parse(raw, times, template ?? NoteTemplates.BuiltIn[0], out bool _, allowEmptyPart);
+
+    internal sealed class BatchEvidence(IReadOnlySet<int>? transcriptPart,
+        IReadOnlyDictionary<string, (NoteTopic Topic, int Point)>? pointSources = null)
+    {
+        internal IReadOnlySet<int>? TranscriptPart { get; } = transcriptPart;
+        internal IReadOnlyDictionary<string, (NoteTopic Topic, int Point)>? PointSources { get; } = pointSources;
+        internal Dictionary<int, HashSet<NoteTopic>> PointOrigins { get; } = [];
+        internal bool IsMerge { get; init; } = transcriptPart == null;
+        internal int Invalid { get; set; }
+    }
 
     internal static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, NoteTemplate template,
-        out bool incompleteDiscussion, bool allowEmptyPart = false, IReadOnlySet<int>? transcriptPart = null)
+        out bool incompleteDiscussion, bool allowEmptyPart = false, BatchEvidence? batch = null,
+        bool strictTodoPlacements = false, IReadOnlySet<int>? transcriptPart = null)
     {
-        var parsed = Parse(raw, times, template, out DiscussionIssue? issue, allowEmptyPart, transcriptPart);
+        var parsed = Parse(raw, times, template, out DiscussionIssue? issue, allowEmptyPart, batch, strictTodoPlacements, transcriptPart);
         incompleteDiscussion = issue != null;
         return parsed;
     }
 
     internal static MeetingNotes? Parse(string raw, IReadOnlyList<double> times, NoteTemplate template,
-        out DiscussionIssue? discussionIssue, bool allowEmptyPart = false, IReadOnlySet<int>? transcriptPart = null)
+        out DiscussionIssue? discussionIssue, bool allowEmptyPart = false, BatchEvidence? batch = null,
+        bool strictTodoPlacements = false, IReadOnlySet<int>? transcriptPart = null)
     {
         discussionIssue = null;
+        var part = batch?.TranscriptPart ?? transcriptPart;
+        string ChunkRange() => part is { Count: > 0 } ? $"L{part.Min()}-L{part.Max()}" : $"L1-L{times.Count}";
         var a = raw.IndexOf('{');
         var b = raw.LastIndexOf('}');
         if (a < 0 || b <= a) return null;
@@ -302,18 +325,26 @@ public static partial class NotesPrompt
         if (mended != null) Log.Debug($"notes: reply JSON mended ({mended}, {raw.Length} chars)");
 
         static string Str(JsonNode? v) => v is JsonValue jv && jv.TryGetValue<string>(out var s) ? s.Trim() : "";
-        string ChunkRange() => transcriptPart is { Count: > 0 } part ? $"L{part.Min()}-L{part.Max()}" : $"L1-L{times.Count}";
         List<int> LineNumbers(JsonNode? v, bool discussion = false)
         {
             var set = new HashSet<int>();
-            if (v is not JsonArray arr) return [];
+            if (v is not JsonArray arr)
+            {
+                if (v != null && batch != null) batch.Invalid++;
+                return [];
+            }
             foreach (var x in arr)
             {
-                var id = Str(x).Trim('[', ']', ' ', '\t');
-                if (template.Configurable && !id.StartsWith("L", StringComparison.OrdinalIgnoreCase)) continue;
+                var id = Str(x).Trim('[', ']', ' ', '	');
+                if (template.Configurable && !id.StartsWith("L", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (batch != null) batch.Invalid++;
+                    continue;
+                }
                 var digits = template.Configurable ? id.AsSpan(1) : id.AsSpan(id.TakeWhile(c => !char.IsDigit(c)).Count());
                 if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= times.Count
-                    && (!discussion || transcriptPart == null || transcriptPart.Contains(n))) set.Add(n);
+                    && (part == null || batch == null && !discussion || part.Contains(n))) set.Add(n);
+                else if (batch != null) batch.Invalid++;
             }
             return set.Order().ToList();
         }
@@ -325,19 +356,19 @@ public static partial class NotesPrompt
             return node is JsonObject columns && !other.Any(s => columns.ContainsKey(s.Key)) && expected.All(s =>
                 !columns.TryGetPropertyValue(s.Key, out var value) || value is JsonArray entries && entries.All(x => x is JsonObject));
         }
+        var n = new MeetingNotes
+        {
+            Summary = !template.Configurable || template.Summary ? Str(root["summary"]) : "",
+            TemplateId = template.Id,
+            TemplateLayout = Layout(template, topicSections, meetingSections),
+        };
+        var title = Str(root["title"]).Trim('"', '“', '”', '「', '」', '《', '》');
+        n.Title = title.Length == 0 ? null : title;
         if (template.Topics && root["topics"] is not JsonArray)
         {
             discussionIssue = new("topics_missing", "field=topics");
             return null;
         }
-        var n = new MeetingNotes
-        {
-            Summary = !template.Configurable || template.Summary ? Str(root["summary"]) : "",
-            TemplateId = template.Id,
-            TemplateLayout = template.Configurable ? Layout(template, topicSections, meetingSections) : null,
-        };
-        var title = Str(root["title"]).Trim('"', '“', '”', '「', '」', '《', '》');
-        n.Title = title.Length == 0 ? null : title;
         var topicIndex = 0;
         foreach (var tn in template.Topics ? root["topics"] as JsonArray ?? [] : [])
         {
@@ -347,27 +378,59 @@ public static partial class NotesPrompt
                 discussionIssue = new("topic_fields_missing", $"topic={topicIndex} missing=object");
                 return null;
             }
-            var topicTitle = Str(t["title"]);
-            var overview = Str(t["summary"]);
+            var tt = Str(t["title"]);
+            var summary = Str(t["summary"]);
             var entries = t["points"] as JsonArray;
-            if (topicTitle.Length == 0 || overview.Length == 0 || entries == null)
+            if (tt.Length == 0 || summary.Length == 0 || entries == null)
             {
                 var missing = new List<string>(3);
-                if (topicTitle.Length == 0) missing.Add("title");
-                if (overview.Length == 0) missing.Add("summary");
+                if (tt.Length == 0) missing.Add("title");
+                if (summary.Length == 0) missing.Add("summary");
                 if (entries == null) missing.Add("points");
                 var missingText = string.Join(",", missing);
                 discussionIssue = new("topic_fields_missing", $"topic={topicIndex} missing={missingText}",
                     $"Topic #{topicIndex} is missing required field(s): {missingText}. Include a non-empty title, a one-sentence summary, and a points array ([] if none).\n");
                 return null;
             }
+            if (template.Configurable && !SectionShape(t["sections"], topicSections, meetingSections)) return null;
             var points = new List<string>();
             var pointEvidence = new List<List<int>>();
-            foreach (var point in entries.OfType<JsonObject>())
+            var pointOrigins = new HashSet<NoteTopic>();
+            foreach (var entry in entries)
             {
+                if (entry is not JsonObject point)
+                {
+                    if (batch != null) batch.Invalid++;
+                    continue;
+                }
                 var text = Str(point["text"]);
                 var cited = LineNumbers(point["evidence"], discussion: true);
-                if (text.Length == 0 || cited.Count == 0) continue;
+                if (template.Configurable && point.TryGetPropertyValue("source", out var reference))
+                {
+                    if (batch?.PointSources == null || !batch.PointSources.TryGetValue(Str(reference), out var source))
+                    {
+                        discussionIssue = new("point_source_invalid", $"topic={topicIndex}");
+                        return null;
+                    }
+                    var original = source.Topic.Points[source.Point];
+                    var originalEvidence = source.Topic.PointEvidenceLines![source.Point];
+                    // A reference selects an existing point. It does not authorize a new factual
+                    // claim or citations; even an echoed text must match without semantic guessing.
+                    if (point.ContainsKey("text") && (text.Length == 0 || DiscussionFact(text) != DiscussionFact(original))
+                        || cited.Any(id => !originalEvidence.Contains(id)))
+                    {
+                        discussionIssue = new("point_source_invalid", $"topic={topicIndex}");
+                        return null;
+                    }
+                    text = original;
+                    cited = originalEvidence;
+                    pointOrigins.Add(source.Topic);
+                }
+                if (text.Length == 0 || cited.Count == 0 && batch?.IsMerge != true)
+                {
+                    if (batch != null) batch.Invalid++;
+                    continue;
+                }
                 points.Add(text);
                 pointEvidence.Add(cited);
             }
@@ -380,8 +443,8 @@ public static partial class NotesPrompt
             {
                 var range = ChunkRange();
                 discussionIssue = new("topic_evidence_missing", $"topic={topicIndex} raw={rawTopicRefs} valid=0 range={range}",
-                    transcriptPart != null
-                        ? $"Topic #{topicIndex} has no valid evidence id in this transcript chunk. Cite only single L line ids within {range} (e.g. [\"L{transcriptPart.Min()}\"]).\n"
+                    part != null
+                        ? $"Topic #{topicIndex} has no valid evidence id in this transcript chunk. Cite only single L line ids within {range} (e.g. [\"L{part.Min()}\"]).\n"
                         : $"Topic #{topicIndex} has no valid evidence id. Cite single L line ids from the transcript within {range}.\n");
                 return null;
             }
@@ -389,21 +452,26 @@ public static partial class NotesPrompt
             {
                 var range = ChunkRange();
                 discussionIssue = new("point_evidence_missing", $"topic={topicIndex} raw={entries.Count} valid=0 range={range}",
-                    transcriptPart != null
+                    part != null
                         ? $"Topic #{topicIndex} points have no valid evidence id in this transcript chunk. Cite only single L line ids within {range}, or return [] if no points are supported.\n"
                         : $"Topic #{topicIndex} points have no valid evidence id. Cite single L line ids from the transcript within {range}, or return [] if no points are supported.\n");
                 return null;
             }
-            if (template.Configurable && !SectionShape(t["sections"], topicSections, meetingSections)) return null;
             var first = topicEvidence[0];
-            // An explicit id can refer back to an earlier discussion, but a batch fragment only knows its own lines.
-            var id = Str(t["id"]).Trim('[', ']', ' ', '\t');
+            // A return to an earlier discussion keeps its original id, but a leaf only knows its own lines.
+            var id = Str(t["id"]).Trim('[', ']', ' ', '	');
             if (id.StartsWith("L", StringComparison.OrdinalIgnoreCase) && int.TryParse(id.AsSpan(1), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var origin) && origin >= 1 && origin <= first
-                && (transcriptPart == null || transcriptPart.Contains(origin))) first = origin;
+                && (part == null || part.Contains(origin))) first = origin;
+            else if (id.Length > 0 && batch != null) batch.Invalid++;
+            if (pointOrigins.Count > 0)
+            {
+                if (!batch!.PointOrigins.TryGetValue(first, out var origins)) batch.PointOrigins[first] = origins = [];
+                origins.UnionWith(pointOrigins);
+            }
             n.Topics.Add(new NoteTopic
             {
-                Start = times[first - 1], FirstLine = first, EvidenceLines = topicEvidence, Title = topicTitle, Summary = overview,
+                Start = times[first - 1], FirstLine = first, EvidenceLines = topicEvidence, Title = tt, Summary = summary,
                 Points = points, PointEvidenceLines = pointEvidence,
                 Sections = template.Configurable ? ReadSections(t["sections"] as JsonObject, topicSections) : null,
             });
@@ -433,8 +501,13 @@ public static partial class NotesPrompt
                 var owner = !template.Configurable || section.Owner ? Str(i["owner"]) : "";
                 var due = !template.Configurable || section.Due ? Str(i["due"]) : "";
                 var evidence = LineNumbers(i["evidence"]);
-                if (template.Configurable && (evidence.Count == 0 || section.Style == "todo" &&
-                    (i["accepted"] is not JsonValue accepted || !accepted.TryGetValue<bool>(out var yes) || !yes))) continue;
+                if (template.Configurable && section.Style == "todo" &&
+                    (i["accepted"] is not JsonValue accepted || !accepted.TryGetValue<bool>(out var yes) || !yes)) continue;
+                if (evidence.Count == 0 && template.Configurable && batch?.IsMerge != true)
+                {
+                    if (text.Length > 0 && batch != null) batch.Invalid++;
+                    continue;
+                }
                 if (text.Length > 0)
                     list.Add(new NoteItem
                     {
@@ -454,7 +527,11 @@ public static partial class NotesPrompt
         }).Where(s => !template.Configurable || s.Items.Count > 0).ToList();
 
         n.Sections = template.Configurable ? ReadSections(root["sections"] as JsonObject, meetingSections) : ReadSections(root, template.Sections);
-        FinishTopics(n, template, times);
+        if (!FinishTopics(n, template, times, batch, strictTodoPlacements))
+        {
+            discussionIssue = new("ambiguous_todo_placement", "the same task has incompatible placements");
+            return null;
+        }
         foreach (var x in template.Terms || !template.Configurable ? root["terms"] as JsonArray ?? [] : [])
         {
             if (x is not JsonObject t) continue;
@@ -465,7 +542,6 @@ public static partial class NotesPrompt
         }
         // The model keeps every term it ever had: bound the glossary, keeping the misheard ones.
         if (n.Terms.Count > 20) n.Terms = NoteTerm.Ordered(n.Terms).Take(20).ToList();
-        // An explicit empty timeline is valid. Callers still protect any previous notes.
         return !n.IsEmpty || template.Topics || allowEmptyPart && template.Configurable ? n : null;
     }
 
@@ -476,26 +552,29 @@ public static partial class NotesPrompt
     {
         var copy = JsonSerializer.SerializeToUtf8Bytes(children.ToArray());
         result.Topics = JsonSerializer.Deserialize<List<NoteTopic>>(copy)!;
-        FinishTopics(result, template, times);
+        // Keep topic/meeting columns separate until the batch validator checks action identities.
+        FinishTopics(result, template, times, new BatchEvidence(null) { IsMerge = false }, strictTodoPlacements: false);
     }
 
-    private static void FinishTopics(MeetingNotes n, NoteTemplate template, IReadOnlyList<double> times)
+    private static bool FinishTopics(MeetingNotes n, NoteTemplate template, IReadOnlyList<double> times,
+        BatchEvidence? batch, bool strictTodoPlacements)
     {
-        NormalizeTopics(n, template.TopicSections(), times, template.Configurable);
-        n.Conclusions = template.Configurable ? n.AllParts().Where(s => s.Style == "check").SelectMany(s => s.Items).ToList()
-            : n.Sections!.FirstOrDefault(s => s.Key == "conclusions")?.Items ?? [];
+        if (!NormalizeTopics(n, template.TopicSections(), times, template.Configurable, batch, strictTodoPlacements)) return false;
+        n.Conclusions = n.AllParts().Where(s => template.Configurable ? s.Style == "check" : s.Key == "conclusions")
+            .SelectMany(s => s.Items).ToList();
         n.Todos = template.Configurable ? n.AllParts().Where(TodoCenter.IsTodoSection).SelectMany(s => s.Items).ToList()
             : n.Sections!.FirstOrDefault(s => s.Key == "todos")?.Items ?? [];
+        return true;
     }
 
-    /// A legacy column can echo an item without evidence. Topic times always come from citations.
+    /// Legacy columns can echo an item without evidence. Topic points always use their verified line times.
     public static void CarryTimes(MeetingNotes old, MeetingNotes next)
     {
-        if (next.TemplateLayout != null) return; // Configurable notes carry checked evidence, not text-matched times.
+        if (next.TemplateLayout != null && next.AllParts().Any(p => p.Owner != null)) return;
         var items = new Dictionary<string, double>();
-        foreach (var i in old.Parts().SelectMany(s => s.Items))
+        foreach (var i in old.Parts().Where(s => s.Owner == null).SelectMany(s => s.Items))
             if (i.T is { } t && !items.ContainsKey(i.Text)) items[i.Text] = t;
-        foreach (var i in next.Parts().SelectMany(s => s.Items))
+        foreach (var i in next.Parts().Where(s => s.Owner == null).SelectMany(s => s.Items))
             if (items.TryGetValue(i.Text, out var t)) i.T = i.T is { } x ? Math.Min(x, t) : t;
     }
 }
@@ -578,6 +657,12 @@ public sealed class NotesEngine
     {
         this.ai = ai;
         this.store = store;
+        store.TodoCenterChanged += () =>
+        {
+            if (ShownId is not { } id || store.Get(id)?.Notes is not { } saved || ReferenceEquals(Notes, saved)) return;
+            Notes = saved;
+            Changed?.Invoke();
+        };
     }
 
     /// Names for the translation glossary: "江充 (heard as 江松, 江冲)".
@@ -599,13 +684,13 @@ public sealed class NotesEngine
         Changed?.Invoke();
     }
 
-    public void Finish()
+    public void Finish(bool generate = true)
     {
         timer?.Dispose();
         timer = null;
         var id = sessionId;
         sessionId = null;
-        if (id != null) _ = Update(id, final: true);
+        if (generate && id != null) _ = Update(id, final: true);
     }
 
     internal void Abort(string id)
@@ -648,12 +733,12 @@ public sealed class NotesEngine
         var id = sessionId;
         if (id == null || IsBusy || !Live()) return;
         var s = store.Get(id);
-        if (s == null || s.Lines.Count <= Notes.Covered) return;
+        if (s == null || s.Lines.Count <= (s.Notes?.Covered ?? 0)) return;
         // First notes as soon as there is something to say, then every 45 s. After failures (a slow
         // or overloaded service timing out) wait longer each time, up to 5 minutes, so the service
         // isn't kept busy with requests that will time out too.
         var backoff = failures == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Min(300, Interval.TotalSeconds * Math.Pow(2, failures - 1)));
-        var due = (Notes.IsEmpty ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
+        var due = (s.Notes is not { IsEmpty: false } ? s.Lines.Count >= 3 || DateTime.Now - lastAttempt > TimeSpan.FromSeconds(20)
                                  : DateTime.Now - lastAttempt >= Interval)
                   && DateTime.Now - lastAttempt >= backoff;
         if (due) _ = Update(id, final: false);
@@ -661,13 +746,17 @@ public sealed class NotesEngine
 
     public Task Update(string id, bool final)
     {
+        if (final && store.IsTranscriptEndingPending(id)) return Task.CompletedTask;
         var queuedWhileBusy = false;
         lock (stateGate)
         {
             if (inFlight == 1)
             {
                 // Never drop the end-of-meeting pass: queue it.
-                if (final) { pendingFinal = id; GeneratingId = id; queuedWhileBusy = true; }
+                if (!final) return Task.CompletedTask;
+                pendingFinal = id;
+                GeneratingId = id;
+                queuedWhileBusy = true;
             }
             else
             {
@@ -683,17 +772,13 @@ public sealed class NotesEngine
         return RunUpdateAsync(id, final);
     }
 
-    private static string Fingerprint(IEnumerable<TranscriptLine> lines)
-    {
-        var source = lines.Select(l => new { l.Id, l.Src, l.T, l.Speaker, l.Voice, l.Starred });
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source)));
-    }
-
     private async Task RunUpdateAsync(string id, bool final)
     {
         try
         {
-            var session = store.Get(id);
+            // A queued request can reach this point after end-of-meeting retranscription has started.
+            if (final && store.IsTranscriptEndingPending(id)) return;
+            var session = store.Snapshot(id);
             if (session == null || session.Lines.Count == 0)
             {
                 if (final)
@@ -723,47 +808,44 @@ public sealed class NotesEngine
             }
             Changed?.Invoke();
 
-            var lines = store.NotesSnapshot(id);
-            var fingerprint = Fingerprint(lines);
-            var template = Template(session);
-            var saved = id == ShownId ? Notes : session.Notes;
-            // An edited template starts from the transcript, not notes in a different layout.
-            var previous = saved is { IsEmpty: false } && (saved.TemplateId ?? NoteTemplates.DefaultId) == template.Id
-                && (template.Configurable ? NotesPrompt.FitsTemplate(saved, template) : saved.TemplateLayout == null)
-                ? saved : new MeetingNotes();
-            // L numbers are positional. A split, reorder or same-length edit can invalidate them.
-            var history = saved is { IsEmpty: false } ? "template_changed" : "none";
-            if (!previous.IsEmpty)
-            {
-                var count = previous.Covered;
-                if (count <= 0 || count > lines.Count) history = "coverage_changed";
-                else if (previous.TranscriptFingerprint == null)
-                    history = final || previous.Final ? "unverified" : "legacy_live";
-                else
-                {
-                    var prefix = count == lines.Count ? fingerprint : Fingerprint(lines.Take(count));
-                    history = previous.TranscriptFingerprint == prefix ? "verified" : "prefix_changed";
-                }
-                if (history is not ("verified" or "legacy_live")) previous = new MeetingNotes();
-            }
-            Log.Debug($"notes: start final={final} lines={lines.Count} covered={saved?.Covered ?? 0} history={history} prior_topics={previous.Topics.Count}");
-            var based = final ? new MeetingNotes() : previous;
-            // Before discussion was required, a topic might have only columns or no original citations.
-            // Give the model the transcript again when the stored notes cannot supply that context.
-            var needsTranscript = template.Topics && based.Topics.Any(t => t.Summary.Length == 0 || t.FirstLine == null);
-            var from = needsTranscript ? 0 : Math.Min(based.Covered, lines.Count);
+            var lines = session.Lines;
+            var template = Template(session).Clone();
+            var templateInput = JsonSerializer.Serialize(template, Json.Options);
             var lang = Language();
             var displayMode = SpeakerDisplay(session);
             // When a meeting is set to anonymous (NumberOnly), keep speaker names out of the AI notes prompt too.
             var names = displayMode == SpeakerDisplayMode.NumberOnly
                 ? new Dictionary<int, string>()
                 : SpeakerLabels.Names(new Session { Lines = lines, VoiceNames = session.VoiceNames, VoiceGuesses = session.VoiceGuesses });
+            var stamps = NotesInput.LineStamps(lines, names);
+            static string Fingerprint(IEnumerable<TranscriptLine> source) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(source.Select(l => new { l.Id, l.Src, l.T, l.Speaker, l.Voice, l.Starred }))));
+            var fingerprint = Fingerprint(lines);
+            var saved = session.Notes;
+            var fits = saved is { IsEmpty: false } && (saved.TemplateId ?? NoteTemplates.DefaultId) == template.Id
+                && NotesPrompt.FitsTemplate(saved, template);
+            var samePrefix = fits && saved!.InputLineStamps is { } prior && saved.Covered == prior.Count
+                && prior.Count <= stamps.Count && prior.SequenceEqual(stamps.Take(prior.Count));
+            // 0.8.9 fingerprints did not include names, so only reuse them without named speakers.
+            var legacyVerified = fits && saved!.InputLineStamps == null && saved.TranscriptFingerprint != null
+                && saved.Covered >= 1 && saved.Covered <= lines.Count && names.Count == 0
+                && saved.TranscriptFingerprint == (saved.Covered == lines.Count ? fingerprint : Fingerprint(lines.Take(saved.Covered)));
+            var previous = legacyVerified ? saved! : fits ? NotesInput.VerifiedDiscussion(saved!, stamps, lines, final) : new MeetingNotes();
+            var based = !final && fits && session.LocalTranscript?.NotesStale != true
+                && (samePrefix || legacyVerified || saved!.InputLineStamps == null && saved.Topics.Count == 0 && displayMode != SpeakerDisplayMode.NumberOnly)
+                ? saved! : new MeetingNotes();
+            if (template.Topics && based.Topics.Any(t => t.Summary.Length == 0 || t.FirstLine == null)) based = new MeetingNotes();
+            var from = Math.Min(based.Covered, lines.Count);
+            Log.Debug($"notes: start final={final} lines={lines.Count} covered={saved?.Covered ?? 0} prior_topics={previous.Topics.Count}");
             var started = DateTime.Now;
             // Avoid constructing an unbounded live prompt from accumulated notes or transcript.
             var estimate = lines.Skip(Math.Max(0, from - 2)).Sum(l => (long)l.Src.Length + 100)
-                + (final ? 0 : JsonSerializer.Serialize(based, Json.Options).Length);
-            // The user's glossary: the words this meeting mentions, written their way.
-            var mine = UseGlossary() ? Terms?.ForNotes(string.Join("\n", lines.Select(l => l.Src)), template.Id, GlossaryProject(session)) ?? [] : [];
+                + (final || based.IsEmpty ? 0 : NotesPrompt.Context(based, template).Length);
+            // Capture exactly the effective hints sent, not an unrelated library revision.
+            var glossaryEnabled = UseGlossary();
+            var glossarySource = Terms;
+            var transcriptText = string.Join("\n", lines.Select(l => l.Src));
+            var mine = glossaryEnabled ? glossarySource?.ForNotes(transcriptText, template.Id, GlossaryProject(session)) ?? [] : [];
             var glossary = mine.Count == 0 ? ""
                 : "\n\nThe user's glossary — always write these exactly so; a word that sounds like one of them is that word: " + string.Join("; ", mine);
             var userNotesParts = new List<string>();
@@ -784,10 +866,11 @@ public sealed class NotesEngine
                 : $"\n\nUser's own scratchpad notes (HIGH PRIORITY — preserve and integrate these points, questions, and follow-ups while staying grounded in the transcript):\n{mergedUserNotes}";
             var prompt = estimate <= NotesBatch.MaxPromptChars
                 ? NotesPrompt.Build(based, lines, from, lang, final, names, template, session.StartedAt, userNotes: mergedUserNotes) + glossary : null;
+            if (final && store.IsTranscriptEndingPending(id)) { Status = State.Idle; return; }
             MeetingNotes? next = null;
             if (prompt == null || prompt.Length > NotesBatch.MaxPromptChars)
             {
-                var currentKey = $"{id}|{template.Id}|{lang}|{ai.Current?.Id}|{ai.Current?.Model}|{fingerprint}|{glossary.GetHashCode()}|{userNotesExtra.GetHashCode()}";
+                var currentKey = JsonSerializer.Serialize(new { id, templateInput, lang, Provider = ai.Current?.Id, Model = ai.Current?.Model, stamps, glossary, userNotesExtra });
                 if (batchCacheKey != currentKey)
                 {
                     if (!batchCache.IsEmpty) Log.Debug($"notes: cache invalidated entries={batchCache.Count} reason=input_or_settings_changed");
@@ -800,30 +883,26 @@ public sealed class NotesEngine
                     p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}. Keep the entire JSON under 4500 characters.",
                         AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
                     finalChat: p => ai.Chat(p + glossary + userNotesExtra, $"Update the notes. Write them in {lang}.",
-                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout),
-                    previous: previous,
-                    cache: batchCache);
+                        AiClient.Priority.Notes, json: true, maxTokens: null, timeout: NotesTimeout), previous: previous, cache: batchCache);
                 batchCache.Clear();
                 batchCacheKey = null;
             }
             else
             {
                 var times = lines.Select(l => l.T).ToList();
-                var discussion = template.Topics ? NotesPrompt.VerifiedDiscussion(previous).ToList() : [];
                 var retryHint = "";
                 for (var attempt = 1; attempt <= (final ? 2 : 1); attempt++)
                 {
                     var raw = await ai.Chat(prompt + retryHint, $"Update the notes. Write them in {lang}.", AiClient.Priority.Notes,
                         json: true, maxTokens: null, timeout: NotesTimeout);
-                    var parsed = NotesPrompt.Parse(raw, times, template, out NotesPrompt.DiscussionIssue? parseIssue);
-                    var keepIssue = parsed != null ? NotesPrompt.CheckDiscussion(discussion, parsed, previous.Covered) : null;
-                    if (parseIssue != null || keepIssue != null)
+                    var parsed = NotesPrompt.Parse(raw, times, template, out NotesPrompt.DiscussionIssue? parseIssue, strictTodoPlacements: true);
+                    var keepIssue = parsed == null ? null : NotesPrompt.CheckDiscussion(previous.Topics, parsed, previous.Covered, template.Configurable);
+                    if ((parseIssue ?? keepIssue) is { } issue)
                     {
-                        var issue = parseIssue ?? keepIssue!;
+                        retryHint = NotesPrompt.DiscussionRetry(template.Configurable) + (issue.RetryHint ?? "");
+                        if (final && previous.Topics.Count > 0)
+                            retryHint += "Earlier verified discussion (JSON):\n" + NotesPrompt.DiscussionContext(previous.Topics) + "\n";
                         Log.Debug($"notes: single reply not used ({raw.Length} chars, {issue.Code} ({issue.Detail}), attempt {attempt})");
-                        retryHint = NotesPrompt.DiscussionRetry + (issue.RetryHint ?? "");
-                        if (final && discussion.Count > 0)
-                            retryHint += "Earlier verified discussion (JSON):\n" + NotesPrompt.DiscussionContext(discussion) + "\n";
                         continue;
                     }
                     if (parsed == null) break;
@@ -845,19 +924,44 @@ public sealed class NotesEngine
             }
             if (!final) failures = 0;
             NotesPrompt.CarryTimes(based, next);
-            if (next.Title == null) next.Title = (id == ShownId ? Notes : session.Notes)?.Title;
+            if (next.Title == null && samePrefix && (!final || lines.Count == saved!.Covered)) next.Title = saved?.Title;
+            next.InputLineStamps = stamps;
+            next.TranscriptFingerprint = fingerprint;
             next.Covered = lines.Count;
             next.UpdatedAt = DateTime.UtcNow;
             next.Final = final;
-            next.TranscriptFingerprint = fingerprint;
-            if (!store.TrySetNotes(id, next, lines))
+            bool WithSelectedInput(Func<Func<Session, bool>, bool> use)
+            {
+                var project = GlossaryProject(session);
+                bool StillSelected(Session current) => displayMode == SpeakerDisplay(current) && lang == Language()
+                    && templateInput == JsonSerializer.Serialize(Template(current), Json.Options)
+                    && UseGlossary() == glossaryEnabled && ReferenceEquals(Terms, glossarySource)
+                    && (!glossaryEnabled || GlossaryProject(current) == project);
+                if (!glossaryEnabled || glossarySource == null) return use(StillSelected);
+                // Corrections also acquire glossary before store. Recompute the hints outside the
+                // store gate, then keep the glossary stable through the short commit validation.
+                return glossarySource.WithCorrectionTerms(new(new(template.Id, project), glossaryEnabled), _ =>
+                    mine.SequenceEqual(glossarySource.ForNotes(transcriptText, template.Id, project)) && use(StillSelected));
+            }
+            Action? publish = null;
+            if (!WithSelectedInput(check => store.TrySetGeneratedNotes(session, next, check, out publish)))
             {
                 Log.Debug($"notes: discarded stale result final={final} input_lines={lines.Count} current_lines={store.Get(id)?.Lines.Count ?? 0}");
-                throw new AiException(AiFailure.Parse);
+                Status = final ? State.Failed : State.Idle;
+                if (final)
+                {
+                    LastFailedId = id;
+                    LastError = HuiYi.Localization.L.T("纪要生成期间输入已变更，请重新整理。");
+                }
+                return;
             }
-            if (id == ShownId) Notes = next;
-            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes)
-                await onFinalNotes(id);
+            publish?.Invoke();
+            if (id == ShownId) Notes = store.Get(id)?.Notes ?? next;
+            if (final && !next.IsEmpty && OnFinalNotes is { } onFinalNotes && WithSelectedInput(check => store.IsCurrentFinalNotesInput(session, check)))
+            {
+                try { await onFinalNotes(id); }
+                catch (Exception e) { Log.Debug($"notes: post-save work failed ({e.GetType().Name})"); }
+            }
             Status = State.Idle;
             if (LastFailedId == id) { LastFailedId = null; LastError = null; }
             Log.Debug($"notes: {(final ? "final" : "live")} update {lines.Count - from} new lines → {next.Topics.Count} topics in {(int)(DateTime.Now - started).TotalSeconds} s");
@@ -885,7 +989,8 @@ public sealed class NotesEngine
             if (final)
             {
                 LastFailedId = id;
-                LastError = HuiYi.Localization.L.T("生成纪要时发生异常，请重试");
+                LastError = HuiYi.Localization.L.T(e is IOException or UnauthorizedAccessException
+                    ? "纪要未能保存，请检查磁盘空间和文件权限后重试。" : "生成纪要时发生异常，请重试");
             }
             if (!final) failures++;
             Log.Debug($"notes: update failed {e.GetType().Name}");
@@ -932,6 +1037,12 @@ public sealed class NotesEngine
         AiFailure.Timeout => HuiYi.Localization.L.T("AI 生成纪要超时，请检查网络或切换模型后重试"),
         AiFailure.Network => HuiYi.Localization.L.T("无法连接 AI 服务，请检查网络或代理设置"),
         AiFailure.Http => HuiYi.Localization.L.F("AI 服务返回错误（{0}），请检查模型配置或额度", e.Message),
+        AiFailure.Parse when e.Detail?.EndsWith(":items", StringComparison.Ordinal) == true =>
+            HuiYi.Localization.L.T("合并时有条目缺失，或负责人、期限、原文依据不一致，请重试。"),
+        AiFailure.Parse when e.Detail?.EndsWith(":discussion", StringComparison.Ordinal) == true =>
+            HuiYi.Localization.L.T("议题讨论或原文依据不完整，请重试。"),
+        AiFailure.Parse when e.Detail?.EndsWith(":evidence", StringComparison.Ordinal) == true =>
+            HuiYi.Localization.L.T("纪要引用了不属于当前内容的逐字稿行，请重试。"),
         _ => HuiYi.Localization.L.T("AI 返回内容未能解析为有效纪要，请重试或切换模型"),
     };
 }

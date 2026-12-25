@@ -45,8 +45,8 @@ public static class NotesRenderer
         var root = new StackPanel();
         if (n.IsEmpty) return root;
 
-        if (n.TemplateLayout == null || n.Summary.Length > 0) Overview(root, n, k);
-        if (n.Topics.Count > 0) Timeline(root, n, k);
+        if (n.Summary.Length > 0) Overview(root, n, k);
+        if (n.Topics.Count > 0) Timeline(root, n, k, localizeHeadings);
         // The template's parts in its order; each style has its own mark.
         foreach (var part in n.Parts().Where(p => p.Items.Count > 0))
             Section(root, k, localizeHeadings && part.Owner == null ? L.T(part.Title) : part.Title, part.Items.Count,
@@ -105,7 +105,7 @@ public static class NotesRenderer
     }
 
     /// Topics in time order: a time pill and a line joining them, the topic beside it.
-    private static void Timeline(StackPanel root, MeetingNotes n, Look k)
+    private static void Timeline(StackPanel root, MeetingNotes n, Look k, bool localizeHeadings)
     {
         var list = new StackPanel();
         for (var i = 0; i < n.Topics.Count; i++)
@@ -144,7 +144,7 @@ public static class NotesRenderer
             if (t.Fishbone is { } f) body.Children.Add(Causes(k, f));
             foreach (var part in (t.Sections ?? []).Where(s => s.Items.Count > 0))
             {
-                var heading = Label(k, part.Title);
+                var heading = Label(k, localizeHeadings && part.Owner == null ? L.T(part.Title) : part.Title);
                 heading.TextWrapping = TextWrapping.Wrap;
                 heading.Margin = new Thickness(0, 10, 0, 4);
                 body.Children.Add(heading);
@@ -162,10 +162,9 @@ public static class NotesRenderer
         for (var i = 0; i < part.Items.Count; i++)
         {
             var it = part.Items[i];
-            var mark = part.Style switch
+            var mark = TodoCenter.IsTodoSection(part) ? (it.Done == true ? Check(k) : Box(k)) : part.Style switch
             {
                 "check" => Check(k),
-                "todo" => Box(k),
                 "warn" => Warn(k),
                 _ => Dot(k),
             };

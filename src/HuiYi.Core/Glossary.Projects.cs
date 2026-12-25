@@ -137,6 +137,7 @@ public sealed partial class Glossary
 
     public static bool SameText(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+
     /// A Windows editor writes an explicit scope. A new entry never replaces another by spelling.
     /// When editing, the observed entry guards against a concurrent save or sync.
     public GlossaryWriteResult SaveIn(string? project, GlossaryTerm draft, GlossaryTerm? observed = null) =>

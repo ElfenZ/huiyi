@@ -227,7 +227,7 @@ public sealed class StickyNotesWindow : Window
         titleText = new TextBlock
         {
             Text = L.T("会议便签"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -320,7 +320,7 @@ public sealed class StickyNotesWindow : Window
         };
         stealthText = new TextBlock
         {
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -363,7 +363,7 @@ public sealed class StickyNotesWindow : Window
             ToolTip = L.T("新建便签"),
             Width = 28,
             Height = 26,
-            FontSize = 14,
+            FontSize = DesktopType.Label,
             Padding = new Thickness(0),
             Margin = new Thickness(6, 0, 0, 0),
             BorderThickness = new Thickness(1),
@@ -404,7 +404,7 @@ public sealed class StickyNotesWindow : Window
 
         footerInfo = new TextBlock
         {
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 0, 4, 0),
@@ -416,7 +416,7 @@ public sealed class StickyNotesWindow : Window
         opacityTitleLabel = new TextBlock
         {
             Text = L.T("透明度"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0),
         };
@@ -435,7 +435,7 @@ public sealed class StickyNotesWindow : Window
         opacityLabel = new TextBlock
         {
             Text = $"{Math.Round(initialOpacity * 100):0}%",
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(6, 0, 0, 0),
             MinWidth = 34,
@@ -527,7 +527,7 @@ public sealed class StickyNotesWindow : Window
         {
             Content = $"☰ {L.T("目录")}",
             ToolTip = L.T("展开目录"),
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             FontWeight = FontWeights.SemiBold,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10, 5, 11, 5),
@@ -546,7 +546,7 @@ public sealed class StickyNotesWindow : Window
         {
             Content = L.T("收起"),
             ToolTip = L.T("收起目录"),
-            FontSize = 11,
+            FontSize = DesktopType.Caption,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Padding = new Thickness(6, 2, 6, 2),
@@ -561,14 +561,14 @@ public sealed class StickyNotesWindow : Window
         tocTitleText = new TextBlock
         {
             Text = L.T("目录"),
-            FontSize = 12,
+            FontSize = DesktopType.Detail,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
         tocTitleRow.Children.Add(tocTitleText);
         tocCountLabel = new TextBlock
         {
-            FontSize = 11,
+            FontSize = DesktopType.Caption,
             Margin = new Thickness(6, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -678,8 +678,8 @@ public sealed class StickyNotesWindow : Window
             }
             ApplyTheme();
         });
-        Theme.Changed += onGlobalThemeChanged;
-        Closed += (_, _) => Theme.Changed -= onGlobalThemeChanged;
+        DesktopTheme.Changed += onGlobalThemeChanged;
+        Closed += (_, _) => DesktopTheme.Changed -= onGlobalThemeChanged;
 
         LoadActiveNote(focusEditor: false);
         ApplyTheme();
@@ -950,7 +950,7 @@ public sealed class StickyNotesWindow : Window
             var titleBlock = new TextBlock
             {
                 Text = label,
-                FontSize = 12,
+                FontSize = DesktopType.Detail,
                 FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = isActive ? p.Accent : p.Ink,
                 MaxWidth = 128,
@@ -962,7 +962,7 @@ public sealed class StickyNotesWindow : Window
             var closeBtn = new Button
             {
                 Content = "×",
-                FontSize = 12,
+                FontSize = DesktopType.Detail,
                 Foreground = p.Faint,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
@@ -987,8 +987,8 @@ public sealed class StickyNotesWindow : Window
             }
             ApplyTheme();
         });
-        Theme.Changed += onGlobalThemeChanged;
-        Closed += (_, _) => Theme.Changed -= onGlobalThemeChanged;
+        DesktopTheme.Changed += onGlobalThemeChanged;
+        Closed += (_, _) => DesktopTheme.Changed -= onGlobalThemeChanged;
 
         LoadActiveNote(focusEditor: false);
                 RenderTabs();
@@ -1041,7 +1041,7 @@ public sealed class StickyNotesWindow : Window
         {
             Text = current,
             Style = (Style)Application.Current.FindResource(dark ? "NightField" : "Field"),
-            FontSize = 13.5,
+            FontSize = DesktopType.Label,
         };
         stack.Children.Add(box);
         var btns = new StackPanel
@@ -1152,6 +1152,7 @@ public sealed class StickyNotesWindow : Window
             var entry = tocEntries[idx];
             var entryIndex = idx;
             var isSelected = idx == activeTocIndex;
+            var shallow = entry.Level <= 2;
             var indent = Math.Max(0, entry.Level - minLevel) * 12;
 
             var p = P;
@@ -1159,9 +1160,9 @@ public sealed class StickyNotesWindow : Window
             {
                 Text = entry.Title,
                 ToolTip = entry.Title,
-                FontSize = entry.Level <= 2 ? 12 : 11.5,
+                FontSize = shallow ? DesktopType.Detail : DesktopType.Caption,
                 FontWeight = isSelected ? FontWeights.SemiBold : (entry.Level == 1 ? FontWeights.SemiBold : FontWeights.Normal),
-                Foreground = isSelected ? p.Accent : (entry.Level <= 2 ? p.Ink : p.Muted),
+                Foreground = isSelected ? p.Accent : (shallow ? p.Ink : p.Muted),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -1275,7 +1276,7 @@ public sealed class StickyNotesWindow : Window
         {
             Text = b.Indent == 0 ? "•" : "◦",
             Foreground = p.Accent,
-            FontSize = baseSize + 1,
+            FontSize = baseSize,
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(2, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Top,
@@ -1361,7 +1362,7 @@ public sealed class StickyNotesWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = c.Language,
-                FontSize = 11,
+                FontSize = DesktopType.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = p.Muted,
                 Margin = new Thickness(0, 0, 0, 5),
@@ -1375,7 +1376,7 @@ public sealed class StickyNotesWindow : Window
             Background = Brushes.Transparent,
             Foreground = p.Ink,
             FontFamily = MonoFont,
-            FontSize = Math.Max(11.5, baseSize - 1),
+            FontSize = Math.Max(DesktopType.Caption, baseSize - 1),
             TextWrapping = TextWrapping.NoWrap,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -1475,7 +1476,7 @@ public sealed class StickyNotesWindow : Window
                     tb.Inlines.Add(new Run(" " + code.Value + " ")
                     {
                         FontFamily = MonoFont,
-                        FontSize = Math.Max(11.5, fontSize - 1),
+                        FontSize = Math.Max(DesktopType.Caption, fontSize - 1),
                         Background = p.InlineCodeBg,
                         Foreground = p.InlineCodeInk,
                     });
@@ -1504,7 +1505,7 @@ public sealed class StickyNotesWindow : Window
         var b = new Button
         {
             Content = label,
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             Padding = new Thickness(9, 3, 9, 3),
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
@@ -1528,7 +1529,7 @@ public sealed class StickyNotesWindow : Window
         {
             Content = label,
             ToolTip = tooltip,
-            FontSize = 11.5,
+            FontSize = DesktopType.Caption,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Grey,
             Background = Brushes.Transparent,

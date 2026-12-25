@@ -15,33 +15,41 @@ public sealed class Dialog : Window
     private bool alternateChosen;
 
     /// Asks a yes/no question over `owner`. `danger`: the action can't be undone (red button).
-    public static bool Confirm(Window? owner, string title, string message, string confirm = "确定", bool danger = false,
-        bool preferCancel = false)
+    public static bool Confirm(Window? owner, string title, string message, string confirm = "确定", bool danger = false)
     {
-        var d = new Dialog(title, message, confirm, danger, preferCancel: preferCancel) { Owner = owner?.IsVisible == true ? owner : null };
+        var d = new Dialog(title, message, confirm, danger) { Owner = owner?.IsVisible == true ? owner : null };
         if (d.Owner == null) d.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         d.ShowDialog();
         return d.confirmed;
     }
 
-    internal static bool? ConfirmMeetingDeletion(Window owner, string title, string message)
+    /// True saves before deleting (or deletes a meeting without audio), false deletes with audio,
+    /// null leaves the meeting alone.
+    internal static bool? ConfirmMeetingDeletion(Window owner, string title, string message, bool hasRecording)
     {
-        var dialog = MeetingDeletion(title, message);
-        dialog.Owner = owner;
-        dialog.ShowDialog();
-        return dialog.confirmed ? true : dialog.alternateChosen ? false : null;
+        var d = MeetingDeletion(title, message, hasRecording, owner);
+        d.ShowDialog();
+        return d.confirmed ? true : d.alternateChosen ? false : null;
     }
 
-    internal static Dialog MeetingDeletion(string title, string message) => new(title, message,
-        L.T("另存录音并删除会议"), danger: true, alternate: L.T("连录音一起删除"));
+    internal static Dialog MeetingDeletion(string title, string message, bool hasRecording, Window? owner = null)
+    {
+        var d = new Dialog(title, message, L.T(hasRecording ? "另存录音并删除会议" : "删除"), danger: true,
+            alternate: hasRecording ? L.T("连录音一起删除") : null, meetingDeletion: true) { Owner = owner };
+        var area = owner != null && PresentationSource.FromVisual(owner) is System.Windows.Interop.HwndSource source
+            ? Native.WorkArea(source) : SystemParameters.WorkArea;
+        d.SizeToContent = SizeToContent.Height;
+        d.Width = Math.Min(680, area.Width - 24);
+        d.MaxHeight = area.Height - 24;
+        return d;
+    }
 
-    internal static Dialog EndMeeting(Action onConfirmed) => new("结束当前会议？",
-        "确认后将停止收听并保存本场记录。", "结束会议", danger: false, onConfirmed: onConfirmed);
+    internal static Dialog EndMeeting(Action? onConfirmed = null) => new("结束当前会议？",
+        "确认后将停止收听并保存本场记录。", "结束会议", danger: false, safeDefault: true, onConfirmed: onConfirmed);
 
     private Dialog(string title, string message, string confirm, bool danger, string? alternate = null,
-        Action? onConfirmed = null, bool preferCancel = false)
+        bool safeDefault = false, Action? onConfirmed = null, bool meetingDeletion = false, bool preferCancel = false)
     {
-        var safeDefault = onConfirmed != null;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -65,16 +73,18 @@ public sealed class Dialog : Window
             },
         };
 
-        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), Width = safeDefault ? 350 : alternate == null ? 300 : 490 };
+        var scale = meetingDeletion ? ReadingScale.Interface.Factor : 1;
+        var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0) };
+        if (!meetingDeletion) text.Width = 350;
         var heading = new TextBlock
         {
-            Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            Text = title, FontSize = DesktopType.Heading * scale, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
             Foreground = Theme.Ink,
         };
         text.Children.Add(heading);
         var description = new TextBlock
         {
-            Text = message, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 21,
+            Text = message, FontSize = (safeDefault ? DesktopType.Label : DesktopType.Detail) * scale, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 21 * scale,
             Foreground = Theme.Grey,
         };
         text.Children.Add(description);
@@ -87,7 +97,7 @@ public sealed class Dialog : Window
         var ok = new Button
         {
             Content = confirm, Style = (Style)Application.Current.FindResource(safeDefault ? "Btn" : danger && alternate == null ? "DangerBtn" : "PrimaryBtn"),
-            Padding = new Thickness(18, 6, 18, 6), IsDefault = !safeDefault && !preferCancel && alternate == null,
+            Padding = new Thickness(18, 6, 18, 6), IsDefault = !safeDefault && !meetingDeletion && !preferCancel && alternate == null,
         };
         void Accept()
         {
@@ -99,7 +109,7 @@ public sealed class Dialog : Window
         var cancel = UiText.Bind(new Button
         {
             Style = (Style)Application.Current.FindResource(safeDefault ? "PrimaryBtn" : "Btn"), Padding = new Thickness(18, 6, 18, 6),
-            Margin = new Thickness(0, 0, 8, 0), IsCancel = !safeDefault, IsDefault = safeDefault || preferCancel || alternate != null,
+            Margin = new Thickness(0, 0, 8, 0), IsCancel = !safeDefault, IsDefault = safeDefault || meetingDeletion || preferCancel || alternate != null,
         }, ("Content", () => L.T(safeDefault ? "继续记录" : "取消")));
         if (safeDefault)
         {
@@ -111,47 +121,69 @@ public sealed class Dialog : Window
             var close = UiText.Bind(new Button
             {
                 Content = "×", Style = (Style)Application.Current.FindResource("Btn"), IsTabStop = false,
-                Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Top,
+                Focusable = false, Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(8, 0, 0, 0),
             }, ("ToolTip", () => L.T("关闭")));
             close.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,
-                new System.Windows.Data.Binding(nameof(ToolTip)) { Source = close });
+                new System.Windows.Data.Binding(nameof(FrameworkElement.ToolTip)) { Source = close });
             close.Click += (_, _) => Close();
             DockPanel.SetDock(close, Dock.Right);
             top.Children.Insert(1, close);
             PreviewKeyDown += (_, e) =>
             {
-                if (e.Key == Key.Escape)
-                {
-                    e.Handled = true;
-                    Close();
-                }
+                if (e.Key == Key.Escape) { e.Handled = true; Close(); }
                 else if (e.Key == Key.Enter)
                 {
                     e.Handled = true;
-                    if (e.IsRepeat) return;
-                    if (ok.IsKeyboardFocused) Accept();
-                    else Close();
+                    if (!e.IsRepeat)
+                    {
+                        if (ok.IsKeyboardFocused) Accept();
+                        else Close();
+                    }
                 }
             };
         }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
+        Panel buttons = meetingDeletion ? new WrapPanel() : new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        buttons.Margin = new Thickness(0, 16, 0, 0);
         buttons.Children.Add(cancel);
-        if (alternate != null)
+        buttons.Children.Add(alternate == null ? ok : DeleteWithoutSaving());
+
+        Button DeleteWithoutSaving()
         {
-            var discard = new Button
+            var button = new Button
             {
                 Content = alternate, Style = (Style)Application.Current.FindResource("DangerBtn"),
-                Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0),
+                Padding = new Thickness(18, 6, 18, 6),
             };
-            discard.Click += (_, _) => { alternateChosen = true; Close(); };
-            buttons.Children.Add(discard);
+            button.Click += (_, _) => { alternateChosen = true; Close(); };
+            return button;
         }
-        buttons.Children.Add(ok);
 
-        var body = new StackPanel();
-        body.Children.Add(top);
-        body.Children.Add(buttons);
+        FrameworkElement body;
+        if (meetingDeletion)
+        {
+            if (alternate != null) buttons.Children.Add(ok);
+            // Keep the choices visible even if a very long title needs to scroll.
+            var actionText = (DataTemplate)Application.Current.FindResource("MeetingDeletionActionText");
+            foreach (Button button in buttons.Children)
+            {
+                button.ContentTemplate = actionText;
+                button.FontSize = DesktopType.Label * scale;
+                button.Margin = new Thickness(0, 6, button == ok ? 0 : 8, 0);
+            }
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            body = new DockPanel { Children = { buttons, new ScrollViewer
+            {
+                Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            } } };
+        }
+        else
+        {
+            buttons.Margin = new Thickness(0, 22, 0, 0);
+            body = new StackPanel { Children = { top, buttons } };
+        }
         Content = new Border
         {
             Background = Theme.Surface, CornerRadius = new CornerRadius(12), Padding = new Thickness(22, 20, 22, 18), Margin = new Thickness(16),
@@ -161,7 +193,7 @@ public sealed class Dialog : Window
         };
         // Drag it by the card, like any window.
         MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        Loaded += (_, _) => (safeDefault || preferCancel || alternate != null ? cancel : ok).Focus();
+        Loaded += (_, _) => (safeDefault || meetingDeletion || preferCancel || alternate != null ? cancel : ok).Focus();
     }
 
     /// Developer snapshot: the box as it would open.

@@ -31,11 +31,18 @@ public static partial class TodoCenter
     public static string ItemKey(string? text, string? owner, string? due) =>
         $"{(text ?? "").Trim()}|{owner?.Trim() ?? ""}|{due?.Trim() ?? ""}";
 
-    internal static IEnumerable<NoteItem> RawItems(MeetingNotes notes) => notes.AllParts()
-        .Where(s => IsTodoSection(s) && s.Items != notes.Todos).SelectMany(s => s.Items).Concat(notes.Todos);
+    internal static IEnumerable<NoteItem> RawItems(MeetingNotes notes) =>
+        notes.AllParts().Where(sec => IsTodoSection(sec) && sec.Items != notes.Todos).SelectMany(sec => sec.Items).Concat(notes.Todos);
 
-    /// A meeting's action items without repeats: todo-style sections first, then `Todos`. Notes usually hold every item
-    /// twice (NotesEngine points `Todos` at the todos section, and after a reload they are separate copies), so items with
+    // Imported/older drafts can still have distinct, evidenced items sharing the same wire key.
+    // Column copies count here, but the flattened compatibility list never counts twice.
+    internal static HashSet<string> AmbiguousKeys(MeetingNotes notes) => notes.AllParts().Where(IsTodoSection)
+        .SelectMany(section => section.Items).GroupBy(item => ItemKey(item.Text, item.Owner, item.Due), StringComparer.Ordinal)
+        .Where(group => group.Skip(1).Any() && group.Any(item => item.EvidenceLines is { Count: > 0 }))
+        .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+
+    /// A meeting's action items without repeats: todo sections first, then the compatibility list. After reload those
+    /// lists contain separate copies, so items with
     /// the same ItemKey count once; the first copy is kept, and it is done when any copy is. Blank items are left out.
     /// The results are new objects with trimmed text, owner and due (null when blank): changing them changes nothing.
     public static List<NoteItem> Items(MeetingNotes notes)
@@ -70,6 +77,7 @@ public static partial class TodoCenter
                 Owner = string.IsNullOrWhiteSpace(item.Owner) ? null : item.Owner.Trim(),
                 Due = string.IsNullOrWhiteSpace(item.Due) ? null : item.Due.Trim(),
                 Support = item.Support,
+                EvidenceLines = item.EvidenceLines?.ToList(),
                 T = item.T,
                 Done = item.Done == true ? true : null,
                 DoneAt = item.DoneAt,
@@ -82,44 +90,44 @@ public static partial class TodoCenter
 
     /// Aggregates deduplicated action items across meetings (unfinished first, nearest due date first, then newest meeting).
     public static List<TodoEntry> Collect(SessionStore store, bool includeArchived = false)
-    {
-        var groupNames = store.Groups.ToDictionary(g => g.Id, g => g.Name, StringComparer.Ordinal);
-        var list = new List<TodoEntry>();
+        => Collect(store, includeArchived, includedOnly: false);
 
-        foreach (var s in store.All)
+    public static List<TodoEntry> Collect(SessionStore store, bool includeArchived, bool includedOnly) =>
+        store.ReadTodoSessions(includeArchived, includedOnly, sessions =>
         {
-            if (!includeArchived && store.IsArchived(s.Id)) continue;
-            if (s.Notes == null) continue;
-
-            var gid = store.GroupOf(s.Id);
-            var gName = gid != null && groupNames.TryGetValue(gid, out var gn) ? gn : "";
-            var localStart = s.StartedAt.ToLocalTime();
-
-            foreach (var item in Items(s.Notes))
+            var groupNames = store.Groups.ToDictionary(g => g.Id, g => g.Name, StringComparer.Ordinal);
+            var list = new List<TodoEntry>();
+            foreach (var s in sessions)
             {
-                var dueDate = ParseDueDate(item.Due, localStart);
-                list.Add(new TodoEntry(
-                    s.Id,
-                    s.DisplayTitle,
-                    s.StartedAt,
-                    gid,
-                    gName,
-                    item.Text,
-                    item.Owner,
-                    item.Due,
-                    dueDate,
-                    item.Done == true,
-                    item.T));
+                var gid = store.GroupOf(s.Id);
+                var gName = gid != null && groupNames.TryGetValue(gid, out var gn) ? gn : "";
+                var localStart = s.StartedAt.ToLocalTime();
+                var title = s.DisplayTitle;
+                foreach (var item in CenterItems(s.Notes!))
+                {
+                    var dueDate = ParseDueDate(item.Due, localStart);
+                    list.Add(new TodoEntry(s.Id, title, s.StartedAt, gid, gName,
+                        item.Text, item.Owner, item.Due, dueDate, item.Done == true, item.T));
+                }
             }
-        }
 
-        return list
-            .OrderBy(t => t.Done)
-            .ThenBy(t => t.DueDate.HasValue ? 0 : 1)
-            .ThenBy(t => t.DueDate ?? DateTime.MaxValue)
-            .ThenByDescending(t => t.MeetingStartedAt)
-            .ToList();
+            return list
+                .OrderBy(t => t.Done)
+                .ThenBy(t => t.DueDate.HasValue ? 0 : 1)
+                .ThenBy(t => t.DueDate ?? DateTime.MaxValue)
+                .ThenByDescending(t => t.MeetingStartedAt)
+                .ToList();
+        });
+
+    private static IEnumerable<NoteItem> CenterItems(MeetingNotes notes)
+    {
+        var ambiguous = AmbiguousKeys(notes);
+        return Items(notes).Where(item => !ambiguous.Contains(ItemKey(item.Text, item.Owner, item.Due)));
     }
+
+    /// The Windows badge shares the center’s visibility and deduplication, without resolving due dates or sorting rows.
+    public static int CountIncludedPending(SessionStore store) => store.ReadTodoSessions(false, true,
+        sessions => sessions.Sum(s => CenterItems(s.Notes!).Count(item => item.Done != true)));
 
     /// Parses common Chinese and ISO due-date strings ("11月6日（周三）", "2026-12-05", "12/05") relative to the meeting's local date.
     public static DateTime? ParseDueDate(string? due, DateTime referenceLocal)

@@ -8,7 +8,7 @@ public sealed class LiveRecordingTests
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(15);
     private const int BlockSamples = 160;
 
-    [RecordingVadFact]
+    [TimedSegmentConsumerTests.VadFact]
     public async Task RecognitionLossDoesNotCompressTheWorkerClockOrLoseRecordedSamples()
     {
         using var arrived = new ManualResetEventSlim();
@@ -16,14 +16,12 @@ public sealed class LiveRecordingTests
         using var recognizer = new NoSpeech();
         using var engine = new ListenEngine(recognizer, LocalVad());
         var source = new PushSource();
-        var mic = new PushSource();
         var sink = new MemorySink();
         var queue = new LiveRecordingQueue(sink);
         var recognized = new List<int>();
         var lastId = -1;
-        engine.Audio += (channel, chunk) =>
+        engine.Audio += (_, chunk) =>
         {
-            if (channel != 0) return;
             var id = DecodeId(chunk);
             recognized.Add(id);
             Volatile.Write(ref lastId, id);
@@ -33,27 +31,21 @@ public sealed class LiveRecordingTests
                 release.Wait(Deadline);
             }
         };
-        engine.Start(new BothEnds(source, mic), queue);
-        void PushBoth(int id)
-        {
-            source.Push(Tag(id));
-            mic.Push(Tag(id + 3000));
-        }
+        engine.Start(source, null, queue);
         try
         {
-            PushBoth(0);
+            source.Push(Tag(0));
             Assert.True(arrived.Wait(Deadline));
             // The first chunk is already dequeued; 2000 more fill the real live queue.
-            for (var i = 1; i <= 2300; i++) PushBoth(i);
+            for (var i = 1; i <= 2300; i++) source.Push(Tag(i));
             release.Set();
             Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref lastId) == 2000, Deadline));
-            PushBoth(2301);
+            source.Push(Tag(2301));
             engine.CompleteInput();
             await engine.Completion.WaitAsync(Deadline);
             Assert.Null(await queue.Completion.WaitAsync(Deadline));
             Assert.Equal(Enumerable.Range(0, 2001).Append(2301), recognized);
-            Assert.Equal(Enumerable.Range(0, 2302), sink.Blocks.Where(b => b.Channel == 0).Select(b => DecodeId(b.Samples)));
-            Assert.Equal(Enumerable.Range(3000, 2302), sink.Blocks.Where(b => b.Channel == 1).Select(b => DecodeId(b.Samples)));
+            Assert.Equal(Enumerable.Range(0, 2302), sink.Blocks.Select(b => DecodeId(b.Samples)));
             Assert.Equal(23.02, engine.FedSeconds, precision: 6);
         }
         finally
@@ -63,7 +55,7 @@ public sealed class LiveRecordingTests
         }
     }
 
-    [RecordingVadFact]
+    [TimedSegmentConsumerTests.VadFact]
     public async Task PauseMuteStopAndRestartPreserveTheirRecordingBoundaries()
     {
         using var recognizer = new NoSpeech();
@@ -73,7 +65,7 @@ public sealed class LiveRecordingTests
         var sink = new MemorySink();
         var first = new LiveRecordingQueue(sink);
         var muteMic = false;
-        engine.Start(new BothEnds(pc, mic, muteMic: () => muteMic), first);
+        engine.Start(new BothEnds(pc, mic, muteMic: () => muteMic), null, first);
         var late = mic.CaptureCallback();
         mic.Push(Tag(0));
         engine.SetPaused(true);
@@ -94,7 +86,7 @@ public sealed class LiveRecordingTests
         var restarted = new PushSource();
         var nextSink = new MemorySink();
         var next = new LiveRecordingQueue(nextSink);
-        engine.Start(restarted, next);
+        engine.Start(restarted, null, next);
         late!(Tag(6));
         restarted.Push(Tag(7));
         engine.Stop();
@@ -110,7 +102,7 @@ public sealed class LiveRecordingTests
         Assert.Equal(Tag(7), Assert.Single(nextSink.Blocks).Samples);
     }
 
-    [RecordingVadFact]
+    [TimedSegmentConsumerTests.VadFact]
     public async Task FileBackpressureStillDeliversEveryBlockOnTheRecognitionEvent()
     {
         using var arrived = new ManualResetEventSlim();
@@ -147,6 +139,55 @@ public sealed class LiveRecordingTests
             await engine.Completion.WaitAsync(Deadline);
             Assert.Equal(Enumerable.Range(0, 2100), ids);
             Assert.Equal(21, engine.FedSeconds, precision: 6);
+        }
+        finally { release.Set(); engine.Stop(); }
+    }
+
+    [TimedSegmentConsumerTests.VadFact]
+    public async Task RecognitionFlushesSpeechBeforeLossAndRestartsAtTheOriginalSampleOffset()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var recognizer = new NoSpeech();
+        var segments = new List<(long Start, int Length)>();
+        using var engine = new ListenEngine(recognizer, LocalVad())
+            { CollectArchiveSegment = (start, samples) => segments.Add((start, samples.Length)) };
+        var source = new PushSource();
+        var count = 0;
+        engine.Audio += (_, _) =>
+        {
+            if (Interlocked.Increment(ref count) == 1) { entered.Set(); release.Wait(Deadline); }
+        };
+        // A continuous synthetic numeric signal on both sides of the gap; there is no silence to
+        // split it unless the worker handles the missing capture offsets itself.
+        var signal = Speech(7);
+        const int VoicedFrom = 1801, FirstLost = 2001, ResumeAt = 2301, VoicedEnd = 2501;
+        void Push(int id) => source.Push(id >= VoicedFrom && id < VoicedEnd
+            ? signal.AsSpan((id - VoicedFrom) * BlockSamples, BlockSamples).ToArray()
+            : new float[BlockSamples]);
+
+        engine.Start(source);
+        try
+        {
+            Push(0);
+            Assert.True(entered.Wait(Deadline));
+            for (var id = 1; id < ResumeAt; id++) Push(id);
+            release.Set();
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref count) == FirstLost, Deadline));
+            for (var id = ResumeAt; id < VoicedEnd + 100; id++) Push(id);
+            engine.CompleteInput();
+            await engine.Completion.WaitAsync(Deadline);
+            Assert.Collection(segments,
+                before =>
+                {
+                    Assert.InRange(before.Start, (VoicedFrom - 35) * BlockSamples, (VoicedFrom + 35) * BlockSamples);
+                    Assert.InRange(before.Start + before.Length, (FirstLost - 35) * BlockSamples, FirstLost * BlockSamples);
+                },
+                after =>
+                {
+                    Assert.InRange(after.Start, ResumeAt * BlockSamples, (ResumeAt + 35) * BlockSamples);
+                    Assert.InRange(after.Start + after.Length, (VoicedEnd - 35) * BlockSamples, (VoicedEnd + 50) * BlockSamples);
+                });
         }
         finally { release.Set(); engine.Stop(); }
     }
@@ -191,7 +232,22 @@ public sealed class LiveRecordingTests
         Assert.True(sink.Closed);
     }
 
-    private static ModelStore LocalVad() => RecordingVadFact.Models();
+    private static ModelStore LocalVad() => new(Environment.GetEnvironmentVariable("HUIYI_LOCAL_MODELS"));
+
+    private static float[] Speech(double seconds)
+    {
+        var samples = new float[(int)(seconds * 16_000)];
+        var noise = new Random(7);
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var t = i / 16_000.0;
+            var envelope = 0.5 + 0.5 * Math.Sin(2 * Math.PI * 4 * t);
+            samples[i] = (float)(0.3 * envelope * (Math.Sin(2 * Math.PI * 130 * t)
+                + 0.5 * Math.Sin(2 * Math.PI * 260 * t) + 0.3 * Math.Sin(2 * Math.PI * 390 * t))
+                + (noise.NextDouble() - 0.5) * 0.02);
+        }
+        return samples;
+    }
 
     private static float[] Tag(int id)
     {
@@ -204,9 +260,7 @@ public sealed class LiveRecordingTests
 
     private sealed class NoSpeech : ISpeechRecognizer
     {
-        public AsrModel Model => AsrModel.SenseVoice;
-        public bool IsRemote => false;
-        public Func<string, (string Text, IReadOnlyList<TermFix> Fixes)>? Fix { get; set; }
+        public SpeechCapabilities Capabilities => SpeechCapabilities.None;
         public Recognized Recognize(float[] samples) => throw new InvalidOperationException("Sequence data must not trigger ASR.");
         public void Dispose() { }
     }

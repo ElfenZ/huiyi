@@ -7,9 +7,7 @@ internal static class SonioxFileUi
 {
     internal static string Route() => L.F("Soniox 整份文件识别 · {0}", SonioxAsyncClient.Model);
 
-    internal static bool Confirm(System.Windows.Window owner) => Dialog.Confirm(owner, L.T("上传音频到 Soniox？"),
-        L.F("整份音轨将上传到 Soniox（api.soniox.com），按音频时长计费。启用词库时也会发送相关术语。识别模型：{0}。", SonioxAsyncClient.Model),
-        L.T("上传并转录"), preferCancel: true);
+    internal static string Confirm() => L.F("整份录音和支持的词库术语将上传至 Soniox（api.soniox.com）云端识别，按音频时长计费。识别模型：{0}。", SonioxAsyncClient.Model);
 
     internal static string Stage(SonioxFileProgress progress)
     {
@@ -19,6 +17,7 @@ internal static class SonioxFileUi
             SonioxFileStage.Uploading => "正在上传整份录音至 Soniox…",
             SonioxFileStage.Queued => "Soniox 已收件，正在排队…",
             SonioxFileStage.Processing => "Soniox 正在识别整份录音…",
+            SonioxFileStage.IdentifyingSpeakers => "正在识别发言人…",
             _ => "正在整理逐字稿…",
         });
         return progress.Stage is SonioxFileStage.Queued or SonioxFileStage.Processing || progress.Elapsed > TimeSpan.Zero

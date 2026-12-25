@@ -43,6 +43,7 @@ public sealed class SonioxFileTimingTests
         Assert.Equal(3000, string.Join(" ", lines.Select(l => l.Src)).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Equal(2999, stats!.OverlappingTokenPairs);
         Assert.Equal(0, stats.MaximumMergedAnchorSeconds);
+        Assert.True(stats.WindowCount >= 2);
         Assert.All(lines.Zip(lines.Skip(1)), pair => Assert.True(pair.First.End <= pair.Second.T));
     }
 
@@ -59,7 +60,7 @@ public sealed class SonioxFileTimingTests
     [Theory]
     [InlineData(" 新值 3.", "14。", "新值 3.14。")]
     [InlineData(" The meet", "ing ended.", "The meeting ended.")]
-    public void LongTurnDoesNotCutADecimalOrSubword(string left, string right, string expected)
+    public void WindowSeamDoesNotCutADecimalOrSubword(string left, string right, string expected)
     {
         var lines = SonioxFileTranscription.MakeLines([
             Word("前一句。", 0, 1000), Word(left, 599_000, 599_900), Word(right, 599_900, 600_100),
@@ -103,6 +104,86 @@ public sealed class SonioxFileTimingTests
     }
 
     [Fact]
+    public void DecodedSamplesEnforceFiveHoursEvenIfContainerEstimateWasShort()
+    {
+        const int limit = 300 * 60 * Recognizer.SampleRate;
+        Assert.True(SonioxFileTranscription.FitsDuration(limit - 1600, 1600));
+        Assert.False(SonioxFileTranscription.FitsDuration(limit - 1600, 1601));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LocalVoiceReadsTheLineSpanAndOverridesCloudOnlyWithAnEmbedding(bool failSecond)
+    {
+        using var dir = new TempDirectory();
+        var wav = Path.Combine(dir.Path, "voices.wav");
+        var rate = Recognizer.SampleRate;
+        using (var writer = new Pcm16WavWriter(wav))
+        {
+            writer.Write(new float[3 * rate]);
+            writer.Write(Enumerable.Repeat(0.25f, 2 * rate).ToArray());
+            writer.Write(Enumerable.Repeat(-0.5f, 2 * rate).ToArray());
+        }
+        var session = new Session { Lines = [new() { Src = "A substantive first line", T = 3, End = 5, Voice = 91 },
+            new() { Src = "A substantive second line", T = 5, End = 7, Voice = failSecond ? 91 : 92 }] };
+        float[]? buffer = null;
+        var calls = 0;
+        SonioxFileTranscription.LabelLocally(session, wav, rate * 7, samples =>
+        {
+            if (calls++ == 0) { buffer = samples; Assert.InRange(samples[0], 0.24f, 0.26f); return [1, 0]; }
+            Assert.Same(buffer, samples);
+            Assert.InRange(samples[0], -0.51f, -0.49f);
+            if (failSecond) throw new InvalidOperationException("synthetic voice model failure");
+            return null;
+        }, null, CancellationToken.None);
+        Assert.Equal(2, calls);
+        Assert.NotNull(session.Lines[0].Voice);
+        Assert.NotEqual(91, session.Lines[0].Voice);
+        Assert.Equal(failSecond ? 91 : 92, session.Lines[1].Voice);
+    }
+
+#if WINDOWS
+    [Fact]
+    public async Task WholeFileExtractorDoesNotAppendVadPadding()
+    {
+        using var dir = new TempDirectory();
+        var wav = Path.Combine(dir.Path, "track.wav");
+        using (var writer = new Pcm16WavWriter(wav)) writer.Write(new float[Recognizer.SampleRate]);
+        using var audio = await new WindowsMediaAudioExtractor(padForVad: false).OpenAsync(wav, null, CancellationToken.None);
+        var count = 0;
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        audio.Source.Samples += samples => count += samples.Length;
+        audio.Source.Finished += () => completed.TrySetResult();
+        audio.Source.Failed += message => completed.TrySetException(new InvalidOperationException(message));
+        audio.Source.Start();
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Recognizer.SampleRate, count);
+    }
+#endif
+
+    private static SonioxFileToken Word(string text, int? start, int? end, string speaker = "1") =>
+        new(text, start, end, speaker, "zh", null);
+
+    private sealed class TempDirectory : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("huiyi-soniox-timing-").FullName;
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+
+    [Theory]
+    [InlineData(" 新值 3.", "14。", "新值 3.14。")]
+    [InlineData(" The meet", "ing ended.", "The meeting ended.")]
+    public void LongTurnDoesNotCutADecimalOrSubword(string left, string right, string expected)
+    {
+        var lines = SonioxFileTranscription.MakeLines([
+            Word("前一句。", 0, 1000), Word(left, 599_000, 599_900), Word(right, 599_900, 600_100),
+            Word(" Then pause.", 600_200, 600_900)], 602 * Recognizer.SampleRate, null);
+        Assert.Contains(lines, line => line.Src == expected);
+        Assert.DoesNotContain(lines, line => line.Src == left.Trim() || line.Src == right);
+    }
+
+    [Fact]
     public void NumericSpeakerIdsAndTextAliasesStayDistinct()
     {
         var lines = SonioxFileTranscription.MakeLines([
@@ -127,8 +208,6 @@ public sealed class SonioxFileTimingTests
         }
         finally { dir.Delete(recursive: true); }
     }
-#endif
 
-    private static SonioxFileToken Word(string text, int? start, int? end, string? speaker = "1") =>
-        new(text, start, end, speaker, "zh", null);
+#endif
 }

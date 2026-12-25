@@ -21,8 +21,9 @@ public sealed class GlossaryCandidatesWindow : Window
     private readonly List<Row> rows = [];
     internal int SavedCount { get; private set; }
     internal string? LastSavedText { get; private set; }
+    internal IReadOnlyList<Row> BatchRows => rows;
 
-    private sealed class Row(TermReviewItem item, CheckBox pick, TextBox text, TextBox heard, TextBox note,
+    internal sealed class Row(TermReviewItem item, CheckBox pick, TextBox text, TextBox heard, TextBox note,
         ComboBox scope, TextBlock status, StackPanel target, StackPanel similar, TextBlock description)
     {
         public TermReviewItem Item { get; } = item;
@@ -55,21 +56,22 @@ public sealed class GlossaryCandidatesWindow : Window
         var titleKey = fromLibrary ? "从会议里找词" : meetingId != null && candidates.Any(c => c.Manual) ? "加入词库" : "整理术语";
         UiText.Set(this, "Title", () => L.T(titleKey));
         Width = 700; Height = 700; MinWidth = 520; MinHeight = 440;
-        SetResourceReference(BackgroundProperty, "Ground");
-        SetResourceReference(ForegroundProperty, "Ink");
+        Background = (Brush)Application.Current.FindResource("Ground");
+        Foreground = Theme.Ink;
         FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         var root = new DockPanel { Margin = new Thickness(20, 18, 20, 16) };
-        root.LayoutTransform = (Transform)FindResource("UiScaleTransform");
-        Content = root;
+        var viewport = new Border { Child = root };
+        Content = viewport;
+        ReadingScale.ApplyTo(this, viewport, root, minWidth: 500, minHeight: 390);
 
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        head.Children.Add(UiText.Bind(new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold },
+        head.Children.Add(UiText.Bind(new TextBlock { FontSize = DesktopType.MeetingTitle, FontWeight = FontWeights.SemiBold },
             ("Text", () => L.T(titleKey))));
         head.Children.Add(UiText.Bind(Helper(""), ("Text", () => L.T(fromLibrary
-            ? "从过往纪要挑选要收录的词。相似词默认不选中，原纪要不变。"
-            : "确认要收录的词和要补充的误听写法。相似词默认不选中，原纪要不变。"))));
+            ? "候选来自过往会议的 AI 纪要。新词、新的误听写法和相似词分开放：只有新词和新的误听会加入，相似词只作对照。勾选后一起保存，原纪要不变。"
+            : "逐条确认差异再保存。已经在词库里的会折叠，不占待处理数；相似词只作对照，默认不选中。纪要原文不会改动。"))));
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
 
@@ -104,18 +106,18 @@ public sealed class GlossaryCandidatesWindow : Window
 
     private static Button Button(string label, string style = "Btn") => new()
     {
-        Content = label, Style = (Style)Application.Current.FindResource(style), FontSize = 13,
+        Content = label, Style = (Style)Application.Current.FindResource(style),
         Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 4, 0, 0),
     };
 
     private static TextBlock Helper(string text) => new()
     {
-        Text = text, Style = (Style)Application.Current.FindResource("Helper"), Foreground = Theme.Grey,
+        Text = text, Style = (Style)Application.Current.FindResource("DesktopHelper"), TextWrapping = TextWrapping.Wrap,
     };
 
     private static T Field<T>(Panel host, string label, T field) where T : Control
     {
-        var title = new Label { Content = label, Target = field, Padding = new Thickness(0, 6, 0, 3), FontSize = 12 };
+        var title = new Label { Content = label, Target = field, Padding = new Thickness(0, 6, 0, 3), FontSize = DesktopType.Label };
         AutomationProperties.SetName(field, label);
         host.Children.Add(title);
         host.Children.Add(field);
@@ -130,7 +132,7 @@ public sealed class GlossaryCandidatesWindow : Window
         list.Children.Add(card);
         var pick = new CheckBox
         {
-            Content = new TextBlock { Text = c.Candidate.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock { Text = c.Candidate.Name, FontSize = DesktopType.Body, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
             // A correction is the clearest win, so a new word with a misheard spelling starts ticked (as it
             // always did); a plain word, a comparison and a blocked spelling wait for the user.
             IsChecked = select && (c.Status == TermReviewStatus.NewMisheard ||
@@ -147,7 +149,7 @@ public sealed class GlossaryCandidatesWindow : Window
         // Where it goes: an append writes to its entry, so only a new word picks a library.
         var scope = c.Status == TermReviewStatus.NewMisheard
             ? new ComboBox { MinHeight = 32, Visibility = Visibility.Collapsed }
-            : Field(fields, L.T("保存到"), new ComboBox { MinHeight = 32, FontSize = 13 });
+            : Field(fields, L.T("保存到"), new ComboBox { MinHeight = 32 });
         GlossaryScopeUi.Fill(scope, model.Store, c.Project, allProjects: false);
         scope.IsEnabled = c.Status != TermReviewStatus.NewMisheard && c.Candidate.Project != null;
         var text = new TextBox { Text = c.TargetTerm?.Text ?? c.Candidate.Name };
@@ -189,35 +191,12 @@ public sealed class GlossaryCandidatesWindow : Window
         list.Children.Add(card);
         fields.Children.Add(new TextBlock
         {
-            Text = c.Candidate.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            Text = c.Candidate.Name, FontSize = DesktopType.Label, Foreground = Theme.Grey2, TextWrapping = TextWrapping.Wrap,
         });
-        fields.Children.Add(Bind(Helper(""), () => L.F("已收录到{0}", GlossaryScopeUi.ScopeName(model.Store, c.Project))));
+        fields.Children.Add(Bind(Helper(""), () => L.F("已在{0}，不再列出。", GlossaryScopeUi.ScopeName(model.Store, c.Project))));
         rows.Add(new Row(c, new CheckBox { Visibility = Visibility.Collapsed }, new TextBox(), new TextBox(), new TextBox(),
             new ComboBox(), Helper(""), new StackPanel(), new StackPanel(), Helper("")) { Done = true, AllowedAsNew = false });
-        if (c.Target is not { } link) return;
-        if (c.Manual && c.TargetTerm is { } observed)
-        {
-            var use = UiText.Bind(Button(""), ("Content", () => L.T("使用已有词条")));
-            use.HorizontalAlignment = HorizontalAlignment.Left;
-            use.Click += (_, _) =>
-            {
-                var result = GlossaryReviewSave.Apply(model.Glossary, model.GlossaryReview, c,
-                    new(ReviewAction.LinkOnly, Target: link, Observed: observed), "", [], load: source => LoadSource(model, c, source));
-                if (result.Status == ReviewSaveStatus.Linked)
-                {
-                    SavedCount++;
-                    LastSavedText = observed.Text;
-                    Close();
-                }
-                else
-                {
-                    use.IsEnabled = false;
-                    fields.Children.Add(Helper(L.T("会议或词库有变化，请关闭词条并重新打开审阅。")));
-                }
-            };
-            fields.Children.Add(use);
-        }
-        else fields.Children.Add(EditorButton(c, link));
+        if (c.Target is { } link) fields.Children.Add(EditorButton(c, link));
     }
 
     private static TextBlock Bind(TextBlock block, Func<string> text) => UiText.Bind(block, ("Text", text));
@@ -245,7 +224,11 @@ public sealed class GlossaryCandidatesWindow : Window
         if (c.TargetTerm is { } target)
         {
             var scope = GlossaryScopeUi.ScopeName(model.Store, row.Item.Target?.Project);
-            row.TargetHost.Children.Add(Bind(Helper(""), () => L.F("目标词条：{0}（{1}）", target.Text, scope)));
+            row.TargetHost.Children.Add(Bind(Helper(""), () => L.F("目标词条：{0}（{1}）", GlossaryScopeUi.Describe(target), scope)));
+            // An append only adds spellings: the rest of the entry stays exactly as it is, and saying so
+            // is what keeps the user from expecting an overwrite.
+            if (c.Status == TermReviewStatus.NewMisheard)
+                row.TargetHost.Children.Add(Bind(Helper(""), () => L.T("只补误听写法；说明、译法、分组、开关和词条 ID 都不变。")));
         }
         if (c.Status == TermReviewStatus.NewMisheard && c.Additions.Count > 0)
             row.TargetHost.Children.Add(Bind(Helper(""), () => L.F("本次补充：{0}", string.Join("、", row.Item.Additions))));
@@ -261,18 +244,18 @@ public sealed class GlossaryCandidatesWindow : Window
         if (c.Similar.Count == 0) return;
         row.SimilarHost.Children.Add(new TextBlock
         {
-            Text = L.T("相似词条"), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4),
+            Text = L.T("相似词条"), FontSize = DesktopType.Label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4),
         });
         foreach (var similar in c.Similar)
         {
             var line = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
             line.Children.Add(Bind(new TextBlock
             {
-                Text = "", FontSize = 12, Foreground = Theme.Grey2, VerticalAlignment = VerticalAlignment.Center,
+                Text = "", FontSize = DesktopType.Detail, Foreground = Theme.Grey2, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 6, 0),
             }, () => L.F("{0}（{1}）", similar.Text, GlossaryScopeUi.ScopeName(model.Store, similar.Project) + " · " + Reason(similar.Why))));
             var open = Button(L.T("编辑词条…"), "GhostBtn");
-            open.Click += (_, _) => Open(similar.Link);
+            open.Click += (_, _) => Open(similar.Link, []);
             line.Children.Add(open);
             if (c.Status == TermReviewStatus.Similar)
             {
@@ -288,7 +271,7 @@ public sealed class GlossaryCandidatesWindow : Window
         // A similar row is not written unless the user picks it explicitly.
         var addNew = new CheckBox
         {
-            Content = L.T("仍然另建新词"), FontSize = 12, Margin = new Thickness(0, 4, 0, 0),
+            Content = L.T("仍然另建新词"), FontSize = DesktopType.Label, Margin = new Thickness(0, 4, 0, 0),
 
         };
         addNew.Checked += (_, _) =>
@@ -317,8 +300,8 @@ public sealed class GlossaryCandidatesWindow : Window
         _ => "相近",
     });
 
-    private void Open(CandidateTermLink link) =>
-        new GlossaryWindow(model, initialProject: link.Project, termId: link.TermId) { Owner = this }.ShowDialog();
+    private void Open(CandidateTermLink link, IReadOnlyList<CandidateSource> sources) =>
+        new GlossaryWindow(model, initialProject: link.Project, termId: link.TermId, sources: sources) { Owner = this }.ShowDialog();
 
     private void LinkOnly(Row row, CandidateTermLink link, string observedText)
     {
@@ -330,8 +313,13 @@ public sealed class GlossaryCandidatesWindow : Window
         }
         var result = GlossaryReviewSave.Apply(model.Glossary, model.GlossaryReview, row.Item,
             new(ReviewAction.LinkOnly, Target: link, Observed: observed), "", [], load: source => LoadSource(model, row.Item, source));
-        HandleResult(row, result);
-        UpdateButtons();
+        if (result.Status == ReviewSaveStatus.Linked)
+        {
+            Finish(row, link, observed);
+            SetStatus(row, L.T("已关联到已有词条，词库没有改动。"));
+            UpdateButtons();
+        }
+        else HandleResult(row, result);
     }
 
     private void AppendSimilar(Row row, SimilarTerm similar)
@@ -346,7 +334,6 @@ public sealed class GlossaryCandidatesWindow : Window
             .Where(alias => !Glossary.SameText(alias, original.Text) && !original.Misheard.Contains(alias, StringComparer.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         ConfirmAppend(row, similar.Link, original, aliases);
-        UpdateButtons();
     }
 
     private ReviewSaveStatus ConfirmAppend(Row row, CandidateTermLink link, GlossaryTerm original, IReadOnlyList<string> aliases)
@@ -381,7 +368,7 @@ public sealed class GlossaryCandidatesWindow : Window
     private void AddPicked()
     {
         var picked = Picked();
-        var duplicate = picked.Where(r => r.SavedLink == null && r.AllowedAsNew && r.Item.Status != TermReviewStatus.NewMisheard && r.Text.Text.Trim().Length > 0)
+        var duplicate = picked.Where(r => r.SavedLink == null && r.Item.Status != TermReviewStatus.NewMisheard && r.Text.Text.Trim().Length > 0)
             .GroupBy(r => (GlossaryScopeUi.Project(r.Scope), r.Text.Text.Trim().ToUpperInvariant()))
             .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
         var refused = 0;
@@ -395,7 +382,7 @@ public sealed class GlossaryCandidatesWindow : Window
             }
             if (SaveRow(row) == ReviewSaveStatus.NeedsConfirmation) refused++;
         }
-        if (picked.Count == 1 && picked[0].Item.Manual && picked[0].Done) { Close(); return; }
+        if (rows.Count == 1 && picked.Count == 1 && picked[0].Done) { Close(); return; }
         summary.Visibility = Visibility.Visible;
         summary.Text = refused > 0
             ? L.F("已保存 {0} 项；另有 {1} 项发生变化，已重新核对。", SavedCount, refused)
@@ -447,7 +434,7 @@ public sealed class GlossaryCandidatesWindow : Window
                     var replacement = list.Children[^1];
                     list.Children.RemoveAt(list.Children.Count - 1);
                     list.Children.Insert(index++, replacement);
-                    if (fresh.Status != TermReviewStatus.Known) SetStatus(rows[^1], L.T("会议或词库有变化，请确认更新后的候选。"));
+                    if (fresh.Pending) SetStatus(rows[^1], L.T("会议或词库有变化，请确认更新后的候选。"));
                 }
                 if (refreshed.Count == 0) list.Children.Insert(index, Helper(L.T("原会议或术语已不存在。")));
                 summary.Text = L.T("会议或词库有变化，请确认更新后的候选。");
@@ -456,7 +443,7 @@ public sealed class GlossaryCandidatesWindow : Window
                 return result.Status;
             case ReviewSaveStatus.Saved:
             case ReviewSaveStatus.Linked:
-                return Complete(row, new(result.Project, result.TermId!), result.Status);
+                return Complete(row, new(result.Project, result.TermId!));
             case ReviewSaveStatus.TermSavedLinkFailed:
                 row.SavedLink = new(result.Project, result.TermId!);
                 row.SavedObserved = model.Glossary.Original(result.Project, result.TermId!);
@@ -477,7 +464,7 @@ public sealed class GlossaryCandidatesWindow : Window
         }
     }
 
-    private ReviewSaveStatus Complete(Row row, CandidateTermLink link, ReviewSaveStatus status)
+    private ReviewSaveStatus Complete(Row row, CandidateTermLink link)
     {
         var saved = model.Glossary.TermsIn(link.Project).FirstOrDefault(t => t.Id == link.TermId);
         if (saved == null)
@@ -492,9 +479,7 @@ public sealed class GlossaryCandidatesWindow : Window
         close.Content = L.T("关闭");
         LastSavedText = saved.Text;
         Finish(row, link, saved);
-        if (status == ReviewSaveStatus.Linked && row.SavedLink == null)
-            SetStatus(row, L.T("已关联到已有词条，词库没有改动。"));
-        return status;
+        return ReviewSaveStatus.Saved;
     }
 
     private static void LockFields(Row row)
@@ -534,7 +519,7 @@ public sealed class GlossaryCandidatesWindow : Window
         var edit = Button(L.T("编辑词条…"), "GhostBtn");
         edit.HorizontalAlignment = HorizontalAlignment.Left;
         edit.Click += (_, _) => new GlossaryWindow(model, initialProject: link.Project, termId: link.TermId,
-            reviewItem: c.Status == TermReviewStatus.Known ? c : null) { Owner = this }.ShowDialog();
+            reviewItem: c.Status == TermReviewStatus.Known ? c : null, sources: []) { Owner = this }.ShowDialog();
         return edit;
     }
 

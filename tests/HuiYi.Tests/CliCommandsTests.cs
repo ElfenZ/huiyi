@@ -135,6 +135,17 @@ public sealed class CliCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task TodoReportsFailureWhenTheMeetingCannotBeSaved()
+    {
+        var blocked = Path.Combine(app.Store.Folder(C), "session.json.tmp");
+        Directory.CreateDirectory(blocked);
+        var message = await Last("todo", new { id = C, index = 1, done = true });
+        Assert.Equal("error", message.Kind);
+        Assert.Equal(CliExit.Failed, message.Code);
+        Assert.Null(app.Store.Get(C)!.Notes!.Todos[0].Done);
+    }
+
+    [Fact]
     public async Task TodoIndexOutOfRangeIsNotFound()
     {
         Assert.Equal(4, (await Last("todo", new { id = C, index = 3, done = true })).Code);
@@ -174,16 +185,56 @@ public sealed class CliCommandsTests : IDisposable
         Assert.Empty(app.Store.Groups);
     }
 
-    [Fact]
-    public async Task ImportAppliesTitleAndGroupAndReportsProgress()
+    [Theory]
+    [InlineData("  访谈  ", "访谈", true)]
+    [InlineData(null, "导入的会", false)]
+    [InlineData("   ", "导入的会", false)]
+    public async Task ImportPublishesTheGroupedMeetingAndExportsItsTranscriptOnce(string? title, string expectedTitle, bool renamed)
     {
-        await Last("group.create", new { name = "导入" });
-        var sent = await Run("import", new { file = media, title = "访谈", group = "导入" });
-        Assert.Equal("result", sent[^1].Kind);
+        var group = app.Store.CreateGroup("导入");
+        var folder = Directory.CreateDirectory(Path.Combine(app.Roaming, "exports"));
+        app.Store.SetGroupExportBinding(group.Id, new(folder.FullName, MeetingDraft.Transcript));
+        var before = app.Store.All.Count;
+
+        var sent = await Run("import", new { file = media, title, group = group.Name });
         Assert.Contains(sent, m => m.Kind == "progress");
-        var id = sent[^1].Data!.Value.GetProperty("id").GetString()!;
-        Assert.Equal("访谈", app.Store.Get(id)!.Title);
-        Assert.Equal(app.Store.Groups.Single().Id, app.Store.GroupOf(id));
+        Assert.Equal("result", sent[^1].Kind);
+        var result = sent[^1].Data!.Value;
+        var id = result.GetProperty("id").GetString()!;
+        Assert.Equal(expectedTitle, result.GetProperty("title").GetString());
+
+        var reloaded = new SessionStore(Path.Combine(app.Roaming, "Sessions"));
+        Assert.Equal(before + 1, reloaded.All.Count);
+        Assert.Equal(group.Id, reloaded.GroupOf(id));
+        var saved = reloaded.Get(id)!;
+        Assert.Equal(expectedTitle, saved.Title);
+        Assert.Equal(renamed, saved.Renamed);
+
+        await app.Store.WaitGroupExportsAsync();
+        var path = Assert.Single(Directory.GetFiles(folder.FullName, "*.md", SearchOption.AllDirectories));
+        Assert.Equal(saved.SuggestedFileName(".md"), Path.GetFileName(path));
+        var markdown = File.ReadAllText(path);
+        Assert.Contains($"# {expectedTitle}", markdown);
+        Assert.Contains("导入的内容", markdown);
+    }
+
+    [Theory]
+    [InlineData(false, CliExit.NotFound, "group not found: 导入")]
+    [InlineData(true, CliExit.Failed, "The group is archived.")]
+    public async Task ImportRejectsUnavailableGroupBeforeRecognition(bool archived, int code, string error)
+    {
+        if (archived)
+        {
+            var group = app.Store.CreateGroup("导入");
+            app.Store.SetGroupArchived(group.Id, true);
+        }
+        var before = app.Store.All.Count;
+        var response = Assert.Single(await Run("import", new { file = media, group = "导入" }));
+        Assert.Equal("error", response.Kind);
+        Assert.Equal(code, response.Code);
+        Assert.Equal(error, response.Text);
+        Assert.Empty(app.Imported);
+        Assert.Equal(before, app.Store.All.Count);
     }
 
     [Fact]

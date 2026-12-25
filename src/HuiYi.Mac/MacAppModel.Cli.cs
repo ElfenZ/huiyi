@@ -57,8 +57,8 @@ public sealed partial class MacAppModel : ICliApp
         return Task.CompletedTask;
     }
 
-    async Task<string> ICliApp.ImportMedia(string fileOrUrl, bool keepAudio, IProgress<double> progress, CancellationToken ct) =>
-        await ImportMedia(fileOrUrl, IsLink(fileOrUrl), keepAudio, null, progress, ct);
+    Task<string> ICliApp.ImportMedia(string fileOrUrl, bool keepAudio, Func<Session, string> save, IProgress<double> progress,
+        CancellationToken ct) => ImportMedia(fileOrUrl, IsLink(fileOrUrl), keepAudio, null, progress, ct, save: save);
 
     Task<Session> ICliApp.Transcribe(string file, IProgress<double> progress, CancellationToken ct) =>
         TranscribeFile(file, progress, ct);

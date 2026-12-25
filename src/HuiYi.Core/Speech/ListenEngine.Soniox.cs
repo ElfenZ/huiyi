@@ -18,10 +18,10 @@ public sealed partial class ListenEngine
     {
         internal readonly SonioxRecognizer Recognizer = recognizer;
         internal readonly Func<IReadOnlyList<string>>? Recent = recent;
-        internal SonioxStreamClient? Stream;
+        internal SonioxStreamClient? Stream, ActiveReader;
         internal bool Disabled, VadIsQuiet, RecoveryScheduled, CooledDown, SourceUnavailable;
         internal int Timeouts, Retry, DiscardStreak;
-        internal long LastSubmitted, LastDiscarded;
+        internal long UnassignedTokens, LastDiscarded, LastSubmitted;
         internal long? PreviousEnd;
         internal int PreviousEpoch;
     }
@@ -66,8 +66,8 @@ public sealed partial class ListenEngine
         {
             // The end-of-run worker can still take ownership of the buffered terminal tokens.
             if (c.InputEnded) return;
-            if (stream.SubmittedThrough > stream.StartSample)
-                path.LastSubmitted = stream.SubmittedThrough;
+            if (!ReferenceEquals(path.ActiveReader, stream)) path.UnassignedTokens += stream.UnassignedTokens;
+            if (stream.SubmittedThrough > stream.StartSample) path.LastSubmitted = stream.SubmittedThrough;
             path.Stream = null;
             if (exit.Failure is { } e && !path.Disabled && !path.SourceUnavailable)
             {
@@ -202,7 +202,7 @@ public sealed partial class ListenEngine
         SpeechVocabulary? vocabulary, CancellationToken token, out bool useLocal)
     {
         var path = c.Soniox!;
-        var previousEnd = path.PreviousEpoch == c.WorkerEpoch ? path.PreviousEnd : null;
+        var previousEnd = path.PreviousEpoch == c.WorkerEpoch && !c.StartsAfterGap ? path.PreviousEnd : null;
         path.PreviousEnd = end;
         path.PreviousEpoch = c.WorkerEpoch;
         var span = new SonioxStreamClient.Bounds(start, end, previousEnd, cut ? end : nextStart);
@@ -212,8 +212,7 @@ public sealed partial class ListenEngine
         {
             tail = c.InputEnded;
             var candidate = path.Stream;
-            // Never submit a span again if some of it was sent on a prior connection, or if the
-            // current connection could still send it. Even a failed send may have been received.
+            // The service may still have received queued or partially submitted audio.
             useLocal = path.LastSubmitted > start || candidate?.MayHaveAudio(start, end) == true;
             if (path.Disabled || path.SourceUnavailable || candidate == null || IsPaused || c.WorkerEpoch != InputEpoch && !tail)
             {
@@ -229,9 +228,22 @@ public sealed partial class ListenEngine
                 path.Timeouts = 0;
                 return null;
             }
+            path.ActiveReader = stream;
         }
-        var result = stream.ReadSegment(span, tail ? StreamTailWait : StreamSegmentWait, token);
-        if (result.Result == null) stream.DiscardThrough(end);
+        SonioxStreamClient.Segment result;
+        try
+        {
+            result = stream.ReadSegment(span, tail ? StreamTailWait : StreamSegmentWait, token);
+            if (result.Result == null) stream.DiscardThrough(end);
+        }
+        finally
+        {
+            lock (inputGate)
+            {
+                path.ActiveReader = null;
+                if (!ReferenceEquals(path.Stream, stream)) path.UnassignedTokens += stream.UnassignedTokens;
+            }
+        }
         var notify = false;
         long discardedAtCooldown = 0;
         lock (inputGate)

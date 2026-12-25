@@ -136,6 +136,9 @@ public sealed partial class MacAppModel
                 : Settings.Target != "auto" ? Settings.Target : Languages.MyLanguage(SystemLanguages())),
             OnFinalNotes = FinalNotesWrittenAsync,
         };
+        Store.SetGroupExportDefaultSpeakerDisplay(Settings.SpeakerDisplay);
+        Store.GroupExportFailed += (_, _, sessionSave) => Ui(() => Toast?.Invoke(L.T(sessionSave
+            ? "保存失败，请检查数据目录的写入权限后重试。" : "会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
         Cleanup = new CleanupEngine(Ai, Store)
         {
             Terms = Glossary,
@@ -294,7 +297,7 @@ public sealed partial class MacAppModel
         meeting.EndPending += p => Ui(() => EndPending?.Invoke(p));
         meeting.Redo = (slice, lines, step) => Prints() is { } vp ? MeetingRedo.Run(slice, lines, vp.Embed, rec.Recognize, step) : null;
         meeting.ArchiveAudio = (id, paths) => Store.WriteRecordingArchive(id, paths, MacAudioArchive.CompressToLocalArchive);
-        meeting.CheckLine = CheckLine;
+        meeting.CheckMeetingLine = CheckLine;
         if (soniox == null) meeting.RefineLine = RefineLineAsync;
         meeting.Redone += (id, relabelled, split) => Ui(() => Toast?.Invoke(
             L.F("已用整场录音重新校对了发言人：{0} 句有调整{1}，纪要会随之更新。", relabelled + split, (split > 0 ? $"（其中 {split} 句拆成了两个人）" : ""))));
@@ -518,16 +521,15 @@ public sealed partial class MacAppModel
                     return true;
                 }
             });
-            if (!started) return IsListening;
+            if (started) StateChanged?.Invoke();
+            return started || IsListening;
         }
-        catch (Exception e)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
-            Log.Debug($"listen: start failed ({e.GetType().Name})");
-            Say(e is IOException ? e.Message : L.T("会议或分组已变更，请重新选择。"));
+            Log.Debug($"listen: start failed ({error.GetType().Name})");
+            Say(error is IOException ? error.Message : L.T("会议或分组已变更，请重新选择。"));
             return false;
         }
-        StateChanged?.Invoke();
-        return true;
     }
 
     /// System Audio Recording, and the microphone when it is on. False (with the reason said) when
@@ -596,6 +598,12 @@ public sealed partial class MacAppModel
 
     public SpeakerDisplayMode SpeakerDisplayFor(Session? s) => SpeakerLabels.DisplayModeOf(s, Settings.SpeakerDisplay);
 
+    internal void SetDefaultSpeakerDisplay(SpeakerDisplayMode mode)
+    {
+        Store.SetGroupExportDefaultSpeakerDisplay(mode);
+        Settings.SpeakerDisplay = mode;
+    }
+
     /// Who said a line of the live meeting ("发言人 2", a name, "名称（发言人 2）", or 发言人) and their number, if shown.
     public (string Who, int? Number) SpeakerOf(string? lineId)
     {
@@ -649,26 +657,11 @@ public sealed partial class MacAppModel
         return RemoteAsrRecognizer.TranscribeOnceAsync(Settings.RemoteAsr, samples, fix, ct: ct);
     }
 
-    /// The meeting's final notes are written: export them, then write its 整理稿 too when the user
-    /// asked for that and the one it has (if any) is behind the transcript.
-    private async Task FinalNotesWrittenAsync(string id)
+    private Task FinalNotesWrittenAsync(string id)
     {
-        await ExportFinalNotesAsync(id);
-        // The stored meeting, not a Snapshot: that doesn't copy the 整理稿.
-        if (Settings.CleanupWithNotes && Store.Get(id) is { } s && (s.Cleaned == null || s.Cleaned.Covered < s.Lines.Count))
+        if (Settings.CleanupWithNotes && Store.Snapshot(id) is { } s && !TranscriptExport.IsAvailable(s, MeetingDraft.Cleaned))
             Cleanup.Generate(id);
-    }
-
-    private Task ExportFinalNotesAsync(string id)
-    {
-        var group = Store.GroupOf(id);
-        if (group == null || Store.GroupExportFolder(group) is not { } folder || Store.Snapshot(id) is not { EndedAt: not null } session)
-            return Task.CompletedTask;
-        return Task.Run(() =>
-        {
-            if (!SessionGroupExport.TryWrite(session, Store.SessionFolder(id), folder, SpeakerDisplayFor(session)))
-                Ui(() => Toast?.Invoke(L.T("会议已保存，但自动导出失败。请检查分组绑定的文件夹。")));
-        });
+        return Task.CompletedTask;
     }
 
     /// A short message at the corner of the screen.

@@ -74,7 +74,17 @@ public static class WindowsMediaImport
 
     public static Task<Session> Recognize(string path, ISpeechRecognizer recognizer, ModelStore models,
         bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath = null) =>
-        Recognize(path, recognizer, models, distinguishVoices, progress, token, saveAudioWavPath, null, null);
+        Recognize(path, recognizer, models, distinguishVoices, progress, token, saveAudioWavPath, consent: null, stages: null);
+
+    /// The selected Windows route supplies its own decoder and per-meeting speech vocabulary.
+    public static async Task<Session> Recognize(string path, ISpeechRecognizer recognizer, ModelStore models,
+        bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath,
+        Func<SpeechVocabulary>? vocabulary, IMediaAudioExtractor? extractor, Action? audioCopyFailed)
+    {
+        using var media = await (extractor ?? new WindowsMediaAudioExtractor()).OpenAsync(path, progress, token).ConfigureAwait(false);
+        return await MediaImport.Recognize(Path.GetFileNameWithoutExtension(path), media.DurationSeconds, media.Source,
+            recognizer, models, distinguishVoices, progress, token, saveAudioWavPath, vocabulary, audioCopyFailed).ConfigureAwait(false);
+    }
 
     public static Task<Session> Recognize(string path, ISpeechRecognizer recognizer, ModelStore models,
         bool distinguishVoices, IProgress<double>? progress, CancellationToken token, string? saveAudioWavPath,
@@ -140,7 +150,7 @@ public static class WindowsMediaImport
             try
             {
                 return await MediaImport.Recognize(Path.GetFileNameWithoutExtension(path), seconds, source, recognizer, models,
-                    distinguishVoices, progress, token, saveAudioWavPath, allowUnknownDuration).ConfigureAwait(false);
+                    distinguishVoices, progress, token, saveAudioWavPath, allowUnknownDuration: allowUnknownDuration).ConfigureAwait(false);
             }
             finally
             {

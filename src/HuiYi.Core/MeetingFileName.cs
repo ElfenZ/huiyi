@@ -16,6 +16,15 @@ public static class MeetingFileName
     /// The extension includes its leading dot, or is empty for a file without an extension.
     public static string Create(DateTime startedAt, string? title, string extension)
     {
+        var date = startedAt.ToLocalTime().ToString(DateFormat, CultureInfo.InvariantCulture);
+        return WithSuffix(title, $"_{date}{extension}");
+    }
+
+    internal static string ForDraft(string title, string draftLabel, string extension) =>
+        WithSuffix(title, $"-{draftLabel}{extension}");
+
+    private static string WithSuffix(string? title, string suffix)
+    {
         var clean = new string((title ?? "").Where(c => !char.IsControl(c) && !InvalidTitleChars.Contains(c)).ToArray())
             .Trim().TrimEnd('.', ' ');
         if (clean.Length > MaxTitleLength || Encoding.UTF8.GetByteCount(clean) > MaxTitleBytes)
@@ -35,8 +44,7 @@ public static class MeetingFileName
         }
         if (clean.Length == 0) clean = L.For(L.Language, "未命名会议");
 
-        var date = startedAt.ToLocalTime().ToString(DateFormat, CultureInfo.InvariantCulture);
-        var name = $"{clean}_{date}{extension}";
+        var name = clean + suffix;
         // With a dot in the title, Windows can still see a device name before the date (e.g. AUX.report).
         var dot = name.IndexOf('.');
         var firstPart = (dot < 0 ? name : name[..dot]).TrimEnd().ToUpperInvariant();

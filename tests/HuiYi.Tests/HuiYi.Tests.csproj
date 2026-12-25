@@ -44,11 +44,13 @@
   <ItemGroup Condition="'$(HuiYiPlatform)' == 'windows'">
     <ProjectReference Include="..\..\src\HuiYi.Platform.Windows\HuiYi.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\HuiYi\HuiYi.csproj" />
+    <Compile Include="../../tools/HuiYi.Cli/SonioxFileCommand.cs" Link="SonioxFileCommand.cs" />
+    <Compile Include="../../tools/HuiYi.Cli/QwenAlignerCommand.cs" Link="QwenAlignerCommand.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(HuiYiPlatform)' != 'windows'">
     <!-- Whole files of Windows-only code: NAudio and the Windows platform's own registrations. -->
-    <Compile Remove="RecordingReaderTests.cs;WindowsPlatformTests.cs" />
+    <Compile Remove="MeetingVoiceLearningTests.cs;RecordingReaderTests.cs;WindowsPlatformTests.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(HuiYiPlatform)' == 'mac'">
